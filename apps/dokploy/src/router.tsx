@@ -1,10 +1,15 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
-import { httpBatchLink, unstable_localLink } from "@trpc/client";
+import {
+	httpBatchLink,
+	TRPCClientError,
+	unstable_localLink,
+} from "@trpc/client";
 import { createTRPCQueryUtils } from "@trpc/react-query";
 import superjson from "superjson";
 import type { AppRouter } from "@/server/api/root";
+import { RoutePending } from "~/components/shared/route-pending";
 import { apiFetch } from "~/lib/api-fetch";
 import { api, links } from "~/utils/api";
 import { routeTree } from "./routeTree.gen";
@@ -18,7 +23,11 @@ export function getRouter() {
 				// settings from a dozen components, so a short staleTime refetched all
 				// of them on every window focus. Live views poll on their own.
 				staleTime: 15_000,
-				retry: 1,
+				// Network failures and read timeouts carry no HTTP status; they get a few
+				// more tries, while real server errors still fail after one retry.
+				retry: (failureCount, error) =>
+					failureCount <
+					(error instanceof TRPCClientError && !error.data?.httpStatus ? 3 : 1),
 			},
 		},
 	});
@@ -50,6 +59,8 @@ export function getRouter() {
 		context: { queryClient, trpc },
 		scrollRestoration: true,
 		defaultPreload: "intent",
+		defaultPendingComponent: RoutePending,
+		defaultPendingMs: 600,
 		Wrap: ({ children }) => (
 			<api.Provider client={trpcClient} queryClient={queryClient}>
 				{children}
