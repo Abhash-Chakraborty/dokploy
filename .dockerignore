@@ -10,3 +10,5 @@ dist
 .turbo
 coverage
 **/proprietary/**
+**/target
+private

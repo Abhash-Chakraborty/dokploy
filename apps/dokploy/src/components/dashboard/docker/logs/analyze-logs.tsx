@@ -11,8 +11,8 @@ import {
 	X,
 } from "lucide-react";
 import { useState } from "react";
-import ReactMarkdown from "react-markdown";
 import { toast } from "sonner";
+import { Markdown } from "~/components/shared/markdown";
 import { Button } from "~/components/ui/button";
 import {
 	Popover,
@@ -192,7 +192,7 @@ export function AnalyzeLogs({
 						<>
 							<div className="max-h-[400px] overflow-y-auto">
 								<div className="prose prose-sm dark:prose-invert max-w-none text-sm wrap-break-word">
-									<ReactMarkdown>{data.analysis}</ReactMarkdown>
+									<Markdown>{data.analysis}</Markdown>
 								</div>
 							</div>
 							<div className="flex gap-2">

@@ -1,4 +1,4 @@
-import ReactMarkdown from "react-markdown";
+import { Markdown } from "~/components/shared/markdown";
 
 const ENTITIES: Record<string, string> = {
 	amp: "&",
@@ -44,6 +44,6 @@ export const htmlToMarkdown = (text: string) => {
 
 export const AssistantMarkdown = ({ children }: { children: string }) => (
 	<div className="prose prose-sm dark:prose-invert max-w-none wrap-break-word text-sm text-foreground prose-p:my-1.5 prose-ul:my-1.5 prose-ol:my-1.5 prose-li:my-0.5 prose-pre:my-2 prose-pre:bg-muted prose-pre:text-foreground prose-code:before:content-none prose-code:after:content-none">
-		<ReactMarkdown>{htmlToMarkdown(children)}</ReactMarkdown>
+		<Markdown>{htmlToMarkdown(children)}</Markdown>
 	</div>
 );

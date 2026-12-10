@@ -1,5 +1,5 @@
-import ReactMarkdown from "react-markdown";
 import { CodeEditor } from "~/components/shared/code-editor";
+import { Markdown } from "~/components/shared/markdown";
 import type { StepProps } from "./step-two";
 
 export const StepThree = ({ templateInfo }: StepProps) => {
@@ -17,9 +17,9 @@ export const StepThree = ({ templateInfo }: StepProps) => {
 						</div>
 						<div>
 							<h3 className="text-sm font-semibold">Description</h3>
-							<ReactMarkdown className="text-sm text-muted-foreground">
+							<Markdown className="text-sm text-muted-foreground">
 								{templateInfo?.details?.description}
-							</ReactMarkdown>
+							</Markdown>
 						</div>
 						<div>
 							<h3 className="text-md font-semibold">Server</h3>

@@ -1,7 +1,8 @@
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import posthog from "posthog-js";
-import { useEffect } from "react";
+import type { PostHog } from "posthog-js";
+import { useEffect, useState } from "react";
 import { GTM_ID, pushToDataLayer } from "~/lib/analytics";
+import { loadedPostHog, loadPostHog } from "~/lib/posthog";
 import { api } from "~/utils/api";
 
 /**
@@ -79,35 +80,47 @@ const PostHogTracking = () => {
 		{ enabled: !!config && isDashboard },
 	);
 
+	const [posthog, setPostHog] = useState<PostHog>();
 	useEffect(() => {
-		if (!config || posthog.__loaded) {
+		if (!config) {
 			return;
 		}
-		posthog.init(config.key, {
-			api_host: config.host,
-			defaults: "2025-05-24",
-			person_profiles: "identified_only",
-			tracing_headers: [window.location.hostname],
-			// Replay only runs for trial / no-plan users, started below once billing status is known.
-			disable_session_recording: true,
-			session_recording: {
-				maskAllInputs: true,
-				// Editors, terminals and log viewers render env vars, compose files and secrets as plain text.
-				maskTextSelector: ".cm-editor, .xterm, pre, code",
-			},
+		let cancelled = false;
+		void loadPostHog().then((posthog) => {
+			if (!posthog.__loaded) {
+				posthog.init(config.key, {
+					api_host: config.host,
+					defaults: "2025-05-24",
+					person_profiles: "identified_only",
+					tracing_headers: [window.location.hostname],
+					// Replay only runs for trial / no-plan users, started below once billing status is known.
+					disable_session_recording: true,
+					session_recording: {
+						maskAllInputs: true,
+						// Editors, terminals and log viewers render env vars, compose files and secrets as plain text.
+						maskTextSelector: ".cm-editor, .xterm, pre, code",
+					},
+				});
+			}
+			if (!cancelled) {
+				setPostHog(posthog);
+			}
 		});
+		return () => {
+			cancelled = true;
+		};
 	}, [config]);
 
 	const userId = member?.user.id;
 	const email = member?.user.email;
 	const organizationId = member?.organizationId;
 	useEffect(() => {
-		if (!config || !userId || !organizationId) {
+		if (!posthog || !userId || !organizationId) {
 			return;
 		}
 		posthog.identify(userId, { email });
 		posthog.group("organization", organizationId);
-	}, [config, userId, email, organizationId]);
+	}, [posthog, userId, email, organizationId]);
 
 	const utils = api.useUtils();
 	useEffect(() => {
@@ -124,7 +137,7 @@ const PostHogTracking = () => {
 		!billingStatus.isEnterpriseCloud &&
 		(billingStatus.isOnTrial || !billingStatus.hasActiveAccess);
 	useEffect(() => {
-		if (!config || !posthog.__loaded) {
+		if (!posthog) {
 			return;
 		}
 		if (shouldRecord) {
@@ -132,13 +145,14 @@ const PostHogTracking = () => {
 		} else {
 			posthog.stopSessionRecording();
 		}
-	}, [config, shouldRecord]);
+	}, [posthog, shouldRecord]);
 
 	return null;
 };
 
 export const resetPostHog = () => {
-	if (posthog.__loaded) {
+	const posthog = loadedPostHog();
+	if (posthog) {
 		posthog.stopSessionRecording();
 		posthog.reset();
 	}

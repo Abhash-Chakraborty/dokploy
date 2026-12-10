@@ -1,9 +1,9 @@
 import { Bot, PlusCircle, Trash2 } from "lucide-react";
 import { useEffect } from "react";
-import ReactMarkdown from "react-markdown";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
+import { Markdown } from "~/components/shared/markdown";
 import {
 	Accordion,
 	AccordionContent,
@@ -255,9 +255,9 @@ export const StepTwo = ({ templateInfo, setTemplateInfo }: StepProps) => {
 										<AccordionTrigger>Description</AccordionTrigger>
 										<AccordionContent>
 											<ScrollArea className="w-full rounded-md p-4 bg-muted/40">
-												<ReactMarkdown className="text-muted-foreground text-sm">
+												<Markdown className="text-muted-foreground text-sm">
 													{selectedVariant?.description}
-												</ReactMarkdown>
+												</Markdown>
 											</ScrollArea>
 										</AccordionContent>
 									</AccordionItem>

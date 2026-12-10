@@ -1,8 +1,7 @@
-import {
-	type Completion,
-	type CompletionContext,
-	type CompletionResult,
-	startCompletion,
+import type {
+	Completion,
+	CompletionContext,
+	CompletionResult,
 } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
 import { useCallback } from "react";
@@ -34,7 +33,11 @@ const applyAndContinue = (
 		changes: { from, to, insert: completion.label },
 		selection: { anchor: from + completion.label.length },
 	});
-	startCompletion(view);
+	// Only reached from a live editor, so this resolves from the already loaded CodeMirror chunk;
+	// a static import would pull CodeMirror into every page that offers env completion.
+	void import("@codemirror/autocomplete").then(({ startCompletion }) =>
+		startCompletion(view),
+	);
 };
 
 const applyAndClose = (

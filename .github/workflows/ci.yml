@@ -52,6 +52,20 @@ jobs:
             exit 1
           fi
 
+  # The image builds the musl capture binary too, so this only covers tests and the host build.
+  preview-tool:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/preview-tool
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/preview-tool
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+
   # DB-backed tests (role-binding engine, migrations) against a throwaway
   # Postgres service container.
   integration:

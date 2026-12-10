@@ -1,4 +1,4 @@
-import Markdown from "react-markdown";
+import { Markdown } from "~/components/shared/markdown";
 import { Badge } from "~/components/ui/badge";
 
 // The personal license text (LICENSE_ABHASH_PERSONAL.md) rendered inline so it
