@@ -8,10 +8,12 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -77,35 +79,27 @@ export const ShowVolumeBackups = ({
 	};
 
 	return (
-		<Card className="bg-background h-full min-h-[50vh]">
-			<CardHeader className="flex flex-row items-center flex-wrap gap-4 justify-between">
-				<div className="flex flex-col gap-1">
-					<CardTitle className="text-xl">Volume Backups</CardTitle>
-					<CardDescription>
-						Schedule volume backups to run automatically at specified intervals
-					</CardDescription>
-				</div>
-				<div className="flex items-center gap-2 flex-wrap">
-					{volumeBackups && volumeBackups.length > 0 && (
-						<>
-							<HandleVolumeBackups id={id} volumeBackupType={type} />
-							<div className="flex items-center gap-2">
-								<RestoreVolumeBackups id={id} type={type} serverId={serverId} />
-							</div>
-						</>
-					)}
-				</div>
+		<Card>
+			<CardHeader>
+				<CardTitle>Volume backups</CardTitle>
+				<CardDescription>
+					Back up Docker volumes on a cron schedule.
+				</CardDescription>
+				{volumeBackups && volumeBackups.length > 0 && (
+					<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
+						<HandleVolumeBackups id={id} volumeBackupType={type} />
+						<RestoreVolumeBackups id={id} type={type} serverId={serverId} />
+					</CardAction>
+				)}
 			</CardHeader>
 			<CardContent>
 				{isLoadingVolumeBackups ? (
-					<div className="flex gap-4 w-full items-center justify-center text-center mx-auto min-h-[45vh]">
-						<Loader2 className="size-4 text-muted-foreground/70 transition-colors animate-spin self-center" />
-						<span className="text-sm text-muted-foreground/70">
-							Loading volume backups...
-						</span>
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading volume backups...
 					</div>
 				) : volumeBackups && volumeBackups.length > 0 ? (
-					<div className="grid xl:grid-cols-2 gap-4 grid-cols-1 h-full">
+					<div className="flex flex-col divide-y divide-border/70">
 						{volumeBackups.map((volumeBackup) => {
 							const serverId =
 								volumeBackup.application?.serverId ||
@@ -118,11 +112,11 @@ export const ShowVolumeBackups = ({
 							return (
 								<div
 									key={volumeBackup.volumeBackupId}
-									className="flex flex-col sm:flex-row sm:items-center flex-wrap sm:flex-nowrap gap-y-2 justify-between transition-colors bg-muted/50 w-full py-3 border-b border-border/60 last:border-b-0"
+									className="flex w-full flex-col flex-wrap justify-between gap-x-4 gap-y-2 py-3 first:pt-0 sm:flex-row sm:flex-nowrap sm:items-center"
 								>
 									<div className="flex items-start gap-3 w-full sm:w-auto">
-										<div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/5">
-											<DatabaseBackup className="size-4 text-primary/70" />
+										<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+											<DatabaseBackup className="size-4 text-muted-foreground" />
 										</div>
 										<div className="space-y-1.5 w-full sm:w-auto">
 											<div className="flex items-center gap-2">
@@ -148,14 +142,18 @@ export const ShowVolumeBackups = ({
 											</div>
 										</div>
 									</div>
-									<div className="flex items-center gap-1.5 mt-2 sm:mt-0 sm:ml-3">
+									<div className="flex items-center gap-1">
 										<ShowDeploymentsModal
 											id={volumeBackup.volumeBackupId}
 											type="volumeBackup"
 											serverId={serverId || undefined}
 										>
-											<Button variant="ghost" size="icon">
-												<ClipboardList className="size-4 transition-colors" />
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label="Run history"
+											>
+												<ClipboardList className="size-4" />
 											</Button>
 										</ShowDeploymentsModal>
 										<TooltipProvider delayDuration={0}>
@@ -165,6 +163,7 @@ export const ShowVolumeBackups = ({
 														type="button"
 														variant="ghost"
 														size="icon"
+														aria-label="Run backup now"
 														disabled={runningBackups.has(
 															volumeBackup.volumeBackupId,
 														)}
@@ -179,9 +178,7 @@ export const ShowVolumeBackups = ({
 														)}
 													</Button>
 												</TooltipTrigger>
-												<TooltipContent>
-													Run Manual Volume Backup
-												</TooltipContent>
+												<TooltipContent>Run backup now</TooltipContent>
 											</Tooltip>
 										</TooltipProvider>
 										<HandleVolumeBackups
@@ -190,7 +187,7 @@ export const ShowVolumeBackups = ({
 											volumeBackupType={type}
 										/>
 										<DialogAction
-											title="Delete Volume Backup"
+											title="Delete volume backup"
 											description="Are you sure you want to delete this volume backup?"
 											type="destructive"
 											onClick={async () => {
@@ -212,10 +209,11 @@ export const ShowVolumeBackups = ({
 											<Button
 												variant="ghost"
 												size="icon"
-												className="group hover:bg-red-500/10"
+												className="hover:text-destructive"
+												aria-label="Delete volume backup"
 												isLoading={isDeleting}
 											>
-												<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+												<Trash2 className="size-4" />
 											</Button>
 										</DialogAction>
 									</div>
@@ -224,19 +222,17 @@ export const ShowVolumeBackups = ({
 						})}
 					</div>
 				) : (
-					<div className="flex flex-col gap-2 items-center justify-center py-12 rounded-lg">
-						<DatabaseBackup className="size-8 mb-4 text-muted-foreground" />
-						<p className="text-lg font-medium text-muted-foreground">
-							No volume backups
-						</p>
-						<p className="text-sm text-muted-foreground mt-1">
-							Create your first volume backup to automate your workflows
-						</p>
-						<div className="flex flex-wrap items-center justify-center gap-2">
-							<HandleVolumeBackups id={id} volumeBackupType={type} />
-							<RestoreVolumeBackups id={id} type={type} serverId={serverId} />
-						</div>
-					</div>
+					<EmptyState
+						icon={DatabaseBackup}
+						title="No volume backups"
+						description="Back up a volume on a schedule, or restore one from an earlier backup."
+						action={
+							<>
+								<HandleVolumeBackups id={id} volumeBackupType={type} />
+								<RestoreVolumeBackups id={id} type={type} serverId={serverId} />
+							</>
+						}
+					/>
 				)}
 			</CardContent>
 		</Card>

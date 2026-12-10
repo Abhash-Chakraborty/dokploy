@@ -13,13 +13,5 @@ export const Route = createFileRoute("/dashboard/settings/middlewares")({
 		await context.trpc.middlewares.list.prefetch();
 	},
 	head: ({ matches }) => pageTitle(matches, "Middlewares"),
-	component: Page,
+	component: MiddlewaresPage,
 });
-
-function Page() {
-	return (
-		<div className="flex w-full flex-col gap-4">
-			<MiddlewaresPage />
-		</div>
-	);
-}

@@ -43,9 +43,9 @@ export const NodeSection = ({
 			open={isExpanded}
 			onOpenChange={() => onToggleNode(group.nodeName)}
 		>
-			<Card className="bg-background">
+			<Card className="overflow-hidden rounded-lg border border-border">
 				<CollapsibleTrigger asChild>
-					<CardHeader className="cursor-pointer hover:bg-muted/50 transition-colors rounded-t-lg">
+					<CardHeader className="cursor-pointer px-4 py-3 transition-colors hover:bg-muted/50">
 						<div className="flex items-center justify-between">
 							<div className="flex items-center gap-3">
 								{isExpanded ? (
@@ -59,7 +59,7 @@ export const NodeSection = ({
 										<span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-destructive" />
 									)}
 								</div>
-								<CardTitle className="text-base">{group.nodeName}</CardTitle>
+								<CardTitle className="text-sm">{group.nodeName}</CardTitle>
 								{group.nodeStatus && (
 									<Badge
 										variant={
@@ -84,10 +84,10 @@ export const NodeSection = ({
 										{group.nodeStatus?.Availability}
 									</Badge>
 								) : runningCount === group.containers.length ? (
-									<Badge variant="default">All Running</Badge>
+									<Badge variant="default">All running</Badge>
 								) : (
 									<Badge variant="orange">
-										{runningCount}/{group.containers.length} Running
+										{runningCount}/{group.containers.length} running
 									</Badge>
 								)}
 							</div>
@@ -95,7 +95,7 @@ export const NodeSection = ({
 					</CardHeader>
 				</CollapsibleTrigger>
 				<CollapsibleContent>
-					<CardContent className="pt-0">
+					<CardContent className="border-t border-border">
 						<Table>
 							<TableHeader>
 								<TableRow>

@@ -22,11 +22,11 @@
 
 @theme {
 	--font-sans:
-		var(--font-inter), ui-sans-serif, system-ui, sans-serif,
+		var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif,
 		"Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 	--font-mono:
 		var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-	--font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	--font-heading: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 
 	--breakpoint-3xl: 1920px;
 

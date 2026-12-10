@@ -323,16 +323,16 @@ export const RestoreBackup = ({
 			<DialogTrigger asChild>
 				{trigger ?? (
 					<Button variant="outline">
-						<RotateCcw className="mr-2 size-4" />
-						Restore Backup
+						<RotateCcw className="size-4" />
+						Restore backup
 					</Button>
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle className="flex items-center">
-						<RotateCcw className="mr-2 size-4" />
-						Restore Backup
+						<RotateCcw className="size-4" />
+						Restore backup
 					</DialogTitle>
 					<DialogDescription>
 						Select a destination and search for backup files

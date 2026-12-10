@@ -57,14 +57,14 @@ export const ContainerRow = ({ container, stat }: ContainerRowProps) => {
 					stateBadge
 				)}
 			</TableCell>
-			<TableCell className="text-right">
+			<TableCell className="text-right tabular-nums">
 				{stat ? (
 					<span className="text-sm font-medium">{formatCpu(stat.CPUPerc)}</span>
 				) : (
 					<span className="text-xs text-muted-foreground">--</span>
 				)}
 			</TableCell>
-			<TableCell className="text-right">
+			<TableCell className="text-right tabular-nums">
 				{stat ? (
 					<span className="text-sm font-medium">
 						{formatMemUsage(stat.MemUsage)}
@@ -73,7 +73,7 @@ export const ContainerRow = ({ container, stat }: ContainerRowProps) => {
 					<span className="text-xs text-muted-foreground">--</span>
 				)}
 			</TableCell>
-			<TableCell className="text-right">
+			<TableCell className="text-right tabular-nums">
 				{stat ? (
 					<div className="flex items-center justify-end gap-1.5">
 						<HardDrive className="h-3 w-3 text-muted-foreground" />
@@ -83,7 +83,7 @@ export const ContainerRow = ({ container, stat }: ContainerRowProps) => {
 					<span className="text-xs text-muted-foreground">--</span>
 				)}
 			</TableCell>
-			<TableCell className="text-right">
+			<TableCell className="text-right tabular-nums">
 				{stat ? (
 					<div className="flex items-center justify-end gap-1.5">
 						<Network className="h-3 w-3 text-muted-foreground" />

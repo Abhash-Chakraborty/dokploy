@@ -1,5 +1,6 @@
 import { Download, ExternalLink, FileText, Loader2 } from "lucide-react";
 import type Stripe from "stripe";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -58,23 +59,23 @@ export const ShowInvoices = () => {
 	return (
 		<div className="space-y-4">
 			{isPending ? (
-				<div className="flex items-center justify-center min-h-[20vh]">
-					<span className="text-base text-muted-foreground flex flex-row gap-3 items-center">
-						Loading invoices...
-						<Loader2 className="animate-spin" />
-					</span>
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading invoices…
 				</div>
 			) : invoices && invoices.length > 0 ? (
-				<div className="rounded-md bg-muted/40">
-					<Table>
+				<div>
+					<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
 						<TableHeader>
 							<TableRow>
 								<TableHead>Invoice</TableHead>
 								<TableHead>Date</TableHead>
-								<TableHead>Due Date</TableHead>
-								<TableHead>Amount</TableHead>
+								<TableHead>Due date</TableHead>
+								<TableHead className="text-right">Amount</TableHead>
 								<TableHead>Status</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
+								<TableHead className="text-right">
+									<span className="sr-only">Actions</span>
+								</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -85,7 +86,7 @@ export const ShowInvoices = () => {
 									</TableCell>
 									<TableCell>{formatDate(invoice.created)}</TableCell>
 									<TableCell>{formatDate(invoice.dueDate)}</TableCell>
-									<TableCell>
+									<TableCell className="text-right tabular-nums">
 										{formatAmount(invoice.amountDue, invoice.currency)}
 									</TableCell>
 									<TableCell>{getStatusBadge(invoice.status)}</TableCell>
@@ -93,8 +94,9 @@ export const ShowInvoices = () => {
 										<div className="flex justify-end gap-2">
 											{invoice.hostedInvoiceUrl && (
 												<Button
-													variant="outline"
-													size="sm"
+													aria-label="Open invoice"
+													variant="ghost"
+													size="icon"
 													onClick={() =>
 														window.open(
 															invoice.hostedInvoiceUrl || "",
@@ -107,8 +109,9 @@ export const ShowInvoices = () => {
 											)}
 											{invoice.invoicePdf && (
 												<Button
-													variant="outline"
-													size="sm"
+													aria-label="Download PDF"
+													variant="ghost"
+													size="icon"
 													onClick={() =>
 														window.open(invoice.invoicePdf || "", "_blank")
 													}
@@ -124,13 +127,11 @@ export const ShowInvoices = () => {
 					</Table>
 				</div>
 			) : (
-				<div className="flex flex-col items-center justify-center min-h-[20vh] gap-2">
-					<FileText className="size-12 text-muted-foreground" />
-					<p className="text-base text-muted-foreground">No invoices found</p>
-					<p className="text-sm text-muted-foreground">
-						Your invoices will appear here once you have a subscription
-					</p>
-				</div>
+				<EmptyState
+					icon={FileText}
+					title="No invoices yet"
+					description="Invoices appear here once you have a subscription."
+				/>
 			)}
 		</div>
 	);

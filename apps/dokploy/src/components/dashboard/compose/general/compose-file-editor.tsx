@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { CodeEditor } from "~/components/shared/code-editor";
+import { FormActions } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Form,
@@ -109,19 +110,17 @@ export const ComposeFileEditor = ({ composeId }: Props) => {
 
 	return (
 		<>
-			<div className="w-full flex flex-col gap-4 ">
-				<div className="flex items-center justify-between">
-					<div>
-						<h3 className="text-lg font-medium">Compose File</h3>
-						<p className="text-sm text-muted-foreground">
-							Configure your Docker Compose file for this service.
-							{hasUnsavedChanges && (
-								<span className="text-yellow-500 ml-2">
-									(You have unsaved changes)
-								</span>
-							)}
-						</p>
-					</div>
+			<div className="flex w-full flex-col gap-3">
+				<div className="flex flex-col gap-0.5">
+					<h3 className="text-sm font-medium">Compose file</h3>
+					<p className="text-[13px] text-muted-foreground">
+						The Docker Compose file this service runs.
+						{hasUnsavedChanges && (
+							<span className="ml-2 font-medium text-foreground">
+								Unsaved changes
+							</span>
+						)}
+					</p>
 				</div>
 				<Form {...form}>
 					<form
@@ -164,19 +163,17 @@ services:
 						/>
 					</form>
 				</Form>
-				<div className="flex justify-between flex-col lg:flex-row gap-2">
-					<div className="w-full flex flex-col lg:flex-row gap-4 items-end" />
-					{canUpdate && (
+				{canUpdate && (
+					<FormActions className="pt-0">
 						<Button
 							type="submit"
 							form="hook-form-save-compose-file"
 							isLoading={isPending}
-							className="lg:w-fit w-full"
 						>
 							Save
 						</Button>
-					)}
-				</div>
+					</FormActions>
+				)}
 			</div>
 		</>
 	);

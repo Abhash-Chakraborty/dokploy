@@ -46,7 +46,7 @@ export const ExposedPortsTab = ({ serverId }: Props) => {
 	return (
 		<div className="flex flex-col gap-4">
 			<SectionHeader
-				title="Exposed Ports"
+				title="Exposed ports"
 				description="Ports listening on a public interface of this server."
 				onRefresh={() => refetch()}
 				isRefreshing={isRefetching}

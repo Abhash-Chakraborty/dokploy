@@ -174,18 +174,18 @@ export const SaveBitbucketProviderCompose = ({ composeId }: Props) => {
 			<Form {...form}>
 				<form
 					onSubmit={form.handleSubmit(onSubmit)}
-					className="grid w-full gap-4 py-3"
+					className="grid w-full gap-4"
 				>
 					{error && (
 						<AlertBlock type="error">Repositories: {error.message}</AlertBlock>
 					)}
-					<div className="grid md:grid-cols-2 gap-4">
+					<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
 						<FormField
 							control={form.control}
 							name="bitbucketId"
 							render={({ field }) => (
 								<FormItem className="md:col-span-2 flex flex-col">
-									<FormLabel>Bitbucket Account</FormLabel>
+									<FormLabel>Bitbucket account</FormLabel>
 									<Select
 										onValueChange={(value) => {
 											if (!value) {
@@ -203,7 +203,7 @@ export const SaveBitbucketProviderCompose = ({ composeId }: Props) => {
 									>
 										<FormControl>
 											<SelectTrigger>
-												<SelectValue placeholder="Select a Bitbucket Account" />
+												<SelectValue placeholder="Select a Bitbucket account" />
 											</SelectTrigger>
 										</FormControl>
 										<SelectContent>
@@ -413,7 +413,7 @@ export const SaveBitbucketProviderCompose = ({ composeId }: Props) => {
 							name="composePath"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Compose Path</FormLabel>
+									<FormLabel>Compose path</FormLabel>
 									<FormControl>
 										<Input placeholder="docker-compose.yml" {...field} />
 									</FormControl>
@@ -428,7 +428,7 @@ export const SaveBitbucketProviderCompose = ({ composeId }: Props) => {
 							render={({ field }) => (
 								<FormItem className="md:col-span-2">
 									<div className="flex items-center gap-2">
-										<FormLabel>Watch Paths</FormLabel>
+										<FormLabel>Watch paths</FormLabel>
 										<TooltipProvider>
 											<Tooltip>
 												<TooltipTrigger type="button">
@@ -515,12 +515,12 @@ export const SaveBitbucketProviderCompose = ({ composeId }: Props) => {
 											onCheckedChange={field.onChange}
 										/>
 									</FormControl>
-									<FormLabel>Enable Submodules</FormLabel>
+									<FormLabel>Enable submodules</FormLabel>
 								</FormItem>
 							)}
 						/>
 					</div>
-					<div className="flex w-full justify-end">
+					<div className="flex flex-wrap items-center gap-2 pt-2">
 						<Button
 							isLoading={isSavingBitbucketProvider}
 							type="submit"

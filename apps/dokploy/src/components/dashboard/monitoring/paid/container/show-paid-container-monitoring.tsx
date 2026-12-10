@@ -1,6 +1,7 @@
-import { Cpu, HardDrive, Loader2, MemoryStick, Network } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Card } from "~/components/ui/card";
+import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
+import { EmptyState, KeyValue, KeyValueList } from "~/components/shared/layout";
 import {
 	Select,
 	SelectContent,
@@ -104,150 +105,109 @@ export const ContainerPaidMonitoring = ({ appName, baseUrl, token }: Props) => {
 
 	if (isLoading) {
 		return (
-			<div className="flex h-[400px] w-full items-center justify-center">
-				<Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+			<div className="flex h-[400px] w-full items-center justify-center rounded-lg border border-border">
+				<Loader2 className="size-6 animate-spin text-muted-foreground" />
 			</div>
 		);
 	}
 
 	if (queryError) {
 		return (
-			<div className="mt-5 flex min-h-[55vh] w-full items-center justify-center p-4">
-				<div className="max-w-xl text-center">
-					<p className="mb-2 text-base font-medium leading-none text-muted-foreground">
-						Error fetching metrics for{" "}
-						<strong className="text-primary">{appName}</strong>
-					</p>
-					<p className="whitespace-pre-line text-sm text-destructive">
-						{queryError instanceof Error
-							? queryError.message
-							: "Failed to fetch metrics, Please check your monitoring Instance is Configured correctly."}
-					</p>
-					<p className="text-sm text-muted-foreground">URL: {baseUrl}</p>
-				</div>
-			</div>
+			<EmptyState
+				icon={TriangleAlert}
+				title={
+					<>
+						Couldn't fetch metrics for{" "}
+						<span className="font-mono">{appName}</span>
+					</>
+				}
+				description={
+					<span className="flex flex-col gap-1">
+						<span className="whitespace-pre-line text-destructive">
+							{queryError instanceof Error
+								? queryError.message
+								: "Failed to fetch metrics. Check that your monitoring instance is configured correctly."}
+						</span>
+						<span className="break-all">URL: {baseUrl}</span>
+					</span>
+				}
+			/>
 		);
 	}
 
 	return (
 		<>
-			<div className="flex items-center justify-between flex-wrap	 gap-2">
-				<h2 className="text-2xl font-bold tracking-tight">
-					Container Monitoring
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+				<h2 className="text-base leading-6 font-semibold tracking-tight">
+					Container monitoring
 				</h2>
-				<div className="flex items-center gap-4 flex-wrap">
-					<div>
-						<span className="text-sm text-muted-foreground">Data points:</span>
-						<Select
-							value={dataPoints}
-							onValueChange={(value: keyof typeof DATA_POINTS_OPTIONS) =>
-								setDataPoints(value)
-							}
-						>
-							<SelectTrigger className="w-[180px]">
-								<SelectValue placeholder="Select points" />
-							</SelectTrigger>
-							<SelectContent>
-								{Object.entries(DATA_POINTS_OPTIONS).map(([value, label]) => (
-									<SelectItem key={value} value={value}>
-										{label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-
-					<div>
-						<span className="text-sm text-muted-foreground">
-							Refresh interval:
-						</span>
-						<Select
-							value={refreshInterval}
-							onValueChange={(value: keyof typeof REFRESH_INTERVALS) =>
-								setRefreshInterval(value)
-							}
-						>
-							<SelectTrigger className="w-[180px]">
-								<SelectValue placeholder="Select interval" />
-							</SelectTrigger>
-							<SelectContent>
-								{Object.entries(REFRESH_INTERVALS).map(([value, label]) => (
-									<SelectItem key={value} value={value}>
-										{label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
+				<div className="flex flex-wrap items-center gap-2">
+					<Select
+						value={dataPoints}
+						onValueChange={(value: keyof typeof DATA_POINTS_OPTIONS) =>
+							setDataPoints(value)
+						}
+					>
+						<SelectTrigger className="w-36" aria-label="Data points">
+							<SelectValue placeholder="Select points" />
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(DATA_POINTS_OPTIONS).map(([value, label]) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<Select
+						value={refreshInterval}
+						onValueChange={(value: keyof typeof REFRESH_INTERVALS) =>
+							setRefreshInterval(value)
+						}
+					>
+						<SelectTrigger className="w-40" aria-label="Refresh interval">
+							<SelectValue placeholder="Select interval" />
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(REFRESH_INTERVALS).map(([value, label]) => (
+								<SelectItem key={value} value={value}>
+									Every {label.toLowerCase()}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				</div>
 			</div>
 
-			{/* Stats Cards */}
-			<div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<Cpu className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">CPU Usage</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">{metrics.CPU}%</p>
-				</Card>
+			<StatStrip>
+				<Stat label="CPU" value={`${metrics.CPU}%`} />
+				<Stat
+					label="Memory"
+					value={`${metrics?.Memory?.percentage}%`}
+					caption={`${metrics?.Memory?.used} ${metrics?.Memory?.unit} of ${metrics?.Memory?.total} ${metrics?.Memory?.unit}`}
+				/>
+				<Stat
+					label="Network in"
+					value={`${metrics?.Network?.input} ${metrics?.Network?.inputUnit}`}
+					caption={`Out ${metrics?.Network?.output} ${metrics?.Network?.outputUnit}`}
+				/>
+				<Stat
+					label="Block read"
+					value={`${metrics?.BlockIO?.read} ${metrics?.BlockIO?.readUnit}`}
+					caption={`Write ${metrics?.BlockIO?.write} ${metrics?.BlockIO?.writeUnit}`}
+				/>
+			</StatStrip>
 
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<MemoryStick className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">Memory Usage</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">
-						{metrics?.Memory?.percentage}%
-					</p>
-					<p className="mt-1 text-sm text-muted-foreground">
-						{metrics?.Memory?.used} {metrics?.Memory?.unit} /{" "}
-						{metrics?.Memory?.total} {metrics?.Memory?.unit}
-					</p>
-				</Card>
+			<KeyValueList>
+				<KeyValue label="Container ID">
+					<span className="truncate font-mono text-[13px]">{metrics.ID}</span>
+				</KeyValue>
+				<KeyValue label="Name">
+					<span className="truncate">{metrics.Name}</span>
+				</KeyValue>
+			</KeyValueList>
 
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<Network className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">Network I/O</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">
-						{metrics?.Network?.input} {metrics?.Network?.inputUnit} /{" "}
-						{metrics?.Network?.output} {metrics?.Network?.outputUnit}
-					</p>
-				</Card>
-
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<HardDrive className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">Block I/O</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">
-						{metrics?.BlockIO?.read} {metrics?.BlockIO?.readUnit} /{" "}
-						{metrics?.BlockIO?.write} {metrics?.BlockIO?.writeUnit}
-					</p>
-				</Card>
-			</div>
-
-			{/* Container Information */}
-			<Card className="p-6 bg-transparent">
-				<h3 className="text-lg font-medium mb-4">Container Information</h3>
-				<div className="grid gap-4 md:grid-cols-2">
-					<div>
-						<h4 className="text-sm font-medium text-muted-foreground">
-							Container ID
-						</h4>
-						<p className="mt-1">{metrics.ID}</p>
-					</div>
-					<div>
-						<h4 className="text-sm font-medium text-muted-foreground">Name</h4>
-						<p className="mt-1 truncate">{metrics.Name}</p>
-					</div>
-				</div>
-			</Card>
-
-			{/* Charts Grid */}
-			<div className="grid gap-4 grid-cols-1 md:grid-cols-1 xl:grid-cols-2">
+			<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
 				<ContainerCPUChart data={historicalData} />
 				<ContainerMemoryChart data={historicalData} />
 				<ContainerBlockChart data={historicalData} />

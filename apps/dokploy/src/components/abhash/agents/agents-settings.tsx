@@ -3,7 +3,8 @@ import { Bot, Check, Copy, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { PageHeader } from "~/components/shared/page-header";
+import { EmptyState, Section, SettingRow } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -223,13 +224,18 @@ const NewKey = ({ agent }: { agent: Agent }) => {
 								onChange={(e) => setPerMinute(e.target.value)}
 							/>
 						</div>
-						<div className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0">
-							<div>
-								<p className="text-sm font-medium">Read-only</p>
-								<p className="text-xs text-muted-foreground">Reads only.</p>
-							</div>
-							<Switch checked={readOnly} onCheckedChange={setReadOnly} />
-						</div>
+						<SettingRow
+							htmlFor="agent-key-read-only"
+							label="Read-only"
+							description="The key can read but never change anything."
+							control={
+								<Switch
+									id="agent-key-read-only"
+									checked={readOnly}
+									onCheckedChange={setReadOnly}
+								/>
+							}
+						/>
 						<div className="flex flex-col gap-1.5">
 							<Label>Human approval</Label>
 							<Select
@@ -311,14 +317,19 @@ const Approvals = () => {
 	const decide = api.agents.approvals.decide.useMutation();
 	if (!approvals?.length) return null;
 	return (
-		<div className="flex flex-col gap-2">
-			<h3 className="text-sm font-medium">Waiting for you</h3>
-			<ul className="divide-y divide-border/60">
+		<Section
+			title="Waiting for you"
+			description="Agent actions that need a person to approve them."
+		>
+			<ul className="divide-y divide-border/70 border-y border-border/70">
 				{approvals.map((approval) => (
-					<li key={approval.id} className="flex items-center gap-3 px-4 py-3">
+					<li
+						key={approval.id}
+						className="flex min-h-14 items-center gap-2 py-3"
+					>
 						<div className="min-w-0 flex-1">
 							<p className="truncate text-sm font-medium">{approval.summary}</p>
-							<p className="truncate text-xs text-muted-foreground">
+							<p className="truncate text-[13px] text-muted-foreground">
 								{approval.requester.name ?? approval.requester.type} ·{" "}
 								{approval.operation} ·{" "}
 								{formatDistanceToNow(new Date(approval.createdAt), {
@@ -359,7 +370,7 @@ const Approvals = () => {
 					</li>
 				))}
 			</ul>
-		</div>
+		</Section>
 	);
 };
 
@@ -371,7 +382,7 @@ export const AgentsSettings = () => {
 	const revoke = api.agents.revokeKey.useMutation();
 
 	return (
-		<section className="flex flex-col gap-4">
+		<PageContainer>
 			<PageHeader
 				title="Agents"
 				description="Service accounts with scoped keys. They never see secret values."
@@ -380,109 +391,118 @@ export const AgentsSettings = () => {
 
 			<Approvals />
 
-			<ul className="divide-y divide-border/60">
-				{agents?.length === 0 && (
-					<li className="py-6 text-sm text-muted-foreground">No agents yet.</li>
-				)}
-				{agents?.map((agent) => (
-					<li key={agent.id} className="flex flex-col gap-2 py-4">
-						<div className="flex flex-wrap items-center gap-3">
-							<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-								<Bot className="size-4" />
-							</span>
-							<div className="flex min-w-0 flex-col">
-								<span className="flex items-center gap-2">
-									<span className="font-medium">{agent.name}</span>
-									<Badge variant="secondary" className="text-[10px]">
-										{agent.role === "admin" ? "Admin" : "Member"}
-									</Badge>
-									{!agent.enabled && <Badge variant="orange">paused</Badge>}
+			{agents?.length === 0 ? (
+				<EmptyState
+					icon={Bot}
+					title="No agents yet"
+					description="Create an agent to give a script or an AI tool its own keys, with limits you set."
+				/>
+			) : (
+				<ul className="divide-y divide-border/70">
+					{agents?.map((agent) => (
+						<li key={agent.id} className="flex flex-col gap-3 py-4 first:pt-0">
+							<div className="flex flex-wrap items-center gap-3">
+								<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+									<Bot className="size-4" />
 								</span>
-								<span className="truncate text-xs text-muted-foreground">
-									{agent.description || "No description"}
-								</span>
-							</div>
-							<div className="ml-auto flex items-center gap-1">
-								<NewKey agent={agent} />
-								<AgentDialog agent={agent} />
-								<Button
-									variant="ghost"
-									size="sm"
-									onClick={async () => {
-										await update
-											.mutateAsync({ id: agent.id, enabled: !agent.enabled })
-											.then(async () => {
-												await utils.agents.list.invalidate();
-											})
-											.catch(fail);
-									}}
-								>
-									{agent.enabled ? "Pause" : "Resume"}
-								</Button>
-								<DialogAction
-									title={`Delete ${agent.name}?`}
-									description="Its keys stop working immediately."
-									type="destructive"
-									onClick={async () => {
-										await remove
-											.mutateAsync({ id: agent.id })
-											.then(async () => {
-												toast.success(`${agent.name} deleted`);
-												await utils.agents.list.invalidate();
-											})
-											.catch(fail);
-									}}
-								>
+								<div className="flex min-w-0 flex-1 flex-col">
+									<span className="flex items-center gap-2">
+										<span className="truncate font-medium">{agent.name}</span>
+										<Badge variant="secondary">
+											{agent.role === "admin" ? "Admin" : "Member"}
+										</Badge>
+										{!agent.enabled && <Badge variant="orange">paused</Badge>}
+									</span>
+									<span className="truncate text-[13px] text-muted-foreground">
+										{agent.description || "No description"}
+									</span>
+								</div>
+								<div className="flex items-center gap-1">
+									<NewKey agent={agent} />
 									<Button
 										variant="ghost"
-										size="icon"
-										className="size-8 text-muted-foreground hover:text-destructive"
-										aria-label={`Delete ${agent.name}`}
+										size="sm"
+										onClick={async () => {
+											await update
+												.mutateAsync({ id: agent.id, enabled: !agent.enabled })
+												.then(async () => {
+													await utils.agents.list.invalidate();
+												})
+												.catch(fail);
+										}}
 									>
-										<Trash2 className="size-4" />
+										{agent.enabled ? "Pause" : "Resume"}
 									</Button>
-								</DialogAction>
-							</div>
-						</div>
-						{agent.keys.length > 0 && (
-							<ul className="ml-11 flex flex-col gap-1 text-xs text-muted-foreground">
-								{agent.keys.map((key) => (
-									<li key={key.id} className="flex items-center gap-2">
-										<code>{key.start}…</code>
-										<span>{key.name}</span>
-										<span>
-											{key.rateLimitEnabled
-												? `${key.rateLimitMax}/min`
-												: "no rate limit"}
-										</span>
-										<span>
-											{key.lastRequest
-												? `last used ${formatDistanceToNow(new Date(key.lastRequest), { addSuffix: true })}`
-												: "never used"}
-										</span>
+									<AgentDialog agent={agent} />
+									<DialogAction
+										title={`Delete ${agent.name}?`}
+										description="Its keys stop working immediately."
+										type="destructive"
+										onClick={async () => {
+											await remove
+												.mutateAsync({ id: agent.id })
+												.then(async () => {
+													toast.success(`${agent.name} deleted`);
+													await utils.agents.list.invalidate();
+												})
+												.catch(fail);
+										}}
+									>
 										<Button
 											variant="ghost"
-											size="sm"
-											className="ml-auto h-6 text-destructive hover:text-destructive"
-											onClick={async () => {
-												await revoke
-													.mutateAsync({ agentId: agent.id, keyId: key.id })
-													.then(async () => {
-														toast.success("Key revoked");
-														await utils.agents.list.invalidate();
-													})
-													.catch(fail);
-											}}
+											size="icon"
+											className="size-8 text-muted-foreground hover:text-destructive"
+											aria-label={`Delete ${agent.name}`}
 										>
-											Revoke
+											<Trash2 className="size-4" />
 										</Button>
-									</li>
-								))}
-							</ul>
-						)}
-					</li>
-				))}
-			</ul>
-		</section>
+									</DialogAction>
+								</div>
+							</div>
+							{agent.keys.length > 0 && (
+								<ul className="ml-11 flex flex-col divide-y divide-border/50 text-xs text-muted-foreground">
+									{agent.keys.map((key) => (
+										<li
+											key={key.id}
+											className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-1.5 sm:grid-cols-[6rem_minmax(0,1fr)_7rem_10rem_auto]"
+										>
+											<code className="truncate font-mono">{key.start}…</code>
+											<span className="truncate text-foreground">
+												{key.name}
+											</span>
+											<span className="hidden sm:block">
+												{key.rateLimitEnabled
+													? `${key.rateLimitMax}/min`
+													: "no rate limit"}
+											</span>
+											<span className="hidden truncate sm:block">
+												{key.lastRequest
+													? `used ${formatDistanceToNow(new Date(key.lastRequest), { addSuffix: true })}`
+													: "never used"}
+											</span>
+											<Button
+												variant="danger"
+												size="xs"
+												onClick={async () => {
+													await revoke
+														.mutateAsync({ agentId: agent.id, keyId: key.id })
+														.then(async () => {
+															toast.success("Key revoked");
+															await utils.agents.list.invalidate();
+														})
+														.catch(fail);
+												}}
+											>
+												Revoke
+											</Button>
+										</li>
+									))}
+								</ul>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+		</PageContainer>
 	);
 };

@@ -6,6 +6,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -94,49 +95,49 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 	const health = replicas.data?.health;
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between gap-4">
-				<div>
-					<CardTitle className="text-xl flex items-center gap-2">
-						High Availability
-						{data &&
-							(data.enabled ? (
-								<Badge>Enabled</Badge>
-							) : (
-								<Badge variant="secondary">Disabled</Badge>
-							))}
-					</CardTitle>
-					<CardDescription>
-						Run at least 2 replicas spread across swarm nodes, with rolling
-						updates and automatic rollback. For stateless applications only.
-					</CardDescription>
-				</div>
-				{data &&
-					(data.enabled ? (
-						<Button
-							variant="secondary"
-							isLoading={isPending}
-							onClick={() => save(false, false)}
-						>
-							Disable
-						</Button>
-					) : (
-						<Button
-							isLoading={isPending}
-							disabled={!data.canEnable}
-							onClick={() => save(true, workersOnly)}
-						>
-							Enable
-						</Button>
-					))}
+		<Card>
+			<CardHeader>
+				<CardTitle className="flex items-center gap-2">
+					High availability
+					{data &&
+						(data.enabled ? (
+							<Badge>Enabled</Badge>
+						) : (
+							<Badge variant="secondary">Disabled</Badge>
+						))}
+				</CardTitle>
+				<CardDescription>
+					Run at least 2 replicas spread across swarm nodes, with rolling
+					updates and automatic rollback. For stateless applications only.
+				</CardDescription>
+				<CardAction>
+					{data &&
+						(data.enabled ? (
+							<Button
+								variant="secondary"
+								isLoading={isPending}
+								onClick={() => save(false, false)}
+							>
+								Disable
+							</Button>
+						) : (
+							<Button
+								isLoading={isPending}
+								disabled={!data.canEnable}
+								onClick={() => save(true, workersOnly)}
+							>
+								Enable
+							</Button>
+						))}
+				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
-				<div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-					<div className="flex flex-col gap-1">
+				<div className="flex max-w-3xl items-start justify-between gap-6">
+					<div className="flex flex-col gap-0.5">
 						<Label htmlFor="ha-workers-only">
 							Run replicas only on worker nodes
 						</Label>
-						<span className="text-sm text-muted-foreground">
+						<span className="text-[13px] text-muted-foreground">
 							All traffic enters through Traefik on the manager. Keeping
 							replicas off the manager leaves its CPU and network for routing.
 							Needs at least 2 workers.
@@ -168,10 +169,10 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 					<Loading label="Checking requirements..." />
 				)}
 				{data?.enabled && (
-					<div className="flex flex-col gap-3 rounded-lg border p-3">
+					<div className="flex max-w-3xl flex-col gap-3">
 						{health && replicas.data ? (
 							<>
-								<div className="flex items-center justify-between gap-2">
+								<div className="flex items-center gap-2">
 									<span className="text-sm font-medium">
 										{health.running}/{data.replicas} replicas running
 									</span>
@@ -185,7 +186,7 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 									{replicas.data.tasks.map((task, index) => (
 										<li
 											key={`${task.node}-${index}`}
-											className="flex justify-between"
+											className="grid grid-cols-[minmax(0,10rem)_1fr] gap-x-6"
 										>
 											<span>{task.node}</span>
 											<span>{task.state}</span>

@@ -6,10 +6,12 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
+import { FormActions } from "~/components/shared/layout";
 import { VaultImportDialog } from "~/components/shared/vault-import-dialog";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -159,23 +161,30 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 	}, [form, onSubmit, isPending]);
 
 	return (
-		<div className="flex w-full flex-col gap-5 ">
-			<Card className="bg-background">
-				<CardHeader className="flex flex-row w-full items-center justify-between">
-					<div>
-						<CardTitle className="text-xl">Environment Settings</CardTitle>
-						<CardDescription>
-							You can add environment variables to your resource.
-							{hasChanges && (
-								<span className="text-yellow-500 ml-2">
-									(You have unsaved changes)
-								</span>
-							)}
-						</CardDescription>
-					</div>
-
+		<Card>
+			<CardHeader>
+				<CardTitle>Environment variables</CardTitle>
+				<CardDescription>
+					Available to the service at runtime.
+					{hasChanges && (
+						<span className="ml-2 font-medium text-foreground">
+							Unsaved changes
+						</span>
+					)}
+				</CardDescription>
+				<CardAction className="flex items-center gap-2">
+					<VaultImportDialog
+						projectId={data?.environment?.projectId}
+						environmentId={data?.environment?.environmentId}
+						currentEnv={form.watch("environment") ?? ""}
+						onImport={(next) =>
+							form.setValue("environment", next, {
+								shouldDirty: true,
+							})
+						}
+					/>
 					<Toggle
-						aria-label="Toggle bold"
+						aria-label={isEnvVisible ? "Show values" : "Hide values"}
 						pressed={isEnvVisible}
 						onPressedChange={setIsEnvVisible}
 					>
@@ -185,107 +194,92 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 							<EyeIcon className="h-4 w-4 text-muted-foreground" />
 						)}
 					</Toggle>
-				</CardHeader>
-				<CardContent>
-					<Form {...form}>
-						<form
-							id="hook-form"
-							onSubmit={form.handleSubmit(onSubmit)}
-							className="w-full space-y-4"
-						>
-							<FormField
-								control={form.control}
-								name="environment"
-								render={({ field }) => (
-									<FormItem>
-										<div className="flex justify-end">
-											<VaultImportDialog
-												projectId={data?.environment?.projectId}
-												environmentId={data?.environment?.environmentId}
-												currentEnv={field.value ?? ""}
-												onImport={(next) =>
-													form.setValue("environment", next, {
-														shouldDirty: true,
-													})
-												}
-											/>
-										</div>
-										<FormControl className="">
-											<CodeEditor
-												style={
-													{
-														WebkitTextSecurity: isEnvVisible ? "disc" : null,
-													} as CSSProperties
-												}
-												language="properties"
-												completionSource={completionSource}
-												disabled={isEnvVisible}
-												className="font-mono"
-												wrapperClassName="compose-file-editor"
-												placeholder={`NODE_ENV=production
+				</CardAction>
+			</CardHeader>
+			<CardContent>
+				<Form {...form}>
+					<form
+						id="hook-form"
+						onSubmit={form.handleSubmit(onSubmit)}
+						className="w-full space-y-4"
+					>
+						<FormField
+							control={form.control}
+							name="environment"
+							render={({ field }) => (
+								<FormItem>
+									<FormControl className="">
+										<CodeEditor
+											style={
+												{
+													WebkitTextSecurity: isEnvVisible ? "disc" : null,
+												} as CSSProperties
+											}
+											language="properties"
+											completionSource={completionSource}
+											disabled={isEnvVisible}
+											className="font-mono"
+											wrapperClassName="compose-file-editor"
+											placeholder={`NODE_ENV=production
 PORT=3000
 														`}
-												{...field}
+											{...field}
+										/>
+									</FormControl>
+									<FormMessage />
+								</FormItem>
+							)}
+						/>
+
+						{showCreateEnvFileToggle && (
+							<FormField
+								control={form.control}
+								name="createEnvFile"
+								render={({ field }) => (
+									<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0">
+										<div className="space-y-0.5">
+											<FormLabel>Create .env file</FormLabel>
+											<FormDescription>
+												Writes an .env file next to the compose file on each
+												deploy. Turn it off to keep the repository's own .env;
+												the variables above are then ignored.
+											</FormDescription>
+										</div>
+										<FormControl>
+											<Switch
+												checked={field.value}
+												onCheckedChange={field.onChange}
+												disabled={!canWrite}
 											/>
 										</FormControl>
-										<FormMessage />
 									</FormItem>
 								)}
 							/>
+						)}
 
-							{showCreateEnvFileToggle && (
-								<FormField
-									control={form.control}
-									name="createEnvFile"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>Create Environment File</FormLabel>
-												<FormDescription>
-													When enabled, an .env file will be created in the same
-													directory as your compose file on every deploy.
-													Disable this to keep a repository-provided .env; the
-													variables above will then be ignored. Takes effect on
-													the next deploy.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-													disabled={!canWrite}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-							)}
-
-							{canWrite && (
-								<div className="flex flex-row justify-end gap-2">
-									{hasChanges && (
-										<Button
-											type="button"
-											variant="outline"
-											onClick={handleCancel}
-										>
-											Cancel
-										</Button>
-									)}
+						{canWrite && (
+							<FormActions className="pt-0">
+								<Button
+									isLoading={isPending}
+									type="submit"
+									disabled={!hasChanges}
+								>
+									Save
+								</Button>
+								{hasChanges && (
 									<Button
-										isLoading={isPending}
-										className="w-fit"
-										type="submit"
-										disabled={!hasChanges}
+										type="button"
+										variant="outline"
+										onClick={handleCancel}
 									>
-										Save
+										Cancel
 									</Button>
-								</div>
-							)}
-						</form>
-					</Form>
-				</CardContent>
-			</Card>
-		</div>
+								)}
+							</FormActions>
+						)}
+					</form>
+				</Form>
+			</CardContent>
+		</Card>
 	);
 };

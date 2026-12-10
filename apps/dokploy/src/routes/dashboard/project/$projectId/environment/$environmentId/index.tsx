@@ -3,6 +3,7 @@ import {
 	Ban,
 	Check,
 	CheckCircle2,
+	ChevronDown,
 	ChevronsUpDown,
 	CircuitBoard,
 	FolderInput,
@@ -12,9 +13,10 @@ import {
 	PlusIcon,
 	RefreshCw,
 	Search,
+	SearchX,
 	ServerIcon,
-	SquareTerminal,
 	Trash2,
+	Variable,
 	X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -42,14 +44,15 @@ import { AlertBlock } from "~/components/shared/alert-block";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { FocusShortcutInput } from "~/components/shared/focus-shortcut-input";
+import { EmptyState } from "~/components/shared/layout";
 import {
 	StatusPill,
 	storedState,
 	useLiveServices,
 } from "~/components/shared/live-status";
+import { PageHeader } from "~/components/shared/page-header";
 import { SERVICE_TYPE_OPTIONS } from "~/components/shared/service-type-icon";
 import { Button } from "~/components/ui/button";
-import { CardContent } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
 	Command,
@@ -749,729 +752,718 @@ function EnvironmentPage() {
 
 	if (isLoading) {
 		return (
-			<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[60vh]">
-				<span>Loading...</span>
-				<Loader2 className="animate-spin size-4" />
+			<div className="flex items-center gap-2 pt-4 text-[13px] text-muted-foreground">
+				<Loader2 className="size-4 animate-spin" />
+				Loading services…
 			</div>
 		);
 	}
 
 	if (!currentEnvironment) {
 		return (
-			<div className="flex flex-col items-center justify-center min-h-[60vh]">
-				<span className="text-lg font-medium text-muted-foreground">
-					Environment not found
-				</span>
-			</div>
+			<EmptyState
+				icon={FolderInput}
+				title="Environment not found"
+				description="It may have been deleted, or you don't have access to it."
+				className="mt-4"
+			/>
 		);
 	}
 
 	return (
 		<div>
 			<AdvanceBreadcrumb />
-			<div className="w-full">
-				<div className="flex w-full flex-col">
-					<div className="flex w-full flex-wrap items-center justify-between gap-4 pt-2 pb-5">
-						<div className="min-w-0 flex-[1_1_22rem] space-y-1">
-							<h1 className="flex min-w-0 items-center gap-2 text-xl font-semibold">
-								<FolderInput className="size-5 shrink-0 text-muted-foreground" />
-								<span className="truncate">
-									{currentEnvironment.project.name}
-								</span>
-								<AdvancedEnvironmentSelector
-									projectId={projectId}
-									currentEnvironmentId={environmentId}
-								/>
-								<EnvironmentVariables environmentId={environmentId}>
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										title="Environment variables"
+			<div className="flex w-full flex-col gap-6">
+				<PageHeader
+					title={currentEnvironment.project.name}
+					description={currentEnvironment.description || undefined}
+					actions={
+						<div className="flex flex-wrap items-center gap-2">
+							<AdvancedEnvironmentSelector
+								projectId={projectId}
+								currentEnvironmentId={environmentId}
+							/>
+							{(permissions?.projectEnvVars.read ||
+								permissions?.environmentEnvVars.read) && (
+								<DropdownMenu>
+									<DropdownMenuTrigger asChild>
+										<Button variant="outline">
+											<Variable className="size-4 text-muted-foreground" />
+											Variables
+											<ChevronDown className="size-4 text-muted-foreground" />
+										</Button>
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="end" className="w-60">
+										<ProjectEnvironment projectId={projectId} />
+										<EnvironmentVariables environmentId={environmentId} />
+									</DropdownMenuContent>
+								</DropdownMenu>
+							)}
+							{permissions?.service.create && (
+								<DropdownMenu>
+									<DropdownMenuTrigger asChild>
+										<Button>
+											<PlusIcon className="h-4 w-4" />
+											Create service
+										</Button>
+									</DropdownMenuTrigger>
+									<DropdownMenuContent
+										className="w-[200px] space-y-2"
+										align="end"
 									>
-										<SquareTerminal className="size-4 text-muted-foreground cursor-pointer" />
-									</Button>
-								</EnvironmentVariables>
-							</h1>
-							<p className="text-sm text-muted-foreground">
-								{currentEnvironment.description || "No description provided"}
-							</p>
-						</div>
-						<div className="flex flex-row gap-2 flex-wrap justify-between items-center">
-							<div className="flex flex-row gap-2 flex-wrap">
-								<ProjectEnvironment projectId={projectId}>
-									<Button variant="outline">Project Environment</Button>
-								</ProjectEnvironment>
-								{permissions?.service.create && (
-									<DropdownMenu>
-										<DropdownMenuTrigger asChild>
-											<Button>
-												<PlusIcon className="h-4 w-4" />
-												Create Service
-											</Button>
-										</DropdownMenuTrigger>
-										<DropdownMenuContent
-											className="w-[200px] space-y-2"
-											align="end"
-										>
-											<DropdownMenuLabel className="text-sm font-normal">
-												Actions
-											</DropdownMenuLabel>
-											<DropdownMenuSeparator />
-											<AddApplication
-												projectName={projectData?.name}
-												environmentId={environmentId}
-											/>
-											<AddDatabase
-												projectName={projectData?.name}
-												environmentId={environmentId}
-											/>
-											<AddCompose
-												projectName={projectData?.name}
-												environmentId={environmentId}
-											/>
-											<AddTemplate environmentId={environmentId} />
-											<AddAiAssistant
-												projectName={projectData?.name}
-												environmentId={environmentId}
-											/>
-											<AddImport
-												projectName={projectData?.name}
-												environmentId={environmentId}
-											/>
-										</DropdownMenuContent>
-									</DropdownMenu>
-								)}
-							</div>
-						</div>
-					</div>
-					<CardContent className="space-y-2 pt-5 pb-8 border-t gap-4 flex flex-col min-h-[60vh] px-0">
-						<>
-							<div className="flex flex-wrap items-center justify-between gap-3">
-								<div className="flex items-center gap-3">
-									<div className="flex items-center gap-2">
-										<Checkbox
-											checked={selectedServices.length > 0}
-											className={cn(
-												"data-[state=checked]:bg-primary",
-												selectedServices.length > 0 &&
-													selectedServices.length < filteredServices.length &&
-													"bg-primary/50",
-											)}
-											onCheckedChange={handleSelectAll}
+										<DropdownMenuLabel className="text-sm font-normal">
+											Actions
+										</DropdownMenuLabel>
+										<DropdownMenuSeparator />
+										<AddApplication
+											projectName={projectData?.name}
+											environmentId={environmentId}
 										/>
-										<span className="text-sm">
-											Select All{" "}
-											{selectedServices.length > 0 &&
-												`(${selectedServices.length}/${filteredServices.length})`}
-										</span>
-									</div>
-
-									<DropdownMenu
-										open={isDropdownOpen}
-										onOpenChange={setIsDropdownOpen}
+										<AddDatabase
+											projectName={projectData?.name}
+											environmentId={environmentId}
+										/>
+										<AddCompose
+											projectName={projectData?.name}
+											environmentId={environmentId}
+										/>
+										<AddTemplate environmentId={environmentId} />
+										<AddAiAssistant
+											projectName={projectData?.name}
+											environmentId={environmentId}
+										/>
+										<AddImport
+											projectName={projectData?.name}
+											environmentId={environmentId}
+										/>
+									</DropdownMenuContent>
+								</DropdownMenu>
+							)}
+						</div>
+					}
+				/>
+				<div className="flex flex-col gap-3">
+					<>
+						<div className="flex flex-wrap items-center gap-2">
+							<div className="relative w-full sm:w-72">
+								<FocusShortcutInput
+									placeholder="Filter services"
+									value={searchQuery}
+									onChange={(e) => setSearchQuery(e.target.value)}
+									className="pl-8"
+								/>
+								<Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+							</div>
+							<Select value={sortBy} onValueChange={setSortBy}>
+								<SelectTrigger
+									className="w-auto min-w-40"
+									aria-label="Sort services"
+								>
+									<SelectValue placeholder="Sort by" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="lastDeploy-desc">
+										Recently deployed
+									</SelectItem>
+									<SelectItem value="createdAt-desc">Newest first</SelectItem>
+									<SelectItem value="createdAt-asc">Oldest first</SelectItem>
+									<SelectItem value="name-asc">Name (A-Z)</SelectItem>
+									<SelectItem value="name-desc">Name (Z-A)</SelectItem>
+									<SelectItem value="type-asc">Type (A-Z)</SelectItem>
+									<SelectItem value="type-desc">Type (Z-A)</SelectItem>
+								</SelectContent>
+							</Select>
+							<Popover open={openCombobox} onOpenChange={setOpenCombobox}>
+								<PopoverTrigger asChild>
+									<Button
+										variant="outline"
+										aria-expanded={openCombobox}
+										className="min-w-36 justify-between font-normal"
 									>
-										<DropdownMenuTrigger asChild>
-											<Button
-												variant="outline"
-												size="sm"
-												disabled={selectedServices.length === 0}
-												isLoading={isBulkActionLoading}
-											>
-												Bulk Actions
-											</Button>
-										</DropdownMenuTrigger>
-										<DropdownMenuContent align="end">
-											<DropdownMenuLabel>Actions</DropdownMenuLabel>
-											<DropdownMenuSeparator />
-											<DialogAction
-												title="Start Services"
-												description={`Are you sure you want to start ${selectedServices.length} services?`}
-												type="default"
-												onClick={handleBulkStart}
-											>
-												<Button
-													variant="ghost"
-													className="w-full justify-start"
-												>
-													<CheckCircle2 className="mr-2 h-4 w-4" />
-													Start
-												</Button>
-											</DialogAction>
-											<DialogAction
-												title="Deploy Services"
-												description={`Are you sure you want to deploy ${selectedServices.length} service${selectedServices.length !== 1 ? "s" : ""}? This will redeploy/restart the selected services.`}
-												onClick={handleBulkDeploy}
-												type="default"
-												disabled={
-													selectedServices.length === 0 || isBulkActionLoading
-												}
-											>
-												<Button
-													variant="ghost"
-													className="w-full justify-start"
-												>
-													<Play className="mr-2 h-4 w-4" />
-													Deploy
-												</Button>
-											</DialogAction>
-											<DialogAction
-												title="Stop Services"
-												description={`Are you sure you want to stop ${selectedServices.length} services?`}
-												type="destructive"
-												onClick={handleBulkStop}
-											>
-												<Button
-													variant="ghost"
-													className="w-full justify-start text-destructive"
-												>
-													<Ban className="mr-2 h-4 w-4" />
-													Stop
-												</Button>
-											</DialogAction>
-											{permissions?.service.delete && (
-												<>
-													<DialogAction
-														title="Delete Services"
-														description={
-															<div className="space-y-3">
-																<p>
-																	Are you sure you want to delete{" "}
-																	{selectedServices.length} services? This
-																	action cannot be undone.
-																</p>
-																{selectedServicesWithRunningStatus.length >
-																	0 && (
-																	<AlertBlock type="warning">
-																		Warning:{" "}
-																		{selectedServicesWithRunningStatus.length}{" "}
-																		of the selected services are currently
-																		running. Please stop these services first
-																		before deleting:{" "}
-																		{selectedServicesWithRunningStatus
-																			.map((s) => s.name)
-																			.join(", ")}
-																	</AlertBlock>
-																)}
-															</div>
-														}
-														type="destructive"
-														disabled={
-															selectedServicesWithRunningStatus.length > 0
-														}
-														onClick={() => setIsBulkDeleteDialogOpen(true)}
+										{selectedTypes.length === 0
+											? "All types"
+											: `${selectedTypes.length} ${selectedTypes.length === 1 ? "type" : "types"}`}
+										<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+									</Button>
+								</PopoverTrigger>
+								<PopoverContent className="w-[200px] p-0">
+									<Command>
+										<CommandInput placeholder="Search type..." />
+										<CommandList>
+											<CommandEmpty>No type found.</CommandEmpty>
+											<CommandGroup>
+												{SERVICE_TYPE_OPTIONS.map((type) => (
+													<CommandItem
+														key={type.value}
+														onSelect={() => {
+															setSelectedTypes((prev) =>
+																prev.includes(type.value)
+																	? prev.filter((t) => t !== type.value)
+																	: [...prev, type.value],
+															);
+															setOpenCombobox(false);
+														}}
 													>
-														<Button
-															variant="ghost"
-															className="w-full justify-start text-destructive"
-														>
-															<Trash2 className="mr-2 h-4 w-4" />
-															Delete
-														</Button>
-													</DialogAction>
-													<DuplicateProject
-														environmentId={environmentId}
-														services={applications}
-														selectedServiceIds={selectedServices}
-													/>
-												</>
-											)}
-
-											<Dialog
-												open={isMoveDialogOpen}
-												onOpenChange={setIsMoveDialogOpen}
+														<div className="flex flex-row">
+															<Check
+																className={cn(
+																	"mr-2 h-4 w-4",
+																	selectedTypes.includes(type.value)
+																		? "opacity-100"
+																		: "opacity-0",
+																)}
+															/>
+															{type.icon && (
+																<type.icon className="mr-2 h-4 w-4" />
+															)}
+															{type.label}
+														</div>
+													</CommandItem>
+												))}
+												<CommandItem
+													onSelect={() => {
+														setSelectedTypes([]);
+														setOpenCombobox(false);
+													}}
+													className="border-t"
+												>
+													<div className="flex flex-row items-center">
+														<X className="mr-2 h-4 w-4" />
+														Clear filters
+													</div>
+												</CommandItem>
+											</CommandGroup>
+										</CommandList>
+									</Command>
+								</PopoverContent>
+							</Popover>
+							{(availableServers.length > 0 || hasServicesWithoutServer) && (
+								<Select
+									value={selectedServerId || "all"}
+									onValueChange={setSelectedServerId}
+								>
+									<SelectTrigger
+										className="w-auto min-w-36"
+										aria-label="Filter by server"
+									>
+										<SelectValue placeholder="Filter by server" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="all">All servers</SelectItem>
+										{hasServicesWithoutServer && (
+											<SelectItem value="dokploy-server">
+												<div className="flex items-center gap-2">
+													<ServerIcon className="size-4" />
+													<span>Dokploy server</span>
+												</div>
+											</SelectItem>
+										)}
+										{availableServers.map((server) => (
+											<SelectItem key={server.serverId} value={server.serverId}>
+												<div className="flex items-center gap-2">
+													<ServerIcon className="size-4" />
+													<span>{server.serverName}</span>
+												</div>
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
+							<div className="ml-auto">
+								<DropdownMenu
+									open={isDropdownOpen}
+									onOpenChange={setIsDropdownOpen}
+								>
+									<DropdownMenuTrigger asChild>
+										<Button
+											variant="outline"
+											disabled={selectedServices.length === 0}
+											isLoading={isBulkActionLoading}
+										>
+											Bulk actions
+										</Button>
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="end">
+										<DropdownMenuLabel>Actions</DropdownMenuLabel>
+										<DropdownMenuSeparator />
+										<DialogAction
+											title="Start Services"
+											description={`Are you sure you want to start ${selectedServices.length} services?`}
+											type="default"
+											onClick={handleBulkStart}
+										>
+											<Button variant="ghost" className="w-full justify-start">
+												<CheckCircle2 className="mr-2 h-4 w-4" />
+												Start
+											</Button>
+										</DialogAction>
+										<DialogAction
+											title="Deploy Services"
+											description={`Are you sure you want to deploy ${selectedServices.length} service${selectedServices.length !== 1 ? "s" : ""}? This will redeploy/restart the selected services.`}
+											onClick={handleBulkDeploy}
+											type="default"
+											disabled={
+												selectedServices.length === 0 || isBulkActionLoading
+											}
+										>
+											<Button variant="ghost" className="w-full justify-start">
+												<Play className="mr-2 h-4 w-4" />
+												Deploy
+											</Button>
+										</DialogAction>
+										<DialogAction
+											title="Stop Services"
+											description={`Are you sure you want to stop ${selectedServices.length} services?`}
+											type="destructive"
+											onClick={handleBulkStop}
+										>
+											<Button
+												variant="ghost"
+												className="w-full justify-start text-destructive"
 											>
-												<DialogTrigger asChild>
+												<Ban className="mr-2 h-4 w-4" />
+												Stop
+											</Button>
+										</DialogAction>
+										{permissions?.service.delete && (
+											<>
+												<DialogAction
+													title="Delete Services"
+													description={
+														<div className="space-y-3">
+															<p>
+																Are you sure you want to delete{" "}
+																{selectedServices.length} services? This action
+																cannot be undone.
+															</p>
+															{selectedServicesWithRunningStatus.length > 0 && (
+																<AlertBlock type="warning">
+																	Warning:{" "}
+																	{selectedServicesWithRunningStatus.length} of
+																	the selected services are currently running.
+																	Please stop these services first before
+																	deleting:{" "}
+																	{selectedServicesWithRunningStatus
+																		.map((s) => s.name)
+																		.join(", ")}
+																</AlertBlock>
+															)}
+														</div>
+													}
+													type="destructive"
+													disabled={
+														selectedServicesWithRunningStatus.length > 0
+													}
+													onClick={() => setIsBulkDeleteDialogOpen(true)}
+												>
 													<Button
 														variant="ghost"
-														className="w-full justify-start"
+														className="w-full justify-start text-destructive"
 													>
-														<FolderInput className="mr-2 h-4 w-4" />
-														Move
+														<Trash2 className="mr-2 h-4 w-4" />
+														Delete
 													</Button>
-												</DialogTrigger>
-												<DialogContent>
-													<DialogHeader>
-														<DialogTitle>Move Services</DialogTitle>
-														<DialogDescription>
-															Select the target project and environment to move{" "}
-															{selectedServices.length} services
-														</DialogDescription>
-													</DialogHeader>
-													<div className="flex flex-col gap-4">
-														{allProjects?.length === 0 ? (
-															<div className="flex flex-col items-center justify-center gap-2 py-4">
-																<FolderInput className="h-8 w-8 text-muted-foreground" />
-																<p className="text-sm text-muted-foreground text-center">
-																	No other projects available. Create a new
-																	project first to move services.
-																</p>
+												</DialogAction>
+												<DuplicateProject
+													environmentId={environmentId}
+													services={applications}
+													selectedServiceIds={selectedServices}
+												/>
+											</>
+										)}
+
+										<Dialog
+											open={isMoveDialogOpen}
+											onOpenChange={setIsMoveDialogOpen}
+										>
+											<DialogTrigger asChild>
+												<Button
+													variant="ghost"
+													className="w-full justify-start"
+												>
+													<FolderInput className="mr-2 h-4 w-4" />
+													Move
+												</Button>
+											</DialogTrigger>
+											<DialogContent>
+												<DialogHeader>
+													<DialogTitle>Move Services</DialogTitle>
+													<DialogDescription>
+														Select the target project and environment to move{" "}
+														{selectedServices.length} services
+													</DialogDescription>
+												</DialogHeader>
+												<div className="flex flex-col gap-4">
+													{allProjects?.length === 0 ? (
+														<div className="flex flex-col items-center justify-center gap-2 py-4">
+															<FolderInput className="h-8 w-8 text-muted-foreground" />
+															<p className="text-sm text-muted-foreground text-center">
+																No other projects available. Create a new
+																project first to move services.
+															</p>
+														</div>
+													) : (
+														<>
+															{/* Step 1: Select Project */}
+															<div className="flex flex-col gap-2">
+																<label
+																	htmlFor="target-project"
+																	className="text-sm font-medium"
+																>
+																	Target Project
+																</label>
+																<Select
+																	value={selectedTargetProject}
+																	onValueChange={(value) => {
+																		setSelectedTargetProject(value);
+																		setSelectedTargetEnvironment(""); // Reset environment when project changes
+																	}}
+																>
+																	<SelectTrigger>
+																		<SelectValue placeholder="Select target project" />
+																	</SelectTrigger>
+																	<SelectContent>
+																		{allProjects?.map((project) => (
+																			<SelectItem
+																				key={project.projectId}
+																				value={project.projectId}
+																			>
+																				{project.name}
+																			</SelectItem>
+																		))}
+																	</SelectContent>
+																</Select>
 															</div>
-														) : (
-															<>
-																{/* Step 1: Select Project */}
+
+															{/* Step 2: Select Environment (only show if project is selected) */}
+															{selectedTargetProject && (
 																<div className="flex flex-col gap-2">
 																	<label
-																		htmlFor="target-project"
+																		htmlFor="target-environment"
 																		className="text-sm font-medium"
 																	>
-																		Target Project
+																		Target Environment
 																	</label>
 																	<Select
-																		value={selectedTargetProject}
-																		onValueChange={(value) => {
-																			setSelectedTargetProject(value);
-																			setSelectedTargetEnvironment(""); // Reset environment when project changes
-																		}}
+																		value={selectedTargetEnvironment}
+																		onValueChange={setSelectedTargetEnvironment}
 																	>
 																		<SelectTrigger>
-																			<SelectValue placeholder="Select target project" />
+																			<SelectValue placeholder="Select target environment" />
 																		</SelectTrigger>
 																		<SelectContent>
-																			{allProjects?.map((project) => (
-																				<SelectItem
-																					key={project.projectId}
-																					value={project.projectId}
-																				>
-																					{project.name}
-																				</SelectItem>
-																			))}
+																			{selectedProjectEnvironments
+																				?.filter(
+																					(env) =>
+																						env.environmentId !== environmentId,
+																				)
+																				.map((env) => (
+																					<SelectItem
+																						key={env.environmentId}
+																						value={env.environmentId}
+																					>
+																						{env.name}
+																					</SelectItem>
+																				))}
 																		</SelectContent>
 																	</Select>
 																</div>
+															)}
+														</>
+													)}
+												</div>
+												<DialogFooter>
+													<Button
+														variant="outline"
+														onClick={() => {
+															setIsMoveDialogOpen(false);
+															setSelectedTargetProject("");
+															setSelectedTargetEnvironment("");
+														}}
+													>
+														Cancel
+													</Button>
+													<Button
+														onClick={handleBulkMove}
+														isLoading={isBulkActionLoading}
+														disabled={
+															allProjects?.length === 0 ||
+															!selectedTargetProject ||
+															!selectedTargetEnvironment
+														}
+													>
+														Move Services
+													</Button>
+												</DialogFooter>
+											</DialogContent>
+										</Dialog>
 
-																{/* Step 2: Select Environment (only show if project is selected) */}
-																{selectedTargetProject && (
-																	<div className="flex flex-col gap-2">
-																		<label
-																			htmlFor="target-environment"
-																			className="text-sm font-medium"
-																		>
-																			Target Environment
-																		</label>
-																		<Select
-																			value={selectedTargetEnvironment}
-																			onValueChange={
-																				setSelectedTargetEnvironment
-																			}
-																		>
-																			<SelectTrigger>
-																				<SelectValue placeholder="Select target environment" />
-																			</SelectTrigger>
-																			<SelectContent>
-																				{selectedProjectEnvironments
-																					?.filter(
-																						(env) =>
-																							env.environmentId !==
-																							environmentId,
-																					)
-																					.map((env) => (
-																						<SelectItem
-																							key={env.environmentId}
-																							value={env.environmentId}
-																						>
-																							{env.name}
-																						</SelectItem>
-																					))}
-																			</SelectContent>
-																		</Select>
-																	</div>
-																)}
-															</>
-														)}
+										{/* Bulk Delete Dialog */}
+										<Dialog
+											open={isBulkDeleteDialogOpen}
+											onOpenChange={(open) => {
+												setIsBulkDeleteDialogOpen(open);
+												if (!open) setDeleteVolumes(false);
+											}}
+										>
+											<DialogContent>
+												<DialogHeader>
+													<DialogTitle>Delete Services</DialogTitle>
+													<DialogDescription>
+														Are you sure you want to delete{" "}
+														{selectedServices.length} service
+														{selectedServices.length !== 1 ? "s" : ""}? This
+														action cannot be undone.
+													</DialogDescription>
+												</DialogHeader>
+
+												<div className="space-y-4">
+													{/* Show services to be deleted */}
+													<div className="max-h-40 overflow-y-auto space-y-2">
+														{selectedServices.map((serviceId) => {
+															const service = filteredServices.find(
+																(s) => s.id === serviceId,
+															);
+															return service ? (
+																<div
+																	key={serviceId}
+																	className="flex items-center space-x-2 text-sm"
+																>
+																	<span className="px-2 py-1 text-xs bg-secondary rounded">
+																		{service.type}
+																	</span>
+																	<span>{service.name}</span>
+																</div>
+															) : null;
+														})}
 													</div>
-													<DialogFooter>
-														<Button
-															variant="outline"
-															onClick={() => {
-																setIsMoveDialogOpen(false);
-																setSelectedTargetProject("");
-																setSelectedTargetEnvironment("");
-															}}
-														>
-															Cancel
-														</Button>
-														<Button
-															onClick={handleBulkMove}
-															isLoading={isBulkActionLoading}
-															disabled={
-																allProjects?.length === 0 ||
-																!selectedTargetProject ||
-																!selectedTargetEnvironment
-															}
-														>
-															Move Services
-														</Button>
-													</DialogFooter>
-												</DialogContent>
-											</Dialog>
 
-											{/* Bulk Delete Dialog */}
-											<Dialog
-												open={isBulkDeleteDialogOpen}
-												onOpenChange={(open) => {
-													setIsBulkDeleteDialogOpen(open);
-													if (!open) setDeleteVolumes(false);
-												}}
-											>
-												<DialogContent>
-													<DialogHeader>
-														<DialogTitle>Delete Services</DialogTitle>
-														<DialogDescription>
-															Are you sure you want to delete{" "}
-															{selectedServices.length} service
-															{selectedServices.length !== 1 ? "s" : ""}? This
-															action cannot be undone.
-														</DialogDescription>
-													</DialogHeader>
-
-													<div className="space-y-4">
-														{/* Show services to be deleted */}
-														<div className="max-h-40 overflow-y-auto space-y-2">
-															{selectedServices.map((serviceId) => {
+													{/* Volume deletion option for compose services */}
+													{(() => {
+														const servicesWithVolumeSupport =
+															selectedServices.filter((serviceId) => {
 																const service = filteredServices.find(
 																	(s) => s.id === serviceId,
 																);
-																return service ? (
-																	<div
-																		key={serviceId}
-																		className="flex items-center space-x-2 text-sm"
-																	>
-																		<span className="px-2 py-1 text-xs bg-secondary rounded">
-																			{service.type}
-																		</span>
-																		<span>{service.name}</span>
-																	</div>
-																) : null;
-															})}
-														</div>
+																// Currently only compose services support volume deletion
+																return service?.type === "compose";
+															});
 
-														{/* Volume deletion option for compose services */}
-														{(() => {
-															const servicesWithVolumeSupport =
-																selectedServices.filter((serviceId) => {
-																	const service = filteredServices.find(
-																		(s) => s.id === serviceId,
-																	);
-																	// Currently only compose services support volume deletion
-																	return service?.type === "compose";
-																});
+														if (servicesWithVolumeSupport.length === 0)
+															return null;
 
-															if (servicesWithVolumeSupport.length === 0)
-																return null;
-
-															return (
-																<div className="space-y-2">
-																	<div className="flex items-center space-x-2">
-																		<Checkbox
-																			id="deleteVolumes"
-																			checked={deleteVolumes}
-																			onCheckedChange={(checked) =>
-																				setDeleteVolumes(checked === true)
-																			}
-																		/>
-																		<label
-																			htmlFor="deleteVolumes"
-																			className="text-sm font-medium"
-																		>
-																			Delete volumes associated with services
-																		</label>
-																	</div>
-																	<p className="text-xs text-muted-foreground">
-																		Volume deletion is available for:{" "}
-																		{servicesWithVolumeSupport.length} compose
-																		service
-																		{servicesWithVolumeSupport.length !== 1
-																			? "s"
-																			: ""}
-																	</p>
-																</div>
-															);
-														})()}
-													</div>
-
-													<DialogFooter>
-														<Button
-															variant="outline"
-															onClick={() => {
-																setIsBulkDeleteDialogOpen(false);
-																setDeleteVolumes(false); // Reset checkbox
-															}}
-														>
-															Cancel
-														</Button>
-														<Button
-															variant="destructive"
-															onClick={() => {
-																handleBulkDelete(deleteVolumes);
-																setIsBulkDeleteDialogOpen(false);
-																setDeleteVolumes(false); // Reset checkbox
-															}}
-															disabled={isBulkActionLoading}
-														>
-															Delete Services
-														</Button>
-													</DialogFooter>
-												</DialogContent>
-											</Dialog>
-										</DropdownMenuContent>
-									</DropdownMenu>
-								</div>
-
-								<div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-									<div className="relative min-w-48 flex-1 sm:max-w-sm">
-										<FocusShortcutInput
-											placeholder="Filter services..."
-											value={searchQuery}
-											onChange={(e) => setSearchQuery(e.target.value)}
-											className="h-9 pl-8"
-										/>
-										<Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-									</div>
-									<Select value={sortBy} onValueChange={setSortBy}>
-										<SelectTrigger size="sm" className="w-auto min-w-40">
-											<SelectValue placeholder="Sort by..." />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="lastDeploy-desc">
-												Recently deployed
-											</SelectItem>
-											<SelectItem value="createdAt-desc">
-												Newest first
-											</SelectItem>
-											<SelectItem value="createdAt-asc">
-												Oldest first
-											</SelectItem>
-											<SelectItem value="name-asc">Name (A-Z)</SelectItem>
-											<SelectItem value="name-desc">Name (Z-A)</SelectItem>
-											<SelectItem value="type-asc">Type (A-Z)</SelectItem>
-											<SelectItem value="type-desc">Type (Z-A)</SelectItem>
-										</SelectContent>
-									</Select>
-									<Popover open={openCombobox} onOpenChange={setOpenCombobox}>
-										<PopoverTrigger asChild>
-											<Button
-												variant="outline"
-												size="sm"
-												aria-expanded={openCombobox}
-												className="min-w-36 justify-between font-normal"
-											>
-												{selectedTypes.length === 0
-													? "Select types..."
-													: `${selectedTypes.length} selected`}
-												<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-											</Button>
-										</PopoverTrigger>
-										<PopoverContent className="w-[200px] p-0">
-											<Command>
-												<CommandInput placeholder="Search type..." />
-												<CommandList>
-													<CommandEmpty>No type found.</CommandEmpty>
-													<CommandGroup>
-														{SERVICE_TYPE_OPTIONS.map((type) => (
-															<CommandItem
-																key={type.value}
-																onSelect={() => {
-																	setSelectedTypes((prev) =>
-																		prev.includes(type.value)
-																			? prev.filter((t) => t !== type.value)
-																			: [...prev, type.value],
-																	);
-																	setOpenCombobox(false);
-																}}
-															>
-																<div className="flex flex-row">
-																	<Check
-																		className={cn(
-																			"mr-2 h-4 w-4",
-																			selectedTypes.includes(type.value)
-																				? "opacity-100"
-																				: "opacity-0",
-																		)}
-																	/>
-																	{type.icon && (
-																		<type.icon className="mr-2 h-4 w-4" />
-																	)}
-																	{type.label}
-																</div>
-															</CommandItem>
-														))}
-														<CommandItem
-															onSelect={() => {
-																setSelectedTypes([]);
-																setOpenCombobox(false);
-															}}
-															className="border-t"
-														>
-															<div className="flex flex-row items-center">
-																<X className="mr-2 h-4 w-4" />
-																Clear filters
-															</div>
-														</CommandItem>
-													</CommandGroup>
-												</CommandList>
-											</Command>
-										</PopoverContent>
-									</Popover>
-									{(availableServers.length > 0 ||
-										hasServicesWithoutServer) && (
-										<Select
-											value={selectedServerId || "all"}
-											onValueChange={setSelectedServerId}
-										>
-											<SelectTrigger size="sm" className="w-auto min-w-36">
-												<SelectValue placeholder="Filter by server..." />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="all">All servers</SelectItem>
-												{hasServicesWithoutServer && (
-													<SelectItem value="dokploy-server">
-														<div className="flex items-center gap-2">
-															<ServerIcon className="size-4" />
-															<span>Dokploy server</span>
-														</div>
-													</SelectItem>
-												)}
-												{availableServers.map((server) => (
-													<SelectItem
-														key={server.serverId}
-														value={server.serverId}
-													>
-														<div className="flex items-center gap-2">
-															<ServerIcon className="size-4" />
-															<span>{server.serverName}</span>
-														</div>
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									)}
-								</div>
-							</div>
-
-							<div className="flex w-full gap-8">
-								{emptyServices ? (
-									<div className="flex h-[70vh] w-full flex-col items-center justify-center">
-										<FolderInput className="size-8 self-center text-muted-foreground" />
-										<span className="text-center font-medium text-muted-foreground">
-											No services added yet. Click on Create Service.
-										</span>
-									</div>
-								) : filteredServices.length === 0 ? (
-									<div className="flex h-[70vh] w-full flex-col items-center justify-center">
-										<Search className="size-8 self-center text-muted-foreground" />
-										<span className="text-center font-medium text-muted-foreground">
-											No services found with the current filters
-										</span>
-										<span className="text-sm text-muted-foreground">
-											Try adjusting your search or filters
-										</span>
-									</div>
-								) : (
-									<div className="flex w-full flex-col gap-4">
-										<div className="flex flex-col pb-6">
-											{filteredServices?.map((service) => (
-												<ContextMenu key={service.id}>
-													<ContextMenuTrigger asChild>
-														<Link
-															to={
-																`/dashboard/project/${projectId}/environment/${environmentId}/services/${service.type}/${service.id}` as string
-															}
-															className="block"
-														>
-															<div className="group relative flex cursor-pointer items-center gap-4 border-b border-border/60 px-2 py-2.5 transition-colors hover:bg-muted/40">
-																<div className="flex min-w-0 flex-1 items-center gap-3">
-																	<div
-																		className="relative flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted-foreground"
-																		onClick={(e) =>
-																			handleServiceSelect(service.id, e)
+														return (
+															<div className="space-y-2">
+																<div className="flex items-center space-x-2">
+																	<Checkbox
+																		id="deleteVolumes"
+																		checked={deleteVolumes}
+																		onCheckedChange={(checked) =>
+																			setDeleteVolumes(checked === true)
 																		}
+																	/>
+																	<label
+																		htmlFor="deleteVolumes"
+																		className="text-sm font-medium"
 																	>
-																		<span
-																			className={cn(
-																				"flex items-center justify-center transition-opacity",
-																				selectedServices.includes(service.id)
-																					? "opacity-0"
-																					: "group-hover:opacity-0",
-																			)}
-																		>
-																			{service.type === "postgres" && (
-																				<PostgresqlIcon className="size-5" />
-																			)}
-																			{service.type === "redis" && (
-																				<RedisIcon className="size-5" />
-																			)}
-																			{service.type === "mariadb" && (
-																				<MariadbIcon className="size-5" />
-																			)}
-																			{service.type === "mongo" && (
-																				<MongodbIcon className="size-5" />
-																			)}
-																			{service.type === "mysql" && (
-																				<MysqlIcon className="size-5" />
-																			)}
-																			{service.type === "application" &&
-																				(service.icon ? (
-																					// biome-ignore lint/performance/noImgElement: application icon is data URL
-																					<img
-																						src={service.icon}
-																						alt={service.name}
-																						className="size-5 object-contain"
-																					/>
-																				) : (
-																					<GlobeIcon className="size-5" />
-																				))}
-																			{service.type === "compose" &&
-																				(service.icon ? (
-																					// biome-ignore lint/performance/noImgElement: compose icon is data URL
-																					<img
-																						src={service.icon}
-																						alt={service.name}
-																						className="size-5 object-contain rounded-sm"
-																					/>
-																				) : (
-																					<CircuitBoard className="size-5" />
-																				))}
-																			{service.type === "libsql" && (
-																				<LibsqlIcon className="size-5" />
-																			)}
-																		</span>
-																		{/* The service icon doubles as the select box, so
+																		Delete volumes associated with services
+																	</label>
+																</div>
+																<p className="text-xs text-muted-foreground">
+																	Volume deletion is available for:{" "}
+																	{servicesWithVolumeSupport.length} compose
+																	service
+																	{servicesWithVolumeSupport.length !== 1
+																		? "s"
+																		: ""}
+																</p>
+															</div>
+														);
+													})()}
+												</div>
+
+												<DialogFooter>
+													<Button
+														variant="outline"
+														onClick={() => {
+															setIsBulkDeleteDialogOpen(false);
+															setDeleteVolumes(false); // Reset checkbox
+														}}
+													>
+														Cancel
+													</Button>
+													<Button
+														variant="destructive"
+														onClick={() => {
+															handleBulkDelete(deleteVolumes);
+															setIsBulkDeleteDialogOpen(false);
+															setDeleteVolumes(false); // Reset checkbox
+														}}
+														disabled={isBulkActionLoading}
+													>
+														Delete Services
+													</Button>
+												</DialogFooter>
+											</DialogContent>
+										</Dialog>
+									</DropdownMenuContent>
+								</DropdownMenu>
+							</div>
+						</div>
+						<div className="flex w-full flex-col">
+							{emptyServices ? (
+								<EmptyState
+									icon={FolderInput}
+									title="No services yet"
+									description={
+										permissions?.service.create
+											? "Add an application, database or compose stack with Create service."
+											: "Services added to this environment show up here."
+									}
+								/>
+							) : filteredServices.length === 0 ? (
+								<EmptyState
+									icon={SearchX}
+									title="No services match"
+									description="Try another name, or clear the type and server filters."
+								/>
+							) : (
+								<div className="flex w-full flex-col pb-6">
+									<div className="flex h-9 items-center gap-4 border-b border-border/60 text-xs font-medium text-muted-foreground">
+										<div className="flex min-w-0 flex-1 items-center gap-3">
+											<span className="flex size-8 shrink-0 items-center justify-center">
+												<Checkbox
+													aria-label="Select all services"
+													checked={selectedServices.length > 0}
+													className={cn(
+														"data-[state=checked]:bg-primary",
+														selectedServices.length > 0 &&
+															selectedServices.length <
+																filteredServices.length &&
+															"bg-primary/50",
+													)}
+													onCheckedChange={handleSelectAll}
+												/>
+											</span>
+											<span className="truncate">
+												{selectedServices.length > 0
+													? `${selectedServices.length} of ${filteredServices.length} selected`
+													: "Service"}
+											</span>
+										</div>
+										<span className="w-32 shrink-0">Status</span>
+										<span className="hidden w-44 shrink-0 md:block">
+											Server
+										</span>
+										<span className="hidden w-32 shrink-0 text-right md:block">
+											Created
+										</span>
+									</div>
+									<div className="flex flex-col">
+										{filteredServices?.map((service) => (
+											<ContextMenu key={service.id}>
+												<ContextMenuTrigger asChild>
+													<Link
+														to={
+															`/dashboard/project/${projectId}/environment/${environmentId}/services/${service.type}/${service.id}` as string
+														}
+														className="block"
+													>
+														<div className="group relative flex min-h-14 cursor-pointer items-center gap-4 border-b border-border/60 py-2 transition-colors hover:bg-muted/40">
+															<div className="flex min-w-0 flex-1 items-center gap-3">
+																<div
+																	className="relative flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted-foreground"
+																	onClick={(e) =>
+																		handleServiceSelect(service.id, e)
+																	}
+																>
+																	<span
+																		className={cn(
+																			"flex items-center justify-center transition-opacity",
+																			selectedServices.includes(service.id)
+																				? "opacity-0"
+																				: "group-hover:opacity-0",
+																		)}
+																	>
+																		{service.type === "postgres" && (
+																			<PostgresqlIcon className="size-5" />
+																		)}
+																		{service.type === "redis" && (
+																			<RedisIcon className="size-5" />
+																		)}
+																		{service.type === "mariadb" && (
+																			<MariadbIcon className="size-5" />
+																		)}
+																		{service.type === "mongo" && (
+																			<MongodbIcon className="size-5" />
+																		)}
+																		{service.type === "mysql" && (
+																			<MysqlIcon className="size-5" />
+																		)}
+																		{service.type === "application" &&
+																			(service.icon ? (
+																				// biome-ignore lint/performance/noImgElement: application icon is data URL
+																				<img
+																					src={service.icon}
+																					alt={service.name}
+																					className="size-5 object-contain"
+																				/>
+																			) : (
+																				<GlobeIcon className="size-5" />
+																			))}
+																		{service.type === "compose" &&
+																			(service.icon ? (
+																				// biome-ignore lint/performance/noImgElement: compose icon is data URL
+																				<img
+																					src={service.icon}
+																					alt={service.name}
+																					className="size-5 object-contain rounded-sm"
+																				/>
+																			) : (
+																				<CircuitBoard className="size-5" />
+																			))}
+																		{service.type === "libsql" && (
+																			<LibsqlIcon className="size-5" />
+																		)}
+																	</span>
+																	{/* The service icon doubles as the select box, so
 																			selecting never overlaps the title or a
 																			neighbouring card. */}
-																		<span
-																			className={cn(
-																				"absolute inset-0 flex items-center justify-center transition-opacity",
-																				selectedServices.includes(service.id)
-																					? "opacity-100"
-																					: "opacity-0 group-hover:opacity-100",
+																	<span
+																		className={cn(
+																			"absolute inset-0 flex items-center justify-center transition-opacity",
+																			selectedServices.includes(service.id)
+																				? "opacity-100"
+																				: "opacity-0 group-hover:opacity-100",
+																		)}
+																	>
+																		<Checkbox
+																			checked={selectedServices.includes(
+																				service.id,
 																			)}
-																		>
-																			<Checkbox
-																				checked={selectedServices.includes(
-																					service.id,
-																				)}
-																				aria-label={`Select ${service.name}`}
-																				className="data-[state=checked]:bg-primary"
-																			/>
+																			aria-label={`Select ${service.name}`}
+																			className="data-[state=checked]:bg-primary"
+																		/>
+																	</span>
+																</div>
+																<div className="min-w-0 flex-1">
+																	<div className="flex items-center justify-between gap-2">
+																		<span className="truncate text-[13px] font-medium">
+																			{service.name}
 																		</span>
 																	</div>
-																	<div className="min-w-0 flex-1">
-																		<div className="flex items-center justify-between gap-2">
-																			<span className="truncate text-[13px] font-medium">
-																				{service.name}
-																			</span>
-																		</div>
-																		{service.description ? (
-																			<p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-																				{service.description}
-																			</p>
-																		) : (
-																			<p className="mt-0.5 text-xs capitalize text-muted-foreground/70">
-																				{service.type}
-																			</p>
-																		)}
-																	</div>
+																	{service.description ? (
+																		<p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+																			{service.description}
+																		</p>
+																	) : (
+																		<p className="mt-0.5 text-xs capitalize text-muted-foreground/70">
+																			{service.type}
+																		</p>
+																	)}
 																</div>
+															</div>
+															<div className="flex w-32 shrink-0">
 																<StatusPill
 																	state={
 																		service.appName
@@ -1483,73 +1475,69 @@ function EnvironmentPage() {
 																			: storedState(service.status)
 																	}
 																/>
-																<div className="hidden w-80 shrink-0 items-center justify-between gap-4 text-xs text-muted-foreground md:flex">
-																	<span className="flex min-w-0 items-center gap-1.5">
-																		<ServerIcon className="size-3 shrink-0" />
-																		<span className="truncate">
-																			{service.serverName || "Dokploy server"}
-																		</span>
-																	</span>
-																	<span className="shrink-0 whitespace-nowrap">
-																		<DateTooltip date={service.createdAt}>
-																			Created
-																		</DateTooltip>
-																	</span>
-																</div>
 															</div>
-														</Link>
-													</ContextMenuTrigger>
-													{service.type !== "libsql" && (
-														<ContextMenuContent className="w-48">
-															<ContextMenuLabel className="truncate">
-																{service.name}
-															</ContextMenuLabel>
-															<ContextMenuSeparator />
-															<ContextMenuItem
-																className="flex items-center gap-2"
-																onClick={() =>
-																	handleServiceAction(service, "start")
-																}
-															>
-																<Play className="size-4" />
-																Start
-															</ContextMenuItem>
-															<ContextMenuItem
-																className="flex items-center gap-2"
-																onClick={() =>
-																	handleServiceAction(service, "deploy")
-																}
-															>
-																<RefreshCw className="size-4" />
-																Deploy
-															</ContextMenuItem>
-															<ContextMenuItem
-																className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
-																onClick={() =>
-																	handleServiceAction(service, "stop")
-																}
-															>
-																<Ban className="size-4" />
-																Stop
-															</ContextMenuItem>
-															<ContextMenuSeparator />
-															<ContextMenuItem
-																className="flex items-center gap-2 text-red-500 focus:text-red-500"
-																onClick={() => setServiceToDelete(service)}
-															>
-																<Trash2 className="size-4" />
-																Delete
-															</ContextMenuItem>
-														</ContextMenuContent>
-													)}
-												</ContextMenu>
-											))}
-										</div>
+															<span className="hidden w-44 shrink-0 items-center gap-1.5 text-xs text-muted-foreground md:flex">
+																<ServerIcon className="size-3 shrink-0" />
+																<span className="truncate">
+																	{service.serverName || "Dokploy server"}
+																</span>
+															</span>
+															<span className="hidden w-32 shrink-0 whitespace-nowrap text-right text-xs text-muted-foreground md:block">
+																<DateTooltip date={service.createdAt} />
+															</span>
+														</div>
+													</Link>
+												</ContextMenuTrigger>
+												{service.type !== "libsql" && (
+													<ContextMenuContent className="w-48">
+														<ContextMenuLabel className="truncate">
+															{service.name}
+														</ContextMenuLabel>
+														<ContextMenuSeparator />
+														<ContextMenuItem
+															className="flex items-center gap-2"
+															onClick={() =>
+																handleServiceAction(service, "start")
+															}
+														>
+															<Play className="size-4" />
+															Start
+														</ContextMenuItem>
+														<ContextMenuItem
+															className="flex items-center gap-2"
+															onClick={() =>
+																handleServiceAction(service, "deploy")
+															}
+														>
+															<RefreshCw className="size-4" />
+															Deploy
+														</ContextMenuItem>
+														<ContextMenuItem
+															className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
+															onClick={() =>
+																handleServiceAction(service, "stop")
+															}
+														>
+															<Ban className="size-4" />
+															Stop
+														</ContextMenuItem>
+														<ContextMenuSeparator />
+														<ContextMenuItem
+															className="flex items-center gap-2 text-red-500 focus:text-red-500"
+															onClick={() => setServiceToDelete(service)}
+														>
+															<Trash2 className="size-4" />
+															Delete
+														</ContextMenuItem>
+													</ContextMenuContent>
+												)}
+											</ContextMenu>
+										))}
 									</div>
-								)}
-							</div>
-						</>
-					</CardContent>
+								</div>
+							)}
+						</div>
+					</>
 				</div>
 			</div>
 

@@ -45,13 +45,18 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
+// Pages used to enlarge their own card titles, which left two heading sizes on one page.
+// Section titles are always 16 px; only the page title is bigger.
+const TITLE_SIZE =
+	/(^|\s)(text-(xs|base|lg|xl|2xl|3xl)|font-(bold|extrabold))(?=\s|$)/g;
+
 function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="card-title"
 			className={cn(
-				"font-heading text-[15px] leading-snug font-semibold tracking-tight group-data-[size=sm]/card:text-sm",
-				className,
+				"font-heading text-base leading-snug font-semibold tracking-tight group-data-[size=sm]/card:text-sm",
+				className?.replace(TITLE_SIZE, " "),
 			)}
 			{...props}
 		/>
@@ -62,7 +67,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="card-description"
-			className={cn("text-sm text-muted-foreground", className)}
+			className={cn("text-[13px] leading-5 text-muted-foreground", className)}
 			{...props}
 		/>
 	);

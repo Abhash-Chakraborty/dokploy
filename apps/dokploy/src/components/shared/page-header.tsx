@@ -40,18 +40,18 @@ export const PageHeader = ({
 	return (
 		<div
 			className={cn(
-				"flex flex-col gap-3 pt-4 pb-2 sm:flex-row sm:items-end sm:justify-between",
+				"flex flex-col gap-3 pt-4 pb-2 sm:flex-row sm:items-start sm:justify-between",
 				className,
 			)}
 		>
 			<div className="min-w-0">
 				{title ? (
-					<h1 className="truncate text-[22px] font-semibold leading-tight tracking-tight">
+					<h1 className="truncate text-2xl leading-8 font-semibold tracking-tight">
 						{title}
 					</h1>
 				) : null}
 				{description && (
-					<p className="mt-1 text-sm text-muted-foreground">{description}</p>
+					<p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
 				)}
 			</div>
 			{actions && (
@@ -61,34 +61,4 @@ export const PageHeader = ({
 	);
 };
 
-interface SectionHeaderProps {
-	title: ReactNode;
-	description?: ReactNode;
-	actions?: ReactNode;
-	className?: string;
-}
-
-/** Heading for a section inside a page: smaller than PageHeader, no icon. */
-export const SectionHeader = ({
-	title,
-	description,
-	actions,
-	className,
-}: SectionHeaderProps) => (
-	<div
-		className={cn(
-			"flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between",
-			className,
-		)}
-	>
-		<div className="min-w-0">
-			<h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
-			{description && (
-				<p className="text-[13px] text-muted-foreground">{description}</p>
-			)}
-		</div>
-		{actions && (
-			<div className="flex shrink-0 items-center gap-2">{actions}</div>
-		)}
-	</div>
-);
+export { SectionHeader } from "./layout";

@@ -9,6 +9,7 @@ import React from "react";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CapabilityNotice } from "~/components/shared/capability-notice";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Tree } from "~/components/ui/file-tree";
 import { api } from "~/utils/api";
@@ -45,29 +46,27 @@ export const ShowTraefikSystem = ({ serverId, headerActions }: Props) => {
 			<PageHeader
 				title={
 					<span className="flex items-center gap-2">
-						Traefik File System
+						Traefik file system
 						<InfoTooltip
 							variant="warning"
 							content="Adding invalid configuration to existing files can break your Traefik instance, preventing access to your applications. Only advanced users should edit these files."
 						/>
 					</span>
 				}
-				description="Manage all the files and directories in '/etc/dokploy/traefik'."
+				description="Files and directories in /etc/dokploy/traefik."
 				actions={headerActions}
 			/>
 			<div>
-				<div className="flex flex-col lg:flex-row gap-4 md:gap-10 w-full">
+				<div className="flex w-full flex-col gap-4 lg:flex-row lg:gap-6">
 					{isError && (
 						<AlertBlock type="error" className="w-full">
 							{error?.message}
 						</AlertBlock>
 					)}
 					{isLoading && (
-						<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-							<span className="text-muted-foreground text-lg font-medium">
-								Loading...
-							</span>
-							<Loader2 className="animate-spin size-8 text-muted-foreground" />
+						<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+							<Loader2 className="size-4 animate-spin" />
+							Loading files
 						</div>
 					)}
 					{directories?.length === 0 &&
@@ -82,51 +81,39 @@ export const ShowTraefikSystem = ({ serverId, headerActions }: Props) => {
 								}}
 							/>
 						) : (
-							<div className="w-full flex-col gap-4 flex items-center justify-center h-[55vh] py-10">
-								<div className="flex items-center justify-center size-14 rounded-full bg-muted">
-									<FolderOpen className="size-7 text-muted-foreground" />
-								</div>
-								<div className="flex flex-col items-center gap-1 text-center px-4">
-									<span className="text-base font-medium">
-										No configuration files found
-									</span>
-									<span className="text-sm text-muted-foreground">
+							<EmptyState
+								icon={FolderOpen}
+								title="No configuration files found"
+								description={
+									<>
 										There are no directories or files in{" "}
-										<code className="bg-muted px-1.5 py-0.5 rounded text-xs">
+										<code className="rounded bg-muted px-1.5 py-0.5 text-xs">
 											/etc/dokploy/traefik
 										</code>{" "}
 										on this server yet.
-									</span>
-								</div>
-							</div>
+									</>
+								}
+								className="w-full"
+							/>
 						))}
 					{directories && directories?.length > 0 && (
 						<>
 							<Tree
 								data={directories}
-								className="lg:max-w-[19rem] w-full lg:h-[660px] rounded-lg bg-muted/40"
+								className="w-full rounded-lg border border-border lg:h-[660px] lg:max-w-[19rem]"
 								onSelectChange={(item) => setFile(item?.id || null)}
 								folderIcon={Folder}
 								itemIcon={Workflow}
 							/>
-							<div className="w-full">
+							<div className="min-w-0 w-full">
 								{file ? (
 									<ShowTraefikFile path={file} serverId={serverId} />
 								) : (
-									<div className="h-full min-h-[300px] w-full flex-col gap-4 flex items-center justify-center py-10">
-										<div className="flex items-center justify-center size-14 rounded-full bg-muted">
-											<MousePointerClick className="size-7 text-muted-foreground" />
-										</div>
-										<div className="flex flex-col items-center gap-1 text-center px-4">
-											<span className="text-base font-medium">
-												Select a file to edit
-											</span>
-											<span className="text-sm text-muted-foreground">
-												Choose a file from the tree on the left to view and edit
-												its contents.
-											</span>
-										</div>
-									</div>
+									<EmptyState
+										icon={MousePointerClick}
+										title="Select a file to edit"
+										description="Choose a file from the tree to view and edit its contents."
+									/>
 								)}
 							</div>
 						</>

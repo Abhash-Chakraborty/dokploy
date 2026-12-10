@@ -13,13 +13,5 @@ export const Route = createFileRoute("/dashboard/settings/ansible")({
 		await context.trpc.ansible.projects.prefetch();
 	},
 	head: ({ matches }) => pageTitle(matches, "Ansible"),
-	component: Page,
+	component: AnsibleRuns,
 });
-
-function Page() {
-	return (
-		<div className="flex w-full flex-col gap-4">
-			<AnsibleRuns />
-		</div>
-	);
-}

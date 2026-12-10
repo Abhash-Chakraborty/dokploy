@@ -1,6 +1,12 @@
 import type { findEnvironmentsByProjectId } from "@dokploy/server";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDownIcon, PencilIcon, PlusIcon, TrashIcon } from "lucide-react";
+import {
+	ChevronDownIcon,
+	Layers,
+	PencilIcon,
+	PlusIcon,
+	TrashIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
@@ -202,19 +208,18 @@ export const AdvancedEnvironmentSelector = ({
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
 					<Button
-						variant="ghost"
-						className="h-auto min-w-0 shrink p-2 font-normal"
+						variant="outline"
+						className="max-w-56 min-w-0"
+						aria-label={`Environment: ${currentEnv?.name ?? "none selected"}`}
 					>
-						<div className="flex min-w-0 items-center gap-1">
-							<span className="text-muted-foreground">/</span>
-							<span className="truncate">
-								{currentEnv?.name || "Select Environment"}
-							</span>
-							<ChevronDownIcon className="h-4 w-4 text-muted-foreground" />
-						</div>
+						<Layers className="size-4 text-muted-foreground" />
+						<span className="truncate">
+							{currentEnv?.name || "Select environment"}
+						</span>
+						<ChevronDownIcon className="size-4 text-muted-foreground" />
 					</Button>
 				</DropdownMenuTrigger>
-				<DropdownMenuContent className="w-[300px]" align="start">
+				<DropdownMenuContent className="w-[300px]" align="end">
 					<DropdownMenuLabel>Environments</DropdownMenuLabel>
 					<DropdownMenuSeparator />
 
@@ -244,40 +249,44 @@ export const AdvancedEnvironmentSelector = ({
 										});
 									}}
 								>
-									<div className="flex items-center justify-between w-full">
-										<span>
-											{environment.name} ({servicesCount})
-										</span>
+									<div className="flex w-full min-w-0 items-center gap-2">
+										<span className="truncate">{environment.name}</span>
 										{environment.environmentId === currentEnvironmentId && (
-											<div className="w-2 h-2 bg-blue-500 rounded-full" />
+											<span
+												className="size-1.5 shrink-0 rounded-full bg-primary"
+												aria-label="Current"
+											/>
 										)}
+										<span className="ml-auto text-xs text-muted-foreground tabular-nums">
+											{servicesCount}
+										</span>
 									</div>
 								</DropdownMenuItem>
 								<div className="flex items-center gap-1 px-2">
 									{!environment.isDefault && (
 										<Button
 											variant="ghost"
-											size="sm"
-											className="h-6 w-6 p-0"
+											size="icon-xs"
+											aria-label={`Edit ${environment.name}`}
 											onClick={(e) => {
 												e.stopPropagation();
 												openEditDialog(environment);
 											}}
 										>
-											<PencilIcon className="h-3 w-3" />
+											<PencilIcon className="size-3" />
 										</Button>
 									)}
 									{canDeleteEnvironments && !environment.isDefault && (
 										<Button
-											variant="ghost"
-											size="sm"
-											className="h-6 w-6 p-0 text-red-600 hover:text-red-700"
+											variant="danger"
+											size="icon-xs"
+											aria-label={`Delete ${environment.name}`}
 											onClick={(e) => {
 												e.stopPropagation();
 												openDeleteDialog(environment);
 											}}
 										>
-											<TrashIcon className="h-3 w-3" />
+											<TrashIcon className="size-3" />
 										</Button>
 									)}
 								</div>
@@ -291,8 +300,8 @@ export const AdvancedEnvironmentSelector = ({
 							className="cursor-pointer"
 							onClick={() => setIsCreateDialogOpen(true)}
 						>
-							<PlusIcon className="h-4 w-4 mr-2" />
-							Create Environment
+							<PlusIcon className="size-4" />
+							Create environment
 						</DropdownMenuItem>
 					)}
 				</DropdownMenuContent>
@@ -301,7 +310,7 @@ export const AdvancedEnvironmentSelector = ({
 			<Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Create Environment</DialogTitle>
+						<DialogTitle>Create environment</DialogTitle>
 						<DialogDescription>
 							Create a new environment for your project.
 						</DialogDescription>
@@ -353,7 +362,7 @@ export const AdvancedEnvironmentSelector = ({
 			<Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Edit Environment</DialogTitle>
+						<DialogTitle>Edit environment</DialogTitle>
 						<DialogDescription>
 							Update the environment details.
 						</DialogDescription>
@@ -406,7 +415,7 @@ export const AdvancedEnvironmentSelector = ({
 			<Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Delete Environment</DialogTitle>
+						<DialogTitle>Delete environment</DialogTitle>
 						<DialogDescription>
 							Are you sure you want to delete the environment "
 							{selectedEnvironment?.name}"? This action cannot be undone and

@@ -95,14 +95,14 @@ export const EditScript = ({ serverId }: Props) => {
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
 				<Button variant="outline">
-					Modify Script
+					Modify script
 					<FileTerminal className="size-4 text-muted-foreground" />
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-5xl overflow-x-hidden">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Modify Script
+						Modify script
 						<InfoTooltip
 							variant="warning"
 							content="Leave this script alone unless you know exactly what it installs."

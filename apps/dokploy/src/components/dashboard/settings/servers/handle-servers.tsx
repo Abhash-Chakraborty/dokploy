@@ -204,7 +204,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 							return (
 								<FormItem>
 									<FormLabel className="flex items-center gap-1.5">
-										Server Type
+										Server type
 										<InfoTooltip
 											content={
 												<>
@@ -247,7 +247,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 						name="sshKeyId"
 						render={({ field }) => (
 							<FormItem>
-								<FormLabel>Select a SSH Key</FormLabel>
+								<FormLabel>Select a SSH key</FormLabel>
 								<Select
 									onValueChange={field.onChange}
 									defaultValue={field.value}
@@ -274,7 +274,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 							name="ipAddress"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>IP Address</FormLabel>
+									<FormLabel>IP address</FormLabel>
 									<FormControl>
 										<Input
 											placeholder="192.168.1.100"
@@ -345,7 +345,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 						render={({ field }) => (
 							<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 								<div className="space-y-0.5">
-									<FormLabel>Enable Docker Cleanup</FormLabel>
+									<FormLabel>Enable Docker cleanup</FormLabel>
 									<FormDescription>
 										Automatically prune unused Docker images daily. Keeps disk
 										usage in check on this remote server.
@@ -389,14 +389,14 @@ export const HandleServers = ({ serverId, children }: Props) => {
 								e.preventDefault();
 							}}
 						>
-							Edit Server
+							Edit server
 						</DropdownMenuItem>
 					</DialogTrigger>
 				) : (
 					<DialogTrigger asChild>
-						<Button className="cursor-pointer space-x-3">
+						<Button>
 							<PlusIcon className="h-4 w-4" />
-							Create Server
+							Create server
 						</Button>
 					</DialogTrigger>
 				)}
@@ -405,7 +405,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 					onCloseAutoFocus={(e) => e.preventDefault()}
 				>
 					<DialogHeader>
-						<DialogTitle>{serverId ? "Edit" : "Create"} Server</DialogTitle>
+						<DialogTitle>{serverId ? "Edit" : "Create"} server</DialogTitle>
 						<DialogDescription>
 							{serverId ? "Edit" : "Create"} a server to deploy your
 							applications remotely.
@@ -419,11 +419,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 								<TabsTrigger value="command">Run a command</TabsTrigger>
 								<TabsTrigger value="manual">Manual (SSH)</TabsTrigger>
 							</TabsList>
-							<TabsContent
-								value="command"
-								forceMount
-								className="pt-2"
-							>
+							<TabsContent value="command" forceMount className="pt-2">
 								<ConnectServer
 									session={connectSession}
 									onClose={() => setIsOpen(false)}

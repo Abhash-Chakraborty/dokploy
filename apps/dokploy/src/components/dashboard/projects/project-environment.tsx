@@ -125,14 +125,14 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 						onSelect={(e) => e.preventDefault()}
 					>
 						<FileIcon className="size-4" />
-						<span>Project Environment</span>
+						<span>Project variables</span>
 					</DropdownMenuItem>
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-6xl">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Project Environment
+						Project variables
 						<InfoTooltip
 							content={
 								<span>
@@ -143,8 +143,8 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 						/>
 					</DialogTitle>
 					<DialogDescription>
-						Update the env Environment variables that are accessible to all
-						services of this project.
+						Variables every service in this project can read, in every
+						environment.
 					</DialogDescription>
 				</DialogHeader>
 				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}

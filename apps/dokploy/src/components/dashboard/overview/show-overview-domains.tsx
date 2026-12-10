@@ -1,14 +1,14 @@
 import type { OverviewDomainSortBy } from "@dokploy/server/services/overview-shared";
 import { sortOverviewDomains } from "@dokploy/server/services/overview-shared";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { ExternalLink, Globe, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { COMPOSE_REDEPLOY_TOAST } from "~/components/dashboard/application/domains/redeploy-hint";
 import { DateTooltip } from "~/components/shared/date-tooltip";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import {
 	Select,
 	SelectContent,
@@ -124,209 +124,201 @@ export const ShowOverviewDomains = () => {
 	);
 
 	return (
-		<Card className="w-full border-none bg-transparent p-0 shadow-none">
+		<div className="flex w-full flex-col gap-4">
 			<div className="flex flex-col gap-4">
-				<div className="flex flex-wrap items-center gap-3 justify-between">
-					<h3 className="text-lg font-medium">
-						Domains{" "}
-						<span className="text-sm font-normal text-muted-foreground">
-							({filteredDomains.length})
-						</span>
-					</h3>
-					<div className="flex flex-wrap items-center gap-2">
-						<Select
-							value={selectedProjectId}
-							onValueChange={setSelectedProjectId}
-						>
-							<SelectTrigger className="w-[160px]">
-								<SelectValue placeholder="Project" />
+				<div className="flex flex-wrap items-center gap-2">
+					<Select
+						value={selectedProjectId}
+						onValueChange={setSelectedProjectId}
+					>
+						<SelectTrigger className="w-[160px]">
+							<SelectValue placeholder="Project" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">All projects</SelectItem>
+							{allProjects?.map((project) => (
+								<SelectItem key={project.projectId} value={project.projectId}>
+									{project.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<Select value={selectedStatus} onValueChange={setSelectedStatus}>
+						<SelectTrigger className="w-[130px]">
+							<SelectValue placeholder="Status" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">All statuses</SelectItem>
+							<SelectItem value="enabled">Enabled</SelectItem>
+							<SelectItem value="disabled">Disabled</SelectItem>
+						</SelectContent>
+					</Select>
+					<Select value={selectedSsl} onValueChange={setSelectedSsl}>
+						<SelectTrigger className="w-[130px]">
+							<SelectValue placeholder="SSL" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">HTTP & HTTPS</SelectItem>
+							<SelectItem value="https">HTTPS only</SelectItem>
+							<SelectItem value="http">HTTP only</SelectItem>
+						</SelectContent>
+					</Select>
+					{availablePorts.length > 0 && (
+						<Select value={selectedPort} onValueChange={setSelectedPort}>
+							<SelectTrigger className="w-[120px]">
+								<SelectValue placeholder="Port" />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="all">All projects</SelectItem>
-								{allProjects?.map((project) => (
-									<SelectItem key={project.projectId} value={project.projectId}>
-										{project.name}
+								<SelectItem value="all">All ports</SelectItem>
+								{availablePorts.map((port) => (
+									<SelectItem key={port} value={String(port)}>
+										{port}
 									</SelectItem>
 								))}
 							</SelectContent>
 						</Select>
-						<Select value={selectedStatus} onValueChange={setSelectedStatus}>
-							<SelectTrigger className="w-[130px]">
-								<SelectValue placeholder="Status" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All statuses</SelectItem>
-								<SelectItem value="enabled">Enabled</SelectItem>
-								<SelectItem value="disabled">Disabled</SelectItem>
-							</SelectContent>
-						</Select>
-						<Select value={selectedSsl} onValueChange={setSelectedSsl}>
-							<SelectTrigger className="w-[130px]">
-								<SelectValue placeholder="SSL" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">HTTP & HTTPS</SelectItem>
-								<SelectItem value="https">HTTPS only</SelectItem>
-								<SelectItem value="http">HTTP only</SelectItem>
-							</SelectContent>
-						</Select>
-						{availablePorts.length > 0 && (
-							<Select value={selectedPort} onValueChange={setSelectedPort}>
-								<SelectTrigger className="w-[120px]">
-									<SelectValue placeholder="Port" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="all">All ports</SelectItem>
-									{availablePorts.map((port) => (
-										<SelectItem key={port} value={String(port)}>
-											{port}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						)}
-						<Select
-							value={sortBy}
-							onValueChange={(v) => setSort(v as OverviewDomainSortBy)}
-						>
-							<SelectTrigger className="w-[170px]">
-								<SelectValue placeholder="Sort by..." />
-							</SelectTrigger>
-							<SelectContent>
-								{SORT_OPTIONS.map((opt) => (
-									<SelectItem key={opt.value} value={opt.value}>
-										{opt.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
+					)}
+					<Select
+						value={sortBy}
+						onValueChange={(v) => setSort(v as OverviewDomainSortBy)}
+					>
+						<SelectTrigger className="w-[170px]">
+							<SelectValue placeholder="Sort by..." />
+						</SelectTrigger>
+						<SelectContent>
+							{SORT_OPTIONS.map((opt) => (
+								<SelectItem key={opt.value} value={opt.value}>
+									{opt.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				</div>
 
 				{isLoading && (
-					<div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+					<div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
 						<Loader2 className="size-4 animate-spin" />
-						Loading domains...
+						Loading domains
 					</div>
 				)}
 
 				{!isLoading && filteredDomains.length === 0 && (
-					<div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
-						<span>No domains match the current filters.</span>
-					</div>
+					<EmptyState
+						icon={Globe}
+						title="No domains match the current filters"
+						description="Pick another project, status, protocol or port."
+					/>
 				)}
 
 				{!isLoading && filteredDomains.length > 0 && (
 					<>
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Service</TableHead>
-									<TableHead>Host</TableHead>
-									<TableHead>Path</TableHead>
-									<TableHead>Port</TableHead>
-									<TableHead>Entrypoint</TableHead>
-									<TableHead>Protocol</TableHead>
-									<TableHead>Certificate</TableHead>
-									<TableHead>Created</TableHead>
-									<TableHead className="text-right">Status</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{pagedDomains.map((domain) => {
-									const href = `/dashboard/project/${domain.projectId}/environment/${domain.environmentId}/services/${domain.serviceOwnerType}/${domain.serviceOwnerId}`;
-									return (
-										<TableRow key={domain.domainId}>
-											<TableCell>
-												<Link to={href} className="flex flex-col min-w-0">
-													<span className="font-medium truncate">
-														{domain.serviceName}
-													</span>
-													<span className="text-xs font-normal text-muted-foreground">
-														{domain.projectName} / {domain.environmentName}
-													</span>
-												</Link>
-											</TableCell>
-											<TableCell>
-												<a
-													className="flex items-center gap-2 font-medium hover:underline"
-													target="_blank"
-													href={`${domain.https ? "https" : "http"}://${domain.host}${domain.path}`}
-													rel="noopener"
-												>
-													{domain.host}
-													<ExternalLink className="size-3" />
-												</a>
-											</TableCell>
-											<TableCell>
-												<span className="font-mono text-sm">
-													{domain.path || "/"}
-												</span>
-											</TableCell>
-											<TableCell>
-												<Badge variant="secondary">{domain.port}</Badge>
-											</TableCell>
-											<TableCell>
-												{domain.customEntrypoint ? (
-													<span className="font-mono text-sm">
-														{domain.customEntrypoint}
-													</span>
-												) : (
-													<span className="text-muted-foreground">—</span>
-												)}
-											</TableCell>
-											<TableCell>
-												<Badge variant={domain.https ? "outline" : "secondary"}>
-													{domain.https ? "HTTPS" : "HTTP"}
-												</Badge>
-											</TableCell>
-											<TableCell>
-												<Badge variant="outline" className="capitalize">
-													{domain.certificateType}
-												</Badge>
-											</TableCell>
-											<TableCell>
-												<DateTooltip date={domain.createdAt} />
-											</TableCell>
-											<TableCell className="text-right">
-												{canToggleDomain ? (
-													<TooltipProvider>
-														<Tooltip>
-															<TooltipTrigger asChild>
-																<div className="flex items-center justify-end">
-																	<Switch
-																		checked={domain.enabled}
-																		onCheckedChange={() =>
-																			handleToggleEnable(domain)
-																		}
-																		disabled={isToggling}
-																	/>
-																</div>
-															</TooltipTrigger>
-															<TooltipContent>
-																<p>
-																	{domain.enabled
-																		? "Domain is active. Toggle to disable routing without deleting it."
-																		: "Domain is disabled and not routed. Toggle to enable it again."}
-																</p>
-															</TooltipContent>
-														</Tooltip>
-													</TooltipProvider>
-												) : (
-													<Badge
-														variant={domain.enabled ? "outline" : "secondary"}
+						<div className="overflow-hidden rounded-lg border border-border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Service</TableHead>
+										<TableHead>Host</TableHead>
+										<TableHead>Path</TableHead>
+										<TableHead className="text-right">Port</TableHead>
+										<TableHead>Entrypoint</TableHead>
+										<TableHead>Protocol</TableHead>
+										<TableHead>Certificate</TableHead>
+										<TableHead>Created</TableHead>
+										<TableHead>Enabled</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{pagedDomains.map((domain) => {
+										const href = `/dashboard/project/${domain.projectId}/environment/${domain.environmentId}/services/${domain.serviceOwnerType}/${domain.serviceOwnerId}`;
+										return (
+											<TableRow key={domain.domainId}>
+												<TableCell>
+													<Link to={href} className="flex flex-col min-w-0">
+														<span className="font-medium truncate">
+															{domain.serviceName}
+														</span>
+														<span className="text-xs font-normal text-muted-foreground">
+															{domain.projectName} / {domain.environmentName}
+														</span>
+													</Link>
+												</TableCell>
+												<TableCell>
+													<a
+														className="flex items-center gap-2 font-medium hover:underline"
+														target="_blank"
+														href={`${domain.https ? "https" : "http"}://${domain.host}${domain.path}`}
+														rel="noopener"
 													>
-														{domain.enabled ? "Enabled" : "Disabled"}
-													</Badge>
-												)}
-											</TableCell>
-										</TableRow>
-									);
-								})}
-							</TableBody>
-						</Table>
+														{domain.host}
+														<ExternalLink className="size-3" />
+													</a>
+												</TableCell>
+												<TableCell>
+													<span className="font-mono text-sm">
+														{domain.path || "/"}
+													</span>
+												</TableCell>
+												<TableCell className="text-right font-mono text-[13px] tabular-nums">
+													{domain.port}
+												</TableCell>
+												<TableCell>
+													{domain.customEntrypoint ? (
+														<span className="font-mono text-sm">
+															{domain.customEntrypoint}
+														</span>
+													) : (
+														<span className="text-muted-foreground">—</span>
+													)}
+												</TableCell>
+												<TableCell>{domain.https ? "HTTPS" : "HTTP"}</TableCell>
+												<TableCell>
+													<span className="text-muted-foreground capitalize">
+														{domain.certificateType}
+													</span>
+												</TableCell>
+												<TableCell>
+													<DateTooltip date={domain.createdAt} />
+												</TableCell>
+												<TableCell>
+													{canToggleDomain ? (
+														<TooltipProvider>
+															<Tooltip>
+																<TooltipTrigger asChild>
+																	<div className="flex items-center">
+																		<Switch
+																			checked={domain.enabled}
+																			onCheckedChange={() =>
+																				handleToggleEnable(domain)
+																			}
+																			disabled={isToggling}
+																		/>
+																	</div>
+																</TooltipTrigger>
+																<TooltipContent>
+																	<p>
+																		{domain.enabled
+																			? "Domain is active. Toggle to disable routing without deleting it."
+																			: "Domain is disabled and not routed. Toggle to enable it again."}
+																	</p>
+																</TooltipContent>
+															</Tooltip>
+														</TooltipProvider>
+													) : (
+														<Badge
+															variant={domain.enabled ? "outline" : "secondary"}
+														>
+															{domain.enabled ? "Enabled" : "Disabled"}
+														</Badge>
+													)}
+												</TableCell>
+											</TableRow>
+										);
+									})}
+								</TableBody>
+							</Table>
+						</div>
 
-						<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+						<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums">
 							<span>
 								{filteredDomains.length}{" "}
 								{filteredDomains.length === 1 ? "domain" : "domains"} total
@@ -379,6 +371,6 @@ export const ShowOverviewDomains = () => {
 					</>
 				)}
 			</div>
-		</Card>
+		</div>
 	);
 };

@@ -4,11 +4,8 @@ import { BackupJobs } from "~/components/dashboard/backups/backup-jobs";
 import { NewBackupMenu } from "~/components/dashboard/backups/new-backup-menu";
 import { ShowBackups } from "~/components/dashboard/database/backups/show-backups";
 import { ShowDestinations } from "~/components/dashboard/settings/destination/show-destinations";
-import {
-	PageContainer,
-	PageHeader,
-	SectionHeader,
-} from "~/components/shared/page-header";
+import { Section } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
@@ -76,13 +73,13 @@ function Page() {
 					<TabsTrigger value="storage">Storage</TabsTrigger>
 					<TabsTrigger value="snapshots">Snapshots and drills</TabsTrigger>
 				</TabsList>
-				<TabsContent value="jobs" className="flex flex-col gap-12">
+				<TabsContent value="jobs" className="flex flex-col gap-8">
 					<BackupJobs />
-					<section id="dokploy-backups" className="flex flex-col gap-4">
-						<SectionHeader
-							title="Dokploy itself"
-							description="The panel's own database and settings. Keep at least one schedule here so a broken host can be rebuilt."
-						/>
+					<Section
+						id="dokploy-backups"
+						title="Dokploy itself"
+						description="The panel's own database and settings. Keep at least one schedule here so a broken host can be rebuilt."
+					>
 						{user?.userId && (
 							<ShowBackups
 								id={user.userId}
@@ -91,7 +88,7 @@ function Page() {
 								hideHeading
 							/>
 						)}
-					</section>
+					</Section>
 				</TabsContent>
 				<TabsContent value="storage">
 					<ShowDestinations embedded />

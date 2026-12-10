@@ -54,7 +54,7 @@ const WelcomeIntro = ({ onNext }: { onNext: () => void }) => (
 			<span className="font-mono text-xs uppercase tracking-[0.2em] text-primary">
 				Welcome
 			</span>
-			<h1 className="text-xl font-semibold tracking-tight">
+			<h1 className="text-base font-semibold tracking-tight">
 				Welcome to Dokploy Cloud
 			</h1>
 			<p className="text-muted-foreground leading-relaxed">
@@ -92,7 +92,7 @@ const CompleteIntro = ({ onFinish }: { onFinish: () => void }) => {
 				<span className="font-mono text-xs uppercase tracking-[0.2em] text-primary">
 					Done
 				</span>
-				<h1 className="text-xl font-semibold tracking-tight">
+				<h1 className="text-base font-semibold tracking-tight">
 					You're all set.
 				</h1>
 				<p className="text-muted-foreground leading-relaxed">

@@ -1,9 +1,9 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Loader2, PlusIcon, ServerIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import {
 	Select,
 	SelectContent,
@@ -74,42 +74,34 @@ export const ServerFilter = ({
 
 	if (isLoadingServers || isLoadingCloud) {
 		return (
-			<Card className="w-full border-none bg-transparent p-0 shadow-none">
-				<div className="flex flex-col gap-2 items-center justify-center min-h-[60vh]">
-					<span className="text-muted-foreground text-lg font-medium">
-						Loading...
-					</span>
-					<Loader2 className="animate-spin size-8 text-muted-foreground" />
-				</div>
-			</Card>
+			<div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+				<Loader2 className="size-4 animate-spin" />
+				Loading...
+			</div>
 		);
 	}
 
 	if (isCloud && !servers?.length) {
 		return (
-			<Card className="w-full border-none bg-transparent p-0 shadow-none">
-				<div className="flex flex-col items-center justify-center gap-5 min-h-[60vh] py-10">
-					<div className="flex items-center justify-center size-16 rounded-full bg-muted">
-						<ServerIcon className="size-8 text-muted-foreground" />
-					</div>
-					<div className="flex flex-col items-center gap-1.5 text-center max-w-md">
-						<span className="text-lg font-medium">No servers yet</span>
-						<span className="text-sm text-muted-foreground">
-							{permissions?.server.create
-								? "This section works on your remote servers. Add your first server to start managing it from here."
-								: "This section works on your remote servers. Ask an administrator to add a server to your organization."}
-						</span>
-					</div>
-					{permissions?.server.create && (
-						<Button asChild>
+			<EmptyState
+				icon={ServerIcon}
+				title="No servers yet"
+				description={
+					permissions?.server.create
+						? "This section works on your remote servers. Add a server to manage it here."
+						: "This section works on your remote servers. Ask an administrator to add one."
+				}
+				action={
+					permissions?.server.create ? (
+						<Button asChild size="sm">
 							<Link to="/dashboard/settings/servers">
 								<PlusIcon className="size-4" />
-								Add Server
+								Add server
 							</Link>
 						</Button>
-					)}
-				</div>
-			</Card>
+					) : undefined
+				}
+			/>
 		);
 	}
 
@@ -132,7 +124,7 @@ export const ServerFilter = ({
 						{!isCloud && (
 							<SelectItem value={DOKPLOY_SERVER}>
 								<div className="flex items-center gap-2">
-									<span>Dokploy Server</span>
+									<span>Dokploy server</span>
 									<Badge
 										variant="secondary"
 										className="text-[10px] px-1.5 py-0"

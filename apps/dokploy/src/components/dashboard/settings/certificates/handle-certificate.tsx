@@ -149,16 +149,17 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 			<DialogTrigger asChild>
 				{certificateId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10"
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<SquarePen className="size-3.5 text-primary group-hover:text-blue-500" />
+						<SquarePen className="size-3.5" />
 					</Button>
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Add Certificate
+						Add certificate
 					</Button>
 				)}
 			</DialogTrigger>
@@ -186,7 +187,7 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 							name="name"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Certificate Name</FormLabel>
+									<FormLabel>Certificate name</FormLabel>
 									<FormControl>
 										<Input placeholder="My Certificate" {...field} />
 									</FormControl>
@@ -199,7 +200,7 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 							name="certificateData"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Certificate Data</FormLabel>
+									<FormLabel>Certificate data</FormLabel>
 									<FormControl>
 										<Textarea
 											className="h-32 max-h-32 resize-none overflow-y-auto field-sizing-fixed"
@@ -216,7 +217,7 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 							name="privateKey"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Private Key</FormLabel>
+									<FormLabel>Private key</FormLabel>
 									<FormControl>
 										<Textarea
 											className="h-32 max-h-32 resize-none overflow-y-auto field-sizing-fixed"

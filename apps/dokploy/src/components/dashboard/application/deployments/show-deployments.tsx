@@ -1,9 +1,7 @@
-import copy from "copy-to-clipboard";
 import {
 	ChevronDown,
 	ChevronUp,
 	Clock,
-	Copy,
 	Loader2,
 	RefreshCcw,
 	Settings,
@@ -19,11 +17,14 @@ import {
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, KeyValue, KeyValueList } from "~/components/shared/layout";
 import { StatusTooltip } from "~/components/shared/status-tooltip";
+import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -159,15 +160,13 @@ export const ShowDeployments = ({
 	}, []);
 
 	return (
-		<Card className="bg-background border-0">
-			<CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
-				<div className="flex flex-col gap-2">
-					<CardTitle className="text-xl">Deployments</CardTitle>
-					<CardDescription>
-						See the last 10 deployments for this {type}
-					</CardDescription>
-				</div>
-				<div className="flex flex-row items-center flex-wrap gap-2">
+		<Card>
+			<CardHeader>
+				<CardTitle>Deployments</CardTitle>
+				<CardDescription>
+					The last 10 deployments of this {type}.
+				</CardDescription>
+				<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
 					{(type === "application" || type === "compose") && (
 						<ClearDeployments id={id} type={type} />
 					)}
@@ -180,26 +179,22 @@ export const ShowDeployments = ({
 					{type === "application" && (
 						<ShowRollbackSettings applicationId={id}>
 							<Button variant="outline">
-								Configure Rollbacks <Settings className="size-4" />
+								<Settings className="size-4" />
+								Rollbacks
 							</Button>
 						</ShowRollbackSettings>
 					)}
-				</div>
+				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{stuckDeployment && (type === "application" || type === "compose") && (
-					<AlertBlock
-						type="warning"
-						className="flex-col items-start w-full p-4"
-					>
-						<div className="flex flex-col gap-3">
+					<AlertBlock type="warning" className="max-w-3xl">
+						<div className="flex flex-col gap-2">
 							<div>
-								<div className="font-medium text-sm mb-1">
-									Build appears to be stuck
-								</div>
+								<div className="font-medium text-sm">The build looks stuck</div>
 								<p className="text-sm">
-									Hey! Looks like the build has been running for more than 10
-									minutes. Would you like to cancel this deployment?
+									It has been running for more than 10 minutes. You can cancel
+									it.
 								</p>
 							</div>
 							<Button
@@ -230,64 +225,41 @@ export const ShowDeployments = ({
 									}
 								}}
 							>
-								Cancel Deployment
+								Cancel deployment
 							</Button>
 						</div>
 					</AlertBlock>
 				)}
 				{refreshToken && (
-					<div className="flex flex-col gap-2 text-sm">
-						<span>
-							If you want to re-deploy this application use this URL in the
-							config of your git provider or docker
-						</span>
-						<div className="flex flex-row items-center gap-2 flex-wrap">
-							<span>Webhook URL: </span>
-							<div className="flex flex-row items-center gap-2">
-								<Badge
-									tabIndex={0}
-									aria-label="Copy webhook URL to clipboard"
-									className="p-2 rounded-md ml-1 mr-1 hover:border-primary hover:text-primary-foreground hover:bg-primary hover:cursor-pointer whitespace-normal break-all"
-									variant="outline"
-									onKeyDown={(event) => {
-										if (event.key === "Enter" || event.key === " ") {
-											event.preventDefault();
-											copy(webhookUrl);
-											toast.success("Copied to clipboard.");
-										}
-									}}
-									onClick={() => {
-										copy(webhookUrl);
-										toast.success("Copied to clipboard.");
-									}}
-								>
-									{webhookUrl}
-									<Copy className="h-4 w-4 ml-2" />
-								</Badge>
-								{(type === "application" || type === "compose") && (
-									<RefreshToken id={id} type={type} />
-								)}
-							</div>
-						</div>
+					<div className="flex flex-col gap-2">
+						<KeyValueList>
+							<KeyValue label="Webhook URL">
+								<CredentialValue value={webhookUrl}>
+									{(type === "application" || type === "compose") && (
+										<RefreshToken id={id} type={type} />
+									)}
+								</CredentialValue>
+							</KeyValue>
+						</KeyValueList>
+						<p className="text-[13px] text-muted-foreground">
+							Call this URL from your Git provider or registry to redeploy.
+						</p>
 					</div>
 				)}
 
 				{isLoadingDeployments ? (
-					<div className="flex w-full flex-row items-center justify-center gap-3 pt-10 min-h-[25vh]">
-						<Loader2 className="size-6 text-muted-foreground animate-spin" />
-						<span className="text-base text-muted-foreground">
-							Loading deployments...
-						</span>
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading deployments...
 					</div>
 				) : deployments?.length === 0 ? (
-					<div className="flex w-full flex-col items-center justify-center gap-3 pt-10 min-h-[25vh]">
-						<SquareStackIcon className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground">
-							No deployments found
-						</span>
-					</div>
+					<EmptyState
+						icon={SquareStackIcon}
+						title="No deployments yet"
+						description="Each deploy shows up here with its logs."
+					/>
 				) : (
-					<div className="flex flex-col gap-4">
+					<div className="flex flex-col divide-y divide-border/70">
 						{deployments?.map((deployment, index) => {
 							const titleText = deployment?.title?.trim() || "";
 							const needsTruncation = titleText.length > MAX_DESCRIPTION_LENGTH;
@@ -300,14 +272,14 @@ export const ShowDeployments = ({
 							return (
 								<div
 									key={deployment.deploymentId}
-									className="flex flex-col gap-4 rounded-lg p-4 sm:flex-row sm:items-center sm:justify-between bg-muted/40"
+									className="flex flex-col gap-4 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between"
 								>
 									<DeploymentThumb
 										deploymentId={deployment.deploymentId}
 										rows={previews}
 									/>
 									<div className="flex flex-1 flex-col min-w-0">
-										<span className="flex items-center gap-4 font-medium capitalize text-foreground">
+										<span className="flex items-center gap-2 text-sm font-medium capitalize text-foreground">
 											{index + 1}. {deployment.status}
 											<StatusTooltip
 												status={deployment?.status}
@@ -384,7 +356,7 @@ export const ShowDeployments = ({
 										<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
 											{deployment.pid && deployment.status === "running" && (
 												<DialogAction
-													title="Kill Process"
+													title="Kill process"
 													description="Are you sure you want to kill the process?"
 													type="default"
 													onClick={async () => {
@@ -405,7 +377,7 @@ export const ShowDeployments = ({
 														isLoading={isKillingProcess}
 														className="w-full sm:w-auto"
 													>
-														Kill Process
+														Kill process
 													</Button>
 												</DialogAction>
 											)}
@@ -420,7 +392,7 @@ export const ShowDeployments = ({
 
 											{canDelete && (
 												<DialogAction
-													title="Delete Deployment"
+													title="Delete deployment"
 													description="Are you sure you want to delete this deployment? This action cannot be undone."
 													type="default"
 													onClick={async () => {
@@ -501,7 +473,7 @@ export const ShowDeployments = ({
 															isLoading={isRollingBack}
 															className="w-full sm:w-auto"
 														>
-															<RefreshCcw className="size-4 text-primary group-hover:text-red-500" />
+															<RefreshCcw className="size-4" />
 															Rollback
 														</Button>
 													</DialogAction>

@@ -35,11 +35,11 @@ export const ComposeActions = ({ composeId }: Props) => {
 	const { mutateAsync: stop, isPending: isStopping } =
 		api.compose.stop.useMutation();
 	return (
-		<div className="flex flex-row gap-4 w-full flex-wrap ">
+		<div className="flex flex-wrap items-center gap-2">
 			<TooltipProvider delayDuration={0} disableHoverableContent={false}>
 				{canDeploy && (
 					<DialogAction
-						title="Deploy Compose"
+						title="Deploy compose"
 						description="Are you sure you want to deploy this compose?"
 						type="default"
 						onClick={async () => {
@@ -67,27 +67,24 @@ export const ComposeActions = ({ composeId }: Props) => {
 						<Button
 							variant="default"
 							isLoading={data?.composeStatus === "running"}
-							className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
 						>
 							<Tooltip>
 								<TooltipTrigger asChild>
-									<div className="flex items-center">
-										<Rocket className="size-4 mr-1" />
+									<div className="flex items-center gap-1.5">
+										<Rocket className="size-4" />
 										Deploy
 									</div>
 								</TooltipTrigger>
-									<TooltipContent sideOffset={5} className="z-60">
-										<p>
-											Downloads the source code and performs a complete build
-										</p>
-									</TooltipContent>
+								<TooltipContent sideOffset={5} className="z-60">
+									<p>Downloads the source code and performs a complete build</p>
+								</TooltipContent>
 							</Tooltip>
 						</Button>
 					</DialogAction>
 				)}
 				{canDeploy && (
 					<DialogAction
-						title="Rebuild Compose"
+						title="Rebuild compose"
 						description="Are you sure you want to rebuild this compose?"
 						type="default"
 						onClick={async () => {
@@ -106,20 +103,19 @@ export const ComposeActions = ({ composeId }: Props) => {
 						<Button
 							variant="secondary"
 							isLoading={data?.composeStatus === "running"}
-							className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
 						>
 							<Tooltip>
 								<TooltipTrigger asChild>
-									<div className="flex items-center">
-										<RefreshCcw className="size-4 mr-1" />
+									<div className="flex items-center gap-1.5">
+										<RefreshCcw className="size-4" />
 										Rebuild
 									</div>
 								</TooltipTrigger>
-									<TooltipContent sideOffset={5} className="z-60">
-										<p>
-											Rebuilds the compose without downloading the source code
-										</p>
-									</TooltipContent>
+								<TooltipContent sideOffset={5} className="z-60">
+									<p>
+										Rebuilds the compose without downloading the source code
+									</p>
+								</TooltipContent>
 							</Tooltip>
 						</Button>
 					</DialogAction>
@@ -128,7 +124,7 @@ export const ComposeActions = ({ composeId }: Props) => {
 					(data?.composeType === "docker-compose" &&
 					data?.composeStatus === "idle" ? (
 						<DialogAction
-							title="Start Compose"
+							title="Start compose"
 							description="Are you sure you want to start this compose?"
 							type="default"
 							onClick={async () => {
@@ -144,29 +140,25 @@ export const ComposeActions = ({ composeId }: Props) => {
 									});
 							}}
 						>
-							<Button
-								variant="secondary"
-								isLoading={isStarting}
-								className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
-							>
+							<Button variant="secondary" isLoading={isStarting}>
 								<Tooltip>
 									<TooltipTrigger asChild>
-										<div className="flex items-center">
-											<CheckCircle2 className="size-4 mr-1" />
+										<div className="flex items-center gap-1.5">
+											<CheckCircle2 className="size-4" />
 											Start
 										</div>
 									</TooltipTrigger>
-										<TooltipContent sideOffset={5} className="z-60">
-											<p>
-												Start the compose (requires a previous successful build)
-											</p>
-										</TooltipContent>
+									<TooltipContent sideOffset={5} className="z-60">
+										<p>
+											Start the compose (requires a previous successful build)
+										</p>
+									</TooltipContent>
 								</Tooltip>
 							</Button>
 						</DialogAction>
 					) : (
 						<DialogAction
-							title="Stop Compose"
+							title="Stop compose"
 							description="Are you sure you want to stop this compose?"
 							onClick={async () => {
 								await stop({
@@ -181,21 +173,17 @@ export const ComposeActions = ({ composeId }: Props) => {
 									});
 							}}
 						>
-							<Button
-								variant="danger"
-								isLoading={isStopping}
-								className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
-							>
+							<Button variant="danger" isLoading={isStopping}>
 								<Tooltip>
 									<TooltipTrigger asChild>
-										<div className="flex items-center">
-											<Ban className="size-4 mr-1" />
+										<div className="flex items-center gap-1.5">
+											<Ban className="size-4" />
 											Stop
 										</div>
 									</TooltipTrigger>
-										<TooltipContent sideOffset={5} className="z-60">
-											<p>Stop the currently running compose</p>
-										</TooltipContent>
+									<TooltipContent sideOffset={5} className="z-60">
+										<p>Stop the currently running compose</p>
+									</TooltipContent>
 								</Tooltip>
 							</Button>
 						</DialogAction>
@@ -207,18 +195,18 @@ export const ComposeActions = ({ composeId }: Props) => {
 				appType={data?.composeType || "docker-compose"}
 				serviceId={data?.composeId}
 			>
-				<Button
-					variant="outline"
-					className="flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-offset-2"
-				>
-					<Terminal className="size-4 mr-1" />
-					Open Terminal
+				<Button variant="outline">
+					<Terminal className="size-4" />
+					Open terminal
 				</Button>
 			</DockerTerminalModal>
 			{canUpdateService && (
-				<div className="flex flex-row items-center gap-2 rounded-md px-4 py-2 bg-muted/40">
-					<span className="text-sm font-medium">Autodeploy</span>
+				<label
+					htmlFor="autodeploy-switch"
+					className="flex items-center gap-2 text-[13px] font-medium sm:ml-2 sm:border-l sm:border-border sm:pl-4"
+				>
 					<Switch
+						id="autodeploy-switch"
 						aria-label="Toggle autodeploy"
 						checked={data?.autoDeploy || false}
 						onCheckedChange={async (enabled) => {
@@ -227,16 +215,16 @@ export const ComposeActions = ({ composeId }: Props) => {
 								autoDeploy: enabled,
 							})
 								.then(async () => {
-									toast.success("Auto Deploy Updated");
+									toast.success("Autodeploy updated");
 									await refetch();
 								})
 								.catch(() => {
-									toast.error("Error updating Auto Deploy");
+									toast.error("Error updating autodeploy");
 								});
 						}}
-						className="flex flex-row gap-2 items-center data-[state=checked]:bg-primary"
 					/>
-				</div>
+					Autodeploy
+				</label>
 			)}
 		</div>
 	);

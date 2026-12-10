@@ -58,10 +58,11 @@ export const columns: ColumnDef<LogEntry>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Message
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -98,10 +99,11 @@ export const columns: ColumnDef<LogEntry>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Time
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},

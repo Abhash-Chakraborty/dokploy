@@ -1,4 +1,3 @@
-import { HardDrive } from "lucide-react";
 import {
 	Label,
 	PolarGrid,
@@ -11,7 +10,6 @@ import {
 	Card,
 	CardContent,
 	CardDescription,
-	CardFooter,
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
@@ -43,12 +41,14 @@ export function DiskChart({ data }: RadialChartProps) {
 	const endAngle = (diskUsed * 360) / 100;
 
 	return (
-		<Card className="flex flex-col bg-transparent">
-			<CardHeader className="items-center border-b pb-5">
+		<Card className="flex flex-col rounded-lg border border-border">
+			<CardHeader className="gap-0.5 border-b border-border px-4 py-3">
 				<CardTitle>Disk</CardTitle>
-				<CardDescription>Storage Space</CardDescription>
+				<CardDescription className="tabular-nums">
+					{usedDiskGB.toFixed(1)} GB used of {totalDiskGB.toFixed(1)} GB
+				</CardDescription>
 			</CardHeader>
-			<CardContent className="flex-1 pb-0">
+			<CardContent className="flex-1 px-4 pb-4">
 				<ChartContainer
 					config={chartConfig}
 					className="mx-auto aspect-square max-h-[250px]"
@@ -107,14 +107,6 @@ export function DiskChart({ data }: RadialChartProps) {
 					</RadialBarChart>
 				</ChartContainer>
 			</CardContent>
-			<CardFooter className="flex-col gap-2 text-sm">
-				<div className="flex items-center gap-2 font-medium leading-none">
-					<HardDrive className="h-4 w-4" /> {usedDiskGB.toFixed(1)} GB used
-				</div>
-				<div className="leading-none text-muted-foreground">
-					Of {totalDiskGB.toFixed(1)} GB total
-				</div>
-			</CardFooter>
 		</Card>
 	);
 }

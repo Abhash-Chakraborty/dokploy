@@ -1,5 +1,5 @@
-import { ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { AlertBlock } from "~/components/shared/alert-block";
 import { Badge } from "~/components/ui/badge";
 import {
 	Sheet,
@@ -41,27 +41,24 @@ export const MemberAccessSheet = ({
 			<SheetTrigger asChild>{children}</SheetTrigger>
 			<SheetContent className="w-full overflow-y-auto sm:max-w-xl">
 				<SheetHeader>
-					<SheetTitle className="flex items-center gap-2">
-						<ShieldCheck className="size-5" />
-						{name || email}
-					</SheetTitle>
+					<SheetTitle>{name || email}</SheetTitle>
 					<SheetDescription>
 						{email} · organization role <strong>{role}</strong>
 					</SheetDescription>
 				</SheetHeader>
 				<div className="flex flex-col gap-4 px-4 pb-6">
 					{privileged ? (
-						<p className="rounded-md bg-muted/30 p-3 text-sm bg-muted/40">
+						<AlertBlock>
 							Owners and admins can reach every project, so per-project grants
 							do not apply to them. Change the organization role to limit
 							access.
-						</p>
+						</AlertBlock>
 					) : !status?.rbacV2 ? (
-						<p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+						<AlertBlock type="warning">
 							Grants take effect once the owner turns on per-project access
 							(Organization → Members). Until then the legacy permission editor
 							applies.
-						</p>
+						</AlertBlock>
 					) : null}
 
 					{!privileged && (

@@ -12,6 +12,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
@@ -42,28 +43,29 @@ export const ShowCertificates = () => {
 						/>
 					</span>
 				}
-				description="Create certificates in the Traefik directory."
+				description="Your own TLS certificates, stored in the Traefik directory."
 				actions={
 					permissions?.certificate.create ? <HandleCertificate /> : undefined
 				}
 			/>
 
 			{isPending ? (
-				<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-					<span>Loading...</span>
-					<Loader2 className="animate-spin size-4" />
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading…
 				</div>
 			) : data?.length === 0 ? (
-				<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center py-10">
-					<ShieldCheck className="size-8 self-center text-muted-foreground" />
-					<span className="text-base text-muted-foreground text-center">
-						You don't have any certificates created
-					</span>
-					{permissions?.certificate.create && <HandleCertificate />}
-				</div>
+				<EmptyState
+					icon={ShieldCheck}
+					title="No certificates yet"
+					description="Traefik issues Let's Encrypt certificates on its own. Add one here only to use a certificate you already have."
+					action={
+						permissions?.certificate.create ? <HandleCertificate /> : undefined
+					}
+				/>
 			) : (
-				<div className="flex flex-col gap-2">
-					{data?.map((certificate, index) => {
+				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+					{data?.map((certificate) => {
 						const expiration = getExpirationStatus(certificate.certificateData);
 						const chainInfo = getCertificateChainInfo(
 							certificate.certificateData,
@@ -93,22 +95,19 @@ export const ShowCertificates = () => {
 						return (
 							<div
 								key={certificate.certificateId}
-								className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0"
+								className="flex min-h-14 items-start justify-between gap-4 py-2.5"
 							>
-								<div className="flex gap-2 flex-col">
-									<span className="text-sm font-medium">
-										{index + 1}. {certificate.name}
+								<div className="flex min-w-0 flex-col gap-1">
+									<span className="truncate text-sm font-medium">
+										{certificate.name}
 									</span>
-									{commonName && (
-										<span className="text-xs text-muted-foreground">
-											CN: {commonName}
-										</span>
-									)}
-									<span className="text-xs text-muted-foreground flex items-center gap-1">
+									<span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
+										{commonName && <span>CN: {commonName}</span>}
+										{commonName && <span aria-hidden>·</span>}
 										<Server className="size-3" />
 										{certificate.server
 											? `${certificate.server.name} (${certificate.server.ipAddress})`
-											: "Dokploy (Local)"}
+											: "Dokploy (local)"}
 									</span>
 									{chainInfo.isChain && (
 										<div className="flex flex-col gap-1.5 mt-1">
@@ -152,21 +151,21 @@ export const ShowCertificates = () => {
 										</div>
 									)}
 									<div
-										className={`text-xs flex items-center gap-1.5 ${expiration.className}`}
+										className={`flex items-center gap-1.5 text-[13px] ${expiration.className}`}
 									>
 										{expiration.status !== "valid" && (
 											<AlertCircle className="size-3" />
 										)}
 										{expiration.message}
 										{certificate.autoRenew && expiration.status !== "valid" && (
-											<span className="text-xs text-emerald-500 ml-1">
-												(Auto-renewal enabled)
+											<span className="ml-1 text-muted-foreground">
+												(auto-renewal on)
 											</span>
 										)}
 									</div>
 								</div>
 
-								<div className="flex flex-row gap-1">
+								<div className="flex shrink-0 items-center gap-1">
 									{permissions?.certificate.update && (
 										<HandleCertificate
 											certificateId={certificate.certificateId}
@@ -174,7 +173,7 @@ export const ShowCertificates = () => {
 									)}
 									{permissions?.certificate.delete && (
 										<DialogAction
-											title="Delete Certificate"
+											title="Delete certificate"
 											description="Are you sure you want to delete this certificate?"
 											type="destructive"
 											onClick={async () => {
@@ -182,7 +181,7 @@ export const ShowCertificates = () => {
 													certificateId: certificate.certificateId,
 												})
 													.then(() => {
-														toast.success("Certificate deleted successfully");
+														toast.success("Certificate deleted");
 														refetch();
 													})
 													.catch(() => {
@@ -191,12 +190,13 @@ export const ShowCertificates = () => {
 											}}
 										>
 											<Button
+												aria-label="Delete"
 												variant="ghost"
 												size="icon"
-												className="group hover:bg-red-500/10"
+												className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 												isLoading={isRemoving}
 											>
-												<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+												<Trash2 className="size-4" />
 											</Button>
 										</DialogAction>
 									)}

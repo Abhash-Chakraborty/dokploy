@@ -2,6 +2,7 @@ import { PenLine, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, Section } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -197,7 +198,7 @@ const RoleDialog = ({
 									return (
 										<div
 											key={resource}
-											className="flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center"
+											className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center"
 										>
 											<div className="flex w-48 shrink-0 items-center gap-2 text-sm">
 												<Checkbox
@@ -269,52 +270,45 @@ export const ManageCustomRoles = () => {
 	const remove = api.customRole.remove.useMutation();
 
 	return (
-		<section className="flex flex-col gap-3">
-			<div className="flex flex-wrap items-end justify-between gap-2">
-				<div>
-					<h2 className="flex items-center gap-2 text-xl font-medium">
-						<ShieldCheck className="size-5 text-muted-foreground" />
-						Custom roles
-					</h2>
-					<p className="text-sm text-muted-foreground">
-						Roles beyond Owner, Admin and Member, with exactly the permissions
-						you choose.
-					</p>
-				</div>
+		<Section
+			title="Custom roles"
+			description="Roles beyond Owner, Admin and Member, with exactly the permissions you choose."
+			actions={
 				<RoleDialog>
 					<Button>
 						<Plus className="size-4" />
 						Create role
 					</Button>
 				</RoleDialog>
-			</div>
-
+			}
+		>
 			{isLoading ? (
 				<p className="text-sm text-muted-foreground">Loading roles…</p>
 			) : !roles?.length ? (
-				<div className="flex flex-col items-center gap-2 text-center py-10">
-					<ShieldCheck className="size-8 text-muted-foreground" />
-					<p className="text-sm text-muted-foreground">No custom roles yet.</p>
-				</div>
+				<EmptyState
+					icon={ShieldCheck}
+					title="No custom roles yet"
+					description="Create one when Admin is too much and Member too little, such as a release manager who can only deploy."
+				/>
 			) : (
-				<div className="divide-y divide-border/60">
+				<ul className="divide-y divide-border/70 border-y border-border/70">
 					{roles.map((role) => (
-						<div
+						<li
 							key={role.role}
-							className="flex items-center justify-between gap-4 px-4 py-3"
+							className="flex min-h-14 items-center gap-4 py-2.5"
 						>
-							<div className="min-w-0">
+							<div className="min-w-0 flex-1">
 								<div className="flex items-center gap-2">
 									<span className="truncate font-medium">{role.role}</span>
 									<Badge variant="secondary">
 										{role.memberCount} member{role.memberCount === 1 ? "" : "s"}
 									</Badge>
 								</div>
-								<p className="text-sm text-muted-foreground">
+								<p className="truncate text-[13px] text-muted-foreground">
 									{summarize(role.permissions)}
 								</p>
 							</div>
-							<div className="flex shrink-0 items-center gap-1">
+							<div className="flex shrink-0 items-center">
 								<RoleDialog initial={role}>
 									<Button variant="ghost" size="icon" aria-label="Edit role">
 										<PenLine className="size-4" />
@@ -338,16 +332,16 @@ export const ManageCustomRoles = () => {
 										variant="ghost"
 										size="icon"
 										aria-label="Delete role"
-										className="text-destructive hover:text-destructive"
+										className="text-muted-foreground hover:text-destructive"
 									>
 										<Trash2 className="size-4" />
 									</Button>
 								</DialogAction>
 							</div>
-						</div>
+						</li>
 					))}
-				</div>
+				</ul>
 			)}
-		</section>
+		</Section>
 	);
 };

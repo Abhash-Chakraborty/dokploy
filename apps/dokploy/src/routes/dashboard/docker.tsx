@@ -9,6 +9,7 @@ import { ShowNetworks } from "~/components/dashboard/networks/show-networks";
 import { ShowNodes } from "~/components/dashboard/settings/cluster/nodes/show-nodes";
 import { ShowSwarmContainers } from "~/components/dashboard/swarm/containers/show-swarm-containers";
 import SwarmMonitorCard from "~/components/dashboard/swarm/monitoring-card";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { ServerFilter } from "~/components/shared/server-filter";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api } from "~/utils/api";
@@ -68,67 +69,73 @@ function Dashboard() {
 	};
 
 	return (
-		<Tabs value={activeTab} onValueChange={setTab}>
-			<ServerFilter
-				leading={
-					<TabsList variant="line">
-						<TabsTrigger value="containers">Containers</TabsTrigger>
-						<TabsTrigger value="swarm">Swarm</TabsTrigger>
-						<TabsTrigger value="images">Images</TabsTrigger>
-						<TabsTrigger value="volumes">Volumes</TabsTrigger>
-						<TabsTrigger value="networks">Networks</TabsTrigger>
-						<TabsTrigger value="events">Events</TabsTrigger>
-						<TabsTrigger value="disk-usage">Disk Usage</TabsTrigger>
-						{canSeeHealth && <TabsTrigger value="health">Health</TabsTrigger>}
-					</TabsList>
-				}
-			>
-				{(serverId) => (
-					<>
-						<TabsContent value="containers">
-							<ShowContainers serverId={serverId} />
-						</TabsContent>
-						<TabsContent value="swarm">
-							<Tabs value={activeSwarmTab} onValueChange={setSwarmTab}>
-								<TabsList variant="line">
-									<TabsTrigger value="overview">Overview</TabsTrigger>
-									<TabsTrigger value="containers">Containers</TabsTrigger>
-									<TabsTrigger value="nodes">Nodes</TabsTrigger>
-								</TabsList>
-								<TabsContent value="overview">
-									<SwarmMonitorCard serverId={serverId} />
-								</TabsContent>
-								<TabsContent value="containers">
-									<ShowSwarmContainers serverId={serverId} />
-								</TabsContent>
-								<TabsContent value="nodes">
-									<ShowNodes serverId={serverId} />
-								</TabsContent>
-							</Tabs>
-						</TabsContent>
-						<TabsContent value="images">
-							<ShowImages serverId={serverId} />
-						</TabsContent>
-						<TabsContent value="volumes">
-							<ShowVolumes serverId={serverId} />
-						</TabsContent>
-						<TabsContent value="networks">
-							<ShowNetworks serverId={serverId} />
-						</TabsContent>
-						<TabsContent value="events">
-							<ShowDockerEvents serverId={serverId} />
-						</TabsContent>
-						<TabsContent value="disk-usage">
-							<ShowDiskUsage serverId={serverId} />
-						</TabsContent>
-						{canSeeHealth && (
-							<TabsContent value="health">
-								<ShowHealth serverId={serverId} />
+		<PageContainer className="pb-10">
+			<PageHeader
+				title="Docker"
+				description="Containers, images, volumes, networks and events on the selected server."
+			/>
+			<Tabs value={activeTab} onValueChange={setTab}>
+				<ServerFilter
+					leading={
+						<TabsList variant="line">
+							<TabsTrigger value="containers">Containers</TabsTrigger>
+							<TabsTrigger value="swarm">Swarm</TabsTrigger>
+							<TabsTrigger value="images">Images</TabsTrigger>
+							<TabsTrigger value="volumes">Volumes</TabsTrigger>
+							<TabsTrigger value="networks">Networks</TabsTrigger>
+							<TabsTrigger value="events">Events</TabsTrigger>
+							<TabsTrigger value="disk-usage">Disk usage</TabsTrigger>
+							{canSeeHealth && <TabsTrigger value="health">Health</TabsTrigger>}
+						</TabsList>
+					}
+				>
+					{(serverId) => (
+						<>
+							<TabsContent value="containers">
+								<ShowContainers serverId={serverId} />
 							</TabsContent>
-						)}
-					</>
-				)}
-			</ServerFilter>
-		</Tabs>
+							<TabsContent value="swarm">
+								<Tabs value={activeSwarmTab} onValueChange={setSwarmTab}>
+									<TabsList variant="segmented">
+										<TabsTrigger value="overview">Overview</TabsTrigger>
+										<TabsTrigger value="containers">Containers</TabsTrigger>
+										<TabsTrigger value="nodes">Nodes</TabsTrigger>
+									</TabsList>
+									<TabsContent value="overview">
+										<SwarmMonitorCard serverId={serverId} />
+									</TabsContent>
+									<TabsContent value="containers">
+										<ShowSwarmContainers serverId={serverId} />
+									</TabsContent>
+									<TabsContent value="nodes">
+										<ShowNodes serverId={serverId} />
+									</TabsContent>
+								</Tabs>
+							</TabsContent>
+							<TabsContent value="images">
+								<ShowImages serverId={serverId} />
+							</TabsContent>
+							<TabsContent value="volumes">
+								<ShowVolumes serverId={serverId} />
+							</TabsContent>
+							<TabsContent value="networks">
+								<ShowNetworks serverId={serverId} />
+							</TabsContent>
+							<TabsContent value="events">
+								<ShowDockerEvents serverId={serverId} />
+							</TabsContent>
+							<TabsContent value="disk-usage">
+								<ShowDiskUsage serverId={serverId} />
+							</TabsContent>
+							{canSeeHealth && (
+								<TabsContent value="health">
+									<ShowHealth serverId={serverId} />
+								</TabsContent>
+							)}
+						</>
+					)}
+				</ServerFilter>
+			</Tabs>
+		</PageContainer>
 	);
 }

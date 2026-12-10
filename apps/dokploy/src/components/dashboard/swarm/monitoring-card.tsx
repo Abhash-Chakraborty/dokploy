@@ -1,7 +1,9 @@
-import { Activity, Loader2, Monitor, Server, Settings } from "lucide-react";
+import { Loader2, Settings } from "lucide-react";
+import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
+import { AlertBlock } from "~/components/shared/alert-block";
+import { SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import {
 	Tooltip,
 	TooltipContent,
@@ -29,75 +31,46 @@ export default function SwarmMonitorCard({ serverId }: Props) {
 		) ?? [];
 
 	return (
-		<div className="flex w-full flex-col gap-4">
-			<header className="flex items-center flex-wrap gap-4 justify-between">
-				<div className="space-y-1">
-					<CardTitle className="text-xl flex flex-row gap-2">
-						Docker Swarm Overview
-					</CardTitle>
-					<p className="text-sm text-muted-foreground">
-						Monitor and manage your Docker Swarm cluster
-					</p>
-				</div>
-				{!serverId && (
-					<Button
-						onClick={() =>
-							window.location.replace(
-								"/dashboard/docker?tab=swarm&subtab=nodes",
-							)
-						}
-					>
-						<Settings className="mr-2 h-4 w-4" />
-						Manage Cluster
-					</Button>
-				)}
-			</header>
+		<section className="flex w-full flex-col gap-4">
+			<SectionHeader
+				title="Swarm"
+				description="Nodes and managers in this Docker Swarm cluster."
+				actions={
+					!serverId && (
+						<Button
+							variant="outline"
+							onClick={() =>
+								window.location.replace(
+									"/dashboard/docker?tab=swarm&subtab=nodes",
+								)
+							}
+						>
+							<Settings className="size-4" />
+							Manage cluster
+						</Button>
+					)
+				}
+			/>
 
 			{isPending ? (
-				<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[45vh]">
-					<span>Loading...</span>
-					<Loader2 className="animate-spin size-4" />
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading
 				</div>
 			) : !nodes ? (
-				<div className="flex items-center justify-center min-h-[45vh] text-destructive">
-					<span>Failed to load data</span>
-				</div>
+				<AlertBlock type="error">Failed to load swarm nodes.</AlertBlock>
 			) : (
 				<>
-					<div className="grid gap-6 lg:grid-cols-3">
-						<Card className="bg-background">
-							<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-								<CardTitle className="text-sm font-medium">
-									Total Nodes
-								</CardTitle>
-								<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-									<Server className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-								</div>
-							</CardHeader>
-							<CardContent>
-								<div className="text-2xl font-bold">{totalNodes}</div>
-							</CardContent>
-						</Card>
-
-						<Card className="bg-background">
-							<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-								<div className="flex items-center gap-2">
-									<CardTitle className="text-sm font-medium">
-										Active Nodes
-									</CardTitle>
-									<Badge variant="green">Online</Badge>
-								</div>
-								<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-									<Activity className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-								</div>
-							</CardHeader>
-							<CardContent>
+					<StatStrip className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3">
+						<Stat label="Total nodes" value={totalNodes} />
+						<Stat
+							label="Active nodes"
+							badge={<Badge variant="green">Online</Badge>}
+							value={
 								<TooltipProvider>
 									<Tooltip>
 										<TooltipTrigger>
-											<div className="text-2xl font-bold">
-												{activeNodes.length} / {totalNodes}
-											</div>
+											{activeNodes.length} / {totalNodes}
 										</TooltipTrigger>
 										<TooltipContent>
 											<div className="max-h-48 overflow-y-auto">
@@ -113,28 +86,16 @@ export default function SwarmMonitorCard({ serverId }: Props) {
 										</TooltipContent>
 									</Tooltip>
 								</TooltipProvider>
-							</CardContent>
-						</Card>
-
-						<Card className="bg-background">
-							<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-								<div className="flex items-center gap-2">
-									<CardTitle className="text-sm font-medium">
-										Manager Nodes
-									</CardTitle>
-									<Badge variant="green">Online</Badge>
-								</div>
-								<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-									<Monitor className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-								</div>
-							</CardHeader>
-							<CardContent>
+							}
+						/>
+						<Stat
+							label="Manager nodes"
+							badge={<Badge variant="green">Online</Badge>}
+							value={
 								<TooltipProvider>
 									<Tooltip>
 										<TooltipTrigger>
-											<div className="text-2xl font-bold">
-												{managerNodes.length} / {totalNodes}
-											</div>
+											{managerNodes.length} / {totalNodes}
 										</TooltipTrigger>
 										<TooltipContent>
 											<div className="max-h-48 overflow-y-auto">
@@ -150,17 +111,17 @@ export default function SwarmMonitorCard({ serverId }: Props) {
 										</TooltipContent>
 									</Tooltip>
 								</TooltipProvider>
-							</CardContent>
-						</Card>
-					</div>
+							}
+						/>
+					</StatStrip>
 
-					<div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
+					<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
 						{nodes.map((node) => (
 							<NodeCard key={node.ID} node={node} serverId={serverId} />
 						))}
 					</div>
 				</>
 			)}
-		</div>
+		</section>
 	);
 }

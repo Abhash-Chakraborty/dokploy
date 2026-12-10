@@ -5,6 +5,7 @@ import {
 	ChevronsUpDown,
 	CircleHelp,
 	ExternalLink,
+	LogOut,
 	User,
 } from "lucide-react";
 import { resetPostHog } from "~/components/shared/analytics";
@@ -72,7 +73,7 @@ export const UserNav = () => {
 				</SidebarMenuButton>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
-				className="w-[--radix-dropdown-menu-trigger-width] min-w-64 rounded-lg"
+				className="w-(--radix-dropdown-menu-trigger-width) min-w-64 rounded-lg"
 				side="top"
 				align="start"
 				sideOffset={4}
@@ -94,7 +95,7 @@ export const UserNav = () => {
 						className="cursor-pointer"
 						onClick={() => navigate({ to: "/dashboard/settings/profile" })}
 					>
-						<User className="mr-2 size-4 text-muted-foreground" />
+						<User className="size-4 text-muted-foreground" />
 						Profile
 					</DropdownMenuItem>
 				</DropdownMenuGroup>
@@ -102,14 +103,14 @@ export const UserNav = () => {
 				<DropdownMenuGroup>
 					<DropdownMenuItem asChild className="cursor-pointer">
 						<a href={docsUrl} target="_blank" rel="noopener noreferrer">
-							<BookOpen className="mr-2 size-4 text-muted-foreground" />
+							<BookOpen className="size-4 text-muted-foreground" />
 							Docs
 							<ExternalLink className="ml-auto size-3 text-muted-foreground" />
 						</a>
 					</DropdownMenuItem>
 					<DropdownMenuItem asChild className="cursor-pointer">
 						<a href={supportUrl} target="_blank" rel="noopener noreferrer">
-							<CircleHelp className="mr-2 size-4 text-muted-foreground" />
+							<CircleHelp className="size-4 text-muted-foreground" />
 							Support
 							<ExternalLink className="ml-auto size-3 text-muted-foreground" />
 						</a>
@@ -133,7 +134,8 @@ export const UserNav = () => {
 						await navigate({ to: "/" });
 					}}
 				>
-					Log out
+					<LogOut className="size-4 text-muted-foreground" />
+					Sign out
 				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>

@@ -132,7 +132,7 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="text-xl">Preview</CardTitle>
+				<CardTitle>Preview</CardTitle>
 			</CardHeader>
 			<CardContent className="@container">
 				{showCompare ? (

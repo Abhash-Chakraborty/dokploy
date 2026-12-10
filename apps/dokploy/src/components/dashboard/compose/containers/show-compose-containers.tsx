@@ -1,14 +1,16 @@
-import { Loader2, MoreHorizontal, RefreshCw } from "lucide-react";
+import { Box, Loader2, MoreHorizontal, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { ShowContainerConfig } from "~/components/dashboard/docker/config/show-container-config";
 import { ShowContainerMounts } from "~/components/dashboard/docker/mounts/show-container-mounts";
 import { ShowContainerNetworks } from "~/components/dashboard/docker/networks/show-container-networks";
 import { DockerTerminalModal } from "~/components/dashboard/docker/terminal/docker-terminal-modal";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -72,37 +74,41 @@ export const ShowComposeContainers = ({
 		);
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between">
-				<div>
-					<CardTitle className="text-xl">Containers</CardTitle>
-					<CardDescription>
-						Inspect each container in this compose and run basic lifecycle
-						actions.
-					</CardDescription>
-				</div>
-				<Button
-					variant="outline"
-					size="icon"
-					onClick={() => refetch()}
-					disabled={isPending}
-				>
-					<RefreshCw className={`h-4 w-4 ${isPending ? "animate-spin" : ""}`} />
-				</Button>
+		<Card>
+			<CardHeader>
+				<CardTitle>Containers</CardTitle>
+				<CardDescription>
+					Inspect each container in this compose and run basic lifecycle
+					actions.
+				</CardDescription>
+				<CardAction>
+					<Button
+						variant="outline"
+						size="icon"
+						aria-label="Refresh containers"
+						onClick={() => refetch()}
+						disabled={isPending}
+					>
+						<RefreshCw
+							className={`h-4 w-4 ${isPending ? "animate-spin" : ""}`}
+						/>
+					</Button>
+				</CardAction>
 			</CardHeader>
 			<CardContent>
 				{isPending ? (
-					<div className="flex items-center justify-center h-[20vh]">
-						<Loader2 className="animate-spin h-6 w-6 text-muted-foreground" />
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading containers...
 					</div>
 				) : !data || data.length === 0 ? (
-					<div className="flex items-center justify-center h-[20vh]">
-						<span className="text-muted-foreground">
-							No containers found. Deploy the compose to see containers here.
-						</span>
-					</div>
+					<EmptyState
+						icon={Box}
+						title="No containers"
+						description="Deploy the compose to see its containers here."
+					/>
 				) : (
-					<div className="rounded-md bg-muted/40">
+					<div>
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -216,7 +222,11 @@ const ContainerRow = ({
 					<Dialog open={logsOpen} onOpenChange={setLogsOpen}>
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
-								<Button variant="ghost" className="h-8 w-8 p-0">
+								<Button
+									variant="ghost"
+									className="h-8 w-8 p-0"
+									aria-label="Container actions"
+								>
 									{actionLoading ? (
 										<Loader2 className="h-4 w-4 animate-spin" />
 									) : (

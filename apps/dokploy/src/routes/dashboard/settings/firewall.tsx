@@ -13,13 +13,5 @@ export const Route = createFileRoute("/dashboard/settings/firewall")({
 		await context.trpc.firewall.list.prefetch();
 	},
 	head: ({ matches }) => pageTitle(matches, "Firewall"),
-	component: Page,
+	component: FirewallSettings,
 });
-
-function Page() {
-	return (
-		<div className="flex w-full flex-col gap-4">
-			<FirewallSettings />
-		</div>
-	);
-}

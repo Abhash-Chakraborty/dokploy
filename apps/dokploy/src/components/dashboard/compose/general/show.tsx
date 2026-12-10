@@ -1,4 +1,3 @@
-import { Badge } from "~/components/ui/badge";
 import {
 	Card,
 	CardContent,
@@ -24,20 +23,16 @@ export const ShowGeneralCompose = ({ composeId }: Props) => {
 
 	return (
 		<>
-			<Card className="bg-background">
+			<Card>
 				<CardHeader>
-					<div className="flex flex-row gap-2 justify-between flex-wrap">
-						<CardTitle className="text-xl">Deploy Settings</CardTitle>
-						<Badge>
-							{data?.composeType === "docker-compose" ? "Compose" : "Stack"}
-						</Badge>
-					</div>
-
+					<CardTitle>Deploy</CardTitle>
 					<CardDescription>
-						Create a compose file to deploy your compose
+						{data?.composeType === "stack"
+							? "Deployed as a Docker Swarm stack."
+							: "Deployed with Docker Compose."}
 					</CardDescription>
 				</CardHeader>
-				<CardContent className="flex flex-col gap-4 flex-wrap">
+				<CardContent>
 					<ComposeActions composeId={composeId} />
 				</CardContent>
 			</Card>

@@ -1,13 +1,19 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Cog } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
+import { FormActions } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
 	Form,
@@ -295,41 +301,31 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 	};
 
 	return (
-		<Card className="group relative w-full bg-transparent">
+		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-start justify-between">
-					<div className="flex flex-col gap-2">
-						<span className="flex flex-col space-y-0.5">Build Type</span>
-						<p className="flex items-center text-sm font-normal text-muted-foreground">
-							Select the way of building your code
-						</p>
-					</div>
-					<div className="hidden space-y-1 text-sm font-normal md:block">
-						<Cog className="size-6 text-muted-foreground" />
-					</div>
-				</CardTitle>
+				<CardTitle>Build type</CardTitle>
+				<CardDescription>
+					How the source code is turned into an image.
+				</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<Form {...form}>
-					<AlertBlock>
-						Builders can consume significant memory and CPU resources
-						(recommended: 4+ GB RAM and 2+ CPU cores). For production
-						environments, please review our{" "}
+					<AlertBlock className="max-w-3xl">
+						Builders need a lot of memory and CPU (4+ GB RAM and 2+ cores
+						recommended). For production, read the{" "}
 						<a
 							href="https://docs.dokploy.com/docs/core/applications/going-production"
 							target="_blank"
 							rel="noreferrer"
 							className="font-medium underline underline-offset-4"
 						>
-							Production Guide
-						</a>{" "}
-						for best practices and optimization recommendations. Builders are
-						suitable for development and prototyping purposes when you have
-						sufficient resources available.
+							production guide
+						</a>
+						.
 					</AlertBlock>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4 p-2"
+						className="flex max-w-3xl flex-col gap-4 pt-4"
 					>
 						<FormField
 							control={form.control}
@@ -337,18 +333,18 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 							defaultValue={form.control._defaultValues.buildType}
 							render={({ field }) => (
 								<FormItem className="space-y-3">
-									<FormLabel>Build Type</FormLabel>
+									<FormLabel>Builder</FormLabel>
 									<FormControl>
 										<RadioGroup
 											onValueChange={field.onChange}
 											value={field.value}
-											className="flex flex-col space-y-1"
+											className="flex flex-col gap-2"
 										>
 											{Object.entries(buildTypeDisplayMap).map(
 												([value, label]) => (
 													<FormItem
 														key={value}
-														className="flex items-center space-x-3 space-y-0"
+														className="flex items-center gap-3 space-y-0"
 													>
 														<FormControl>
 															<RadioGroupItem value={value} />
@@ -374,10 +370,10 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 								name="herokuVersion"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Heroku Version (Optional)</FormLabel>
+										<FormLabel>Heroku version (optional)</FormLabel>
 										<FormControl>
 											<Input
-												placeholder="Heroku Version (Default: 24)"
+												placeholder="Heroku version (default: 24)"
 												{...field}
 												value={field.value ?? ""}
 											/>
@@ -395,7 +391,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 									render={({ field }) => (
 										<FormItem>
 											<div className="space-y-0.5">
-												<FormLabel>Docker File</FormLabel>
+												<FormLabel>Dockerfile</FormLabel>
 												<FormDescription>
 													Path relative to the Build Path. If empty,{" "}
 													<code className="bg-muted px-1.5 py-0.5 rounded text-xs">
@@ -421,7 +417,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 									render={({ field }) => (
 										<FormItem>
 											<div className="space-y-0.5">
-												<FormLabel>Docker Context Path</FormLabel>
+												<FormLabel>Docker context path</FormLabel>
 												<FormDescription>
 													If empty, the Dockerfile's folder is used. Use{" "}
 													<code className="bg-muted px-1.5 py-0.5 rounded text-xs">
@@ -447,9 +443,9 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 									render={({ field }) => (
 										<FormItem>
 											<div className="space-y-0.5">
-												<FormLabel>Docker Build Stage</FormLabel>
+												<FormLabel>Docker build stage</FormLabel>
 												<FormDescription>
-													Allows you to target a specific stage in a Multi-stage
+													Allows you to target a specific stage in a multi-stage
 													Dockerfile. If empty, Docker defaults to build the
 													last defined stage.
 												</FormDescription>
@@ -473,7 +469,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 								render={({ field }) => (
 									<FormItem>
 										<div className="space-y-0.5">
-											<FormLabel>Publish Directory</FormLabel>
+											<FormLabel>Publish directory</FormLabel>
 											<FormDescription>
 												Allows you to serve a single directory via NGINX after
 												the build phase. Useful if the final build assets should
@@ -482,7 +478,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 										</div>
 										<FormControl>
 											<Input
-												placeholder="Publish Directory"
+												placeholder="E.g. dist"
 												{...field}
 												value={field.value ?? ""}
 											/>
@@ -499,7 +495,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 								render={({ field }) => (
 									<FormItem>
 										<FormControl>
-											<div className="flex items-center gap-x-2 p-2">
+											<div className="flex items-center gap-x-2">
 												<Checkbox
 													id="checkboxIsStaticSpaNixpacks"
 													value={String(field.value)}
@@ -507,7 +503,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 													onCheckedChange={field.onChange}
 												/>
 												<FormLabel htmlFor="checkboxIsStaticSpaNixpacks">
-													Single Page Application (SPA)
+													Single page application (SPA)
 												</FormLabel>
 											</div>
 										</FormControl>
@@ -523,7 +519,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 								render={({ field }) => (
 									<FormItem>
 										<FormControl>
-											<div className="flex items-center gap-x-2 p-2">
+											<div className="flex items-center gap-x-2">
 												<Checkbox
 													id="checkboxIsStaticSpa"
 													value={String(field.value)}
@@ -531,7 +527,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 													onCheckedChange={field.onChange}
 												/>
 												<FormLabel htmlFor="checkboxIsStaticSpa">
-													Single Page Application (SPA)
+													Single page application (SPA)
 												</FormLabel>
 											</div>
 										</FormControl>
@@ -547,7 +543,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 									name="railpackVersion"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Railpack Version</FormLabel>
+											<FormLabel>Railpack version</FormLabel>
 											<FormControl>
 												{isManualRailpackVersion ? (
 													<div className="space-y-2">
@@ -586,7 +582,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 														<SelectContent>
 															<SelectItem value="manual">
 																<span className="font-medium">
-																	✏️ Manual (Custom Version)
+																	Manual (custom version)
 																</span>
 															</SelectItem>
 															{RAILPACK_VERSIONS.map((version) => (
@@ -624,11 +620,11 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 								/>
 							</>
 						)}
-						<div className="flex w-full justify-end">
+						<FormActions>
 							<Button isLoading={isPending} type="submit">
 								Save
 							</Button>
-						</div>
+						</FormActions>
 					</form>
 				</Form>
 			</CardContent>

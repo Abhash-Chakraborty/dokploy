@@ -1,5 +1,6 @@
 import { Database, HardDrive } from "lucide-react";
 import { useState } from "react";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import {
 	Select,
@@ -54,9 +55,9 @@ export const UnifiedBackups = () => {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex items-center justify-end">
+			<div className="flex items-center">
 				<Select value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-					<SelectTrigger className="w-40">
+					<SelectTrigger className="w-40" aria-label="Filter backups">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
@@ -68,29 +69,24 @@ export const UnifiedBackups = () => {
 			</div>
 
 			{isLoading ? (
-				<p className="text-sm text-muted-foreground">Loading…</p>
+				<p className="text-[13px] text-muted-foreground">Loading backups…</p>
 			) : filtered.length === 0 ? (
-				<div className="flex flex-col items-center gap-2 text-center py-10">
-					<HardDrive className="size-8 text-muted-foreground" />
-					<p className="text-sm text-muted-foreground">
-						No backups configured yet.
-					</p>
-				</div>
+				<EmptyState icon={HardDrive} title="No backups set up yet" />
 			) : (
 				<Table>
 					<TableHeader>
 						<TableRow>
-							<TableHead>Type</TableHead>
+							<TableHead className="pl-0">Type</TableHead>
 							<TableHead>Database</TableHead>
 							<TableHead>Schedule</TableHead>
 							<TableHead>Destination</TableHead>
-							<TableHead className="text-right">Status</TableHead>
+							<TableHead className="pr-0">Status</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
 						{filtered.map((b) => (
 							<TableRow key={b.backupId}>
-								<TableCell>
+								<TableCell className="pl-0">
 									<span className="flex items-center gap-2">
 										<Database className="size-3.5 text-muted-foreground" />
 										{serviceTypeOf(b)}
@@ -105,7 +101,7 @@ export const UnifiedBackups = () => {
 								<TableCell className="text-muted-foreground">
 									{b.destination?.name ?? "—"}
 								</TableCell>
-								<TableCell className="text-right">
+								<TableCell className="pr-0">
 									<Badge variant={b.enabled ? "default" : "secondary"}>
 										{b.enabled ? "Active" : "Inactive"}
 									</Badge>

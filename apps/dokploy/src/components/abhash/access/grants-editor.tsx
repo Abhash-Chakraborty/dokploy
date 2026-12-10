@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { FormActions, SettingRow } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -166,15 +167,15 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 				{isLoading ? (
 					<p className="text-sm text-muted-foreground">Loading…</p>
 				) : !grants?.length ? (
-					<p className="text-center text-sm text-muted-foreground py-10">
+					<p className="py-2 text-sm text-muted-foreground">
 						No access granted yet.
 					</p>
 				) : (
-					<ul className="divide-y divide-border/60">
+					<ul className="divide-y divide-border/60 border-y border-border/60">
 						{grants.map((g) => {
 							const Icon = SCOPE_META[g.scopeType].icon;
 							return (
-								<li key={g.id} className="flex items-center gap-3 px-3 py-2">
+								<li key={g.id} className="flex items-center gap-3 py-2">
 									<Icon className="size-4 shrink-0 text-muted-foreground" />
 									<div className="min-w-0 flex-1">
 										<p className="truncate text-sm">
@@ -212,7 +213,7 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 			</div>
 
 			{canEdit && (
-				<div className="flex flex-col gap-3 rounded-md bg-muted/30 p-3 bg-muted/40">
+				<div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
 					<h4 className="text-sm font-medium">Grant access</h4>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div className="flex flex-col gap-1.5">
@@ -284,27 +285,21 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 						</div>
 					)}
 					{canInherit && (
-						<div className="flex items-center justify-between gap-3">
-							<div>
-								<Label htmlFor={`inherit-${subjectId}`}>
-									Include everything inside
-								</Label>
-								<p className="text-xs text-muted-foreground">
-									Also applies to its{" "}
-									{scopeType === "project"
-										? "environments and services"
-										: "services"}
-									, including ones created later.
-								</p>
-							</div>
-							<Switch
-								id={`inherit-${subjectId}`}
-								checked={inherit}
-								onCheckedChange={setInherit}
-							/>
-						</div>
+						<SettingRow
+							htmlFor={`inherit-${subjectId}`}
+							label="Include everything inside"
+							description={`Also applies to its ${scopeType === "project" ? "environments and services" : "services"}, including ones created later.`}
+							className="py-1"
+							control={
+								<Switch
+									id={`inherit-${subjectId}`}
+									checked={inherit}
+									onCheckedChange={setInherit}
+								/>
+							}
+						/>
 					)}
-					<div className="flex justify-end">
+					<FormActions className="pt-0">
 						<Button
 							onClick={add}
 							isLoading={create.isPending}
@@ -313,7 +308,7 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 							<Plus className="size-4" />
 							Grant
 						</Button>
-					</div>
+					</FormActions>
 				</div>
 			)}
 		</div>

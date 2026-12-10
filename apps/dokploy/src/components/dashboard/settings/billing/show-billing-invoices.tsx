@@ -1,12 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { CreditCard, FileText } from "lucide-react";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { cn } from "~/lib/utils";
 import { ShowInvoices } from "./show-invoices";
 
@@ -27,46 +21,33 @@ export const ShowBillingInvoices = () => {
 	const { pathname } = useLocation();
 
 	return (
-		<div className="w-full">
-			<Card className="w-full border-none bg-transparent p-0 shadow-none">
-				<div className="w-full">
-					<CardHeader>
-						<CardTitle className="text-xl flex flex-row gap-2">
-							Billing
-						</CardTitle>
-						<CardDescription>
-							Manage your subscription and invoices
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-4 py-4 border-t">
-						<nav className="flex space-x-2 border-b">
-							{navigationItems.map((item) => {
-								const Icon = item.icon;
-								const isActive = pathname === item.href;
-								return (
-									<Link
-										key={item.name}
-										to={item.href}
-										className={cn(
-											"flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors",
-											isActive
-												? "border-primary text-primary"
-												: "border-transparent text-muted-foreground hover:text-primary hover:border-muted",
-										)}
-									>
-										<Icon className="h-4 w-4" />
-										{item.name}
-									</Link>
-								);
-							})}
-						</nav>
-
-						<div className="mt-6">
-							<ShowInvoices />
-						</div>
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+		<PageContainer>
+			<PageHeader
+				title="Billing"
+				description="Your subscription, server quota and invoices."
+			/>
+			<nav className="flex gap-2 border-b">
+				{navigationItems.map((item) => {
+					const Icon = item.icon;
+					const isActive = pathname === item.href;
+					return (
+						<Link
+							key={item.name}
+							to={item.href}
+							className={cn(
+								"flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+								isActive
+									? "border-primary text-primary"
+									: "border-transparent text-muted-foreground hover:border-muted hover:text-primary",
+							)}
+						>
+							<Icon className="h-4 w-4" />
+							{item.name}
+						</Link>
+					);
+				})}
+			</nav>
+			<ShowInvoices />
+		</PageContainer>
 	);
 };

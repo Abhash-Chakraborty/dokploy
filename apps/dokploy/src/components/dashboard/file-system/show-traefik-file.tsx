@@ -180,13 +180,13 @@ routers:
 							templates will fail standard YAML validation. Check this to save
 							without validation.
 						</p>
-						<div className="flex justify-end">
+						<div className="flex flex-wrap items-center gap-2">
 							<Button
 								isLoading={isPending}
 								disabled={canEdit || isLoadingFile}
 								type="submit"
 							>
-								Update
+								Save
 							</Button>
 						</div>
 					</div>

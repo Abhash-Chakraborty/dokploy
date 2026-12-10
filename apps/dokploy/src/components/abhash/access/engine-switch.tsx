@@ -1,6 +1,6 @@
-import { Users } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { SettingRow } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 
@@ -26,38 +26,43 @@ export const EngineSwitch = () => {
 			.catch((error: Error) => toast.error(error.message));
 	};
 
-	return status.rbacV2 ? (
-		<div className="flex flex-wrap items-center justify-between gap-3 text-sm py-3 border-b border-border/60 last:border-b-0">
-			<span className="text-muted-foreground">Per-project access is on.</span>
-			<DialogAction
-				title="Turn off per-project access?"
-				description="Per-member permissions apply again. Teams and grants are kept."
-				type="destructive"
-				onClick={() => toggle(false)}
-			>
-				<Button variant="ghost" size="sm" isLoading={setEnabled.isPending}>
-					Turn off
-				</Button>
-			</DialogAction>
-		</div>
-	) : (
-		<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
-			<div className="flex items-start gap-3">
-				<Users className="mt-0.5 size-5 text-muted-foreground" />
-				<div>
-					<p className="text-sm font-medium">Per-project access and teams</p>
-					<p className="text-sm text-muted-foreground">
-						Roles per project. Current access carries over unchanged.
-					</p>
-				</div>
-			</div>
-			<DialogAction
-				title="Turn on per-project access?"
-				description="Everyone keeps the access they have today. Reversible."
-				onClick={() => toggle(true)}
-			>
-				<Button isLoading={setEnabled.isPending}>Turn on</Button>
-			</DialogAction>
-		</div>
+	return (
+		<SettingRow
+			label="Per-project access and teams"
+			description={
+				status.rbacV2
+					? "On. Members get roles per project, environment or service, directly or through a team."
+					: "Roles per project. Current access carries over unchanged."
+			}
+			control={
+				status.rbacV2 ? (
+					<DialogAction
+						title="Turn off per-project access?"
+						description="Per-member permissions apply again. Teams and grants are kept."
+						type="destructive"
+						onClick={() => toggle(false)}
+					>
+						<Button
+							variant="outline"
+							size="sm"
+							isLoading={setEnabled.isPending}
+						>
+							Turn off
+						</Button>
+					</DialogAction>
+				) : (
+					<DialogAction
+						title="Turn on per-project access?"
+						description="Everyone keeps the access they have today. Reversible."
+						onClick={() => toggle(true)}
+					>
+						<Button size="sm" isLoading={setEnabled.isPending}>
+							Turn on
+						</Button>
+					</DialogAction>
+				)
+			}
+			className="py-0"
+		/>
 	);
 };

@@ -1,14 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Label } from "~/components/ui/label";
+import { Section, SettingRow } from "~/components/shared/layout";
 import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
 
@@ -82,45 +75,35 @@ export const LoginMethods = () => {
 	};
 
 	return (
-		<Card className="bg-transparent">
-			<CardHeader>
-				<CardTitle className="text-xl">Login Methods</CardTitle>
-				<CardDescription>
-					Control which sign-in methods are available. At least one must stay
-					enabled.
-				</CardDescription>
-			</CardHeader>
-			<CardContent>
-				{isLoading || !methods ? (
-					<div className="flex items-center gap-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" /> Loading…
-					</div>
-				) : (
-					<div className="flex flex-col gap-4">
-						{METHODS.map((m) => (
-							<div
-								key={m.key}
-								className="flex items-center justify-between gap-4"
-							>
-								<div>
-									<Label htmlFor={`auth-${m.key}`} className="text-primary">
-										{m.label}
-									</Label>
-									<p className="text-xs text-muted-foreground">
-										{m.description}
-									</p>
-								</div>
+		<Section
+			title="Login methods"
+			description="Control which sign-in methods are available. At least one must stay enabled."
+		>
+			{isLoading || !methods ? (
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" /> Loading…
+				</div>
+			) : (
+				<div className="flex flex-col">
+					{METHODS.map((m) => (
+						<SettingRow
+							key={m.key}
+							className="py-2"
+							htmlFor={`auth-${m.key}`}
+							label={m.label}
+							description={m.description}
+							control={
 								<Switch
 									id={`auth-${m.key}`}
 									checked={methods[m.key]}
 									disabled={isPending}
 									onCheckedChange={(checked) => handleToggle(m.key, checked)}
 								/>
-							</div>
-						))}
-					</div>
-				)}
-			</CardContent>
-		</Card>
+							}
+						/>
+					))}
+				</div>
+			)}
+		</Section>
 	);
 };

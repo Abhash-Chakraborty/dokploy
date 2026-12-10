@@ -1008,6 +1008,11 @@ function SidebarLogo() {
 								<Button
 									variant="ghost"
 									size="icon"
+									aria-label={
+										pendingCount > 0
+											? `Invitations (${pendingCount} pending)`
+											: "Invitations"
+									}
 									className={cn(
 										"relative",
 										isCollapsed && "h-8 w-8 p-1.5 mx-auto",
@@ -1015,7 +1020,7 @@ function SidebarLogo() {
 								>
 									<Bell className="size-4" />
 									{pendingCount > 0 && (
-										<span className="absolute -top-0 -right-0 flex size-4 items-center justify-center rounded-full bg-blue-500 text-xs text-white">
+										<span className="absolute top-0 right-0 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-medium text-primary-foreground tabular-nums">
 											{pendingCount}
 										</span>
 									)}
@@ -1026,7 +1031,7 @@ function SidebarLogo() {
 								side={"right"}
 								className="w-80"
 							>
-								<DropdownMenuLabel>Pending Invitations</DropdownMenuLabel>
+								<DropdownMenuLabel>Pending invitations</DropdownMenuLabel>
 								<div className="flex flex-col gap-2">
 									{ownershipTransfer && (
 										<DropdownMenuItem
@@ -1068,7 +1073,7 @@ function SidebarLogo() {
 													</div>
 												</DropdownMenuItem>
 												<DialogAction
-													title="Accept Invitation"
+													title="Accept the invitation?"
 													description="Are you sure you want to accept this invitation?"
 													type="default"
 													onClick={async () => {
@@ -1088,8 +1093,12 @@ function SidebarLogo() {
 														}
 													}}
 												>
-													<Button size="sm" variant="secondary">
-														Accept Invitation
+													<Button
+														size="sm"
+														variant="secondary"
+														className="mx-3 mb-1 self-start"
+													>
+														Accept invitation
 													</Button>
 												</DialogAction>
 											</div>
@@ -1368,7 +1377,7 @@ export default function Page({ children }: Props) {
 						</SidebarMenuItem>
 					</SidebarMenu>
 					{whitelabeling?.footerText && (
-						<div className="truncate px-2 text-center text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+						<div className="truncate px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
 							{whitelabeling.footerText}
 						</div>
 					)}
@@ -1395,7 +1404,7 @@ export default function Page({ children }: Props) {
 						/>
 						{!headerSlot.claimed && (
 							<Breadcrumb className="min-w-0 flex-1">
-								<BreadcrumbList>
+								<BreadcrumbList className="flex-nowrap text-[13px]">
 									{isSettings && (
 										<>
 											<BreadcrumbItem>
@@ -1407,7 +1416,7 @@ export default function Page({ children }: Props) {
 										</>
 									)}
 									<BreadcrumbItem>
-										<BreadcrumbLink asChild>
+										<BreadcrumbLink asChild className="text-foreground">
 											<Link to={activeItem?.url || "/"}>
 												{activeItem?.title}
 											</Link>

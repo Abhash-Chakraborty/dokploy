@@ -16,7 +16,7 @@ export const SectionHeader = ({
 }: Props) => (
 	<div className="flex items-start justify-between gap-4 py-2">
 		<div className="space-y-1">
-			<h3 className="text-lg font-semibold">{title}</h3>
+			<h3 className="text-base font-semibold">{title}</h3>
 			<p className="text-sm text-muted-foreground">{description}</p>
 		</div>
 		<Button

@@ -2,15 +2,10 @@ import { Loader2, ScrollText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { telemetryProviderIcons } from "~/components/icons/telemetry-provider-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { api } from "~/utils/api";
 import { HandleTelemetryProvider } from "./handle-telemetry-provider";
 
@@ -22,7 +17,6 @@ interface TelemetryProviderRowProps {
 		providerType: string;
 		signals: string[];
 	};
-	index: number;
 	typeLabel: string;
 	canEdit: boolean;
 	canDelete: boolean;
@@ -31,7 +25,6 @@ interface TelemetryProviderRowProps {
 
 const TelemetryProviderRow = ({
 	provider,
-	index,
 	typeLabel,
 	canEdit,
 	canDelete,
@@ -45,71 +38,72 @@ const TelemetryProviderRow = ({
 		];
 
 	return (
-		<div className="flex items-center justify-between bg-sidebar p-1 w-full rounded-lg">
-			<div className="flex items-center justify-between p-3.5 rounded-lg bg-background border  w-full">
-				<div className="flex flex-row items-center gap-3">
-					{ProviderIcon && <ProviderIcon className="size-7 shrink-0" />}
-					<div className="flex gap-2 flex-col">
-						<span className="text-sm font-medium flex items-center gap-2">
-							{index + 1}. {provider.name}
-							<Badge variant={provider.enabled ? "green" : "secondary"}>
-								{provider.enabled ? "Enabled" : "Disabled"}
-							</Badge>
-							{provider.signals.includes("logs") && (
-								<Badge variant="blue">Logs</Badge>
-							)}
-							{provider.signals.includes("metrics") && (
-								<Badge variant="orange">Metrics</Badge>
-							)}
-						</span>
-						<div className="text-xs text-muted-foreground">{typeLabel}</div>
-					</div>
+		<div className="flex min-h-14 items-center justify-between gap-4 py-2">
+			<div className="flex min-w-0 items-center gap-3">
+				<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+					{ProviderIcon && <ProviderIcon className="size-4" />}
 				</div>
+				<div className="flex min-w-0 flex-col gap-0.5">
+					<span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+						{provider.name}
+						<Badge variant={provider.enabled ? "green" : "secondary"}>
+							{provider.enabled ? "Enabled" : "Disabled"}
+						</Badge>
+						{provider.signals.includes("logs") && (
+							<Badge variant="blue">Logs</Badge>
+						)}
+						{provider.signals.includes("metrics") && (
+							<Badge variant="orange">Metrics</Badge>
+						)}
+					</span>
+					<span className="text-[13px] text-muted-foreground">{typeLabel}</span>
+				</div>
+			</div>
 
-				<div className="flex flex-row gap-1">
-					{canEdit && (
-						<HandleTelemetryProvider
-							telemetryProviderId={provider.telemetryProviderId}
-						/>
-					)}
+			<div className="flex shrink-0 items-center gap-1">
+				{canEdit && (
+					<HandleTelemetryProvider
+						telemetryProviderId={provider.telemetryProviderId}
+					/>
+				)}
 
-					{canDelete && (
-						<DialogAction
-							title="Delete provider"
-							description="Are you sure you want to delete this provider? Every agent shipping to it is re-applied without it, and removed if nothing is left."
-							type="destructive"
-							onClick={async () => {
-								await mutateAsync({
-									telemetryProviderId: provider.telemetryProviderId,
+				{canDelete && (
+					<DialogAction
+						title="Delete provider"
+						description="Are you sure you want to delete this provider? Every agent shipping to it is re-applied without it, and removed if nothing is left."
+						type="destructive"
+						onClick={async () => {
+							await mutateAsync({
+								telemetryProviderId: provider.telemetryProviderId,
+							})
+								.then((result) => {
+									if (result.warning) {
+										toast.warning("Provider deleted", {
+											description: result.warning,
+										});
+									} else {
+										toast.success(
+											"Provider deleted — the agents that used it were re-applied",
+										);
+									}
+									onDeleted();
 								})
-									.then((result) => {
-										if (result.warning) {
-											toast.warning("Provider deleted", {
-												description: result.warning,
-											});
-										} else {
-											toast.success(
-												"Provider deleted — the agents that used it were re-applied",
-											);
-										}
-										onDeleted();
-									})
-									.catch(() => {
-										toast.error("Error deleting provider");
-									});
-							}}
+								.catch(() => {
+									toast.error("Error deleting provider");
+								});
+						}}
+					>
+						<Button
+							aria-label="Delete"
+							variant="ghost"
+							size="icon"
+							className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+							isLoading={isRemoving}
 						>
-							<Button
-								variant="ghost"
-								size="icon"
-								className="group hover:bg-red-500/10 "
-								isLoading={isRemoving}
-							>
-								<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-							</Button>
-						</DialogAction>
-					)}
-				</div>
+							<Trash2 className="size-4" />
+						</Button>
+					</DialogAction>
+				)}
 			</div>
 		</div>
 	);
@@ -126,71 +120,47 @@ export const ShowTelemetryProviders = () => {
 		: "";
 
 	return (
-		<div className="w-full">
-			<Card className="h-full w-full">
-				<div>
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<ScrollText className="size-6 text-muted-foreground self-center" />
-							Logs & Metrics
-						</CardTitle>
-						<CardDescription>
-							{`Ship container logs and host/container metrics to an external provider${providerListLabel}. Add one here, choose what it sends, then deploy the Vector agent on the servers below.`}
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-2 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<>
-								{data?.length === 0 ? (
-									<div className="flex flex-col items-center gap-3  min-h-[25vh] justify-center">
-										<ScrollText className="size-8 self-center text-muted-foreground" />
-										<span className="text-base text-muted-foreground text-center">
-											You don't have any provider configured
-										</span>
-										{permissions?.telemetryProvider.create && (
-											<HandleTelemetryProvider />
-										)}
-									</div>
-								) : (
-									<div className="flex flex-col gap-4  min-h-[25vh]">
-										<div className="flex flex-col gap-4 rounded-lg ">
-											{data?.map((provider, index) => (
-												<TelemetryProviderRow
-													key={provider.telemetryProviderId}
-													provider={provider}
-													index={index}
-													typeLabel={
-														availableTypes?.find(
-															(t) => t.type === provider.providerType,
-														)?.label ?? provider.providerType
-													}
-													canEdit={!!permissions?.telemetryProvider.create}
-													canDelete={!!permissions?.telemetryProvider.delete}
-													onDeleted={() => {
-														refetch();
-														utils.telemetryProvider.serverStatus.invalidate();
-													}}
-												/>
-											))}
-										</div>
-
-										{permissions?.telemetryProvider.create && (
-											<div className="flex flex-row gap-2 flex-wrap w-full justify-end mr-4">
-												<HandleTelemetryProvider />
-											</div>
-										)}
-									</div>
-								)}
-							</>
-						)}
-					</CardContent>
+		<PageContainer>
+			<PageHeader
+				title="Logs and metrics"
+				description={`Ship container logs and host and container metrics to an external provider${providerListLabel}. Add one here, choose what it sends, then deploy the Vector agent on the servers below.`}
+				actions={
+					permissions?.telemetryProvider.create ? (
+						<HandleTelemetryProvider />
+					) : undefined
+				}
+			/>
+			{isPending ? (
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading…
 				</div>
-			</Card>
-		</div>
+			) : data?.length === 0 ? (
+				<EmptyState
+					icon={ScrollText}
+					title="No providers yet"
+					description="Add a provider to start shipping logs and metrics off your servers."
+				/>
+			) : (
+				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+					{data?.map((provider) => (
+						<TelemetryProviderRow
+							key={provider.telemetryProviderId}
+							provider={provider}
+							typeLabel={
+								availableTypes?.find((t) => t.type === provider.providerType)
+									?.label ?? provider.providerType
+							}
+							canEdit={!!permissions?.telemetryProvider.create}
+							canDelete={!!permissions?.telemetryProvider.delete}
+							onDeleted={() => {
+								refetch();
+								utils.telemetryProvider.serverStatus.invalidate();
+							}}
+						/>
+					))}
+				</div>
+			)}
+		</PageContainer>
 	);
 };

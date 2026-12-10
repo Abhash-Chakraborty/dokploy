@@ -2,6 +2,11 @@ import { Plus, Settings2, Trash2, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import {
+	EmptyState,
+	FormActions,
+	SectionHeader,
+} from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -209,7 +214,7 @@ const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 							))}
 						</ul>
 						{canEdit && (
-							<div className="flex justify-end">
+							<FormActions>
 								<Button
 									isLoading={setMembers.isPending}
 									disabled={
@@ -230,7 +235,7 @@ const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 								>
 									Save members
 								</Button>
-							</div>
+							</FormActions>
 						)}
 					</div>
 
@@ -254,87 +259,76 @@ export const TeamsTab = () => {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<p className="text-sm text-muted-foreground">
-					Grant access to a team once instead of to each person.
-				</p>
-				{canEdit && <CreateTeam />}
-			</div>
+			<SectionHeader
+				description="Grant access to a team once instead of to each person."
+				actions={canEdit ? <CreateTeam /> : undefined}
+			/>
 			{isLoading ? (
-				<p className="py-10 text-center text-sm text-muted-foreground">
-					Loading teams…
-				</p>
+				<p className="py-3 text-sm text-muted-foreground">Loading teams…</p>
 			) : !teams?.length ? (
-				<div className="flex flex-col items-center gap-2 text-center py-10">
-					<UsersRound className="size-8 text-muted-foreground" />
-					<p className="text-sm font-medium">No teams yet</p>
-					<p className="max-w-sm text-sm text-muted-foreground">
-						Create teams like "Platform" or "Frontend", then give each team a
-						role on the projects it works on.
-					</p>
-				</div>
+				<EmptyState
+					icon={UsersRound}
+					title="No teams yet"
+					description='Create teams like "Platform" or "Frontend", then give each team a role on the projects it works on.'
+				/>
 			) : (
-				<div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+				<ul className="divide-y divide-border/70 border-y border-border/70">
 					{teams.map((team) => {
 						const people = [
 							...new Map(team.members.map((m) => [m.userId, m.user])).values(),
 						];
 						return (
-							<div
+							<li
 								key={team.id}
-								className="flex flex-col gap-3 rounded-lg p-4 bg-muted/40"
+								className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_7rem_5rem_auto]"
 							>
-								<div className="flex items-start justify-between gap-2">
-									<div className="min-w-0">
-										<p className="truncate font-medium">{team.name}</p>
-										{team.description && (
-											<p className="line-clamp-2 text-sm text-muted-foreground">
-												{team.description}
-											</p>
-										)}
-									</div>
-									<div className="flex shrink-0">
-										<TeamSheet team={team} canEdit={canEdit} />
-										{canEdit && team.source === "manual" && (
-											<DialogAction
-												title={`Delete ${team.name}?`}
-												description="Members keep their own access; access granted through this team is removed."
-												type="destructive"
-												onClick={async () => {
-													await remove
-														.mutateAsync({ teamId: team.id })
-														.then(() => utils.access.teams.invalidate())
-														.catch((error: Error) =>
-															toast.error(error.message),
-														);
-												}}
-											>
-												<Button
-													variant="ghost"
-													size="icon"
-													aria-label={`Delete ${team.name}`}
-													className="text-destructive hover:text-destructive"
-												>
-													<Trash2 className="size-4" />
-												</Button>
-											</DialogAction>
-										)}
-									</div>
+								<div className="min-w-0">
+									<p className="truncate font-medium">{team.name}</p>
+									{team.description && (
+										<p className="truncate text-[13px] text-muted-foreground">
+											{team.description}
+										</p>
+									)}
 								</div>
-								<div className="flex items-center justify-between text-sm text-muted-foreground">
-									<span>
-										{people.length} member{people.length === 1 ? "" : "s"}
-									</span>
+								<span className="hidden text-[13px] text-muted-foreground tabular-nums sm:block">
+									{people.length} member{people.length === 1 ? "" : "s"}
+								</span>
+								<span className="hidden sm:block">
 									{team.source !== "manual" && (
 										<Badge variant="outline" className="uppercase">
 											{team.source}
 										</Badge>
 									)}
+								</span>
+								<div className="flex shrink-0 justify-end">
+									<TeamSheet team={team} canEdit={canEdit} />
+									{canEdit && team.source === "manual" && (
+										<DialogAction
+											title={`Delete ${team.name}?`}
+											description="Members keep their own access; access granted through this team is removed."
+											type="destructive"
+											onClick={async () => {
+												await remove
+													.mutateAsync({ teamId: team.id })
+													.then(() => utils.access.teams.invalidate())
+													.catch((error: Error) => toast.error(error.message));
+											}}
+										>
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label={`Delete ${team.name}`}
+												className="text-muted-foreground hover:text-destructive"
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									)}
 								</div>
-							</div>
+							</li>
 						);
 					})}
-				</div>
+				</ul>
 			)}
 		</div>
 	);

@@ -277,7 +277,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 				<DialogTrigger asChild>
 					<Button>
 						<PlusIcon className="size-4" />
-						Add Provider
+						Add provider
 					</Button>
 				</DialogTrigger>
 			)}
@@ -352,7 +352,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 								name="apiToken"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>API Token</FormLabel>
+										<FormLabel>API token</FormLabel>
 										<FormControl>
 											<Input type="password" {...field} />
 										</FormControl>
@@ -376,7 +376,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="accessKeyId"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Access Key ID</FormLabel>
+											<FormLabel>Access key ID</FormLabel>
 											<FormControl>
 												<Input {...field} />
 											</FormControl>
@@ -389,7 +389,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="secretAccessKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Secret Access Key</FormLabel>
+											<FormLabel>Secret access key</FormLabel>
 											<FormControl>
 												<Input type="password" {...field} />
 											</FormControl>
@@ -414,7 +414,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="apiKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>API Key</FormLabel>
+											<FormLabel>API key</FormLabel>
 											<FormControl>
 												<Input {...field} />
 											</FormControl>
@@ -427,7 +427,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="secretApiKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Secret API Key</FormLabel>
+											<FormLabel>Secret API key</FormLabel>
 											<FormControl>
 												<Input type="password" {...field} />
 											</FormControl>
@@ -449,7 +449,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 								name="apiToken"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>API Token</FormLabel>
+										<FormLabel>API token</FormLabel>
 										<FormControl>
 											<Input type="password" {...field} />
 										</FormControl>
@@ -471,7 +471,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="endpoint"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>API Endpoint</FormLabel>
+											<FormLabel>API endpoint</FormLabel>
 											<Select
 												onValueChange={field.onChange}
 												value={field.value}
@@ -500,7 +500,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="applicationKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Application Key</FormLabel>
+											<FormLabel>Application key</FormLabel>
 											<FormControl>
 												<Input {...field} />
 											</FormControl>
@@ -513,7 +513,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="applicationSecret"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Application Secret</FormLabel>
+											<FormLabel>Application secret</FormLabel>
 											<FormControl>
 												<Input type="password" {...field} />
 											</FormControl>
@@ -526,7 +526,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 									name="consumerKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Consumer Key</FormLabel>
+											<FormLabel>Consumer key</FormLabel>
 											<FormControl>
 												<Input type="password" {...field} />
 											</FormControl>
@@ -583,7 +583,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 								isLoading={isTesting}
 								onClick={onTestConnection}
 							>
-								Test Connection
+								Test connection
 							</Button>
 							<Button type="submit" isLoading={isPending}>
 								{dnsProviderId ? "Update" : "Create"}

@@ -1,17 +1,17 @@
 import { LockKeyhole, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { ToggleVisibilityInput } from "~/components/shared/toggle-visibility-input";
+import { EmptyState } from "~/components/shared/layout";
+import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 import { api } from "~/utils/api";
 import { HandleSecurity } from "./handle-security";
 
@@ -32,84 +32,84 @@ export const ShowSecurity = ({ applicationId }: Props) => {
 
 	const utils = api.useUtils();
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between flex-wrap gap-4">
-				<div>
-					<CardTitle className="text-xl">Security</CardTitle>
-					<CardDescription>Add basic auth to your application</CardDescription>
-				</div>
-
-				{data && data?.security.length > 0 && (
-					<HandleSecurity applicationId={applicationId}>
-						Add Security
-					</HandleSecurity>
-				)}
+		<Card>
+			<CardHeader>
+				<CardTitle>Security</CardTitle>
+				<CardDescription>
+					Protect the application with HTTP basic auth.
+				</CardDescription>
+				<CardAction>
+					{data && data?.security.length > 0 && (
+						<HandleSecurity applicationId={applicationId}>
+							Add user
+						</HandleSecurity>
+					)}
+				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{data?.security.length === 0 ? (
-					<div className="flex w-full flex-col items-center justify-center gap-3 pt-10">
-						<LockKeyhole className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground">
-							No security configured
-						</span>
-						<HandleSecurity applicationId={applicationId}>
-							Add Security
-						</HandleSecurity>
-					</div>
+					<EmptyState
+						icon={LockKeyhole}
+						title="No basic auth users"
+						description="Ask for a username and password before the application loads."
+						action={
+							<HandleSecurity applicationId={applicationId}>
+								Add user
+							</HandleSecurity>
+						}
+					/>
 				) : (
-					<div className="flex flex-col pt-2">
-						<div className="flex flex-col gap-6 ">
+					<div className="flex flex-col">
+						<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem] gap-4 border-b border-border/70 pb-2 text-xs font-medium text-muted-foreground">
+							<span>Username</span>
+							<span>Password</span>
+							<span className="sr-only">Actions</span>
+						</div>
+						<div className="flex flex-col divide-y divide-border/70">
 							{data?.security.map((security) => (
-								<div key={security.securityId}>
-									<div className="flex w-full flex-col md:flex-row justify-between md:items-center gap-4 md:gap-10 rounded-lg p-4 bg-muted/40">
-										<div className="grid grid-cols-1 md:grid-cols-2 flex-col gap-4 md:gap-8">
-											<div className="flex flex-col gap-2">
-												<Label>Username</Label>
-												<Input disabled value={security.username} />
-											</div>
-											<div className="flex flex-col gap-2">
-												<Label>Password</Label>
-												<ToggleVisibilityInput
-													value={security.password}
-													disabled
-												/>
-											</div>
-										</div>
-										<div className="flex flex-row gap-2">
-											<HandleSecurity
-												securityId={security.securityId}
-												applicationId={applicationId}
-											/>
-											<DialogAction
-												title="Delete Security"
-												description="Are you sure you want to delete this security?"
-												type="destructive"
-												onClick={async () => {
-													await deleteSecurity({
-														securityId: security.securityId,
-													})
-														.then(() => {
-															refetch();
-															utils.application.readTraefikConfig.invalidate({
-																applicationId,
-															});
-															toast.success("Security deleted successfully");
-														})
-														.catch(() => {
-															toast.error("Error deleting security");
+								<div
+									key={security.securityId}
+									className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem] items-center gap-4 py-2.5"
+								>
+									<span className="truncate font-mono text-[13px]">
+										{security.username}
+									</span>
+									<CredentialValue secret value={security.password} />
+									<div className="flex flex-row justify-end gap-1">
+										<HandleSecurity
+											securityId={security.securityId}
+											applicationId={applicationId}
+										/>
+										<DialogAction
+											title="Delete user"
+											description="Are you sure you want to delete this user?"
+											type="destructive"
+											onClick={async () => {
+												await deleteSecurity({
+													securityId: security.securityId,
+												})
+													.then(() => {
+														refetch();
+														utils.application.readTraefikConfig.invalidate({
+															applicationId,
 														});
-												}}
+														toast.success("Security deleted successfully");
+													})
+													.catch(() => {
+														toast.error("Error deleting security");
+													});
+											}}
+										>
+											<Button
+												variant="ghost"
+												size="icon"
+												className="hover:text-destructive"
+												aria-label="Delete user"
+												isLoading={isRemoving}
 											>
-												<Button
-													variant="ghost"
-													size="icon"
-													className="group hover:bg-red-500/10"
-													isLoading={isRemoving}
-												>
-													<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-												</Button>
-											</DialogAction>
-										</div>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
 									</div>
 								</div>
 							))}

@@ -1,6 +1,5 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { Link } from "@tanstack/react-router";
-import { Server } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -116,61 +115,54 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
+		<Card>
 			<CardHeader>
-				<div className="flex flex-row items-center gap-2">
-					<Server className="size-6 text-muted-foreground" />
-					<div>
-						<CardTitle className="flex items-center gap-2 text-xl">
-							Build Server
-							<InfoTooltip
-								content={
-									<div className="space-y-1.5">
-										<p>
-											A build server builds the image and pushes it to the
-											registry; the deployment server then pulls it. Pick both
-											or neither.
-										</p>
-										<p>
-											The pull happens after the build, so it is not in the
-											build log. Watch the Logs tab to see the container start.
-										</p>
-									</div>
-								}
-							/>
-						</CardTitle>
-						<CardDescription>
-							Configure a dedicated server for building your application.
-						</CardDescription>
-					</div>
-				</div>
+				<CardTitle className="flex items-center gap-2">
+					Build server
+					<InfoTooltip
+						content={
+							<div className="space-y-1.5">
+								<p>
+									A build server builds the image and pushes it to the registry;
+									the deployment server then pulls it. Pick both or neither.
+								</p>
+								<p>
+									The pull happens after the build, so it is not in the build
+									log. Watch the Logs tab to see the container start.
+								</p>
+							</div>
+						}
+					/>
+				</CardTitle>
+				<CardDescription>
+					Build the image on another server and push it to a registry.
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{!registries || registries.length === 0 ? (
-					<AlertBlock type="warning">
-						You need to add at least one registry to use build servers. Please
-						go to{" "}
+					<AlertBlock type="warning" className="max-w-3xl">
+						Build servers need at least one{" "}
 						<Link
 							to="/dashboard/settings/registry"
 							className="text-primary underline"
 						>
-							Settings
-						</Link>{" "}
-						to add a registry.
+							registry
+						</Link>
+						.
 					</AlertBlock>
 				) : null}
 
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
+						className="grid w-full max-w-[960px] gap-4 lg:grid-cols-2"
 					>
 						<FormField
 							control={form.control}
 							name="buildServerId"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Build Server</FormLabel>
+									<FormLabel>Build server</FormLabel>
 									<Select
 										onValueChange={(value) => {
 											field.onChange(value);
@@ -207,14 +199,13 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 													</SelectItem>
 												))}
 												<SelectLabel>
-													Build Servers ({buildServers?.length || 0})
+													Build servers ({buildServers?.length || 0})
 												</SelectLabel>
 											</SelectGroup>
 										</SelectContent>
 									</Select>
 									<FormDescription>
-										Select a build server to handle the build process for this
-										application.
+										Builds this application instead of the deployment server.
 									</FormDescription>
 									<FormMessage />
 								</FormItem>
@@ -226,7 +217,7 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 							name="buildRegistryId"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Build Registry</FormLabel>
+									<FormLabel>Build registry</FormLabel>
 									<Select
 										onValueChange={(value) => {
 											field.onChange(value);
@@ -264,15 +255,14 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 										</SelectContent>
 									</Select>
 									<FormDescription>
-										Select a registry to store the built images from the build
-										server.
+										Where the build server pushes the image.
 									</FormDescription>
 									<FormMessage />
 								</FormItem>
 							)}
 						/>
 
-						<div className="flex w-full justify-end">
+						<div className="flex flex-wrap items-center gap-2 pt-2 lg:col-span-2">
 							<Button isLoading={isPending} type="submit">
 								Save
 							</Button>

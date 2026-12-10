@@ -12,17 +12,18 @@ import { toast } from "sonner";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { StatusTooltip } from "~/components/shared/status-tooltip";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
 import {
 	Tooltip,
 	TooltipContent,
@@ -74,69 +75,52 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
-				<div className="flex flex-col gap-2">
-					<CardTitle className="text-xl">Preview Deployments</CardTitle>
-					<CardDescription>See all the preview deployments</CardDescription>
-				</div>
-				{data?.isPreviewDeploymentsActive && (
-					<ShowPreviewSettings applicationId={applicationId} />
-				)}
+		<Card>
+			<CardHeader>
+				<CardTitle>Preview deployments</CardTitle>
+				<CardDescription>
+					A separate deployment for each pull request, to test changes before
+					they reach production.
+				</CardDescription>
+				<CardAction>
+					{data?.isPreviewDeploymentsActive && (
+						<ShowPreviewSettings applicationId={applicationId} />
+					)}
+				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{data?.isPreviewDeploymentsActive ? (
 					<>
-						<div className="flex flex-col gap-2 text-sm">
-							<span>
-								Preview deployments are a way to test your application before it
-								is deployed to production. It will create a new deployment for
-								each pull request you create.
-							</span>
-						</div>
 						{isLoadingPreviewDeployments ? (
-							<div className="flex w-full flex-row items-center justify-center gap-3 min-h-[35vh]">
-								<Loader2 className="size-5 text-muted-foreground animate-spin" />
-								<span className="text-base text-muted-foreground">
-									Loading preview deployments...
-								</span>
+							<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+								<Loader2 className="size-4 animate-spin" />
+								Loading preview deployments...
 							</div>
 						) : !previewDeployments?.length ? (
-							<div className="flex w-full flex-col items-center justify-center gap-3 min-h-[35vh]">
-								<SquareStackIcon className="size-8 text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									No preview deployments found
-								</span>
-							</div>
+							<EmptyState
+								icon={SquareStackIcon}
+								title="No preview deployments yet"
+								description="One appears here when a pull request is opened."
+							/>
 						) : (
-							<div className="flex flex-col gap-4">
+							<div className="flex flex-col divide-y divide-border/70">
 								{previewDeployments?.map((deployment) => {
 									const deploymentUrl = `${deployment.domain?.https ? "https" : "http"}://${deployment.domain?.host}${deployment.domain?.path || "/"}`;
 									const status = deployment.previewStatus;
 									return (
 										<div
 											key={deployment.previewDeploymentId}
-											className="group relative overflow-hidden rounded-lg transition-colors bg-muted/40"
+											className="py-3 first:pt-0"
 										>
-											<div
-												className={`absolute left-0 top-0 w-1 h-full ${
-													status === "done"
-														? "bg-green-500"
-														: status === "running"
-															? "bg-yellow-500"
-															: "bg-red-500"
-												}`}
-											/>
-
-											<div className="p-4">
-												<div className="flex items-start justify-between mb-3">
+											<div>
+												<div className="mb-2 flex items-start justify-between gap-3">
 													<div className="flex items-start gap-3">
-														<GitPullRequest className="size-5 text-muted-foreground mt-1 shrink-0" />
+														<GitPullRequest className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 														<div>
 															<div className="font-medium text-sm">
 																{deployment.pullRequestTitle}
 															</div>
-															<div className="text-sm text-muted-foreground mt-1">
+															<div className="font-mono text-xs text-muted-foreground">
 																{deployment.branch}
 															</div>
 														</div>
@@ -150,20 +134,18 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 													</Badge>
 												</div>
 
-												<div className="pl-8 space-y-3">
-													<div className="relative grow">
-														<Input
-															value={deploymentUrl}
-															readOnly
-															className="pr-8 text-sm text-blue-500 hover:text-blue-600 cursor-pointer"
-															onClick={() =>
-																window.open(deploymentUrl, "_blank")
-															}
-														/>
-														<ExternalLink className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-gray-400" />
-													</div>
+												<div className="flex flex-col gap-2 pl-7">
+													<a
+														href={deploymentUrl}
+														target="_blank"
+														rel="noreferrer"
+														className="flex w-fit max-w-full items-center gap-1.5 text-[13px] text-primary hover:underline"
+													>
+														<span className="truncate">{deploymentUrl}</span>
+														<ExternalLink className="size-3.5 shrink-0" />
+													</a>
 
-													<div className="flex gap-2 opacity-80 group-hover:opacity-100 transition-opacity">
+													<div className="flex flex-wrap gap-2">
 														<Button
 															variant="outline"
 															size="sm"
@@ -173,7 +155,7 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 															}
 														>
 															<GithubIcon className="size-4" />
-															Pull Request
+															Pull request
 														</Button>
 														<ShowModalLogs
 															appName={deployment.appName}
@@ -205,7 +187,7 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 														</ShowDeploymentsModal>
 
 														<DialogAction
-															title="Rebuild Preview Deployment"
+															title="Rebuild preview deployment"
 															description="Are you sure you want to rebuild this preview deployment?"
 															type="default"
 															onClick={async () => {
@@ -240,15 +222,15 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 																				Rebuild
 																			</div>
 																		</TooltipTrigger>
-																			<TooltipContent
-																				sideOffset={5}
-																				className="z-60"
-																			>
-																				<p>
-																					Rebuild the preview deployment without
-																					downloading new code
-																				</p>
-																			</TooltipContent>
+																		<TooltipContent
+																			sideOffset={5}
+																			className="z-60"
+																		>
+																			<p>
+																				Rebuild the preview deployment without
+																				downloading new code
+																			</p>
+																		</TooltipContent>
 																	</Tooltip>
 																</TooltipProvider>
 															</Button>
@@ -260,14 +242,14 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 														>
 															<Button
 																variant="ghost"
-																size="sm"
-																className="gap-2"
+																size="icon"
+																aria-label="Edit preview domain"
 															>
 																<PenSquare className="size-4" />
 															</Button>
 														</AddPreviewDomain>
 														<DialogAction
-															title="Delete Preview"
+															title="Delete preview"
 															description="Are you sure you want to delete this preview?"
 															onClick={() =>
 																handleDeletePreviewDeployment(
@@ -277,9 +259,10 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 														>
 															<Button
 																variant="ghost"
-																size="sm"
+																size="icon"
 																isLoading={isPending}
-																className="text-red-600 hover:text-red-700 hover:bg-red-50"
+																className="hover:text-destructive"
+																aria-label="Delete preview"
 															>
 																<Trash2 className="size-4" />
 															</Button>
@@ -294,14 +277,12 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 						)}
 					</>
 				) : (
-					<div className="flex w-full flex-col items-center justify-center gap-3 pt-10">
-						<SquareStackIcon className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground">
-							Preview deployments are disabled for this application, please
-							enable it
-						</span>
-						<ShowPreviewSettings applicationId={applicationId} />
-					</div>
+					<EmptyState
+						icon={SquareStackIcon}
+						title="Preview deployments are off"
+						description="Turn them on to get a deployment for each pull request."
+						action={<ShowPreviewSettings applicationId={applicationId} />}
+					/>
 				)}
 			</CardContent>
 		</Card>

@@ -10,15 +10,9 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, Loader2, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
+import { SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import {
 	Select,
@@ -245,180 +239,165 @@ export const ShowDockerEvents = ({ serverId }: Props) => {
 
 	return (
 		<div className="w-full">
-			<Card className=" border-none bg-transparent p-0 shadow-none">
-				<div className="w-full">
-					<CardHeader>
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<div>
-								<CardTitle className="text-xl flex flex-row gap-2">
-									Docker Events
-								</CardTitle>
-								<CardDescription>
-									Events reported by the Docker daemon, equivalent to running
-									"docker events".
-								</CardDescription>
-							</div>
+			<section className="flex w-full flex-col gap-4">
+				<SectionHeader
+					title="Events"
+					description='Events reported by the Docker daemon, the same as running "docker events".'
+					actions={
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => refetch()}
+							disabled={isRefetching}
+						>
+							<RefreshCw
+								className={`size-4 mr-1 ${isRefetching ? "animate-spin" : ""}`}
+							/>
+							Refresh
+						</Button>
+					}
+				/>
+				{error && <p className="text-sm text-destructive">{error.message}</p>}
+				<div className="flex flex-wrap items-center gap-2">
+					<Input
+						placeholder="Filter by type, action or name..."
+						value={search}
+						onChange={(e) => {
+							setSearch(e.target.value);
+							setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+						}}
+						className="max-w-xs"
+					/>
+					<Select
+						value={String(minutes)}
+						onValueChange={(value) => setMinutes(Number(value))}
+					>
+						<SelectTrigger className="w-[180px]">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{RANGE_OPTIONS.map((option) => (
+								<SelectItem key={option.value} value={String(option.value)}>
+									{option.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+				<div className="overflow-hidden rounded-lg border border-border">
+					<Table>
+						<TableHeader>
+							{table.getHeaderGroups().map((headerGroup) => (
+								<TableRow key={headerGroup.id}>
+									{headerGroup.headers.map((header) => (
+										<TableHead key={header.id}>
+											{header.isPlaceholder
+												? null
+												: flexRender(
+														header.column.columnDef.header,
+														header.getContext(),
+													)}
+										</TableHead>
+									))}
+								</TableRow>
+							))}
+						</TableHeader>
+						<TableBody>
+							{isLoading ? (
+								<TableRow>
+									<TableCell
+										colSpan={columns.length}
+										className="h-24 text-center text-muted-foreground"
+									>
+										<div className="flex flex-row items-center justify-center gap-2">
+											<span>Loading events...</span>
+											<Loader2 className="size-4 animate-spin" />
+										</div>
+									</TableCell>
+								</TableRow>
+							) : table.getRowModel().rows?.length ? (
+								table.getRowModel().rows.map((row) => (
+									<TableRow key={row.id}>
+										{row.getVisibleCells().map((cell) => (
+											<TableCell key={cell.id}>
+												{flexRender(
+													cell.column.columnDef.cell,
+													cell.getContext(),
+												)}
+											</TableCell>
+										))}
+									</TableRow>
+								))
+							) : (
+								<TableRow>
+									<TableCell
+										colSpan={columns.length}
+										className="h-24 text-center text-muted-foreground"
+									>
+										No events found in the selected time range.
+									</TableCell>
+								</TableRow>
+							)}
+						</TableBody>
+					</Table>
+				</div>
+				{table.getPageCount() > 1 && (
+					<div className="flex flex-wrap items-center justify-between gap-4">
+						<span className="text-sm text-muted-foreground tabular-nums">
+							Page {table.getState().pagination.pageIndex + 1} of{" "}
+							{table.getPageCount()}
+						</span>
+						<div className="flex items-center gap-2">
+							<span className="text-sm text-muted-foreground">Go to</span>
+							<Input
+								type="number"
+								min={1}
+								max={table.getPageCount()}
+								defaultValue={table.getState().pagination.pageIndex + 1}
+								key={table.getState().pagination.pageIndex}
+								onKeyDown={(e) => {
+									if (e.key !== "Enter") return;
+									const value = Number((e.target as HTMLInputElement).value);
+									if (!Number.isFinite(value)) return;
+									const page = Math.min(
+										Math.max(value, 1),
+										table.getPageCount(),
+									);
+									table.setPageIndex(page - 1);
+								}}
+								onBlur={(e) => {
+									const value = Number(e.target.value);
+									if (!Number.isFinite(value)) return;
+									const page = Math.min(
+										Math.max(value, 1),
+										table.getPageCount(),
+									);
+									table.setPageIndex(page - 1);
+								}}
+								className="w-16 h-8"
+							/>
+						</div>
+						<div className="flex gap-2">
 							<Button
 								variant="outline"
 								size="sm"
-								onClick={() => refetch()}
-								disabled={isRefetching}
+								onClick={() => table.previousPage()}
+								disabled={!table.getCanPreviousPage()}
 							>
-								<RefreshCw
-									className={`size-4 mr-1 ${isRefetching ? "animate-spin" : ""}`}
-								/>
-								Refresh
+								Previous
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => table.nextPage()}
+								disabled={!table.getCanNextPage()}
+							>
+								Next
 							</Button>
 						</div>
-					</CardHeader>
-					<CardContent className="space-y-4 py-8 border-t px-3 sm:px-6">
-						{error && (
-							<p className="text-sm text-destructive">{error.message}</p>
-						)}
-						<div className="flex flex-wrap items-center gap-2">
-							<Input
-								placeholder="Filter by type, action or name..."
-								value={search}
-								onChange={(e) => {
-									setSearch(e.target.value);
-									setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-								}}
-								className="max-w-xs"
-							/>
-							<Select
-								value={String(minutes)}
-								onValueChange={(value) => setMinutes(Number(value))}
-							>
-								<SelectTrigger className="w-[180px]">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{RANGE_OPTIONS.map((option) => (
-										<SelectItem key={option.value} value={String(option.value)}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="overflow-x-auto">
-							<Table>
-								<TableHeader>
-									{table.getHeaderGroups().map((headerGroup) => (
-										<TableRow key={headerGroup.id}>
-											{headerGroup.headers.map((header) => (
-												<TableHead key={header.id}>
-													{header.isPlaceholder
-														? null
-														: flexRender(
-																header.column.columnDef.header,
-																header.getContext(),
-															)}
-												</TableHead>
-											))}
-										</TableRow>
-									))}
-								</TableHeader>
-								<TableBody>
-									{isLoading ? (
-										<TableRow>
-											<TableCell
-												colSpan={columns.length}
-												className="h-24 text-center text-muted-foreground"
-											>
-												<div className="flex flex-row items-center justify-center gap-2">
-													<span>Loading events...</span>
-													<Loader2 className="size-4 animate-spin" />
-												</div>
-											</TableCell>
-										</TableRow>
-									) : table.getRowModel().rows?.length ? (
-										table.getRowModel().rows.map((row) => (
-											<TableRow key={row.id}>
-												{row.getVisibleCells().map((cell) => (
-													<TableCell key={cell.id}>
-														{flexRender(
-															cell.column.columnDef.cell,
-															cell.getContext(),
-														)}
-													</TableCell>
-												))}
-											</TableRow>
-										))
-									) : (
-										<TableRow>
-											<TableCell
-												colSpan={columns.length}
-												className="h-24 text-center text-muted-foreground"
-											>
-												No events found in the selected time range.
-											</TableCell>
-										</TableRow>
-									)}
-								</TableBody>
-							</Table>
-						</div>
-						{table.getPageCount() > 1 && (
-							<div className="flex items-center justify-end gap-4">
-								<span className="text-sm text-muted-foreground">
-									Page {table.getState().pagination.pageIndex + 1} of{" "}
-									{table.getPageCount()}
-								</span>
-								<div className="flex items-center gap-2">
-									<span className="text-sm text-muted-foreground">Go to</span>
-									<Input
-										type="number"
-										min={1}
-										max={table.getPageCount()}
-										defaultValue={table.getState().pagination.pageIndex + 1}
-										key={table.getState().pagination.pageIndex}
-										onKeyDown={(e) => {
-											if (e.key !== "Enter") return;
-											const value = Number(
-												(e.target as HTMLInputElement).value,
-											);
-											if (!Number.isFinite(value)) return;
-											const page = Math.min(
-												Math.max(value, 1),
-												table.getPageCount(),
-											);
-											table.setPageIndex(page - 1);
-										}}
-										onBlur={(e) => {
-											const value = Number(e.target.value);
-											if (!Number.isFinite(value)) return;
-											const page = Math.min(
-												Math.max(value, 1),
-												table.getPageCount(),
-											);
-											table.setPageIndex(page - 1);
-										}}
-										className="w-16 h-8"
-									/>
-								</div>
-								<div className="flex gap-2">
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => table.previousPage()}
-										disabled={!table.getCanPreviousPage()}
-									>
-										Previous
-									</Button>
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => table.nextPage()}
-										disabled={!table.getCanNextPage()}
-									>
-										Next
-									</Button>
-								</div>
-							</div>
-						)}
-					</CardContent>
-				</div>
-			</Card>
+					</div>
+				)}
+			</section>
 		</div>
 	);
 };

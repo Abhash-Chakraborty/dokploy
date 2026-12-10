@@ -44,7 +44,7 @@ export const TerminalServerSelect = ({
 				<SelectValue placeholder="Select a server" />
 			</SelectTrigger>
 			<SelectContent>
-				<SelectItem value="local">Dokploy Server (local)</SelectItem>
+				<SelectItem value="local">Dokploy server (local)</SelectItem>
 				{servers?.map((server) => (
 					<SelectItem key={server.serverId} value={server.serverId}>
 						{server.name}

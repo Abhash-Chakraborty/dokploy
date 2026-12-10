@@ -263,7 +263,7 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 					name="serverType"
 					render={({ field }) => (
 						<FormItem>
-							<FormLabel>Server Type</FormLabel>
+							<FormLabel>Server type</FormLabel>
 							<Select onValueChange={field.onChange} defaultValue={field.value}>
 								<SelectTrigger>
 									<SelectValue placeholder="Select a server type" />
@@ -299,7 +299,7 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 					render={({ field }) => (
 						<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
 							<div className="space-y-0.5">
-								<FormLabel>Enable Docker Cleanup</FormLabel>
+								<FormLabel>Enable Docker cleanup</FormLabel>
 								<FormDescription>
 									Automatically prune unused Docker images daily. Keeps disk
 									usage in check on this remote server.

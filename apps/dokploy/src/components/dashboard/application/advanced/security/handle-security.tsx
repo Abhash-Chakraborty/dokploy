@@ -104,12 +104,8 @@ export const HandleSecurity = ({
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
 				{securityId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+					<Button variant="ghost" size="icon" aria-label="Edit">
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
 					<Button>{children}</Button>

@@ -91,17 +91,13 @@ export const UpdatePostgres = ({ postgresId }: Props) => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-blue-500/10 focus-visible:ring-2 focus-visible:ring-offset-2"
-				>
-					<PenBox className="size-3.5 text-primary group-hover:text-blue-500" />
+				<Button variant="ghost" size="icon" aria-label="Edit">
+					<PenBox className="size-3.5" />
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Modify Postgres</DialogTitle>
+					<DialogTitle>Edit PostgreSQL</DialogTitle>
 					<DialogDescription>Update the Postgres data</DialogDescription>
 				</DialogHeader>
 				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}

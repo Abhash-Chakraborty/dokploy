@@ -142,11 +142,11 @@ export const AddApiKey = () => {
 		<>
 			<Dialog open={open} onOpenChange={setOpen}>
 				<DialogTrigger asChild>
-					<Button>Generate New Key</Button>
+					<Button>Generate new key</Button>
 				</DialogTrigger>
 				<DialogContent className="sm:max-w-xl max-h-[90vh]">
 					<DialogHeader>
-						<DialogTitle>Generate API Key</DialogTitle>
+						<DialogTitle>Generate API key</DialogTitle>
 						<DialogDescription>
 							Create a new API key for accessing the API. You can set an
 							expiration date and a custom prefix for better organization.
@@ -162,7 +162,7 @@ export const AddApiKey = () => {
 										<FormLabel>Name</FormLabel>
 										<FormControl>
 											<Input
-												placeholder="My API Key"
+												placeholder="My API key"
 												maxLength={API_KEY_NAME_MAX_LENGTH}
 												{...field}
 											/>
@@ -244,21 +244,21 @@ export const AddApiKey = () => {
 							{/* Rate Limiting Section */}
 							{isCloud ? (
 								<div className="space-y-2 rounded-lg p-4 bg-muted/40">
-									<h3 className="text-lg font-medium">Rate Limiting</h3>
+									<h3 className="text-base font-semibold">Rate limiting</h3>
 									<p className="text-sm text-muted-foreground">
 										API keys are limited to 300 requests per minute.
 									</p>
 								</div>
 							) : (
 								<div className="space-y-4 rounded-lg p-4 bg-muted/40">
-									<h3 className="text-lg font-medium">Rate Limiting</h3>
+									<h3 className="text-base font-semibold">Rate limiting</h3>
 									<FormField
 										control={form.control}
 										name="rateLimitEnabled"
 										render={({ field }) => (
 											<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 												<div className="space-y-0.5">
-													<FormLabel>Enable Rate Limiting</FormLabel>
+													<FormLabel>Enable rate limiting</FormLabel>
 													<FormDescription>
 														Limit the number of requests within a time window
 													</FormDescription>
@@ -280,7 +280,7 @@ export const AddApiKey = () => {
 												name="rateLimitTimeWindow"
 												render={({ field }) => (
 													<FormItem>
-														<FormLabel>Time Window</FormLabel>
+														<FormLabel>Time window</FormLabel>
 														<Select
 															value={field.value?.toString()}
 															onValueChange={(value) =>
@@ -315,7 +315,7 @@ export const AddApiKey = () => {
 												name="rateLimitMax"
 												render={({ field }) => (
 													<FormItem>
-														<FormLabel>Maximum Requests</FormLabel>
+														<FormLabel>Maximum requests</FormLabel>
 														<FormControl>
 															<Input
 																type="number"
@@ -345,13 +345,13 @@ export const AddApiKey = () => {
 
 							{/* Request Limiting Section */}
 							<div className="space-y-4 rounded-lg p-4 bg-muted/40">
-								<h3 className="text-lg font-medium">Request Limiting</h3>
+								<h3 className="text-base font-semibold">Request limiting</h3>
 								<FormField
 									control={form.control}
 									name="remaining"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Total Request Limit</FormLabel>
+											<FormLabel>Total request limit</FormLabel>
 											<FormControl>
 												<Input
 													type="number"
@@ -380,7 +380,7 @@ export const AddApiKey = () => {
 									name="refillAmount"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Refill Amount</FormLabel>
+											<FormLabel>Refill amount</FormLabel>
 											<FormControl>
 												<Input
 													type="number"
@@ -408,7 +408,7 @@ export const AddApiKey = () => {
 									name="refillInterval"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Refill Interval</FormLabel>
+											<FormLabel>Refill interval</FormLabel>
 											<Select
 												value={field.value?.toString()}
 												onValueChange={(value) =>
@@ -455,7 +455,7 @@ export const AddApiKey = () => {
 			<Dialog open={showSuccessModal} onOpenChange={setShowSuccessModal}>
 				<DialogContent className="sm:max-w-xl">
 					<DialogHeader>
-						<DialogTitle>API Key Generated Successfully</DialogTitle>
+						<DialogTitle>API key generated successfully</DialogTitle>
 						<DialogDescription>
 							Please copy your API key now. You won't be able to see it again!
 						</DialogDescription>
@@ -474,7 +474,7 @@ export const AddApiKey = () => {
 									toast.success("API key copied to clipboard");
 								}}
 							>
-								Copy to Clipboard
+								Copy to clipboard
 							</Button>
 							<Button
 								variant="outline"

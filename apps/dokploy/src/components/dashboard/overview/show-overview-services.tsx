@@ -19,9 +19,9 @@ import { toast } from "sonner";
 import { DB_ENGINE_ICONS } from "~/components/icons/data-tools-icons";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { StatusPill, useLiveServices } from "~/components/shared/live-status";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -270,233 +270,233 @@ export const ShowOverviewServices = () => {
 	};
 
 	return (
-		<Card className="w-full border-none bg-transparent p-0 shadow-none">
+		<div className="flex w-full flex-col gap-4">
 			<div className="flex flex-col gap-4">
-				<div className="flex flex-wrap items-center gap-3 justify-between">
-					<h3 className="text-lg font-medium">
-						Services{" "}
-						<span className="text-sm font-normal text-muted-foreground">
-							({filteredServices.length})
-						</span>
-					</h3>
-					<div className="flex flex-wrap items-center gap-2">
-						<div className="relative">
-							<Input
-								placeholder="Filter services..."
-								value={searchQuery}
-								onChange={(e) => setSearchQuery(e.target.value)}
-								className="pr-9 w-[200px]"
-							/>
-							<Search className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-						</div>
-						<Select
-							value={selectedProjectId}
-							onValueChange={setSelectedProjectId}
-						>
-							<SelectTrigger className="w-[160px]">
-								<SelectValue placeholder="Project" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All projects</SelectItem>
-								{allProjects?.map((project) => (
-									<SelectItem key={project.projectId} value={project.projectId}>
-										{project.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Select value={selectedType} onValueChange={setSelectedType}>
-							<SelectTrigger className="w-[150px]">
-								<SelectValue placeholder="Type" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All types</SelectItem>
-								{Object.entries(TYPE_LABELS).map(([value, label]) => (
-									<SelectItem key={value} value={value}>
-										{label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Select value={selectedStatus} onValueChange={setSelectedStatus}>
-							<SelectTrigger className="w-[130px]">
-								<SelectValue placeholder="Status" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All statuses</SelectItem>
-								{STATUS_OPTIONS.map((status) => (
-									<SelectItem key={status} value={status}>
-										{STATUS_LABELS[status] ?? status}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						{(availableServers.length > 0 || hasServicesWithoutServer) && (
-							<Select
-								value={selectedServerId}
-								onValueChange={setSelectedServerId}
-							>
-								<SelectTrigger className="w-[170px]">
-									<SelectValue placeholder="Server" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="all">All servers</SelectItem>
-									{hasServicesWithoutServer && (
-										<SelectItem value="dokploy-server">
-											Dokploy server
-										</SelectItem>
-									)}
-									{availableServers.map((s) => (
-										<SelectItem key={s.serverId} value={s.serverId}>
-											{s.serverName}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						)}
-						<Select
-							value={sortBy}
-							onValueChange={(v) => setSort(v as OverviewSortBy)}
-						>
-							<SelectTrigger className="w-[190px]">
-								<SelectValue placeholder="Sort by..." />
-							</SelectTrigger>
-							<SelectContent>
-								{SORT_OPTIONS.map((opt) => (
-									<SelectItem key={opt.value} value={opt.value}>
-										{opt.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
+				<div className="flex flex-wrap items-center gap-2">
+					<div className="relative w-full sm:w-56">
+						<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+						<Input
+							placeholder="Filter services"
+							aria-label="Filter services"
+							value={searchQuery}
+							onChange={(e) => setSearchQuery(e.target.value)}
+							className="pl-8"
+						/>
 					</div>
+					<Select
+						value={selectedProjectId}
+						onValueChange={setSelectedProjectId}
+					>
+						<SelectTrigger className="w-[160px]">
+							<SelectValue placeholder="Project" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">All projects</SelectItem>
+							{allProjects?.map((project) => (
+								<SelectItem key={project.projectId} value={project.projectId}>
+									{project.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<Select value={selectedType} onValueChange={setSelectedType}>
+						<SelectTrigger className="w-[150px]">
+							<SelectValue placeholder="Type" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">All types</SelectItem>
+							{Object.entries(TYPE_LABELS).map(([value, label]) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<Select value={selectedStatus} onValueChange={setSelectedStatus}>
+						<SelectTrigger className="w-[130px]">
+							<SelectValue placeholder="Status" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">All statuses</SelectItem>
+							{STATUS_OPTIONS.map((status) => (
+								<SelectItem key={status} value={status}>
+									{STATUS_LABELS[status] ?? status}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					{(availableServers.length > 0 || hasServicesWithoutServer) && (
+						<Select
+							value={selectedServerId}
+							onValueChange={setSelectedServerId}
+						>
+							<SelectTrigger className="w-[170px]">
+								<SelectValue placeholder="Server" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All servers</SelectItem>
+								{hasServicesWithoutServer && (
+									<SelectItem value="dokploy-server">Dokploy server</SelectItem>
+								)}
+								{availableServers.map((s) => (
+									<SelectItem key={s.serverId} value={s.serverId}>
+										{s.serverName}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					)}
+					<Select
+						value={sortBy}
+						onValueChange={(v) => setSort(v as OverviewSortBy)}
+					>
+						<SelectTrigger className="w-[190px]">
+							<SelectValue placeholder="Sort by..." />
+						</SelectTrigger>
+						<SelectContent>
+							{SORT_OPTIONS.map((opt) => (
+								<SelectItem key={opt.value} value={opt.value}>
+									{opt.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				</div>
 
 				{isLoading && (
-					<div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+					<div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
 						<Loader2 className="size-4 animate-spin" />
-						Loading services...
+						Loading services
 					</div>
 				)}
 
 				{!isLoading && filteredServices.length === 0 && (
-					<div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
-						<span>No services match the current filters.</span>
-					</div>
+					<EmptyState
+						icon={Search}
+						title="No services match the current filters"
+						description="Clear the search or pick another project, type, status or server."
+					/>
 				)}
 
 				{!isLoading && filteredServices.length > 0 && (
 					<>
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Service</TableHead>
-									<TableHead>Type</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead>Server</TableHead>
-									<TableHead>Created</TableHead>
-									<TableHead>Last Deploy</TableHead>
-									<TableHead className="text-right">Actions</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{pagedServices.map((service) => {
-									const href = `/dashboard/project/${service.projectId}/environment/${service.environmentId}/services/${service.type}/${service.id}`;
-									const hasActions = service.type in actionsByType;
-									return (
-										<TableRow key={service.id}>
-											<TableCell>
-												<Link to={href} className="flex items-center gap-2">
-													{renderIcon(service)}
-													<div className="flex flex-col min-w-0">
-														<span className="font-medium truncate">
-															{service.name}
-														</span>
-														<span className="text-xs font-normal text-muted-foreground">
-															{service.projectName} / {service.environmentName}
+						<div className="overflow-hidden rounded-lg border border-border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Service</TableHead>
+										<TableHead>Type</TableHead>
+										<TableHead>Status</TableHead>
+										<TableHead>Server</TableHead>
+										<TableHead>Created</TableHead>
+										<TableHead>Last deploy</TableHead>
+										<TableHead className="w-12">
+											<span className="sr-only">Actions</span>
+										</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{pagedServices.map((service) => {
+										const href = `/dashboard/project/${service.projectId}/environment/${service.environmentId}/services/${service.type}/${service.id}`;
+										const hasActions = service.type in actionsByType;
+										return (
+											<TableRow key={service.id}>
+												<TableCell>
+													<Link to={href} className="flex items-center gap-2">
+														{renderIcon(service)}
+														<div className="flex flex-col min-w-0">
+															<span className="font-medium truncate">
+																{service.name}
+															</span>
+															<span className="text-xs font-normal text-muted-foreground">
+																{service.projectName} /{" "}
+																{service.environmentName}
+															</span>
+														</div>
+													</Link>
+												</TableCell>
+												<TableCell>{TYPE_LABELS[service.type]}</TableCell>
+												<TableCell>
+													<StatusPill
+														state={liveState(
+															service.appName,
+															service.serverId,
+															service.status,
+														)}
+													/>
+												</TableCell>
+												<TableCell>
+													<div className="flex items-center gap-1.5 text-muted-foreground">
+														<ServerIcon className="size-3.5" />
+														<span className="truncate">
+															{service.serverName ?? "Dokploy server"}
 														</span>
 													</div>
-												</Link>
-											</TableCell>
-											<TableCell>{TYPE_LABELS[service.type]}</TableCell>
-											<TableCell>
-												<StatusPill
-													state={liveState(
-														service.appName,
-														service.serverId,
-														service.status,
+												</TableCell>
+												<TableCell>
+													<DateTooltip date={service.createdAt} />
+												</TableCell>
+												<TableCell>
+													{service.lastDeployAt ? (
+														<DateTooltip date={service.lastDeployAt} />
+													) : (
+														<span className="text-muted-foreground">—</span>
 													)}
-												/>
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-1.5 text-muted-foreground">
-													<ServerIcon className="size-3.5" />
-													<span className="truncate">
-														{service.serverName ?? "Dokploy server"}
-													</span>
-												</div>
-											</TableCell>
-											<TableCell>
-												<DateTooltip date={service.createdAt} />
-											</TableCell>
-											<TableCell>
-												{service.lastDeployAt ? (
-													<DateTooltip date={service.lastDeployAt} />
-												) : (
-													<span className="text-muted-foreground">—</span>
-												)}
-											</TableCell>
-											<TableCell className="text-right">
-												{hasActions && (
-													<DropdownMenu>
-														<DropdownMenuTrigger asChild>
-															<Button variant="ghost" className="h-8 w-8 p-0">
-																<span className="sr-only">Open menu</span>
-																<MoreHorizontal className="h-4 w-4" />
-															</Button>
-														</DropdownMenuTrigger>
-														<DropdownMenuContent align="end">
-															<DropdownMenuLabel className="truncate">
-																{service.name}
-															</DropdownMenuLabel>
-															<DialogAction
-																title="Deploy Service"
-																description={`Are you sure you want to deploy "${service.name}"?`}
-																type="default"
-																onClick={() => handleAction(service, "deploy")}
-															>
-																<DropdownMenuItem
-																	className="flex items-center gap-2"
-																	onSelect={(e) => e.preventDefault()}
+												</TableCell>
+												<TableCell className="text-right">
+													{hasActions && (
+														<DropdownMenu>
+															<DropdownMenuTrigger asChild>
+																<Button variant="ghost" size="icon-sm">
+																	<span className="sr-only">Open menu</span>
+																	<MoreHorizontal className="h-4 w-4" />
+																</Button>
+															</DropdownMenuTrigger>
+															<DropdownMenuContent align="end">
+																<DropdownMenuLabel className="truncate">
+																	{service.name}
+																</DropdownMenuLabel>
+																<DialogAction
+																	title="Deploy service"
+																	description={`Are you sure you want to deploy "${service.name}"?`}
+																	type="default"
+																	onClick={() =>
+																		handleAction(service, "deploy")
+																	}
 																>
-																	<RefreshCw className="size-4" />
-																	Deploy
-																</DropdownMenuItem>
-															</DialogAction>
-															<DialogAction
-																title="Stop Service"
-																description={`Are you sure you want to stop "${service.name}"?`}
-																onClick={() => handleAction(service, "stop")}
-															>
-																<DropdownMenuItem
-																	className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
-																	onSelect={(e) => e.preventDefault()}
+																	<DropdownMenuItem
+																		className="flex items-center gap-2"
+																		onSelect={(e) => e.preventDefault()}
+																	>
+																		<RefreshCw className="size-4" />
+																		Deploy
+																	</DropdownMenuItem>
+																</DialogAction>
+																<DialogAction
+																	title="Stop service"
+																	description={`Are you sure you want to stop "${service.name}"?`}
+																	onClick={() => handleAction(service, "stop")}
 																>
-																	<Ban className="size-4" />
-																	Stop
-																</DropdownMenuItem>
-															</DialogAction>
-														</DropdownMenuContent>
-													</DropdownMenu>
-												)}
-											</TableCell>
-										</TableRow>
-									);
-								})}
-							</TableBody>
-						</Table>
+																	<DropdownMenuItem
+																		className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
+																		onSelect={(e) => e.preventDefault()}
+																	>
+																		<Ban className="size-4" />
+																		Stop
+																	</DropdownMenuItem>
+																</DialogAction>
+															</DropdownMenuContent>
+														</DropdownMenu>
+													)}
+												</TableCell>
+											</TableRow>
+										);
+									})}
+								</TableBody>
+							</Table>
+						</div>
 
-						<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+						<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums">
 							<span>
 								{filteredServices.length}{" "}
 								{filteredServices.length === 1 ? "service" : "services"} total
@@ -549,6 +549,6 @@ export const ShowOverviewServices = () => {
 					</>
 				)}
 			</div>
-		</Card>
+		</div>
 	);
 };

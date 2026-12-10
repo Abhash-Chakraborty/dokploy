@@ -1,10 +1,12 @@
 import { File, FilePlus2, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -83,56 +85,62 @@ export const ShowPatches = ({ id, type }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center flex-wrap gap-4 justify-between">
-				<div className="flex flex-col gap-1">
-					<CardTitle className="text-xl">Patches</CardTitle>
-					<CardDescription>
-						Apply code patches to your repository during build. Patches are
-						applied after cloning the repository and before building.
-					</CardDescription>
-				</div>
-				{patches && patches?.length > 0 && (
-					<Button onClick={handleOpenEditor} disabled={isLoadingRepo}>
-						{isLoadingRepo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-						<FilePlus2 className="mr-2 h-4 w-4" />
-						Create Patch
-					</Button>
-				)}
+		<Card>
+			<CardHeader>
+				<CardTitle>Patches</CardTitle>
+				<CardDescription>
+					File changes applied to the repository after it is cloned and before
+					it builds.
+				</CardDescription>
+				<CardAction>
+					{patches && patches?.length > 0 && (
+						<Button onClick={handleOpenEditor} disabled={isLoadingRepo}>
+							{isLoadingRepo ? (
+								<Loader2 className="h-4 w-4 animate-spin" />
+							) : (
+								<FilePlus2 className="h-4 w-4" />
+							)}
+							Create patch
+						</Button>
+					)}
+				</CardAction>
 			</CardHeader>
 			<CardContent>
 				{isPatchesLoading ? (
-					<div className="flex items-center justify-center py-8">
-						<Loader2 className="h-6 w-6 animate-spin" />
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading patches...
 					</div>
 				) : patches?.length === 0 ? (
-					<div className="flex min-h-[40vh] w-full flex-col items-center justify-center gap-4 py-10">
-						<div className="rounded-full bg-muted p-4">
-							<FilePlus2 className="h-10 w-10 text-muted-foreground" />
-						</div>
-						<div className="space-y-1 text-center">
-							<p className="text-sm font-medium">No patches yet</p>
-							<p className="max-w-sm text-sm text-muted-foreground">
-								Add file patches to modify your repo before each build—configs,
-								env, or code. Create your first patch to get started.
-							</p>
-						</div>
-						<Button onClick={handleOpenEditor} disabled={isLoadingRepo}>
-							{isLoadingRepo && (
-								<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-							)}
-							<FilePlus2 className="mr-2 h-4 w-4" />
-							Create Patch
-						</Button>
-					</div>
+					<EmptyState
+						icon={FilePlus2}
+						title="No patches yet"
+						description="Change configs, env files or code in the repository before each build."
+						action={
+							<Button
+								size="sm"
+								onClick={handleOpenEditor}
+								disabled={isLoadingRepo}
+							>
+								{isLoadingRepo ? (
+									<Loader2 className="h-4 w-4 animate-spin" />
+								) : (
+									<FilePlus2 className="h-4 w-4" />
+								)}
+								Create patch
+							</Button>
+						}
+					/>
 				) : (
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>File Path</TableHead>
+								<TableHead>File path</TableHead>
 								<TableHead className="w-[80px]">Type</TableHead>
 								<TableHead className="w-[100px]">Enabled</TableHead>
-								<TableHead className="w-[100px]">Actions</TableHead>
+								<TableHead className="w-[100px]">
+									<span className="sr-only">Actions</span>
+								</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -160,6 +168,7 @@ export const ShowPatches = ({ id, type }: Props) => {
 									</TableCell>
 									<TableCell>
 										<Switch
+											aria-label={`Enable patch ${patch.filePath}`}
 											checked={patch.enabled}
 											onCheckedChange={(checked) => {
 												togglePatch
@@ -209,8 +218,10 @@ export const ShowPatches = ({ id, type }: Props) => {
 														});
 												}}
 												title="Delete patch"
+												aria-label="Delete patch"
+												className="hover:text-destructive"
 											>
-												<Trash2 className="h-4 w-4 text-destructive" />
+												<Trash2 className="h-4 w-4" />
 											</Button>
 										</div>
 									</TableCell>

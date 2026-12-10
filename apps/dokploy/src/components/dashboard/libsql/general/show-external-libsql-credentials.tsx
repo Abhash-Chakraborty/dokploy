@@ -5,7 +5,12 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { ToggleVisibilityInput } from "~/components/shared/toggle-visibility-input";
+import {
+	FormActions,
+	KeyValue,
+	KeyValueList,
+} from "~/components/shared/layout";
+import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -23,7 +28,6 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 import { api } from "~/utils/api";
 
 const DockerProviderSchema = z.object({
@@ -121,131 +125,109 @@ export const ShowExternalLibsqlCredentials = ({ libsqlId }: Props) => {
 	]);
 
 	return (
-		<div className="flex w-full flex-col gap-5">
-			<Card className="bg-background">
-				<CardHeader>
-					<CardTitle className="text-xl">External Credentials</CardTitle>
-					<CardDescription>
-						In order to make the database reachable through the internet, you
-						must set a port and ensure that the port is not being used by
-						another application or database
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="flex w-full flex-col gap-4">
-					{!getIp && (
-						<AlertBlock type="warning">
-							You need to set an IP address in your{" "}
-							<Link to="/dashboard/settings/server" className="text-primary">
-								{data?.serverId
-									? "Remote Servers -> Server -> Edit Server -> Update IP Address"
-									: "Web Server -> Server -> Update Server IP"}
-							</Link>{" "}
-							to fix the database url connection.
-						</AlertBlock>
-					)}
-					<Form {...form}>
-						<form
-							onSubmit={form.handleSubmit(onSubmit)}
-							className="flex flex-col gap-4"
-						>
-							<div className="grid grid-cols-2 gap-4">
-								<div className="col-span-2 space-y-4">
-									<FormField
-										control={form.control}
-										name="externalPort"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>External Port (Internet)</FormLabel>
-												<FormControl>
-													<Input
-														placeholder="8080"
-														{...field}
-														value={field.value as string}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								</div>
-							</div>
-							{!!data?.externalPort && (
-								<div className="grid w-full gap-8">
-									<div className="flex flex-col gap-3">
-										<Label>External Host</Label>
-										<ToggleVisibilityInput value={connectionUrl} disabled />
-									</div>
-								</div>
-							)}
-
-							<div className="grid grid-cols-2 gap-4">
-								<div className="col-span-2 space-y-4">
-									<FormField
-										control={form.control}
-										name="externalAdminPort"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>External Admin Port (Internet)</FormLabel>
-												<FormControl>
-													<Input
-														placeholder="5000"
-														{...field}
-														value={field.value as string}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								</div>
-							</div>
-
-							{data?.sqldNode !== "replica" && (
-								<>
-									<div className="grid grid-cols-2 gap-4">
-										<div className="col-span-2 space-y-4">
-											<FormField
-												control={form.control}
-												name="externalGRPCPort"
-												render={({ field }) => (
-													<FormItem>
-														<FormLabel>External GRPC Port (Internet)</FormLabel>
-														<FormControl>
-															<Input
-																placeholder="5001"
-																{...field}
-																value={field.value as string}
-															/>
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
+		<Card>
+			<CardHeader>
+				<CardTitle>External credentials</CardTitle>
+				<CardDescription>
+					Publish the database on ports of the server to reach it from the
+					internet. The ports must not be used by anything else.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="flex flex-col gap-4">
+				{!getIp && (
+					<AlertBlock type="warning" className="max-w-3xl">
+						Set the server's IP address in{" "}
+						<Link to="/dashboard/settings/server" className="text-primary">
+							{data?.serverId
+								? "Remote servers > Server > Edit server > Update IP address"
+								: "Web server > Server > Update server IP"}
+						</Link>{" "}
+						to get a working connection URL.
+					</AlertBlock>
+				)}
+				<Form {...form}>
+					<form
+						onSubmit={form.handleSubmit(onSubmit)}
+						className="flex flex-col gap-4"
+					>
+						<div className="grid max-w-[720px] gap-4 sm:grid-cols-3">
+							<FormField
+								control={form.control}
+								name="externalPort"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>HTTP port</FormLabel>
+										<FormControl>
+											<Input
+												placeholder="8080"
+												{...field}
+												value={field.value as string}
 											/>
-										</div>
-									</div>
-									{!!data?.externalGRPCPort && (
-										<div className="grid w-full gap-8">
-											<div className="flex flex-col gap-3">
-												<Label>External GRPC Host</Label>
-												<ToggleVisibilityInput
-													value={connectionGRPCUrl}
-													disabled
+										</FormControl>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+							<FormField
+								control={form.control}
+								name="externalAdminPort"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>Admin port</FormLabel>
+										<FormControl>
+											<Input
+												placeholder="5000"
+												{...field}
+												value={field.value as string}
+											/>
+										</FormControl>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+							{data?.sqldNode !== "replica" && (
+								<FormField
+									control={form.control}
+									name="externalGRPCPort"
+									render={({ field }) => (
+										<FormItem>
+											<FormLabel>gRPC port</FormLabel>
+											<FormControl>
+												<Input
+													placeholder="5001"
+													{...field}
+													value={field.value as string}
 												/>
-											</div>
-										</div>
+											</FormControl>
+											<FormMessage />
+										</FormItem>
 									)}
-								</>
+								/>
 							)}
-
-							<div className="flex justify-end">
-								<Button type="submit" isLoading={isPending}>
-									Save
-								</Button>
-							</div>
-						</form>
-					</Form>
-				</CardContent>
-			</Card>
-		</div>
+						</div>
+						<FormActions className="pt-0">
+							<Button type="submit" isLoading={isPending}>
+								Save
+							</Button>
+						</FormActions>
+					</form>
+				</Form>
+				{(!!data?.externalPort ||
+					(data?.sqldNode !== "replica" && !!data?.externalGRPCPort)) && (
+					<KeyValueList>
+						{!!data?.externalPort && (
+							<KeyValue label="Connection URL">
+								<CredentialValue secret value={connectionUrl} />
+							</KeyValue>
+						)}
+						{data?.sqldNode !== "replica" && !!data?.externalGRPCPort && (
+							<KeyValue label="gRPC URL">
+								<CredentialValue secret value={connectionGRPCUrl} />
+							</KeyValue>
+						)}
+					</KeyValueList>
+				)}
+			</CardContent>
+		</Card>
 	);
 };

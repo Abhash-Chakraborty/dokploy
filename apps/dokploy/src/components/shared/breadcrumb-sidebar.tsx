@@ -33,8 +33,8 @@ interface Props {
 export const BreadcrumbSidebar = ({ list }: Props) => {
 	return (
 		<HeaderSlot>
-			<Breadcrumb>
-				<BreadcrumbList>
+			<Breadcrumb className="min-w-0">
+				<BreadcrumbList className="flex-nowrap text-[13px]">
 					{list.map((item, index) => (
 						<Fragment key={`${item.name}-${index}`}>
 							<BreadcrumbItem className="block">

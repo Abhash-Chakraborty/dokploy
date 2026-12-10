@@ -1,5 +1,5 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -110,38 +110,19 @@ export const IsolatedDeploymentTab = ({ composeId }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
+		<Card>
 			<CardHeader>
-				<CardTitle className="text-xl flex items-center gap-2">
-					Enable Isolated Deployment
+				<CardTitle className="flex items-center gap-2">
+					Isolated deployment
 					<Badge variant="yellow">Deprecated</Badge>
 				</CardTitle>
 				<CardDescription>
-					Configure isolated deployment to the compose file.
-					<div className="text-sm text-muted-foreground flex flex-col gap-2">
-						<span>
-							This feature creates an isolated environment for your deployment
-							by adding unique prefixes to all resources. It establishes a
-							dedicated network based on your compose file's name, ensuring your
-							services run in isolation. This prevents conflicts when running
-							multiple instances of the same template or services with identical
-							names.
-						</span>
-						<div className="space-y-4">
-							<div>
-								<h4 className="font-medium mb-2">
-									Resources that will be isolated:
-								</h4>
-								<ul className="list-disc list-inside">
-									<li>Docker networks</li>
-								</ul>
-							</div>
-						</div>
-					</div>
+					Prefixes every resource and gives the compose its own Docker network,
+					so several copies of the same template don't clash.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
-				<div className="space-y-4">
+				<div className="flex max-w-3xl flex-col gap-4">
 					<AlertBlock type="warning">
 						Isolated deployment is deprecated. Use the Networks section above to
 						attach networks per service and detach them from dokploy-network —
@@ -154,28 +135,17 @@ export const IsolatedDeploymentTab = ({ composeId }: Props) => {
 							id="isolated-deployment-form"
 							className="grid w-full gap-4"
 						>
-							{isError && (
-								<div className="flex flex-row gap-4 rounded-lg items-center bg-red-50 p-2 dark:bg-red-950">
-									<AlertTriangle className="text-red-600 dark:text-red-400" />
-									<span className="text-sm text-red-600 dark:text-red-400">
-										{error?.message}
-									</span>
-								</div>
-							)}
-
 							<div className="flex flex-col lg:flex-col gap-4 w-full">
 								<div>
 									<FormField
 										control={form.control}
 										name="isolatedDeployment"
 										render={({ field }) => (
-											<FormItem className="mt-4 flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
+											<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0">
 												<div className="space-y-0.5">
-													<FormLabel>
-														Enable Isolated Deployment ({data?.appName})
-													</FormLabel>
+													<FormLabel>Isolate {data?.appName}</FormLabel>
 													<FormDescription>
-														Enable isolated deployment to the compose file.
+														Applies on the next deploy.
 													</FormDescription>
 												</div>
 												<FormControl>
@@ -188,32 +158,28 @@ export const IsolatedDeploymentTab = ({ composeId }: Props) => {
 										)}
 									/>
 								</div>
-
-								<div className="flex flex-col lg:flex-row gap-4 w-full items-end justify-end">
-									<Button
-										form="isolated-deployment-form"
-										type="submit"
-										className="lg:w-fit"
-										isLoading={form.formState.isSubmitting}
-									>
-										Save
-									</Button>
-								</div>
 							</div>
 
-							<div className="flex flex-col lg:flex-row gap-4 w-full items-end justify-end">
+							<div className="flex flex-wrap items-center gap-2">
 								<Button
+									form="isolated-deployment-form"
+									type="submit"
+									isLoading={form.formState.isSubmitting}
+								>
+									Save
+								</Button>
+								<Button
+									type="button"
 									onClick={generatePreview}
 									isLoading={isPreviewLoading}
-									variant="secondary"
-									className="lg:w-fit"
+									variant="outline"
 								>
-									Preview Compose
+									Preview compose
 								</Button>
 								<Dialog open={isOpenPreview} onOpenChange={setIsOpenPreview}>
 									<DialogContent className="sm:max-w-6xl max-h-[80vh]">
 										<DialogHeader>
-											<DialogTitle>Isolated Deployment Preview</DialogTitle>
+											<DialogTitle>Isolated deployment preview</DialogTitle>
 											<DialogDescription>
 												Preview of the compose file with isolated deployment
 												configuration

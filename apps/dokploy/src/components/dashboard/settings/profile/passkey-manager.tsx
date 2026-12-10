@@ -2,14 +2,8 @@ import { Fingerprint, Loader2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, Section } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
 
@@ -107,63 +101,62 @@ export const PasskeyManager = () => {
 	};
 
 	return (
-		<Card className="bg-transparent">
-			<CardHeader className="flex flex-row items-center justify-between">
-				<div>
-					<CardTitle className="text-xl flex items-center gap-2">
-						<Fingerprint className="size-5 text-muted-foreground" />
-						Passkeys
-					</CardTitle>
-					<CardDescription>
-						Sign in without a password using device biometrics or security keys.
-					</CardDescription>
-				</div>
+		<Section
+			title="Passkeys"
+			description="Sign in without a password using device biometrics or security keys."
+			actions={
 				<Button onClick={handleAdd} isLoading={isAdding} variant="secondary">
 					<Fingerprint className="size-4" />
-					Add Passkey
+					Add passkey
 				</Button>
-			</CardHeader>
-			<CardContent>
-				{isLoading ? (
-					<div className="flex items-center gap-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" /> Loading…
-					</div>
-				) : passkeys.length === 0 ? (
-					<p className="text-sm text-muted-foreground">
-						No passkeys registered yet.
-					</p>
-				) : (
-					<ul className="flex flex-col gap-2">
-						{passkeys.map((pk) => (
-							<li
-								key={pk.id}
-								className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0"
-							>
-								<div className="flex items-center gap-2 min-w-0">
-									<Fingerprint className="size-4 shrink-0 text-muted-foreground" />
-									<span className="truncate text-sm">
-										{pk.name || "Passkey"}
+			}
+		>
+			{isLoading ? (
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" /> Loading…
+				</div>
+			) : passkeys.length === 0 ? (
+				<EmptyState
+					icon={Fingerprint}
+					title="No passkeys yet"
+					description="Add one to sign in with Touch ID, Windows Hello or a security key."
+				/>
+			) : (
+				<ul className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+					{passkeys.map((pk) => (
+						<li
+							key={pk.id}
+							className="flex min-h-12 items-center justify-between gap-4 py-2"
+						>
+							<div className="flex min-w-0 items-center gap-2">
+								<Fingerprint className="size-4 shrink-0 text-muted-foreground" />
+								<span className="truncate text-sm font-medium">
+									{pk.name || "Passkey"}
+								</span>
+								{pk.createdAt && (
+									<span className="text-[13px] text-muted-foreground">
+										· {new Date(pk.createdAt).toLocaleDateString()}
 									</span>
-									{pk.createdAt && (
-										<span className="text-xs text-muted-foreground">
-											· {new Date(pk.createdAt).toLocaleDateString()}
-										</span>
-									)}
-								</div>
-								<DialogAction
-									title="Remove passkey?"
-									description="This passkey will no longer be usable to sign in."
-									onClick={() => handleDelete(pk.id)}
+								)}
+							</div>
+							<DialogAction
+								title="Remove passkey?"
+								description="This passkey will no longer be usable to sign in."
+								onClick={() => handleDelete(pk.id)}
+							>
+								<Button
+									aria-label="Remove passkey"
+									variant="ghost"
+									size="icon"
+									className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 								>
-									<Button variant="ghost" size="icon">
-										<Trash2 className="size-4 text-destructive" />
-									</Button>
-								</DialogAction>
-							</li>
-						))}
-					</ul>
-				)}
-			</CardContent>
-		</Card>
+									<Trash2 className="size-4" />
+								</Button>
+							</DialogAction>
+						</li>
+					))}
+				</ul>
+			)}
+		</Section>
 	);
 };

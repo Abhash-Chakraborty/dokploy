@@ -35,7 +35,7 @@ export const ToggleRemoteServersOnly = () => {
 				<Tooltip>
 					<TooltipTrigger asChild>
 						<Label className="text-primary flex items-center gap-1.5 cursor-pointer">
-							Remote Servers Only
+							Remote servers only
 							<Info className="size-4 text-muted-foreground" />
 						</Label>
 					</TooltipTrigger>

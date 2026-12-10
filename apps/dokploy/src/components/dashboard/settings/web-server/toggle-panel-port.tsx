@@ -116,7 +116,7 @@ export const TogglePanelPort = () => {
 				className="cursor-pointer"
 				disabled={isPending || isExecuting}
 			>
-				{data?.enabled ? "Disable" : "Enable"} Port 3000
+				{data?.enabled ? "Disable" : "Enable"} port 3000
 			</DropdownMenuItem>
 		</DialogAction>
 	);

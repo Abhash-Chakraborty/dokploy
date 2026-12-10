@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
-import { Box, Trash2 } from "lucide-react";
+import { Box, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Table,
@@ -37,42 +38,49 @@ export const ShowSandboxes = ({ serverId }: Props) => {
 
 	if (isLoading) {
 		return (
-			<div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
-				Loading...
+			<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+				<Loader2 className="size-4 animate-spin" />
+				Loading sandboxes…
 			</div>
 		);
 	}
 
 	if (!sandboxes || sandboxes.length === 0) {
 		return (
-			<div className="flex min-h-[40vh] w-full flex-col items-center justify-center gap-2">
-				<Box className="size-8 text-muted-foreground" />
-				<span className="font-medium text-muted-foreground">
-					No sandboxes on this server yet. Create one from the UI or through the
-					API.
-				</span>
-			</div>
+			<EmptyState
+				icon={Box}
+				title="No sandboxes on this server"
+				description="Create one with Create sandbox, or start one through the API."
+			/>
 		);
 	}
 
 	return (
-		<div className="rounded-lg border overflow-x-auto">
+		<div className="overflow-x-auto">
 			<Table>
 				<TableHeader>
 					<TableRow>
-						<TableHead>Name</TableHead>
-						<TableHead>Image</TableHead>
+						<TableHead className="pl-0">Name</TableHead>
+						<TableHead className="hidden md:table-cell">Image</TableHead>
 						<TableHead>Status</TableHead>
-						<TableHead>CPU / RAM</TableHead>
-						<TableHead>Expires</TableHead>
-						<TableHead>Created</TableHead>
-						<TableHead className="text-right">Actions</TableHead>
+						<TableHead className="hidden text-right lg:table-cell">
+							CPU / RAM
+						</TableHead>
+						<TableHead className="hidden text-right sm:table-cell">
+							Expires
+						</TableHead>
+						<TableHead className="hidden text-right lg:table-cell">
+							Created
+						</TableHead>
+						<TableHead className="w-px pr-0">
+							<span className="sr-only">Actions</span>
+						</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
 					{sandboxes.map((sandbox) => (
 						<TableRow key={sandbox.sandboxId}>
-							<TableCell className="font-medium">
+							<TableCell className="pl-0 font-medium">
 								<Link
 									to="/dashboard/sandboxes/$sandboxId"
 									params={{ sandboxId: sandbox.sandboxId }}
@@ -81,22 +89,22 @@ export const ShowSandboxes = ({ serverId }: Props) => {
 									{sandbox.name}
 								</Link>
 							</TableCell>
-							<TableCell className="font-mono text-xs">
+							<TableCell className="hidden max-w-[240px] truncate font-mono text-xs text-muted-foreground md:table-cell">
 								{sandbox.image}
 							</TableCell>
 							<TableCell>
 								<SandboxStatusBadge status={sandbox.status} />
 							</TableCell>
-							<TableCell className="text-sm">
+							<TableCell className="hidden text-right tabular-nums lg:table-cell">
 								{sandbox.cpu} vCPU / {sandbox.memoryMb} MB
 							</TableCell>
-							<TableCell className="text-sm text-muted-foreground">
+							<TableCell className="hidden text-right text-muted-foreground sm:table-cell">
 								{formatExpiresIn(sandbox.expiresAt, sandbox.status)}
 							</TableCell>
-							<TableCell className="text-sm">
+							<TableCell className="hidden text-right lg:table-cell">
 								<DateTooltip date={sandbox.createdAt} />
 							</TableCell>
-							<TableCell className="text-right">
+							<TableCell className="pr-0 text-right">
 								{sandbox.status === "running" &&
 									permissions?.sandbox.create && (
 										<DialogAction
@@ -113,8 +121,12 @@ export const ShowSandboxes = ({ serverId }: Props) => {
 													);
 											}}
 										>
-											<Button variant="ghost" size="icon">
-												<Trash2 className="size-4 text-destructive" />
+											<Button
+												variant="danger"
+												size="icon"
+												aria-label={`Kill ${sandbox.name}`}
+											>
+												<Trash2 className="size-4" />
 											</Button>
 										</DialogAction>
 									)}

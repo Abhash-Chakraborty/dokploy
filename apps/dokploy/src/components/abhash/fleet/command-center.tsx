@@ -1,15 +1,19 @@
+import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import {
 	AlertTriangle,
 	Brush,
 	Play,
 	RefreshCw,
+	Search,
+	ServerIcon,
 	ShieldAlert,
 	Terminal,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { EmptyState } from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -248,16 +252,10 @@ export const CommandCenter = () => {
 				description="Health, tags and actions for every server."
 				actions={
 					<div className="flex items-center gap-2">
-						<Input
-							value={filter}
-							placeholder="Filter servers"
-							className="w-40"
-							onChange={(event) => setFilter(event.target.value)}
-						/>
 						<Button
-							variant="ghost"
+							variant="outline"
 							size="icon"
-							aria-label="Refresh"
+							aria-label="Refresh servers"
 							isLoading={refresh.isPending}
 							onClick={async () => {
 								await refresh
@@ -275,14 +273,23 @@ export const CommandCenter = () => {
 				}
 			/>
 
-			{/* Bulk actions appear only once something is selected. */}
-			{selected.length > 0 && (
-				<div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm">
-					<span>{selected.length} selected</span>
-					<Button variant="ghost" size="sm" onClick={() => setSelected([])}>
-						Clear
-					</Button>
-					<div className="ml-auto flex gap-2">
+			<div className="flex flex-wrap items-center gap-2">
+				<div className="relative w-full sm:w-56">
+					<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+					<Input
+						value={filter}
+						placeholder="Filter servers"
+						aria-label="Filter servers"
+						className="pl-8"
+						onChange={(event) => setFilter(event.target.value)}
+					/>
+				</div>
+				{/* Bulk actions appear only once something is selected. */}
+				{selected.length > 0 && (
+					<>
+						<span className="px-1 text-sm text-muted-foreground tabular-nums">
+							{selected.length} selected
+						</span>
 						<Button variant="outline" size="sm" onClick={() => act("cleanup")}>
 							<Brush className="size-4" />
 							Reclaim disk
@@ -294,16 +301,35 @@ export const CommandCenter = () => {
 						>
 							Patch
 						</Button>
-					</div>
-				</div>
-			)}
-
-			<ul className="divide-y divide-border/60">
-				{servers.length === 0 && (
-					<li className="p-6 text-center text-sm text-muted-foreground">
-						No servers yet.
-					</li>
+						<Button variant="ghost" size="sm" onClick={() => setSelected([])}>
+							Clear
+						</Button>
+					</>
 				)}
+			</div>
+
+			{servers.length === 0 ? (
+				(data?.servers ?? []).length === 0 ? (
+					<EmptyState
+						icon={ServerIcon}
+						title="No servers yet"
+						description="Add a server under Settings, Servers to see its health and run actions on it here."
+						action={
+							<Button asChild variant="outline" size="sm">
+								<Link to="/dashboard/settings/servers">Add a server</Link>
+							</Button>
+						}
+					/>
+				) : (
+					<EmptyState
+						icon={Search}
+						title="No servers match the filter"
+						description="Try another name, address or tag."
+					/>
+				)
+			) : null}
+
+			<ul className="divide-y divide-border/70">
 				{servers.map((server) => {
 					const meta = server.meta;
 					const health = HEALTH[meta?.health ?? "unknown"];
@@ -311,7 +337,7 @@ export const CommandCenter = () => {
 					return (
 						<li
 							key={server.serverId}
-							className="flex flex-wrap items-center gap-3 px-4 py-3"
+							className="flex flex-wrap items-center gap-3 py-3"
 						>
 							<Checkbox
 								checked={selected.includes(server.serverId)}

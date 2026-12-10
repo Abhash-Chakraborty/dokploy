@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { stringify } from "yaml";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -202,117 +203,110 @@ export const MiddlewaresPage = () => {
 			/>
 
 			{isPending ? (
-				<p className="py-10 text-center text-sm text-muted-foreground">
-					Loading…
-				</p>
+				<p className="text-sm text-muted-foreground">Loading…</p>
 			) : !rows?.length ? (
-				<div className="flex flex-col items-center gap-2 text-center py-10">
-					<Layers className="size-8 text-muted-foreground" />
-					<p className="text-sm font-medium">No middlewares yet</p>
-					<p className="max-w-sm text-sm text-muted-foreground">
-						Add a rate limit, an IP allowlist or a password in front of your
-						services, for every project or only some.
-					</p>
-				</div>
+				<EmptyState
+					icon={Layers}
+					title="No middlewares yet"
+					description="Add a rate limit, an IP allowlist or a password in front of your services, for every project or only some."
+				/>
 			) : (
-				<div className="overflow-hidden rounded-lg bg-muted/40">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Middleware</TableHead>
-								<TableHead>Type</TableHead>
-								<TableHead>Applies to</TableHead>
-								<TableHead className="w-20">On</TableHead>
-								<TableHead className="w-24" />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rows.map((row) => (
-								<TableRow
-									key={row.id}
-									className={row.enabled ? "" : "opacity-60"}
-								>
-									<TableCell className="max-w-0">
-										<div className="truncate text-sm font-medium">
-											{row.name}
-										</div>
-										<div
-											className="truncate font-mono text-[11px] text-muted-foreground"
-											title="Name to use in labels or custom Traefik files"
-										>
-											{row.ref}
-										</div>
-									</TableCell>
-									<TableCell className="text-sm">
-										{KINDS[row.kind]?.label ?? row.kind}
-									</TableCell>
-									<TableCell>
-										<div className="flex flex-wrap items-center gap-1">
-											<span className="text-sm">
-												{scopeLabel(row, projectNames)}
-											</span>
-											{row.applyToDashboard && (
-												<Badge variant="outline">Dokploy dashboard</Badge>
-											)}
-										</div>
-									</TableCell>
-									<TableCell>
-										<Switch
-											checked={row.enabled}
-											aria-label={`${row.name} on`}
-											onCheckedChange={async (enabled) => {
-												await setEnabled
-													.mutateAsync({ id: row.id, enabled })
-													.then(async (report) => {
-														await refresh();
-														showReport(
-															report,
-															enabled ? "Turned on" : "Turned off",
-														);
-													})
-													.catch((error: Error) => toast.error(error.message));
-											}}
-										/>
-									</TableCell>
-									<TableCell className="text-right">
+				<Table>
+					<TableHeader>
+						<TableRow className="hover:bg-transparent">
+							<TableHead className="pl-0">Middleware</TableHead>
+							<TableHead>Type</TableHead>
+							<TableHead>Applies to</TableHead>
+							<TableHead className="w-20">On</TableHead>
+							<TableHead className="w-24 pr-0">
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{rows.map((row) => (
+							<TableRow
+								key={row.id}
+								className={row.enabled ? "" : "opacity-60"}
+							>
+								<TableCell className="max-w-0 pl-0">
+									<div className="truncate text-sm font-medium">{row.name}</div>
+									<div
+										className="truncate font-mono text-[11px] text-muted-foreground"
+										title="Name to use in labels or custom Traefik files"
+									>
+										{row.ref}
+									</div>
+								</TableCell>
+								<TableCell className="text-sm">
+									{KINDS[row.kind]?.label ?? row.kind}
+								</TableCell>
+								<TableCell>
+									<div className="flex flex-wrap items-center gap-1">
+										<span className="text-sm">
+											{scopeLabel(row, projectNames)}
+										</span>
+										{row.applyToDashboard && (
+											<Badge variant="outline">Dokploy dashboard</Badge>
+										)}
+									</div>
+								</TableCell>
+								<TableCell>
+									<Switch
+										checked={row.enabled}
+										aria-label={`${row.name} on`}
+										onCheckedChange={async (enabled) => {
+											await setEnabled
+												.mutateAsync({ id: row.id, enabled })
+												.then(async (report) => {
+													await refresh();
+													showReport(
+														report,
+														enabled ? "Turned on" : "Turned off",
+													);
+												})
+												.catch((error: Error) => toast.error(error.message));
+										}}
+									/>
+								</TableCell>
+								<TableCell className="pr-0 text-right">
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										aria-label="Edit"
+										title="Edit"
+										onClick={() => setEditing(row)}
+									>
+										<Pencil />
+									</Button>
+									<DialogAction
+										title={`Delete ${row.name}?`}
+										description="Routes stop using it straight away. Compose services still referencing it keep working and drop it on their next deploy."
+										type="destructive"
+										onClick={async () => {
+											await remove
+												.mutateAsync({ id: row.id })
+												.then(async (report) => {
+													await refresh();
+													showReport(report, "Deleted");
+												})
+												.catch((error: Error) => toast.error(error.message));
+										}}
+									>
 										<Button
 											variant="ghost"
 											size="icon-sm"
-											aria-label="Edit"
-											title="Edit"
-											onClick={() => setEditing(row)}
+											aria-label="Delete"
+											title="Delete"
 										>
-											<Pencil />
+											<Trash2 className="text-destructive" />
 										</Button>
-										<DialogAction
-											title={`Delete ${row.name}?`}
-											description="Routes stop using it straight away. Compose services still referencing it keep working and drop it on their next deploy."
-											type="destructive"
-											onClick={async () => {
-												await remove
-													.mutateAsync({ id: row.id })
-													.then(async (report) => {
-														await refresh();
-														showReport(report, "Deleted");
-													})
-													.catch((error: Error) => toast.error(error.message));
-											}}
-										>
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												aria-label="Delete"
-												title="Delete"
-											>
-												<Trash2 className="text-destructive" />
-											</Button>
-										</DialogAction>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+									</DialogAction>
+								</TableCell>
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
 			)}
 
 			{editing && (

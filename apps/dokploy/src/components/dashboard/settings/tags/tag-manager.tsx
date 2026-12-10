@@ -1,6 +1,7 @@
 import { Loader2, TagIcon, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { TagBadge } from "~/components/shared/tag-badge";
 import { Button } from "~/components/ui/button";
@@ -18,50 +19,49 @@ export const TagManager = () => {
 		<PageContainer>
 			<PageHeader
 				title="Tags"
-				description="Create and manage tags to organize your projects."
+				description="Labels for grouping and filtering projects."
 				actions={permissions?.tag.create ? <HandleTag /> : undefined}
 			/>
 
 			{isPending ? (
-				<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-					<span>Loading...</span>
-					<Loader2 className="animate-spin size-4" />
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading…
 				</div>
 			) : !tags || tags.length === 0 ? (
-				<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center py-10">
-					<TagIcon className="size-6 text-muted-foreground" />
-					<span className="text-base text-muted-foreground text-center">
-						No tags yet. Create your first tag to start organizing projects.
-					</span>
-					{permissions?.tag.create && <HandleTag />}
-				</div>
+				<EmptyState
+					icon={TagIcon}
+					title="No tags yet"
+					description="Tags group projects so you can filter the project list by them."
+					action={permissions?.tag.create ? <HandleTag /> : undefined}
+				/>
 			) : (
-				<div className="flex flex-col gap-2">
+				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
 					{tags.map((tag) => (
 						<div
 							key={tag.tagId}
-							className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0"
+							className="flex min-h-12 items-center justify-between gap-4 py-2"
 						>
-							<div className="flex items-center gap-3">
+							<div className="flex min-w-0 items-center gap-3">
 								<TagBadge name={tag.name} color={tag.color} />
 								{tag.color && (
-									<span className="text-xs text-muted-foreground font-mono">
+									<span className="font-mono text-[13px] text-muted-foreground">
 										{tag.color}
 									</span>
 								)}
 							</div>
-							<div className="flex flex-row gap-1 items-center">
+							<div className="flex shrink-0 items-center gap-1">
 								{permissions?.tag.update && <HandleTag tagId={tag.tagId} />}
 								{permissions?.tag.delete && (
 									<DialogAction
-										title="Delete Tag"
+										title="Delete tag"
 										description={`Are you sure you want to delete the tag "${tag.name}"? This will remove the tag from all projects. This action cannot be undone.`}
 										type="destructive"
 										onClick={async () => {
 											await deleteTag({ tagId: tag.tagId })
 												.then(async () => {
 													await utils.tag.all.invalidate();
-													toast.success("Tag deleted successfully");
+													toast.success("Tag deleted");
 												})
 												.catch(() => {
 													toast.error("Error deleting tag");
@@ -69,12 +69,13 @@ export const TagManager = () => {
 										}}
 									>
 										<Button
+											aria-label="Delete"
 											variant="ghost"
 											size="icon"
-											className="group hover:bg-red-500/10"
+											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 											isLoading={isRemoving}
 										>
-											<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+											<Trash2 className="size-4" />
 										</Button>
 									</DialogAction>
 								)}

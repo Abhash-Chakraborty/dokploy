@@ -127,10 +127,7 @@ export const AddGiteaProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button
-					variant="default"
-					className="flex items-center space-x-1 bg-green-700 text-white hover:bg-green-500"
-				>
+				<Button variant="outline">
 					<GiteaIcon />
 					<span>Gitea</span>
 				</Button>
@@ -138,7 +135,7 @@ export const AddGiteaProvider = () => {
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Gitea Provider <GiteaIcon className="size-5" />
+						Gitea provider <GiteaIcon className="size-5" />
 					</DialogTitle>
 				</DialogHeader>
 
@@ -192,10 +189,7 @@ export const AddGiteaProvider = () => {
 										<FormItem>
 											<FormLabel>Name</FormLabel>
 											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
+												<Input placeholder="my-personal-account" {...field} />
 											</FormControl>
 											<FormMessage />
 										</FormItem>
@@ -221,7 +215,7 @@ export const AddGiteaProvider = () => {
 									name="giteaInternalUrl"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Internal URL (Optional)</FormLabel>
+											<FormLabel>Internal URL (optional)</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="http://gitea:3000"
@@ -248,7 +242,7 @@ export const AddGiteaProvider = () => {
 											<FormControl>
 												<Input
 													disabled
-													placeholder="Random Name eg(my-personal-account)"
+													placeholder="my-personal-account"
 													{...field}
 												/>
 											</FormControl>
@@ -276,11 +270,11 @@ export const AddGiteaProvider = () => {
 									name="clientSecret"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Client Secret</FormLabel>
+											<FormLabel>Client secret</FormLabel>
 											<FormControl>
 												<Input
 													type="password"
-													placeholder="Client Secret"
+													placeholder="Client secret"
 													{...field}
 												/>
 											</FormControl>
@@ -290,7 +284,7 @@ export const AddGiteaProvider = () => {
 								/>
 
 								<Button isLoading={form.formState.isSubmitting}>
-									Configure Gitea App
+									Configure Gitea app
 								</Button>
 							</div>
 						</CardContent>

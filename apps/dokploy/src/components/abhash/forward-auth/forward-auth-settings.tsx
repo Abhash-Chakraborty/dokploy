@@ -2,6 +2,7 @@ import { Plus, RefreshCw, ShieldHalf, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, Section } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -104,7 +105,7 @@ const CreateGate = () => {
 								)
 							}
 						/>
-						<p className="text-xs text-muted-foreground">
+						<p className="text-[13px] text-muted-foreground">
 							Becomes the Traefik middleware abhash-fa-{slug || "…"}@file.
 						</p>
 					</div>
@@ -167,19 +168,11 @@ export const ForwardAuthSettings = () => {
 	const sync = api.forwardAuth.sync.useMutation();
 
 	return (
-		<section className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h2 className="flex items-center gap-2 text-lg font-medium">
-						<ShieldHalf className="size-5 text-muted-foreground" />
-						Protect apps (forward auth)
-					</h2>
-					<p className="max-w-2xl text-sm text-muted-foreground">
-						Visitors sign in before Traefik lets them through. Choose a gate per
-						domain under “Protect with SSO”.
-					</p>
-				</div>
-				<div className="flex gap-2">
+		<Section
+			title="Protect apps with forward auth"
+			description="Visitors sign in before Traefik lets them through. Choose a gate per domain under “Protect with SSO”."
+			actions={
+				<>
 					{gates && gates.length > 0 && (
 						<Button
 							variant="ghost"
@@ -196,56 +189,65 @@ export const ForwardAuthSettings = () => {
 						</Button>
 					)}
 					<CreateGate />
-				</div>
-			</div>
+				</>
+			}
+		>
+			{gates?.length === 0 && (
+				<EmptyState
+					icon={ShieldHalf}
+					title="No sign-in gates yet"
+					description="Add an Authentik outpost or another forward-auth service, then pick it on a domain."
+				/>
+			)}
 			{gates && gates.length > 0 && (
-				<ul className="divide-y divide-border/60">
+				<ul className="divide-y divide-border/70 border-y border-border/70">
 					{gates.map((g) => (
-						<li key={g.id} className="flex flex-col gap-1 px-4 py-3">
-							<div className="flex items-center gap-2">
-								<span className="font-medium">{g.name}</span>
-								<Badge variant="outline" className="capitalize">
-									{g.kind}
-								</Badge>
-								<code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-									{g.middleware}
-								</code>
-								<DialogAction
-									title={`Delete ${g.name}?`}
-									description="Only possible once no domain uses it."
-									type="destructive"
-									onClick={async () => {
-										await remove
-											.mutateAsync({ id: g.id })
-											.then(async (results) => {
-												reportSync(results);
-												await utils.forwardAuth.invalidate();
-											})
-											.catch((error: Error) => toast.error(error.message));
-									}}
-								>
-									<Button
-										variant="ghost"
-										size="icon"
-										className="ml-auto text-destructive hover:text-destructive"
-										aria-label={`Delete ${g.name}`}
-									>
-										<Trash2 className="size-4" />
-									</Button>
-								</DialogAction>
+						<li key={g.id} className="flex items-start gap-3 py-3">
+							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+								<div className="flex flex-wrap items-center gap-2">
+									<span className="font-medium">{g.name}</span>
+									<Badge variant="outline" className="capitalize">
+										{g.kind}
+									</Badge>
+									<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+										{g.middleware}
+									</code>
+								</div>
+								<p className="truncate text-[13px] text-muted-foreground">
+									{g.address}
+								</p>
+								<p className="text-[13px] text-muted-foreground">
+									{g.domains.length
+										? `Protects ${g.domains.join(", ")}`
+										: "Not used by any domain yet"}
+								</p>
 							</div>
-							<p className="truncate text-xs text-muted-foreground">
-								{g.address}
-							</p>
-							<p className="text-xs text-muted-foreground">
-								{g.domains.length
-									? `Protects ${g.domains.join(", ")}`
-									: "Not used by any domain yet"}
-							</p>
+							<DialogAction
+								title={`Delete ${g.name}?`}
+								description="Only possible once no domain uses it."
+								type="destructive"
+								onClick={async () => {
+									await remove
+										.mutateAsync({ id: g.id })
+										.then(async (results) => {
+											reportSync(results);
+											await utils.forwardAuth.invalidate();
+										})
+										.catch((error: Error) => toast.error(error.message));
+								}}
+							>
+								<Button
+									variant="danger"
+									size="icon-sm"
+									aria-label={`Delete ${g.name}`}
+								>
+									<Trash2 className="size-4" />
+								</Button>
+							</DialogAction>
 						</li>
 					))}
 				</ul>
 			)}
-		</section>
+		</Section>
 	);
 };

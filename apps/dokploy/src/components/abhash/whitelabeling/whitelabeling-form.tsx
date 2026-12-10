@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { FormActions, FormGrid, Section } from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import {
@@ -292,64 +293,73 @@ export const WhitelabelingForm = () => {
 			<Form {...form}>
 				<form
 					onSubmit={form.handleSubmit(onSubmit)}
-					className="flex flex-col gap-8"
+					className="flex flex-col gap-6"
 				>
 					{SECTIONS.map((section) => (
-						<section
+						<Section
 							key={section.title}
-							className="grid gap-4 border-b pb-8 md:grid-cols-[16rem_1fr]"
+							title={section.title}
+							description={section.description}
 						>
-							<div>
-								<h3 className="text-sm font-medium">{section.title}</h3>
-								<p className="text-sm text-muted-foreground">
-									{section.description}
-								</p>
-							</div>
-							<div className="grid gap-4 md:grid-cols-2">
-								{section.fields.map((field) => (
-									<FormField
-										key={field.name}
-										control={form.control}
-										name={field.name}
-										render={({ field: input }) => (
-											<FormItem>
-												<FormLabel>{field.label}</FormLabel>
-												<FormControl>
-													{field.name === "errorPageDescription" ||
-													field.name === "appDescription" ||
-													field.name === "passwordResetGuide" ? (
-														<Textarea
-															{...input}
-															placeholder={field.placeholder}
-															disabled={isLoading}
-														/>
-													) : (
-														<Input
-															{...input}
-															placeholder={field.placeholder}
-															disabled={isLoading}
-														/>
+							<FormGrid>
+								{section.fields.map((field) => {
+									const long =
+										field.name === "errorPageDescription" ||
+										field.name === "appDescription" ||
+										field.name === "passwordResetGuide";
+									return (
+										<FormField
+											key={field.name}
+											control={form.control}
+											name={field.name}
+											render={({ field: input }) => (
+												<FormItem
+													className={
+														long ? "space-y-1.5 lg:col-span-2" : "space-y-1.5"
+													}
+												>
+													<FormLabel>{field.label}</FormLabel>
+													<FormControl>
+														{long ? (
+															<Textarea
+																{...input}
+																placeholder={field.placeholder}
+																disabled={isLoading}
+															/>
+														) : (
+															<Input
+																{...input}
+																placeholder={field.placeholder}
+																disabled={isLoading}
+															/>
+														)}
+													</FormControl>
+													{field.hint && (
+														<FormDescription className="text-[13px]">
+															{field.hint}
+														</FormDescription>
 													)}
-												</FormControl>
-												{field.hint && (
-													<FormDescription>{field.hint}</FormDescription>
-												)}
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								))}
-								{section.title === "Sign-in page" &&
-									TOGGLES.map((toggle) => (
+													<FormMessage />
+												</FormItem>
+											)}
+										/>
+									);
+								})}
+							</FormGrid>
+							{section.title === "Sign-in page" && (
+								<div className="flex max-w-3xl flex-col divide-y divide-border/60">
+									{TOGGLES.map((toggle) => (
 										<FormField
 											key={toggle.name}
 											control={form.control}
 											name={toggle.name}
 											render={({ field: input }) => (
-												<FormItem className="flex flex-row items-center justify-between gap-3 py-3 border-b border-border/60 last:border-b-0">
-													<div className="space-y-0.5">
+												<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-3">
+													<div className="flex min-w-0 flex-col gap-0.5">
 														<FormLabel>{toggle.label}</FormLabel>
-														<FormDescription>{toggle.hint}</FormDescription>
+														<FormDescription className="text-[13px]">
+															{toggle.hint}
+														</FormDescription>
 													</div>
 													<FormControl>
 														<Switch
@@ -362,22 +372,20 @@ export const WhitelabelingForm = () => {
 											)}
 										/>
 									))}
-							</div>
-						</section>
+								</div>
+							)}
+						</Section>
 					))}
 
-					<section className="grid gap-4 md:grid-cols-[16rem_1fr]">
-						<div>
-							<h3 className="text-sm font-medium">Custom CSS</h3>
-							<p className="text-sm text-muted-foreground">
-								Injected on every page, including sign-in.
-							</p>
-						</div>
+					<Section
+						title="Custom CSS"
+						description="Injected on every page, including sign-in."
+					>
 						<FormField
 							control={form.control}
 							name="customCss"
 							render={({ field }) => (
-								<FormItem>
+								<FormItem className="max-w-[960px]">
 									<FormControl>
 										<CodeEditor
 											language="css"
@@ -391,13 +399,12 @@ export const WhitelabelingForm = () => {
 								</FormItem>
 							)}
 						/>
-					</section>
-
-					<div className="flex justify-end">
-						<Button type="submit" isLoading={isSaving} disabled={isLoading}>
-							Save branding
-						</Button>
-					</div>
+						<FormActions>
+							<Button type="submit" isLoading={isSaving} disabled={isLoading}>
+								Save branding
+							</Button>
+						</FormActions>
+					</Section>
 				</form>
 			</Form>
 		</>

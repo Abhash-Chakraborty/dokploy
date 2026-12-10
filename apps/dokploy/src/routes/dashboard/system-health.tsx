@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ShowSystemHealth } from "~/components/dashboard/system-health/show-system-health";
-import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { PageContainer } from "~/components/shared/page-header";
 import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/system-health")({
@@ -18,17 +18,13 @@ export const Route = createFileRoute("/dashboard/system-health")({
 			throw redirect({ to: "/dashboard/home" });
 		}
 	},
-	head: ({ matches }) => pageTitle(matches, "System Health"),
+	head: ({ matches }) => pageTitle(matches, "System health"),
 	component: SystemHealthPage,
 });
 
 function SystemHealthPage() {
 	return (
 		<PageContainer className="pb-10">
-			<PageHeader
-				title="System Health"
-				description="Docker, Traefik, Postgres, storage and fleet reachability in one place."
-			/>
 			<ShowSystemHealth />
 		</PageContainer>
 	);

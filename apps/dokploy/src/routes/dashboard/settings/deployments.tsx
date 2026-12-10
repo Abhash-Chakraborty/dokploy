@@ -41,35 +41,21 @@ function Page() {
 					/>
 				}
 			/>
-			<div className="flex flex-col gap-6">
-				<div className="flex flex-col gap-2">
-					<p className="text-sm font-medium text-muted-foreground">
-						Dokploy Server
-					</p>
-					<BuildsConcurrency />
-				</div>
-
-				<div className="flex flex-col gap-2">
-					<p className="text-sm font-medium text-muted-foreground">
-						Remote Servers
-					</p>
-					{servers && servers.length > 0 ? (
-						<div className="flex flex-col gap-3">
-							{servers.map((server) => (
-								<BuildsConcurrency
-									key={server.serverId}
-									serverId={server.serverId}
-									label={server.name}
-								/>
-							))}
-						</div>
-					) : (
-						<p className="text-sm text-muted-foreground text-center py-10">
-							No remote servers added yet.
-						</p>
-					)}
-				</div>
+			<div className="flex max-w-3xl flex-col divide-y divide-border/70 border-y border-border/70">
+				<BuildsConcurrency />
+				{servers?.map((server) => (
+					<BuildsConcurrency
+						key={server.serverId}
+						serverId={server.serverId}
+						label={server.name}
+					/>
+				))}
 			</div>
+			{servers && servers.length === 0 && (
+				<p className="text-[13px] text-muted-foreground">
+					No remote servers yet. Each server you add gets its own limit here.
+				</p>
+			)}
 		</PageContainer>
 	);
 }

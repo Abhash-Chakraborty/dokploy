@@ -166,16 +166,17 @@ export const EditGiteaProvider = ({ giteaId }: Props) => {
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogTrigger asChild>
 				<Button
+					aria-label="Edit"
 					variant="ghost"
 					size="icon"
-					className="group hover:bg-blue-500/10"
+					className="text-muted-foreground hover:text-foreground"
 				>
-					<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
+					<PenBoxIcon className="size-3.5" />
 				</Button>
 			</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>Edit Gitea Provider</DialogTitle>
+					<DialogTitle>Edit Gitea provider</DialogTitle>
 					<DialogDescription>
 						Update your Gitea provider details.
 					</DialogDescription>
@@ -217,7 +218,7 @@ export const EditGiteaProvider = ({ giteaId }: Props) => {
 							name="giteaInternalUrl"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Internal URL (Optional)</FormLabel>
+									<FormLabel>Internal URL (optional)</FormLabel>
 									<FormControl>
 										<Input
 											placeholder="http://gitea:3000"
@@ -252,11 +253,11 @@ export const EditGiteaProvider = ({ giteaId }: Props) => {
 							name="clientSecret"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Client Secret</FormLabel>
+									<FormLabel>Client secret</FormLabel>
 									<FormControl>
 										<Input
 											type="password"
-											placeholder="Client Secret"
+											placeholder="Client secret"
 											{...field}
 										/>
 									</FormControl>
@@ -272,7 +273,7 @@ export const EditGiteaProvider = ({ giteaId }: Props) => {
 								onClick={handleTestConnection}
 								isLoading={isTesting}
 							>
-								Test Connection
+								Test connection
 							</Button>
 
 							<Button

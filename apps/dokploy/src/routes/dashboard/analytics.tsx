@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ShowAnalytics } from "~/components/dashboard/analytics/show-analytics";
-import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { PageContainer } from "~/components/shared/page-header";
 import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/analytics")({
@@ -19,10 +19,6 @@ export const Route = createFileRoute("/dashboard/analytics")({
 function AnalyticsPage() {
 	return (
 		<PageContainer className="pb-10">
-			<PageHeader
-				title="Analytics"
-				description="Deployment trends and service composition across your projects."
-			/>
 			<ShowAnalytics />
 		</PageContainer>
 	);

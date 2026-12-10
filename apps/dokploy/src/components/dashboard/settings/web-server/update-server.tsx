@@ -106,7 +106,7 @@ export const UpdateServer = ({
 									<Download className="h-4 w-4 shrink-0" />
 									{updateData ? (
 										<span className="font-medium truncate group-data-[collapsible=icon]:hidden">
-											Update Available
+											Update available
 										</span>
 									) : (
 										<span className="font-medium truncate group-data-[collapsible=icon]:hidden">
@@ -136,9 +136,7 @@ export const UpdateServer = ({
 						<CircleArrowUp className="size-5 text-emerald-500" />
 					</div>
 					<div className="min-w-0 flex-1">
-						<DialogTitle className="text-lg font-semibold">
-							Update Dokploy
-						</DialogTitle>
+						<DialogTitle>Update Dokploy</DialogTitle>
 						<DialogDescription className="text-sm">
 							{isPending
 								? "Checking published releases and their images..."

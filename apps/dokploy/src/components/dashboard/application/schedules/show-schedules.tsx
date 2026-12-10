@@ -9,10 +9,12 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -77,28 +79,26 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background h-full min-h-[50vh]">
-			<CardHeader className="flex flex-row items-center flex-wrap gap-4 justify-between">
-				<div className="flex flex-col gap-1">
-					<CardTitle className="text-xl">Scheduled Tasks</CardTitle>
-					<CardDescription>
-						Schedule tasks to run automatically at specified intervals.
-					</CardDescription>
-				</div>
+		<Card>
+			<CardHeader>
+				<CardTitle>Scheduled tasks</CardTitle>
+				<CardDescription>
+					Commands that run automatically on a cron schedule.
+				</CardDescription>
 				{schedules && schedules.length > 0 && (
-					<HandleSchedules id={id} scheduleType={scheduleType} />
+					<CardAction>
+						<HandleSchedules id={id} scheduleType={scheduleType} />
+					</CardAction>
 				)}
 			</CardHeader>
 			<CardContent>
 				{isLoadingSchedules ? (
-					<div className="flex gap-4 w-full items-center justify-center text-center mx-auto min-h-[45vh]">
-						<Loader2 className="size-4 text-muted-foreground/70 transition-colors animate-spin self-center" />
-						<span className="text-sm text-muted-foreground/70">
-							Loading scheduled tasks...
-						</span>
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading scheduled tasks...
 					</div>
 				) : schedules && schedules.length > 0 ? (
-					<div className="grid xl:grid-cols-2 gap-4 grid-cols-1 h-full">
+					<div className="flex flex-col divide-y divide-border/70">
 						{schedules.map((schedule) => {
 							const serverId =
 								schedule.serverId ||
@@ -107,11 +107,11 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 							return (
 								<div
 									key={schedule.scheduleId}
-									className="flex flex-col sm:flex-row sm:items-center flex-wrap sm:flex-nowrap gap-y-2 justify-between transition-colors bg-muted/50 w-full py-3 border-b border-border/60 last:border-b-0"
+									className="flex w-full flex-col flex-wrap justify-between gap-x-4 gap-y-2 py-3 first:pt-0 sm:flex-row sm:flex-nowrap sm:items-center"
 								>
 									<div className="flex items-start gap-3 w-full sm:w-auto">
-										<div className="flex shrink-0 h-9 w-9 items-center justify-center rounded-full bg-primary/5">
-											<Clock className="size-4 text-primary/70" />
+										<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+											<Clock className="size-4 text-muted-foreground" />
 										</div>
 										<div className="space-y-1.5 w-full sm:w-auto">
 											<div className="flex items-center gap-2 flex-wrap">
@@ -168,8 +168,12 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 											type="schedule"
 											serverId={serverId || undefined}
 										>
-											<Button variant="ghost" size="icon">
-												<ClipboardList className="size-4 transition-colors" />
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label="Run history"
+											>
+												<ClipboardList className="size-4" />
 											</Button>
 										</ShowDeploymentsModal>
 										<TooltipProvider delayDuration={0}>
@@ -179,6 +183,7 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 														type="button"
 														variant="ghost"
 														size="icon"
+														aria-label="Run now"
 														disabled={runningSchedules.has(schedule.scheduleId)}
 														onClick={() =>
 															handleRunManually(schedule.scheduleId)
@@ -191,7 +196,7 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 														)}
 													</Button>
 												</TooltipTrigger>
-												<TooltipContent>Run Manual Schedule</TooltipContent>
+												<TooltipContent>Run now</TooltipContent>
 											</Tooltip>
 										</TooltipProvider>
 										<HandleSchedules
@@ -200,7 +205,7 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 											scheduleType={scheduleType}
 										/>
 										<DialogAction
-											title="Delete Schedule"
+											title="Delete schedule"
 											description="Are you sure you want to delete this schedule?"
 											type="destructive"
 											onClick={async () => {
@@ -222,10 +227,11 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 											<Button
 												variant="ghost"
 												size="icon"
-												className="group hover:bg-red-500/10"
+												className="hover:text-destructive"
+												aria-label="Delete schedule"
 												disabled={isDeleting}
 											>
-												<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+												<Trash2 className="size-4" />
 											</Button>
 										</DialogAction>
 									</div>
@@ -234,16 +240,12 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 						})}
 					</div>
 				) : (
-					<div className="flex flex-col gap-2 items-center justify-center py-12 rounded-lg">
-						<Clock className="size-8 mb-4 text-muted-foreground" />
-						<p className="text-lg font-medium text-muted-foreground">
-							No scheduled tasks
-						</p>
-						<p className="text-sm text-muted-foreground mt-1">
-							Create your first scheduled task to automate your workflows
-						</p>
-						<HandleSchedules id={id} scheduleType={scheduleType} />
-					</div>
+					<EmptyState
+						icon={Clock}
+						title="No scheduled tasks"
+						description="Run a command on a schedule, like a cleanup or a report."
+						action={<HandleSchedules id={id} scheduleType={scheduleType} />}
+					/>
 				)}
 			</CardContent>
 		</Card>

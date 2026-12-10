@@ -251,16 +251,17 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 			<DialogTrigger className="" asChild>
 				{destinationId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10 "
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
-					<Button className="cursor-pointer space-x-3">
+					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Add Destination
+						Add destination
 					</Button>
 				)}
 			</DialogTrigger>
@@ -344,7 +345,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 							render={({ field }) => {
 								return (
 									<FormItem>
-										<FormLabel>Access Key Id</FormLabel>
+										<FormLabel>Access key ID</FormLabel>
 										<FormControl>
 											<Input placeholder={"xcas41dasde"} {...field} />
 										</FormControl>
@@ -359,7 +360,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<div className="space-y-0.5">
-										<FormLabel>Secret Access Key</FormLabel>
+										<FormLabel>Secret access key</FormLabel>
 									</div>
 									<FormControl>
 										<Input placeholder={"asd123asdasw"} {...field} />
@@ -416,7 +417,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 						/>
 						<div className="flex flex-col gap-2">
 							<div className="flex items-center justify-between">
-								<FormLabel>Additional Flags (Optional)</FormLabel>
+								<FormLabel>Additional flags (optional)</FormLabel>
 								<Button
 									type="button"
 									variant="ghost"
@@ -424,7 +425,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 									onClick={() => append({ value: "" })}
 								>
 									<PlusIcon className="size-4" />
-									Add Flag
+									Add flag
 								</Button>
 							</div>
 							{fields.map((field, index) => (
@@ -484,7 +485,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 									name="encryptionKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Encryption Key</FormLabel>
+											<FormLabel>Encryption key</FormLabel>
 											<div className="flex items-center gap-2">
 												<FormControl>
 													<Input
@@ -555,7 +556,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 									name="serverId"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Server (Optional)</FormLabel>
+											<FormLabel>Server (optional)</FormLabel>
 											<FormControl>
 												<Select
 													onValueChange={field.onChange}
@@ -593,7 +594,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 										await handleTestConnection(form.getValues("serverId"));
 									}}
 								>
-									Test Connection
+									Test connection
 								</Button>
 							</div>
 						) : (

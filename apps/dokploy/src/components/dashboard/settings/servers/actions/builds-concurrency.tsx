@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { SettingRow } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { api } from "~/utils/api";
@@ -74,40 +75,36 @@ export const BuildsConcurrency = ({ serverId, label }: Props) => {
 	const hasChanges = Number(value) !== (current ?? 1);
 
 	return (
-		<div className="flex flex-col gap-3 rounded-lg p-3 bg-muted/40">
-			<div className="flex flex-row items-center justify-between gap-4">
-				<div className="space-y-0.5">
-					<div className="flex items-center gap-2">
-						<p className="text-sm font-medium">
-							{label ?? serverQuery.data?.name ?? "Dokploy Server"}
-						</p>
-						<span className="text-xs text-muted-foreground rounded px-1.5 py-0.5 bg-muted/40">
-							{serverId
-								? (serverQuery.data?.ipAddress ?? "remote server")
-								: "local host"}
-						</span>
-					</div>
-				</div>
-				<div className="flex items-center gap-2">
+		<SettingRow
+			className="py-2"
+			label={label ?? serverQuery.data?.name ?? "Dokploy server"}
+			description={
+				serverId
+					? (serverQuery.data?.ipAddress ?? "Remote server")
+					: "This machine"
+			}
+			control={
+				<>
 					<Input
 						type="number"
 						min={1}
 						max={MAX_CONCURRENCY}
 						value={value}
 						onChange={(e) => setValue(e.target.value)}
-						className="w-20"
+						aria-label="Concurrent builds"
+						className="w-20 tabular-nums"
 					/>
 					<Button
 						type="button"
-						size="sm"
+						variant="outline"
 						onClick={handleSave}
 						isLoading={isPending}
 						disabled={!hasChanges}
 					>
 						Save
 					</Button>
-				</div>
-			</div>
-		</div>
+				</>
+			}
+		/>
 	);
 };

@@ -3,17 +3,13 @@ import { format } from "date-fns";
 import { AlertCircle, Calendar as CalendarIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ChartFrame } from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { EmptyState, Section } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { Calendar } from "~/components/ui/calendar";
-import {
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
@@ -79,170 +75,152 @@ export const ShowRequests = () => {
 		}
 	}, [logCleanupStatus]);
 
+	const toggleAction = (
+		<DialogAction
+			title={isActive ? "Deactivate requests" : "Activate requests"}
+			description="You will also need to restart Traefik to apply the changes"
+			type={isActive ? "destructive" : "default"}
+			onClick={async () => {
+				await toggleRequests({ enable: !isActive })
+					.then(() => {
+						refetch();
+						toast.success(`Requests ${isActive ? "deactivated" : "activated"}`);
+					})
+					.catch((err) => {
+						toast.error(err.message);
+					});
+			}}
+		>
+			<Button variant={isActive ? "outline" : "default"}>
+				{isActive ? "Deactivate" : "Activate"}
+			</Button>
+		</DialogAction>
+	);
+
 	return (
-		<>
-			<div className="w-full">
-				<div className="flex w-full flex-col">
-					<CardHeader className="px-0">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							Requests
-						</CardTitle>
-						<CardDescription>
-							See all the incoming requests that pass trough Traefik
-						</CardDescription>
+		<PageContainer className="pb-10">
+			<PageHeader
+				title="Requests"
+				description="Incoming requests that pass through Traefik."
+				actions={isActive ? toggleAction : undefined}
+			/>
 
-						{shouldShowWarning && (
-							<AlertBlock type="warning">
-								When you activate, you need to reload traefik to apply the
-								changes, you can reload traefik in{" "}
-								<Link to="/dashboard/settings/server" className="text-primary">
-									Settings
-								</Link>
-							</AlertBlock>
-						)}
-					</CardHeader>
-					<CardContent className="space-y-2 py-8 border-t">
-						<div className="flex w-full flex-col items-stretch gap-4 justify-end sm:flex-row sm:items-center">
-							<div className="flex-1 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-4">
-								<div className="flex items-center gap-2">
-									<Label htmlFor="cron" className="min-w-32">
-										Log Cleanup Schedule
-									</Label>
-									<InfoTooltip
-										content={
+			{shouldShowWarning && (
+				<AlertBlock type="warning">
+					After activating, reload Traefik to apply the change. You can reload
+					it in{" "}
+					<Link to="/dashboard/settings/server" className="text-primary">
+						Settings
+					</Link>
+					.
+				</AlertBlock>
+			)}
+
+			{isActive ? (
+				<div className="flex flex-col gap-4">
+					<div className="flex flex-wrap items-center gap-2">
+						<Popover>
+							<PopoverTrigger asChild>
+								<Button
+									variant="outline"
+									className="w-full justify-start font-normal tabular-nums sm:w-[280px]"
+								>
+									<CalendarIcon className="size-4 text-muted-foreground" />
+									{dateRange.from ? (
+										dateRange.to ? (
 											<>
-												At the scheduled time, the cleanup job will keep only
-												the last 1000 entries in the access log file and signal
-												Traefik to reopen its log files. The default schedule is
-												daily at midnight (0 0 * * *).
+												{format(dateRange.from, "LLL dd, y")} –{" "}
+												{format(dateRange.to, "LLL dd, y")}
 											</>
-										}
-									/>
-								</div>
-								<div className="flex-1 flex flex-wrap gap-4 sm:flex-nowrap">
-									<Input
-										id="cron"
-										placeholder="0 0 * * *"
-										value={cronExpression || ""}
-										onChange={(e) => setCronExpression(e.target.value)}
-										className="max-w-60"
-										required
-									/>
-									<Button
-										variant="outline"
-										onClick={async () => {
-											if (!cronExpression?.trim()) {
-												toast.error("Please enter a valid cron expression");
-												return;
-											}
-											try {
-												await updateLogCleanup({
-													cronExpression: cronExpression,
-												});
-												toast.success("Log cleanup schedule updated");
-											} catch (error) {
-												toast.error(
-													`Failed to update log cleanup schedule: ${error instanceof Error ? error.message : "Unknown error"}`,
-												);
-											}
-										}}
-									>
-										Update Schedule
-									</Button>
-								</div>
-							</div>
-							<DialogAction
-								title={isActive ? "Deactivate Requests" : "Activate Requests"}
-								description="You will also need to restart Traefik to apply the changes"
-								type={isActive ? "destructive" : "default"}
-								onClick={async () => {
-									await toggleRequests({ enable: !isActive })
-										.then(() => {
-											refetch();
-											toast.success(
-												`Requests ${isActive ? "deactivated" : "activated"}`,
-											);
-										})
-										.catch((err) => {
-											toast.error(err.message);
+										) : (
+											format(dateRange.from, "LLL dd, y")
+										)
+									) : (
+										<span>Pick a date range</span>
+									)}
+								</Button>
+							</PopoverTrigger>
+							<PopoverContent className="w-auto p-0" align="start">
+								<Calendar
+									mode="range"
+									defaultMonth={dateRange.from}
+									selected={{
+										from: dateRange.from,
+										to: dateRange.to,
+									}}
+									onSelect={(range) => {
+										setDateRange({
+											from: range?.from,
+											to: range?.to,
 										});
-								}}
-							>
-								<Button>{isActive ? "Deactivate" : "Activate"}</Button>
-							</DialogAction>
-						</div>
-
-						{isActive ? (
-							<>
-								<div className="flex flex-wrap justify-end mb-4 gap-2">
-									<Button
-										variant="outline"
-										onClick={() => setDateRange(getDefaultDateRange())}
-										className="px-3"
-									>
-										Reset to Last 3 Days
-									</Button>
-									<Popover>
-										<PopoverTrigger asChild>
-											<Button
-												variant="outline"
-												className="w-full sm:w-[300px] justify-start text-left font-normal"
-											>
-												<CalendarIcon className="mr-2 h-4 w-4" />
-												{dateRange.from ? (
-													dateRange.to ? (
-														<>
-															{format(dateRange.from, "LLL dd, y")} -{" "}
-															{format(dateRange.to, "LLL dd, y")}
-														</>
-													) : (
-														format(dateRange.from, "LLL dd, y")
-													)
-												) : (
-													<span>Pick a date range</span>
-												)}
-											</Button>
-										</PopoverTrigger>
-										<PopoverContent className="w-auto p-0" align="end">
-											<Calendar
-												mode="range"
-												defaultMonth={dateRange.from}
-												selected={{
-													from: dateRange.from,
-													to: dateRange.to,
-												}}
-												onSelect={(range) => {
-													setDateRange({
-														from: range?.from,
-														to: range?.to,
-													});
-												}}
-												numberOfMonths={2}
-											/>
-										</PopoverContent>
-									</Popover>
-								</div>
-								<RequestDistributionChart dateRange={dateRange} />
-								<RequestsTable dateRange={dateRange} />
-							</>
-						) : (
-							<div className="flex flex-col items-center justify-center py-12 gap-4 text-muted-foreground">
-								<AlertCircle className="size-12 text-muted-foreground/50" />
-								<div className="text-center space-y-2">
-									<h3 className="text-lg font-medium">
-										Requests are not activated
-									</h3>
-									<p className="text-sm max-w-md">
-										Activate requests to see incoming traffic statistics and
-										monitor your application's usage. After activation, you'll
-										need to reload Traefik for the changes to take effect.
-									</p>
-								</div>
-							</div>
-						)}
-					</CardContent>
+									}}
+									numberOfMonths={2}
+								/>
+							</PopoverContent>
+						</Popover>
+						<Button
+							variant="ghost"
+							onClick={() => setDateRange(getDefaultDateRange())}
+						>
+							Reset to last 3 days
+						</Button>
+					</div>
+					<ChartFrame title="Requests over time">
+						<RequestDistributionChart dateRange={dateRange} />
+					</ChartFrame>
+					<RequestsTable dateRange={dateRange} />
 				</div>
-			</div>
-		</>
+			) : (
+				<EmptyState
+					icon={AlertCircle}
+					title="Requests are not activated"
+					description="Activate requests to see incoming traffic and how your applications are used. Reload Traefik afterwards for the change to take effect."
+					action={toggleAction}
+				/>
+			)}
+
+			<Section
+				title="Log cleanup"
+				description="At the scheduled time, only the last 1,000 entries of the access log are kept and Traefik reopens its log files."
+			>
+				<div className="flex max-w-3xl flex-col gap-1.5">
+					<Label htmlFor="cron">Cleanup schedule</Label>
+					<div className="flex flex-wrap items-center gap-2">
+						<Input
+							id="cron"
+							placeholder="0 0 * * *"
+							value={cronExpression || ""}
+							onChange={(e) => setCronExpression(e.target.value)}
+							className="max-w-60 font-mono"
+							required
+						/>
+						<Button
+							variant="outline"
+							onClick={async () => {
+								if (!cronExpression?.trim()) {
+									toast.error("Please enter a valid cron expression");
+									return;
+								}
+								try {
+									await updateLogCleanup({
+										cronExpression: cronExpression,
+									});
+									toast.success("Log cleanup schedule updated");
+								} catch (error) {
+									toast.error(
+										`Failed to update log cleanup schedule: ${error instanceof Error ? error.message : "Unknown error"}`,
+									);
+								}
+							}}
+						>
+							Update schedule
+						</Button>
+					</div>
+					<p className="text-[13px] text-muted-foreground">
+						Cron expression. The default is daily at midnight (0 0 * * *).
+					</p>
+				</div>
+			</Section>
+		</PageContainer>
 	);
 };

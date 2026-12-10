@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CodeIcon, GitBranch, Loader2 } from "lucide-react";
+import { CodeIcon, Loader2, Plug } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UnauthorizedGitProvider } from "~/components/dashboard/application/general/generic/unauthorized-git-provider";
@@ -10,7 +10,16 @@ import {
 	GitIcon,
 	GitlabIcon,
 } from "~/components/icons/data-tools-icons";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { EmptyState } from "~/components/shared/layout";
+import { Button } from "~/components/ui/button";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api } from "~/utils/api";
 import { ComposeFileEditor } from "../compose-file-editor";
@@ -25,6 +34,19 @@ type TabState = "github" | "git" | "raw" | "gitlab" | "bitbucket" | "gitea";
 interface Props {
 	composeId: string;
 }
+
+const NoProviderAccount = ({ provider }: { provider: string }) => (
+	<EmptyState
+		icon={Plug}
+		title={`No ${provider} account connected`}
+		description={`Connect a ${provider} account to deploy from its repositories.`}
+		action={
+			<Button asChild size="sm" variant="outline">
+				<Link to="/dashboard/settings/git-providers">Open Git providers</Link>
+			</Button>
+		}
+	/>
+);
 
 export const ShowProviderFormCompose = ({ composeId }: Props) => {
 	const { data: githubProviders, isPending: isLoadingGithub } =
@@ -61,26 +83,17 @@ export const ShowProviderFormCompose = ({ composeId }: Props) => {
 
 	if (isLoading) {
 		return (
-			<Card className="group relative w-full bg-transparent">
+			<Card>
 				<CardHeader>
-					<CardTitle className="flex items-start justify-between">
-						<div className="flex flex-col gap-2">
-							<span className="flex flex-col space-y-0.5">Provider</span>
-							<p className="flex items-center text-sm font-normal text-muted-foreground">
-								Select the source of your code
-							</p>
-						</div>
-						<div className="hidden space-y-1 text-sm font-normal md:block">
-							<GitBranch className="size-6 text-muted-foreground" />
-						</div>
-					</CardTitle>
+					<CardTitle>Provider</CardTitle>
+					<CardDescription>
+						Where this service gets its compose file.
+					</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<div className="flex min-h-[25vh] items-center justify-center">
-						<div className="flex items-center gap-2 text-muted-foreground">
-							<Loader2 className="size-4 animate-spin" />
-							<span>Loading providers...</span>
-						</div>
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						<span>Loading providers...</span>
 					</div>
 				</CardContent>
 			</Card>
@@ -94,19 +107,12 @@ export const ShowProviderFormCompose = ({ composeId }: Props) => {
 		compose.sourceType !== "raw"
 	) {
 		return (
-			<Card className="group relative w-full bg-transparent">
+			<Card>
 				<CardHeader>
-					<CardTitle className="flex items-start justify-between">
-						<div className="flex flex-col gap-2">
-							<span className="flex flex-col space-y-0.5">Provider</span>
-							<p className="flex items-center text-sm font-normal text-muted-foreground">
-								Repository connection through unauthorized provider
-							</p>
-						</div>
-						<div className="hidden space-y-1 text-sm font-normal md:block">
-							<GitBranch className="size-6 text-muted-foreground" />
-						</div>
-					</CardTitle>
+					<CardTitle>Provider</CardTitle>
+					<CardDescription>
+						This repository was connected through a provider you can't access.
+					</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<UnauthorizedGitProvider
@@ -119,20 +125,15 @@ export const ShowProviderFormCompose = ({ composeId }: Props) => {
 	}
 
 	return (
-		<Card className="group relative w-full bg-transparent">
+		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-start justify-between">
-					<div className="flex flex-col gap-2">
-						<span className="flex flex-col space-y-0.5">Provider</span>
-						<p className="flex items-center text-sm font-normal text-muted-foreground">
-							Select the source of your code
-						</p>
-					</div>
-					<div className="hidden space-y-1 text-sm font-normal md:flex flex-row items-center gap-2">
-						<ShowConvertedCompose composeId={composeId} />
-						<GitBranch className="size-6 text-muted-foreground" />
-					</div>
-				</CardTitle>
+				<CardTitle>Provider</CardTitle>
+				<CardDescription>
+					Where this service gets its compose file.
+				</CardDescription>
+				<CardAction>
+					<ShowConvertedCompose composeId={composeId} />
+				</CardAction>
 			</CardHeader>
 			<CardContent>
 				<Tabs
@@ -142,140 +143,70 @@ export const ShowProviderFormCompose = ({ composeId }: Props) => {
 						setSab(e as TabState);
 					}}
 				>
-					<div className="flex flex-row items-center justify-between w-full overflow-auto">
+					<div className="w-full overflow-auto">
 						<TabsList
 							variant="line"
-							className="flex gap-4 justify-start bg-transparent max-md:flex-wrap max-md:group-data-horizontal/tabs:h-auto"
+							className="flex w-max gap-4 justify-start bg-transparent"
 						>
-							<TabsTrigger
-								value="github"
-								className="gap-2"
-							>
+							<TabsTrigger value="github" className="gap-2">
 								<GithubIcon className="size-4 text-current fill-current" />
 								GitHub
 							</TabsTrigger>
-							<TabsTrigger
-								value="gitlab"
-								className="gap-2"
-							>
+							<TabsTrigger value="gitlab" className="gap-2">
 								<GitlabIcon className="size-4 text-current fill-current" />
 								GitLab
 							</TabsTrigger>
-							<TabsTrigger
-								value="bitbucket"
-								className="gap-2"
-							>
+							<TabsTrigger value="bitbucket" className="gap-2">
 								<BitbucketIcon className="size-4 text-current fill-current" />
 								Bitbucket
 							</TabsTrigger>
-							<TabsTrigger
-								value="gitea"
-								className="gap-2"
-							>
+							<TabsTrigger value="gitea" className="gap-2">
 								<GiteaIcon className="size-4 text-current fill-current" /> Gitea
 							</TabsTrigger>
-							<TabsTrigger
-								value="git"
-								className="gap-2"
-							>
+							<TabsTrigger value="git" className="gap-2">
 								<GitIcon />
 								Git
 							</TabsTrigger>
-							<TabsTrigger
-								value="raw"
-								className="gap-2"
-							>
+							<TabsTrigger value="raw" className="gap-2">
 								<CodeIcon className="size-4" />
 								Raw
 							</TabsTrigger>
 						</TabsList>
 					</div>
 
-					<TabsContent value="github" className="w-full p-2">
+					<TabsContent value="github" className="w-full pt-4">
 						{githubProviders && githubProviders?.length > 0 ? (
 							<SaveGithubProviderCompose composeId={composeId} />
 						) : (
-							<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center">
-								<GithubIcon className="size-8 text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									To deploy using GitHub, you need to configure your account
-									first. Please, go to{" "}
-									<Link
-										to="/dashboard/settings/git-providers"
-										className="text-foreground"
-									>
-										Settings
-									</Link>{" "}
-									to do so.
-								</span>
-							</div>
+							<NoProviderAccount provider="GitHub" />
 						)}
 					</TabsContent>
-					<TabsContent value="gitlab" className="w-full p-2">
+					<TabsContent value="gitlab" className="w-full pt-4">
 						{gitlabProviders && gitlabProviders?.length > 0 ? (
 							<SaveGitlabProviderCompose composeId={composeId} />
 						) : (
-							<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center">
-								<GitlabIcon className="size-8 text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									To deploy using GitLab, you need to configure your account
-									first. Please, go to{" "}
-									<Link
-										to="/dashboard/settings/git-providers"
-										className="text-foreground"
-									>
-										Settings
-									</Link>{" "}
-									to do so.
-								</span>
-							</div>
+							<NoProviderAccount provider="GitLab" />
 						)}
 					</TabsContent>
-					<TabsContent value="bitbucket" className="w-full p-2">
+					<TabsContent value="bitbucket" className="w-full pt-4">
 						{bitbucketProviders && bitbucketProviders?.length > 0 ? (
 							<SaveBitbucketProviderCompose composeId={composeId} />
 						) : (
-							<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center">
-								<BitbucketIcon className="size-8 text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									To deploy using Bitbucket, you need to configure your account
-									first. Please, go to{" "}
-									<Link
-										to="/dashboard/settings/git-providers"
-										className="text-foreground"
-									>
-										Settings
-									</Link>{" "}
-									to do so.
-								</span>
-							</div>
+							<NoProviderAccount provider="Bitbucket" />
 						)}
 					</TabsContent>
-					<TabsContent value="gitea" className="w-full p-2">
+					<TabsContent value="gitea" className="w-full pt-4">
 						{giteaProviders && giteaProviders?.length > 0 ? (
 							<SaveGiteaProviderCompose composeId={composeId} />
 						) : (
-							<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center">
-								<GiteaIcon className="size-8 text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									To deploy using Gitea, you need to configure your account
-									first. Please, go to{" "}
-									<Link
-										to="/dashboard/settings/git-providers"
-										className="text-foreground"
-									>
-										Settings
-									</Link>{" "}
-									to do so.
-								</span>
-							</div>
+							<NoProviderAccount provider="Gitea" />
 						)}
 					</TabsContent>
-					<TabsContent value="git" className="w-full p-2">
+					<TabsContent value="git" className="w-full pt-4">
 						<SaveGitProviderCompose composeId={composeId} />
 					</TabsContent>
 
-					<TabsContent value="raw" className="w-full p-2 flex flex-col gap-4">
+					<TabsContent value="raw" className="flex w-full flex-col gap-4 pt-4">
 						<ComposeFileEditor composeId={composeId} />
 					</TabsContent>
 				</Tabs>

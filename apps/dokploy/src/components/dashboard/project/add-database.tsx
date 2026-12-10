@@ -524,7 +524,7 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 									render={({ field }) => (
 										<FormItem>
 											<FormLabel className="flex items-center gap-2">
-												App Name
+												App name
 												<InfoTooltip
 													side="right"
 													content={
@@ -569,7 +569,7 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 										name="databaseName"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>Database Name</FormLabel>
+												<FormLabel>Database name</FormLabel>
 												<FormControl>
 													<Input placeholder="Database Name" {...field} />
 												</FormControl>
@@ -586,7 +586,7 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 										name="sqldNode"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>Sqld Node</FormLabel>
+												<FormLabel>Sqld node</FormLabel>
 												<Select
 													onValueChange={field.onChange}
 													defaultValue={field.value || "primary"}
@@ -636,7 +636,7 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 										render={({ field }) => {
 											return (
 												<FormItem>
-													<FormLabel>Enable Namespaces</FormLabel>
+													<FormLabel>Enable namespaces</FormLabel>
 													<FormControl>
 														<Select
 															onValueChange={(value) =>
@@ -678,7 +678,7 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 										name="databaseUser"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>Database User</FormLabel>
+												<FormLabel>Database user</FormLabel>
 												<FormControl>
 													<Input
 														placeholder={`Default ${databasesUserDefaultPlaceholder[type]}`}
@@ -698,7 +698,7 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 									name="databasePassword"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Database Password</FormLabel>
+											<FormLabel>Database password</FormLabel>
 											<FormControl>
 												<Input
 													type="password"

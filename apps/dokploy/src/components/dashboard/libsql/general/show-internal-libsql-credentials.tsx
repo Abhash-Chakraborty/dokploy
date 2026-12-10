@@ -1,15 +1,12 @@
-import { ToggleVisibilityInput } from "~/components/shared/toggle-visibility-input";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
+import { KeyValue, KeyValueList } from "~/components/shared/layout";
+import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -18,104 +15,53 @@ interface Props {
 export const ShowInternalLibsqlCredentials = ({ libsqlId }: Props) => {
 	const { data } = api.libsql.one.useQuery({ libsqlId });
 	return (
-		<>
-			<div className="flex w-full flex-col gap-5 ">
-				<Card className="bg-background">
-					<CardHeader>
-						<CardTitle className="text-xl">Internal Credentials</CardTitle>
-					</CardHeader>
-					<CardContent className="flex w-full flex-row gap-4">
-						<div className="grid w-full md:grid-cols-2 gap-4 md:gap-8">
-							<div className="flex flex-col gap-2">
-								<Label>User</Label>
-								<Input enableCopyButton disabled value={data?.databaseUser} />
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Sqld Node</Label>
-								<Select value={data?.sqldNode} disabled>
-									<SelectTrigger>
-										<SelectValue placeholder="Select Node type" />
-									</SelectTrigger>
-									<SelectContent>
-										{["primary", "replica"].map((node) => (
-											<SelectItem key={node} value={node}>
-												{node.charAt(0).toUpperCase() + node.slice(1)}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Password</Label>
-								<div className="flex flex-row gap-4">
-									<ToggleVisibilityInput
-										disabled
-										value={data?.databasePassword}
-									/>
-								</div>
-							</div>
-
-							<div className="flex flex-row gap-2">
-								<div className="w-full flex flex-col gap-2">
-									<Label>Internal Port (Container)</Label>
-									<Input disabled value="8080" />
-								</div>
-								<div className="w-full flex flex-col gap-2">
-									<Label>Internal GRPC Port (Container)</Label>
-									<Input disabled value="5001" />
-								</div>
-								<div className="w-full flex flex-col gap-2">
-									<Label>Internal Admin Port (Container)</Label>
-									<Input disabled value="5000" />
-								</div>
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Internal Host</Label>
-								<Input enableCopyButton disabled value={data?.appName} />
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Enable Namespaces</Label>
-								<Select
-									disabled
-									defaultValue={
-										data?.enableNamespaces
-											? String(data?.enableNamespaces)
-											: "false"
-									}
-								>
-									<SelectTrigger>
-										<SelectValue placeholder={"false"} />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectGroup>
-											{["false", "true"].map((node) => (
-												<SelectItem key={node} value={node}>
-													{node.charAt(0).toUpperCase() + node.slice(1)}
-												</SelectItem>
-											))}
-										</SelectGroup>
-									</SelectContent>
-								</Select>
-							</div>
-
-							<div className="flex flex-col gap-2 md:col-span-2">
-								<Label>Internal Connection URL </Label>
-								<ToggleVisibilityInput
-									disabled
-									value={`http://${data?.databaseUser}:${data?.databasePassword}@${data?.appName}:8080`}
-								/>
-							</div>
-							<div className="flex flex-col gap-2 md:col-span-2">
-								<Label>Internal Replication Connection URL </Label>
-								<ToggleVisibilityInput
-									disabled
-									value={`http://${data?.databaseUser}:${data?.databasePassword}@${data?.appName}:5001`}
-								/>
-							</div>
-						</div>
-					</CardContent>
-				</Card>
-			</div>
-		</>
+		<Card>
+			<CardHeader>
+				<CardTitle>Internal credentials</CardTitle>
+				<CardDescription>
+					For services on the same Docker network.
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<KeyValueList>
+					<KeyValue label="User">
+						<CredentialValue value={data?.databaseUser} />
+					</KeyValue>
+					<KeyValue label="sqld node">
+						<span className="capitalize">{data?.sqldNode ?? "-"}</span>
+					</KeyValue>
+					<KeyValue label="Password">
+						<CredentialValue secret value={data?.databasePassword} />
+					</KeyValue>
+					<KeyValue label="HTTP port (container)">
+						<CredentialValue value="8080" />
+					</KeyValue>
+					<KeyValue label="gRPC port (container)">
+						<CredentialValue value="5001" />
+					</KeyValue>
+					<KeyValue label="Admin port (container)">
+						<CredentialValue value="5000" />
+					</KeyValue>
+					<KeyValue label="Host">
+						<CredentialValue value={data?.appName} />
+					</KeyValue>
+					<KeyValue label="Namespaces">
+						{data?.enableNamespaces ? "Enabled" : "Disabled"}
+					</KeyValue>
+					<KeyValue label="Connection URL">
+						<CredentialValue
+							secret
+							value={`http://${data?.databaseUser}:${data?.databasePassword}@${data?.appName}:8080`}
+						/>
+					</KeyValue>
+					<KeyValue label="Replication URL">
+						<CredentialValue
+							secret
+							value={`http://${data?.databaseUser}:${data?.databasePassword}@${data?.appName}:5001`}
+						/>
+					</KeyValue>
+				</KeyValueList>
+			</CardContent>
+		</Card>
 	);
 };

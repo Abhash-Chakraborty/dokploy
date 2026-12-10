@@ -556,16 +556,17 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 			<DialogTrigger asChild>
 				{vaultProviderId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10"
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<PenBoxIcon className="size-4 text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-4" />
 					</Button>
 				) : (
-					<Button className="cursor-pointer space-x-3">
+					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Add Provider
+						Add provider
 					</Button>
 				)}
 			</DialogTrigger>
@@ -672,7 +673,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 										name="mount"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>KV Mount</FormLabel>
+												<FormLabel>KV mount</FormLabel>
 												<FormControl>
 													<Input placeholder="secret" {...field} />
 												</FormControl>
@@ -738,7 +739,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 										name="clientSecret"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>Client Secret</FormLabel>
+												<FormLabel>Client secret</FormLabel>
 												<FormControl>
 													<Input type="password" {...field} />
 												</FormControl>
@@ -780,7 +781,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 									name="secretPath"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Secret Path</FormLabel>
+											<FormLabel>Secret path</FormLabel>
 											<FormControl>
 												<Input placeholder="/" {...field} />
 											</FormControl>
@@ -812,7 +813,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 									name="accessKeyId"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Access Key ID</FormLabel>
+											<FormLabel>Access key ID</FormLabel>
 											<FormControl>
 												<Input {...field} />
 											</FormControl>
@@ -825,7 +826,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 									name="secretAccessKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Secret Access Key</FormLabel>
+											<FormLabel>Secret access key</FormLabel>
 											<FormControl>
 												<Input type="password" {...field} />
 											</FormControl>
@@ -941,7 +942,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 										name="azureClientSecret"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>Client Secret</FormLabel>
+												<FormLabel>Client secret</FormLabel>
 												<FormControl>
 													<Input type="password" {...field} />
 												</FormControl>
@@ -1068,7 +1069,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 									name="scalewaySecretKey"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Secret Key</FormLabel>
+											<FormLabel>Secret key</FormLabel>
 											<FormControl>
 												<Input type="password" {...field} />
 											</FormControl>
@@ -1114,7 +1115,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 									name="phaseToken"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Service Account REST API Token</FormLabel>
+											<FormLabel>Service account REST API token</FormLabel>
 											<FormControl>
 												<Input type="password" {...field} />
 											</FormControl>
@@ -1165,7 +1166,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 									name="phasePath"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Secret Path</FormLabel>
+											<FormLabel>Secret path</FormLabel>
 											<FormControl>
 												<Input placeholder="/" {...field} />
 											</FormControl>
@@ -1291,7 +1292,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 								isLoading={isTesting}
 								onClick={onTestConnection}
 							>
-								Test Connection
+								Test connection
 							</Button>
 							<Button type="submit" isLoading={isPending}>
 								{vaultProviderId ? "Update" : "Create"}

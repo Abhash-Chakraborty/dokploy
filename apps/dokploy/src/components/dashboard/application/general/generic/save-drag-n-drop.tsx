@@ -66,16 +66,16 @@ export const SaveDragNDrop = ({ applicationId }: Props) => {
 				onSubmit={form.handleSubmit(onSubmit)}
 				className="flex flex-col gap-4"
 			>
-				<div className="grid md:grid-cols-2 gap-4 ">
+				<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
 					<div className="md:col-span-2 space-y-4">
 						<FormField
 							control={form.control}
 							name="dropBuildPath"
 							render={({ field }) => (
 								<FormItem className="w-full ">
-									<FormLabel>Build Path</FormLabel>
+									<FormLabel>Build path</FormLabel>
 									<FormControl>
-										<Input {...field} placeholder="Build Path" />
+										<Input {...field} placeholder="E.g. /" />
 									</FormControl>
 									<FormMessage />
 								</FormItem>
@@ -125,14 +125,14 @@ export const SaveDragNDrop = ({ applicationId }: Props) => {
 					</div>
 				</div>
 
-				<div className="flex flex-row justify-end">
+				<div className="flex flex-wrap items-center gap-2 pt-2">
 					<Button
 						type="submit"
 						className="w-fit"
 						isLoading={isPending}
 						disabled={!zip || isPending}
 					>
-						Deploy{" "}
+						Deploy
 					</Button>
 				</div>
 			</form>

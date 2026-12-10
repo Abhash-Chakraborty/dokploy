@@ -32,10 +32,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					ID
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -50,10 +51,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Name
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -68,10 +70,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Image
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -86,10 +89,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Mode
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -104,10 +108,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Current State
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -142,10 +147,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Desired State
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -161,10 +167,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Replicas
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -180,10 +187,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Ports
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},
@@ -198,10 +206,11 @@ export const columns: ColumnDef<ApplicationList>[] = [
 			return (
 				<Button
 					variant="ghost"
+					className="-ml-3 h-8"
 					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 				>
 					Errors
-					<ArrowUpDown className="ml-2 h-4 w-4" />
+					<ArrowUpDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			);
 		},

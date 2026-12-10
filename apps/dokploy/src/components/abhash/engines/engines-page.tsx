@@ -4,9 +4,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { PageHeader } from "~/components/shared/page-header";
+import { FormGrid, Section } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -218,14 +220,11 @@ const DatabaseTools = () => {
 	);
 
 	return (
-		<div className="flex flex-col gap-3 rounded-md p-4 bg-muted/40">
-			<div>
-				<h3 className="text-sm font-medium">Users, databases and extensions</h3>
-				<p className="text-xs text-muted-foreground">
-					Databases, users and Postgres extensions on services you already run.
-				</p>
-			</div>
-			<div className="grid gap-3 sm:grid-cols-2">
+		<Section
+			title="Users, databases and extensions"
+			description="Databases, users and Postgres extensions on services you already run."
+		>
+			<FormGrid>
 				<div className="flex flex-col gap-1.5">
 					<Label>Engine</Label>
 					<Select
@@ -260,28 +259,28 @@ const DatabaseTools = () => {
 						</SelectContent>
 					</Select>
 				</div>
-			</div>
+			</FormGrid>
 
 			{data && (
-				<div className="grid gap-4 sm:grid-cols-3">
-					<div>
-						<p className="text-xs font-medium">Databases</p>
-						<ul className="text-xs text-muted-foreground">
+				<div className="grid max-w-[960px] gap-6 sm:grid-cols-3">
+					<div className="flex flex-col gap-1.5">
+						<p className="text-[13px] font-medium">Databases</p>
+						<ul className="flex flex-col gap-1 text-[13px] text-muted-foreground">
 							{data.databases.map((database) => (
 								<li key={database}>{database}</li>
 							))}
 						</ul>
 					</div>
-					<div>
-						<p className="text-xs font-medium">Users</p>
-						<ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+					<div className="flex flex-col gap-1.5">
+						<p className="text-[13px] font-medium">Users</p>
+						<ul className="flex flex-col gap-1 text-[13px] text-muted-foreground">
 							{data.users.map((user) => (
 								<li key={user} className="flex items-center gap-2">
 									{user}
 									<Button
-										variant="ghost"
-										size="sm"
-										className="h-5 text-destructive hover:text-destructive"
+										variant="danger"
+										size="xs"
+										className="h-5"
 										onClick={async () => {
 											await dropUser
 												.mutateAsync({ engine, serviceId, username: user })
@@ -292,15 +291,15 @@ const DatabaseTools = () => {
 												.catch(fail);
 										}}
 									>
-										drop
+										Drop
 									</Button>
 								</li>
 							))}
 						</ul>
 					</div>
 					{data.extensions && (
-						<div>
-							<p className="text-xs font-medium">Extensions</p>
+						<div className="flex flex-col gap-1.5">
+							<p className="text-[13px] font-medium">Extensions</p>
 							<div className="flex flex-wrap gap-1">
 								{data.extensions.installed.map((extension) => (
 									<Badge key={extension} variant="green">
@@ -341,18 +340,23 @@ const DatabaseTools = () => {
 			)}
 
 			{serviceId && (
-				<div className="flex flex-wrap items-end gap-2">
+				<div className="flex flex-wrap items-end gap-3">
 					<div className="flex flex-col gap-1.5">
-						<Label>New user</Label>
+						<Label htmlFor="engine-new-user">New user</Label>
 						<Input
+							id="engine-new-user"
 							value={username}
 							placeholder="reporting"
 							onChange={(event) => setUsername(event.target.value)}
 						/>
 					</div>
-					<div className="flex items-center gap-2 rounded-md p-2 bg-muted/40">
-						<span className="text-xs">Read-only</span>
-						<Switch checked={readOnly} onCheckedChange={setReadOnly} />
+					<div className="flex h-8 items-center gap-2">
+						<Switch
+							id="engine-user-read-only"
+							checked={readOnly}
+							onCheckedChange={setReadOnly}
+						/>
+						<Label htmlFor="engine-user-read-only">Read-only</Label>
 					</div>
 					<Button
 						isLoading={createUser.isPending}
@@ -371,8 +375,8 @@ const DatabaseTools = () => {
 						Create user
 					</Button>
 					{issued && (
-						<div className="flex items-center gap-2 rounded-md px-3 py-2 bg-muted/40">
-							<code className="text-xs">{issued}</code>
+						<div className="flex items-center gap-2 rounded-md bg-muted/40 py-0.5 pr-0.5 pl-3">
+							<code className="font-mono text-xs">{issued}</code>
 							<Button
 								variant="ghost"
 								size="icon"
@@ -388,7 +392,7 @@ const DatabaseTools = () => {
 					)}
 				</div>
 			)}
-		</div>
+		</Section>
 	);
 };
 
@@ -434,7 +438,7 @@ export const EnginesPage = () => {
 		.filter((group) => group.engines.length > 0);
 
 	return (
-		<section className="flex flex-col gap-6">
+		<PageContainer>
 			<PageHeader
 				title={
 					<span className="flex items-center gap-2">
@@ -458,9 +462,11 @@ export const EnginesPage = () => {
 			/>
 
 			{services && services.length > 0 && (
-				<div className="flex flex-col gap-2">
-					<h2 className="text-sm font-medium">Added by you</h2>
-					<ul className="divide-y divide-border/60">
+				<Section
+					title="Added by you"
+					description="Stacks created from this catalogue."
+				>
+					<ul className="divide-y divide-border/70 border-y border-border/70">
 						{services.map((service) => {
 							const env = service.stack?.environment;
 							const params =
@@ -474,33 +480,36 @@ export const EnginesPage = () => {
 							return (
 								<li
 									key={service.id}
-									className="flex items-center gap-3 px-4 py-3 text-sm"
+									className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1 py-2 text-sm md:grid-cols-[minmax(0,16rem)_10rem_minmax(0,1fr)_6rem_auto]"
 								>
 									{params ? (
 										<Link
 											to="/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId"
 											params={params}
-											className="font-medium hover:underline"
+											className="truncate font-medium hover:underline"
 										>
 											{service.stack?.name}
 										</Link>
 									) : (
-										<span className="font-medium">{service.stack?.name}</span>
-									)}
-									<Badge variant="outline">
-										{service.engine} {service.version}
-									</Badge>
-									{env && (
-										<span className="truncate text-xs text-muted-foreground">
-											{env.project?.name} / {env.name}
+										<span className="truncate font-medium">
+											{service.stack?.name}
 										</span>
 									)}
-									<Badge
-										variant={statusVariant(service.stack?.composeStatus)}
-										className="ml-auto"
-									>
-										{service.stack?.composeStatus ?? "idle"}
-									</Badge>
+									<span className="hidden md:block">
+										<Badge variant="outline">
+											{service.engine} {service.version}
+										</Badge>
+									</span>
+									<span className="hidden truncate text-[13px] text-muted-foreground md:block">
+										{env ? `${env.project?.name} / ${env.name}` : ""}
+									</span>
+									<span>
+										<Badge
+											variant={statusVariant(service.stack?.composeStatus)}
+										>
+											{service.stack?.composeStatus ?? "idle"}
+										</Badge>
+									</span>
 									<DialogAction
 										title="Stop managing this service?"
 										description="The stack keeps running; it just leaves this list. Delete the stack from its project to remove it."
@@ -527,48 +536,42 @@ export const EnginesPage = () => {
 							);
 						})}
 					</ul>
-				</div>
+				</Section>
 			)}
 
 			{groups.map((group) => (
-				<div key={group.id} className="flex flex-col gap-2">
-					<h2 className="flex items-center gap-2 text-sm font-medium">
-						{group.label}
-						<InfoTooltip content={group.hint} />
-					</h2>
-					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<Section key={group.id} title={group.label} description={group.hint}>
+					<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 						{group.engines.map((engine) => (
-							<div
-								key={engine.id}
-								className="flex flex-col gap-2 rounded-md p-4 bg-muted/40"
-							>
+							<Card key={engine.id} variant="tile" className="gap-2 p-4">
 								<div className="flex items-center justify-between gap-2">
 									<span className="font-medium">{engine.label}</span>
 									<Button
 										variant="outline"
 										size="sm"
+										aria-label={`Add ${engine.label}`}
 										onClick={() => setChosen(engine)}
 									>
 										<Plus className="size-4" />
 										Add
 									</Button>
 								</div>
-								<p className="text-xs text-muted-foreground">
+								<p className="text-[13px] text-muted-foreground">
 									{engine.description}
 								</p>
-								<p className="text-xs">
+								<p className="text-[13px]">
 									<span className="font-medium">Good for: </span>
 									<span className="text-muted-foreground">{engine.useFor}</span>
 								</p>
-							</div>
+							</Card>
 						))}
 					</div>
-				</div>
+				</Section>
 			))}
 
 			<CreateService engine={chosen} onDone={() => setChosen(null)} />
 
 			<DatabaseTools />
-		</section>
+		</PageContainer>
 	);
 };

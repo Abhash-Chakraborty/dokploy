@@ -153,7 +153,7 @@ export const UpdateWebServer = ({
 						<span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
 						<span className="relative inline-flex rounded-full h-3 w-3 bg-green-500" />
 					</span>
-					Update Server
+					Update server
 				</Button>
 			</AlertDialogTrigger>
 			<AlertDialogContent>
@@ -235,7 +235,7 @@ export const UpdateWebServer = ({
 						<AlertDialogCancel onClick={handleClose}>Cancel</AlertDialogCancel>
 						<Button variant="secondary" onClick={handleVerify}>
 							<RefreshCw className="h-4 w-4" />
-							Verify Status
+							Verify status
 						</Button>
 						<AlertDialogAction onClick={handleConfirm}>
 							Confirm

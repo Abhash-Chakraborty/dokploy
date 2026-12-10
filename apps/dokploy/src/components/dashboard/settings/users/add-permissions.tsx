@@ -204,7 +204,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Create Projects</FormLabel>
+												<FormLabel>Create projects</FormLabel>
 												<FormDescription>
 													Allow the user to create projects
 												</FormDescription>
@@ -224,7 +224,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Delete Projects</FormLabel>
+												<FormLabel>Delete projects</FormLabel>
 												<FormDescription>
 													Allow the user to delete projects
 												</FormDescription>
@@ -244,7 +244,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Create Services</FormLabel>
+												<FormLabel>Create services</FormLabel>
 												<FormDescription>
 													Allow the user to create services
 												</FormDescription>
@@ -264,7 +264,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Delete Services</FormLabel>
+												<FormLabel>Delete services</FormLabel>
 												<FormDescription>
 													Allow the user to delete services
 												</FormDescription>
@@ -284,7 +284,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Create Environments</FormLabel>
+												<FormLabel>Create environments</FormLabel>
 												<FormDescription>
 													Allow the user to create environments
 												</FormDescription>
@@ -304,7 +304,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Delete Environments</FormLabel>
+												<FormLabel>Delete environments</FormLabel>
 												<FormDescription>
 													Allow the user to delete environments
 												</FormDescription>
@@ -324,9 +324,9 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Access to Traefik Files</FormLabel>
+												<FormLabel>Access to Traefik files</FormLabel>
 												<FormDescription>
-													Allow the user to access to the Traefik Tab Files
+													Allow the user to open the Traefik files tab
 												</FormDescription>
 											</div>
 											<FormControl>
@@ -346,7 +346,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 											<div className="space-y-0.5">
 												<FormLabel>Access to Docker</FormLabel>
 												<FormDescription>
-													Allow the user to access to the Docker Tab
+													Allow the user to open the Docker tab
 												</FormDescription>
 											</div>
 											<FormControl>
@@ -384,9 +384,9 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Access to SSH Keys</FormLabel>
+												<FormLabel>Access to SSH keys</FormLabel>
 												<FormDescription>
-													Allow to users to access to the SSH Keys section
+													Allow the user to open the SSH keys section
 												</FormDescription>
 											</div>
 											<FormControl>
@@ -404,9 +404,9 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Access to Git Providers</FormLabel>
+												<FormLabel>Access to Git providers</FormLabel>
 												<FormDescription>
-													Allow to users to access to the Git Providers section
+													Allow the user to open the Git providers section
 												</FormDescription>
 											</div>
 											<FormControl>
@@ -428,7 +428,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 									<div className="mb-4">
 										<FormLabel className="text-base">Projects</FormLabel>
 										<FormDescription>
-											Select the Projects that the user can access
+											Select the projects the user can access
 										</FormDescription>
 									</div>
 									{projects?.length === 0 && (
@@ -766,9 +766,9 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 								render={() => (
 									<FormItem className="md:col-span-2">
 										<div className="mb-4">
-											<FormLabel className="text-base">Git Providers</FormLabel>
+											<FormLabel className="text-base">Git providers</FormLabel>
 											<FormDescription>
-												Select the Git Providers that the user can access
+												Select the Git providers the user can access
 											</FormDescription>
 										</div>
 										{gitProviders?.length === 0 && (
@@ -832,7 +832,7 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 										<div className="mb-4">
 											<FormLabel className="text-base">Servers</FormLabel>
 											<FormDescription>
-												Select the Servers that the user can access
+												Select the servers the user can access
 											</FormDescription>
 										</div>
 										{servers?.length === 0 && (

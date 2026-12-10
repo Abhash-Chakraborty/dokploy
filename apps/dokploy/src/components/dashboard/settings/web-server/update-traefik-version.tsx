@@ -112,7 +112,7 @@ export const UpdateTraefikVersion = ({ children, serverId }: Props) => {
 			<DialogTrigger asChild>{children}</DialogTrigger>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Traefik Update</DialogTitle>
+					<DialogTitle>Traefik update</DialogTitle>
 					<DialogDescription>
 						Compare the running Traefik with the version recommended by this
 						Dokploy release.

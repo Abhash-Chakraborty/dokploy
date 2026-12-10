@@ -62,7 +62,7 @@ export const DeleteServerModal = ({
 				onCloseAutoFocus={(e) => e.preventDefault()}
 			>
 				<DialogHeader>
-					<DialogTitle>Delete Server</DialogTitle>
+					<DialogTitle>Delete server</DialogTitle>
 					<DialogDescription>
 						This will permanently delete "{serverName}" and all associated data.
 					</DialogDescription>
@@ -101,7 +101,7 @@ export const DeleteServerModal = ({
 						disabled={!canDelete || isDeletingServer}
 						onClick={handleDeleteServer}
 					>
-						Delete Server
+						Delete server
 					</Button>
 				</DialogFooter>
 			</DialogContent>

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense } from "react";
 import { toast } from "sonner";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -412,7 +413,7 @@ export const ShowServers = () => {
 			)}
 			<TooltipProvider delayDuration={200}>
 				<div className="w-full overflow-x-auto">
-					<Table>
+					<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
 						<TableHeader>
 							<TableRow>
 								<TableHead>Server</TableHead>
@@ -521,12 +522,11 @@ export const ShowServers = () => {
 				</div>
 			</TooltipProvider>
 			{!isPending && servers.length === 0 && (
-				<div className="flex flex-col items-start gap-2 py-2 text-sm text-muted-foreground">
-					<span className="flex items-center gap-2">
-						<ServerIcon className="size-4" />
-						Add a server to deploy applications to it.
-					</span>
-				</div>
+				<EmptyState
+					icon={ServerIcon}
+					title="No remote servers yet"
+					description="Add a server to deploy applications to it instead of the Dokploy host."
+				/>
 			)}
 		</PageContainer>
 	);

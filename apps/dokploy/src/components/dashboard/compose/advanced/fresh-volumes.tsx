@@ -9,7 +9,13 @@ import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -92,25 +98,20 @@ export const FreshVolumes = ({ composeId }: Props) => {
 	if (!canDeploy || data?.composeType !== "docker-compose") return null;
 
 	return (
-		<Card className="bg-background border-destructive/50">
+		<Card>
 			<CardHeader>
-				<CardTitle className="text-xl flex items-center gap-2">
-					<AlertTriangle className="h-5 w-5 text-destructive" />
-					Danger Zone
+				<CardTitle className="flex items-center gap-2 text-destructive">
+					<AlertTriangle className="size-4" />
+					Danger zone
 				</CardTitle>
+				<CardDescription>
+					Deploy with fresh volumes: wipes every volume of this compose and
+					redeploys it from a clean state. Databases, uploads and caches are
+					lost.
+				</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<div className="flex flex-col gap-4">
-					<div className="flex flex-col gap-2">
-						<h3 className="text-base font-semibold">
-							Deploy with Fresh Volumes
-						</h3>
-						<p className="text-sm text-muted-foreground">
-							Permanently wipes every volume of this compose and redeploys it
-							from a clean state. All persistent data (databases, uploads,
-							caches) will be lost.
-						</p>
-					</div>
 					<Dialog
 						open={isOpen}
 						onOpenChange={(open) => {
@@ -122,10 +123,10 @@ export const FreshVolumes = ({ composeId }: Props) => {
 							<Button
 								isLoading={isPending}
 								variant="outline"
-								className="w-full border-destructive/50 hover:bg-destructive/10 hover:text-destructive text-destructive"
+								className="w-fit text-destructive hover:text-destructive"
 							>
-								<HardDriveDownload className="mr-2 h-4 w-4" />
-								Deploy with Fresh Volumes
+								<HardDriveDownload className="h-4 w-4" />
+								Deploy with fresh volumes
 							</Button>
 						</DialogTrigger>
 						<DialogContent className="sm:max-w-lg">

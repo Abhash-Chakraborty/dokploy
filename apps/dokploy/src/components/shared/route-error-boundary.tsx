@@ -39,32 +39,32 @@ export class RouteErrorBoundary extends Component<Props, State> {
 		const { label } = this.props;
 
 		return (
-			<div className="flex min-h-[50vh] w-full items-center justify-center p-6">
-				<div className="flex w-full max-w-lg flex-col items-center gap-4 text-center py-10">
-					<AlertTriangle className="size-8 text-muted-foreground" />
-					<div className="flex flex-col gap-1.5">
-						<h2 className="text-base font-medium">
+			<div className="flex w-full max-w-2xl flex-col gap-4 py-6">
+				<div className="flex items-start gap-3">
+					<AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+					<div className="flex flex-col gap-1">
+						<h2 className="text-base font-semibold">
 							{label
 								? `${label} failed to render`
 								: "This page failed to render"}
 						</h2>
-						<p className="text-sm text-muted-foreground">
-							The rest of the dashboard is still working. Retrying re-renders
-							just this section.
+						<p className="text-[13px] text-muted-foreground">
+							The rest of the dashboard still works. Retry re-renders just this
+							section.
 						</p>
 					</div>
-					<pre className="max-h-40 w-full overflow-auto rounded-lg bg-muted p-3 text-left font-mono text-xs text-muted-foreground">
-						{error.message || String(error)}
-					</pre>
-					<div className="flex flex-wrap justify-center gap-2">
-						<Button variant="outline" onClick={this.reset}>
-							<RotateCcw className="size-4" />
-							Retry
-						</Button>
-						<Button variant="ghost" onClick={() => window.location.reload()}>
-							Reload page
-						</Button>
-					</div>
+				</div>
+				<pre className="max-h-40 w-full overflow-auto rounded-lg bg-muted p-3 text-left font-mono text-xs text-muted-foreground">
+					{error.message || String(error)}
+				</pre>
+				<div className="flex flex-wrap gap-2">
+					<Button variant="outline" onClick={this.reset}>
+						<RotateCcw className="size-4" />
+						Retry
+					</Button>
+					<Button variant="ghost" onClick={() => window.location.reload()}>
+						Reload page
+					</Button>
 				</div>
 			</div>
 		);

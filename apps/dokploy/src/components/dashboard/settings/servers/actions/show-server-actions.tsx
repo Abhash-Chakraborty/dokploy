@@ -30,7 +30,7 @@ export const ShowServerActions = ({ serverId, children }: Props) => {
 							e.preventDefault();
 						}}
 					>
-						View Actions
+						View actions
 					</DropdownMenuItem>
 				</DialogTrigger>
 			)}
@@ -39,13 +39,15 @@ export const ShowServerActions = ({ serverId, children }: Props) => {
 				onCloseAutoFocus={(e) => e.preventDefault()}
 			>
 				<div className="flex flex-col gap-1">
-					<DialogTitle className="text-xl">Web server settings</DialogTitle>
+					<DialogTitle>Web server settings</DialogTitle>
 					<DialogDescription>Reload or clean the web server.</DialogDescription>
 				</div>
 
-				<div className="grid grid-cols-2 w-full gap-4">
-					<ShowTraefikActions serverId={serverId} />
-					<ShowStorageActions serverId={serverId} />
+				<div className="flex flex-col gap-2">
+					<div className="flex flex-wrap gap-2">
+						<ShowTraefikActions serverId={serverId} />
+						<ShowStorageActions serverId={serverId} />
+					</div>
 					<ToggleDockerCleanup serverId={serverId} />
 				</div>
 			</DialogContent>

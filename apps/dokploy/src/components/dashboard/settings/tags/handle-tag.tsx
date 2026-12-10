@@ -132,7 +132,7 @@ export const HandleTag = ({ tagId, onCreated }: HandleTagProps) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Create Tag
+						Create tag
 					</Button>
 				)}
 			</DialogTrigger>
@@ -183,7 +183,7 @@ export const HandleTag = ({ tagId, onCreated }: HandleTagProps) => {
 							name="color"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Color (Optional)</FormLabel>
+									<FormLabel>Color (optional)</FormLabel>
 									<FormControl>
 										<div className="flex items-center gap-3">
 											<FormLabel

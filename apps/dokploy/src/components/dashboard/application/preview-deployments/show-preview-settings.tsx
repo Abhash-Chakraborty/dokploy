@@ -158,7 +158,7 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 				</DialogTrigger>
 				<DialogContent className="sm:max-w-5xl w-full">
 					<DialogHeader>
-						<DialogTitle>Preview Deployment Settings</DialogTitle>
+						<DialogTitle>Preview deployment settings</DialogTitle>
 						<DialogDescription>
 							Adjust the settings for preview deployments of this application,
 							including environment variables, build options, and deployment

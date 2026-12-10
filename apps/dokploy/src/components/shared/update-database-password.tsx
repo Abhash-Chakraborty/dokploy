@@ -94,19 +94,23 @@ export const UpdateDatabasePassword = ({
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button variant="ghost" size="icon">
-					<PenBox className="size-3.5 text-muted-foreground" />
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					aria-label={`Change ${label.toLowerCase()}`}
+				>
+					<PenBox />
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Update {label}</DialogTitle>
+					<DialogTitle>Change {label.toLowerCase()}</DialogTitle>
 					<DialogDescription>
-						Enter the new {label.toLowerCase()} for the database
+						Enter the new {label.toLowerCase()} for the database.
 					</DialogDescription>
 				</DialogHeader>
 				{error && <AlertBlock type="error">{error}</AlertBlock>}
-				<AlertBlock type="warning" className="my-4">
+				<AlertBlock type="warning">
 					This will change the {label.toLowerCase()} both in the running
 					database container and in Dokploy. The container must be running for
 					this operation to succeed.
@@ -121,7 +125,7 @@ export const UpdateDatabasePassword = ({
 							name="password"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>New {label}</FormLabel>
+									<FormLabel>New {label.toLowerCase()}</FormLabel>
 									<FormControl>
 										<Input
 											type="password"
@@ -138,7 +142,7 @@ export const UpdateDatabasePassword = ({
 							name="confirmPassword"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Confirm {label}</FormLabel>
+									<FormLabel>Confirm {label.toLowerCase()}</FormLabel>
 									<FormControl>
 										<Input
 											type="password"

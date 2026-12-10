@@ -2,9 +2,9 @@
 
 import { Link } from "@tanstack/react-router";
 import type { inferRouterOutputs } from "@trpc/server";
-import { ArrowRight, ListTodo, Loader2, XCircle } from "lucide-react";
+import { ListTodo, Loader2, XCircle } from "lucide-react";
 import type { AppRouter } from "@/server/api/root";
-import { Badge } from "~/components/ui/badge";
+import { EmptyState } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Table,
@@ -15,29 +15,10 @@ import {
 	TableRow,
 } from "~/components/ui/table";
 import { api } from "~/utils/api";
+import { StatusLabel } from "./status-label";
 
 type QueueRow =
 	inferRouterOutputs<AppRouter>["deployment"]["queueList"][number];
-
-const stateVariants: Record<
-	string,
-	| "default"
-	| "secondary"
-	| "destructive"
-	| "outline"
-	| "yellow"
-	| "green"
-	| "red"
-> = {
-	pending: "secondary",
-	waiting: "secondary",
-	active: "yellow",
-	delayed: "outline",
-	completed: "green",
-	failed: "destructive",
-	cancelled: "outline",
-	paused: "outline",
-};
 
 function formatTs(ts?: number): string {
 	if (ts == null) return "—";
@@ -88,126 +69,123 @@ export function ShowQueueTable(props: { embedded?: boolean }) {
 	const isCancelling = isCancellingApp || isCancellingCompose;
 
 	return (
-		<div className="px-0">
+		<div>
 			{isLoading ? (
-				<div className="flex gap-4 w-full items-center justify-center min-h-[30vh] text-muted-foreground">
+				<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
 					<Loader2 className="size-4 animate-spin" />
-					<span>Loading queue...</span>
+					Loading queue…
 				</div>
+			) : !queueList?.length ? (
+				<EmptyState
+					icon={ListTodo}
+					title="The queue is empty"
+					description="Deployment jobs show up here while they wait or run."
+				/>
 			) : (
 				<div className="overflow-x-auto">
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>Job ID</TableHead>
-								<TableHead>Label</TableHead>
-								<TableHead>Type</TableHead>
+								<TableHead className="hidden pl-0 md:table-cell">
+									Job ID
+								</TableHead>
+								<TableHead className="pl-0 md:pl-3">Label</TableHead>
+								<TableHead className="hidden sm:table-cell">Type</TableHead>
 								<TableHead>State</TableHead>
-								<TableHead>Added</TableHead>
-								<TableHead>Processed</TableHead>
-								<TableHead>Finished</TableHead>
-								<TableHead>Error</TableHead>
-								<TableHead className="w-[100px]">Actions</TableHead>
+								<TableHead className="hidden text-right lg:table-cell">
+									Added
+								</TableHead>
+								<TableHead className="hidden text-right lg:table-cell">
+									Processed
+								</TableHead>
+								<TableHead className="hidden text-right md:table-cell">
+									Finished
+								</TableHead>
+								<TableHead className="hidden md:table-cell">Error</TableHead>
+								<TableHead className="w-px pr-0">
+									<span className="sr-only">Actions</span>
+								</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{queueList?.length ? (
-								queueList.map((row) => {
-									const d = row.data as Record<string, unknown>;
-									const appType = d?.applicationType as string | undefined;
-									const pathInfo = row.servicePath;
-									const hasLink = pathInfo?.href != null;
-									return (
-										<TableRow key={String(row.id)}>
-											<TableCell className="font-mono text-xs">
-												{String(row.id)}
-											</TableCell>
-											<TableCell className="max-w-[200px] truncate">
-												{getJobLabel(row)}
-											</TableCell>
-											<TableCell>{appType ?? row.name ?? "—"}</TableCell>
-											<TableCell>
-												<Badge variant={stateVariants[row.state] ?? "outline"}>
-													{row.state}
-												</Badge>
-											</TableCell>
-											<TableCell className="text-muted-foreground text-xs">
-												{formatTs(row.timestamp)}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-xs">
-												{formatTs(row.processedOn)}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-xs">
-												{formatTs(row.finishedOn)}
-											</TableCell>
-											<TableCell className="max-w-[180px] truncate text-xs text-destructive">
-												{row.failedReason ?? "—"}
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-1">
-													{hasLink ? (
-														<Button variant="ghost" size="sm" asChild>
-															<Link to={pathInfo!.href!}>
-																<ArrowRight className="size-4 mr-1" />
-																Service
-															</Link>
+							{queueList.map((row) => {
+								const d = row.data as Record<string, unknown>;
+								const appType = d?.applicationType as string | undefined;
+								const pathInfo = row.servicePath;
+								const hasLink = pathInfo?.href != null;
+								return (
+									<TableRow key={String(row.id)}>
+										<TableCell className="hidden pl-0 font-mono text-xs text-muted-foreground md:table-cell">
+											{String(row.id)}
+										</TableCell>
+										<TableCell className="max-w-[240px] truncate pl-0 md:pl-3">
+											{getJobLabel(row)}
+										</TableCell>
+										<TableCell className="hidden capitalize text-muted-foreground sm:table-cell">
+											{appType ?? row.name ?? "—"}
+										</TableCell>
+										<TableCell>
+											<StatusLabel status={row.state} />
+										</TableCell>
+										<TableCell className="hidden text-right text-xs text-muted-foreground tabular-nums lg:table-cell">
+											{formatTs(row.timestamp)}
+										</TableCell>
+										<TableCell className="hidden text-right text-xs text-muted-foreground tabular-nums lg:table-cell">
+											{formatTs(row.processedOn)}
+										</TableCell>
+										<TableCell className="hidden text-right text-xs text-muted-foreground tabular-nums md:table-cell">
+											{formatTs(row.finishedOn)}
+										</TableCell>
+										<TableCell
+											className={`hidden max-w-[200px] truncate text-xs md:table-cell ${row.failedReason ? "text-destructive" : "text-muted-foreground"}`}
+										>
+											{row.failedReason ?? "—"}
+										</TableCell>
+										<TableCell className="pr-0">
+											<div className="flex items-center justify-end gap-1">
+												{hasLink && (
+													<Button variant="ghost" size="sm" asChild>
+														<Link to={pathInfo!.href!}>Open</Link>
+													</Button>
+												)}
+												{isCloud &&
+													row.state === "active" &&
+													(d?.applicationId != null ||
+														d?.composeId != null) && (
+														<Button
+															variant="ghost"
+															size="sm"
+															className="text-destructive hover:text-destructive"
+															disabled={isCancelling}
+															onClick={() => {
+																const appId =
+																	typeof d.applicationId === "string"
+																		? d.applicationId
+																		: undefined;
+																const compId =
+																	typeof d.composeId === "string"
+																		? d.composeId
+																		: undefined;
+																if (appId) {
+																	void cancelApplicationDeployment({
+																		applicationId: appId,
+																	});
+																} else if (compId) {
+																	void cancelComposeDeployment({
+																		composeId: compId,
+																	});
+																}
+															}}
+														>
+															<XCircle className="size-4" />
+															Cancel
 														</Button>
-													) : (
-														<span className="text-muted-foreground text-xs">
-															—
-														</span>
 													)}
-													{isCloud &&
-														row.state === "active" &&
-														(d?.applicationId != null ||
-															d?.composeId != null) && (
-															<Button
-																variant="ghost"
-																size="sm"
-																className="text-destructive hover:text-destructive"
-																disabled={isCancelling}
-																onClick={() => {
-																	const appId =
-																		typeof d.applicationId === "string"
-																			? d.applicationId
-																			: undefined;
-																	const compId =
-																		typeof d.composeId === "string"
-																			? d.composeId
-																			: undefined;
-																	if (appId) {
-																		void cancelApplicationDeployment({
-																			applicationId: appId,
-																		});
-																	} else if (compId) {
-																		void cancelComposeDeployment({
-																			composeId: compId,
-																		});
-																	}
-																}}
-															>
-																<XCircle className="size-4 mr-1" />
-																Cancel
-															</Button>
-														)}
-												</div>
-											</TableCell>
-										</TableRow>
-									);
-								})
-							) : (
-								<TableRow>
-									<TableCell colSpan={9} className="text-center py-12">
-										<div className="flex flex-col items-center justify-center gap-2 text-muted-foreground min-h-[30vh]">
-											<ListTodo className="size-8" />
-											<p className="font-medium">Queue is empty</p>
-											<p className="text-sm">
-												Deployment jobs will appear here when they are queued.
-											</p>
-										</div>
-									</TableCell>
-								</TableRow>
-							)}
+											</div>
+										</TableCell>
+									</TableRow>
+								);
+							})}
 						</TableBody>
 					</Table>
 				</div>

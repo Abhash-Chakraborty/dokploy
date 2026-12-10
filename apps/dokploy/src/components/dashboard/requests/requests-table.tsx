@@ -190,9 +190,9 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 
 	return (
 		<>
-			<div className="flex flex-col gap-6 w-full ">
-				<div className="mt-6 grid gap-4 pb-20 w-full">
-					<div className="flex flex-col gap-4  w-full overflow-auto">
+			<div className="flex w-full flex-col gap-6">
+				<div className="grid w-full gap-4">
+					<div className="flex w-full flex-col gap-4 overflow-auto">
 						<div className="flex items-center gap-2 max-sm:flex-wrap">
 							<Input
 								placeholder="Filter by hostname..."
@@ -236,7 +236,7 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 								</DropdownMenuContent>
 							</DropdownMenu>
 						</div>
-						<div className="rounded-md bg-muted/40">
+						<div className="overflow-hidden rounded-lg border border-border">
 							<Table>
 								<TableHeader>
 									{table.getHeaderGroups().map((headerGroup) => (
@@ -284,21 +284,19 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 												className="h-24 text-center"
 											>
 												{isLoading ? (
-													<div className="w-full flex gap-4 items-center justify-center h-[55vh] text-muted-foreground">
+													<div className="flex h-32 w-full items-center justify-center gap-2 text-muted-foreground">
 														<Loader2 className="size-4 animate-spin" />
 														<span>Loading requests...</span>
 													</div>
 												) : isError ? (
-													<div className="w-full flex items-center justify-center h-[55vh]">
+													<div className="flex w-full items-center justify-center py-6">
 														<AlertBlock type="error" className="w-full">
 															{error?.message}
 														</AlertBlock>
 													</div>
 												) : (
-													<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-														<span className="text-muted-foreground text-lg font-medium">
-															No results.
-														</span>
+													<div className="flex h-32 w-full items-center justify-center text-muted-foreground">
+														No requests in this range.
 													</div>
 												)}
 											</TableCell>
@@ -307,9 +305,9 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 								</TableBody>
 							</Table>
 						</div>
-						<div className="flex items-center justify-end space-x-2 py-4">
-							{statsLogs?.totalCount && (
-								<span className="text-muted-foreground text-sm">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							{statsLogs?.totalCount ? (
+								<span className="text-sm text-muted-foreground tabular-nums">
 									Showing{" "}
 									{Math.min(
 										pagination.pageIndex * pagination.pageSize + 1,
@@ -322,8 +320,10 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 									)}{" "}
 									of {statsLogs.totalCount} entries
 								</span>
+							) : (
+								<span />
 							)}
-							<div className="space-x-2 flex flex-wrap">
+							<div className="flex flex-wrap gap-2">
 								<Button
 									variant="outline"
 									size="sm"
@@ -357,7 +357,7 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 						</SheetDescription>
 					</SheetHeader>
 					<ScrollArea className="grow min-h-0">
-						<div className="rounded-md bg-muted/40 mx-6">
+						<div className="mx-6 overflow-hidden rounded-lg border border-border">
 							<Table>
 								<TableBody>
 									{Object.entries(selectedRow || {}).map(([key, value]) => (
@@ -365,15 +365,19 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 											<TableCell className="font-medium">{key}</TableCell>
 											<TableCell className="truncate wrap-break-word break-before-all whitespace-pre-wrap">
 												{key === "RequestAddr" ? (
-													<div className="flex items-center gap-2 bg-muted p-1 rounded">
+													<div className="flex items-center gap-2 rounded bg-muted p-1">
 														<span>{value}</span>
-														<Copy
+														<button
+															type="button"
+															aria-label="Copy address"
 															onClick={() => {
 																copy(value);
 																toast.success("Copied to clipboard");
 															}}
-															className="h-4 w-4 text-muted-foreground cursor-pointer"
-														/>
+															className="text-muted-foreground hover:text-foreground"
+														>
+															<Copy className="size-4" />
+														</button>
 													</div>
 												) : (
 													formatValue(key, value)

@@ -334,14 +334,15 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 			<DialogTrigger asChild>
 				{telemetryProviderId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10 "
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
-					<Button className="cursor-pointer space-x-3">
+					<Button>
 						<PlusIcon className="h-4 w-4" />
 						Add provider
 					</Button>

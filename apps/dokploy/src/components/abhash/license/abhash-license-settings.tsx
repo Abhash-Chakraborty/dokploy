@@ -1,4 +1,6 @@
+import { Section } from "~/components/shared/layout";
 import { Markdown } from "~/components/shared/markdown";
+import { PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 
 // The personal license text (LICENSE_ABHASH_PERSONAL.md) rendered inline so it
@@ -40,33 +42,44 @@ Licensed under the Apache License, Version 2.0 (the "License"); you may not use 
 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 `;
 
+// Section titles already name each license, so the markdown's own top heading
+// is dropped instead of showing a second, larger title.
+const withoutTitle = (markdown: string) => markdown.replace(/^# .*\n+/, "");
+
+const PROSE =
+	"prose prose-sm dark:prose-invert max-w-3xl prose-headings:text-base prose-headings:font-semibold prose-headings:tracking-tight prose-p:text-muted-foreground prose-li:text-muted-foreground prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:font-mono prose-code:before:content-none prose-code:after:content-none";
+
 export function AbhashLicenseSettings() {
 	return (
-		<div className="space-y-6">
-			<div className="space-y-4">
-				<div className="flex flex-wrap items-center gap-2">
-					<h2 className="text-xl font-semibold tracking-tight">
-						Abhash Personal License
-					</h2>
-					<Badge variant="green">Active</Badge>
-				</div>
-
-				<article className="prose prose-sm dark:prose-invert max-w-none prose-headings:tracking-tight prose-h1:text-2xl prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:before:content-none prose-code:after:content-none">
-					<Markdown>{LICENSE_MD}</Markdown>
+		<>
+			<PageHeader
+				title="License"
+				description="The license for this fork's additions, and the upstream Dokploy license it builds on."
+			/>
+			<Section
+				title={
+					<span className="flex items-center gap-2">
+						Abhash personal license
+						<Badge variant="green">Active</Badge>
+					</span>
+				}
+			>
+				<article className={PROSE}>
+					<Markdown>{withoutTitle(LICENSE_MD)}</Markdown>
 				</article>
-			</div>
-
-			<div className="space-y-4 border-t pt-6">
-				<div className="flex flex-wrap items-center gap-2">
-					<h2 className="text-lg font-semibold tracking-tight text-muted-foreground">
-						Original Dokploy License
-					</h2>
-					<Badge variant="secondary">Upstream</Badge>
-				</div>
-				<article className="prose prose-sm dark:prose-invert max-w-none prose-headings:tracking-tight prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:before:content-none prose-code:after:content-none">
+			</Section>
+			<Section
+				title={
+					<span className="flex items-center gap-2">
+						Original Dokploy license
+						<Badge variant="secondary">Upstream</Badge>
+					</span>
+				}
+			>
+				<article className={PROSE}>
 					<Markdown>{ORIGINAL_LICENSE_MD}</Markdown>
 				</article>
-			</div>
-		</div>
+			</Section>
+		</>
 	);
 }

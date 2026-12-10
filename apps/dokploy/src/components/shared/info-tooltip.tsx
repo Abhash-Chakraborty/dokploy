@@ -47,33 +47,33 @@ export const InfoTooltip = ({
 	const { Icon } = VARIANTS[variant];
 	return (
 		<Tooltip delayDuration={100} toggleable>
-				<TooltipTrigger asChild>
-					<button
-						type="button"
-						aria-label={label}
-						className={cn(
-							"inline-flex shrink-0 items-center justify-center rounded-full align-middle transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-							VARIANTS[variant].className,
-							className,
-						)}
-						// A hint inside a clickable card or a form label must not
-						// trigger the card's link or focus the input.
-						onClick={(event) => {
-							event.preventDefault();
-							event.stopPropagation();
-						}}
-					>
-						<Icon style={{ width: size, height: size }} />
-					</button>
-				</TooltipTrigger>
-					<TooltipContent
-						side={side}
-						sideOffset={6}
-						collisionPadding={12}
-						className="block max-w-sm rounded-lg border px-3 py-2 font-normal shadow-md [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px]"
-					>
-						{content}
-					</TooltipContent>
-			</Tooltip>
+			<TooltipTrigger asChild>
+				<button
+					type="button"
+					aria-label={label}
+					className={cn(
+						"inline-flex shrink-0 items-center justify-center rounded-full align-middle transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+						VARIANTS[variant].className,
+						className,
+					)}
+					// A hint inside a clickable card or a form label must not
+					// trigger the card's link or focus the input.
+					onClick={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+					}}
+				>
+					<Icon style={{ width: size, height: size }} />
+				</button>
+			</TooltipTrigger>
+			<TooltipContent
+				side={side}
+				sideOffset={6}
+				collisionPadding={12}
+				className="block max-w-sm rounded-lg border px-3 py-2 font-normal shadow-md [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px]"
+			>
+				{content}
+			</TooltipContent>
+		</Tooltip>
 	);
 };

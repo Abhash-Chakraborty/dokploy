@@ -138,7 +138,7 @@ export const AddCompose = ({ environmentId, projectName }: Props) => {
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle>Create Compose</DialogTitle>
+					<DialogTitle>Create compose</DialogTitle>
 					<DialogDescription>
 						Assign a name and description to your compose
 					</DialogDescription>
@@ -258,7 +258,7 @@ export const AddCompose = ({ environmentId, projectName }: Props) => {
 							name="appName"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>App Name</FormLabel>
+									<FormLabel>App name</FormLabel>
 									<FormControl>
 										<Input placeholder="my-app" {...field} />
 									</FormControl>
@@ -271,7 +271,7 @@ export const AddCompose = ({ environmentId, projectName }: Props) => {
 							name="composeType"
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Compose Type</FormLabel>
+									<FormLabel>Compose type</FormLabel>
 									<Select
 										onValueChange={field.onChange}
 										defaultValue={field.value}

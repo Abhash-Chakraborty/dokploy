@@ -3,7 +3,7 @@
 import { Loader2, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { Section } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
@@ -109,30 +109,27 @@ export function LinkingAccount() {
 	const canUnlink = accounts.length > 1;
 
 	return (
-		<PageContainer>
-			<PageHeader
-				title="Linking account"
-				description="Link your Google or GitHub account to sign in with them."
-			/>
-			<div className="space-y-6">
-				{/* Linked accounts */}
-				<div className="space-y-2">
-					<p className="text-sm font-medium">Linked accounts</p>
+		<Section
+			title="Linked accounts"
+			description="Link your Google or GitHub account to sign in with it."
+		>
+			<div className="flex flex-col gap-4">
+				<div>
 					{accountsLoading ? (
-						<div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
+						<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
 							<Loader2 className="size-4 animate-spin" />
-							Loading...
+							Loading…
 						</div>
 					) : socialAccounts.length === 0 ? (
-						<p className="text-sm text-muted-foreground py-2">
-							No social accounts linked yet.
+						<p className="text-sm text-muted-foreground">
+							No accounts linked yet.
 						</p>
 					) : (
-						<ul className="space-y-2">
+						<ul className="flex max-w-3xl flex-col divide-y divide-border/70 border-y border-border/70">
 							{socialAccounts.map((acc) => (
 								<li
 									key={acc.accountId ?? acc.providerId}
-									className="flex items-center justify-between text-sm py-3 border-b border-border/60 last:border-b-0"
+									className="flex min-h-12 items-center justify-between gap-4 py-2 text-sm"
 								>
 									<span className="font-medium">
 										{providerLabel(acc.providerId)}
@@ -164,16 +161,14 @@ export function LinkingAccount() {
 					)}
 				</div>
 
-				<p className="text-sm text-muted-foreground">
-					Click a provider below to link it to your account. You will be
-					redirected to complete the flow.
+				<p className="text-[13px] text-muted-foreground">
+					Linking sends you to the provider to confirm, then back here.
 				</p>
-				<div className="flex flex-wrap gap-3">
+				<div className="flex flex-wrap gap-2">
 					{!linkedProviderIds.has("google") && (
 						<Button
 							variant="outline"
 							type="button"
-							className="min-w-[180px]"
 							onClick={() => handleLinkSocial("google")}
 							disabled={!!linkingProvider}
 							isLoading={linkingProvider === "google"}
@@ -207,7 +202,6 @@ export function LinkingAccount() {
 						<Button
 							variant="outline"
 							type="button"
-							className="min-w-[180px]"
 							onClick={() => handleLinkSocial("github")}
 							disabled={!!linkingProvider}
 							isLoading={linkingProvider === "github"}
@@ -228,6 +222,6 @@ export function LinkingAccount() {
 					)}
 				</div>
 			</div>
-		</PageContainer>
+		</Section>
 	);
 }

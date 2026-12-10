@@ -1,7 +1,14 @@
-import { Eraser, Loader2, Play, Terminal } from "lucide-react";
+import { Eraser, Loader2, Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { cn } from "~/lib/utils";
 
@@ -115,33 +122,32 @@ export const SandboxConsole = ({ sandboxId, enabled, workdir }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between">
-				<CardTitle className="text-xl flex items-center gap-2">
-					<Terminal className="size-5 text-muted-foreground" />
-					Console
-					<span className="text-xs font-normal text-muted-foreground">
-						{enabled
-							? connected
-								? "connected"
-								: "connecting..."
-							: "sandbox is not running"}
-					</span>
-				</CardTitle>
-				<Button
-					variant="ghost"
-					size="sm"
-					onClick={() => setLines([])}
-					disabled={lines.length === 0}
-				>
-					<Eraser className="size-4" />
-					Clear
-				</Button>
+		<Card>
+			<CardHeader>
+				<CardTitle>Console</CardTitle>
+				<CardDescription>
+					{enabled
+						? connected
+							? "Connected"
+							: "Connecting…"
+						: "The sandbox is not running."}
+				</CardDescription>
+				<CardAction>
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={() => setLines([])}
+						disabled={lines.length === 0}
+					>
+						<Eraser className="size-4" />
+						Clear
+					</Button>
+				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
 				<div
 					ref={outputRef}
-					className="h-[360px] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs whitespace-pre-wrap break-words"
+					className="h-[360px] max-w-5xl overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs whitespace-pre-wrap break-words"
 				>
 					{lines.length === 0 ? (
 						<span className="text-muted-foreground">
@@ -156,7 +162,7 @@ export const SandboxConsole = ({ sandboxId, enabled, workdir }: Props) => {
 					)}
 				</div>
 				<form
-					className="flex gap-2"
+					className="flex max-w-5xl gap-2"
 					onSubmit={(event) => {
 						event.preventDefault();
 						run();

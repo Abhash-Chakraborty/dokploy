@@ -81,10 +81,7 @@ export const AddBitbucketProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button
-					variant="secondary"
-					className="flex items-center space-x-1 bg-blue-700 text-white hover:bg-blue-600"
-				>
+				<Button variant="outline">
 					<BitbucketIcon />
 					<span>Bitbucket</span>
 				</Button>
@@ -92,7 +89,7 @@ export const AddBitbucketProvider = () => {
 			<DialogContent className="sm:max-w-2xl ">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Bitbucket Provider <BitbucketIcon className="size-5" />
+						Bitbucket provider <BitbucketIcon className="size-5" />
 					</DialogTitle>
 				</DialogHeader>
 
@@ -153,10 +150,7 @@ export const AddBitbucketProvider = () => {
 										<FormItem>
 											<FormLabel>Name</FormLabel>
 											<FormControl>
-												<Input
-													placeholder="Your Bitbucket Provider, eg: my-personal-account"
-													{...field}
-												/>
+												<Input placeholder="my-personal-account" {...field} />
 											</FormControl>
 											<FormMessage />
 										</FormItem>
@@ -167,7 +161,7 @@ export const AddBitbucketProvider = () => {
 									name="username"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Bitbucket Username</FormLabel>
+											<FormLabel>Bitbucket username</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="Your Bitbucket username"
@@ -184,7 +178,7 @@ export const AddBitbucketProvider = () => {
 									name="email"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Bitbucket Email</FormLabel>
+											<FormLabel>Bitbucket email</FormLabel>
 											<FormControl>
 												<Input placeholder="Your Bitbucket email" {...field} />
 											</FormControl>
@@ -198,7 +192,7 @@ export const AddBitbucketProvider = () => {
 									name="apiToken"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>API Token</FormLabel>
+											<FormLabel>API token</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="Paste your Bitbucket API token"
@@ -215,7 +209,7 @@ export const AddBitbucketProvider = () => {
 									name="workspaceName"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Workspace Name (optional)</FormLabel>
+											<FormLabel>Workspace name (optional)</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="For organization accounts"

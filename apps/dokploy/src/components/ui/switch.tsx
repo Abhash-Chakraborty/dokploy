@@ -1,7 +1,4 @@
-import {
-	Switch as SwitchRoot,
-	SwitchThumb,
-} from "@ui-sdk/react/switch";
+import { Switch as SwitchRoot, SwitchThumb } from "@ui-sdk/react/switch";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";

@@ -13,13 +13,5 @@ export const Route = createFileRoute("/dashboard/settings/secure-network")({
 		await context.trpc.mesh.list.prefetch();
 	},
 	head: ({ matches }) => pageTitle(matches, "Secure network"),
-	component: Page,
+	component: MeshSettings,
 });
-
-function Page() {
-	return (
-		<div className="flex w-full flex-col gap-4">
-			<MeshSettings />
-		</div>
-	);
-}

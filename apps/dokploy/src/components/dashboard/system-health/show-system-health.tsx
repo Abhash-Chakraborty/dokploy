@@ -1,6 +1,7 @@
 import {
 	AlertTriangle,
 	CheckCircle2,
+	HardDrive,
 	HeartPulse,
 	Loader2,
 	RefreshCw,
@@ -9,11 +10,13 @@ import {
 	XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, Section } from "~/components/shared/layout";
+import { PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Progress } from "~/components/ui/progress";
 import {
 	Table,
@@ -61,15 +64,17 @@ const VerdictBadge = ({
 		];
 	const variant =
 		verdict === "pass"
-			? "default"
+			? "green"
 			: verdict === "fail"
-				? "destructive"
-				: "secondary";
+				? "red"
+				: verdict === "warn"
+					? "yellow"
+					: "secondary";
 	return <Badge variant={variant}>{label}</Badge>;
 };
 
 /** A section that reports honestly when its query is loading or failed. */
-const Section = ({
+const HealthSection = ({
 	title,
 	description,
 	isLoading,
@@ -84,31 +89,22 @@ const Section = ({
 	unavailableNote?: string;
 	children: React.ReactNode;
 }) => (
-	<Card className="bg-background">
-		<CardHeader>
-			<CardTitle>{title}</CardTitle>
-			{description ? (
-				<span className="text-sm text-muted-foreground">{description}</span>
-			) : null}
-		</CardHeader>
-		<CardContent>
-			{isLoading ? (
-				<div className="flex min-h-[6rem] items-center justify-center">
-					<Loader2 className="size-5 animate-spin text-muted-foreground" />
-				</div>
-			) : error ? (
-				<div className="flex min-h-[6rem] flex-col items-center justify-center gap-2 text-center">
-					<AlertTriangle className="size-5 text-amber-500" />
-					<span className="text-sm font-medium">Unavailable</span>
-					<span className="max-w-md text-sm text-muted-foreground">
-						{unavailableNote ?? error.message}
-					</span>
-				</div>
-			) : (
-				children
-			)}
-		</CardContent>
-	</Card>
+	<Section title={title} description={description}>
+		{isLoading ? (
+			<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+				<Loader2 className="size-4 animate-spin" />
+				Checking
+			</div>
+		) : error ? (
+			<EmptyState
+				icon={AlertTriangle}
+				title="Unavailable"
+				description={unavailableNote ?? error.message}
+			/>
+		) : (
+			children
+		)}
+	</Section>
 );
 
 const StatusRow = ({
@@ -123,18 +119,20 @@ const StatusRow = ({
 	/** A one-click fix, rendered next to the badge when the check can be fixed. */
 	action?: React.ReactNode;
 }) => (
-	<div className="flex items-start justify-between gap-4 border-b py-3 last:border-b-0">
-		<div className="flex flex-col gap-0.5">
-			<span className="text-sm font-medium">{label}</span>
-			{detail ? (
-				<span className="text-sm text-muted-foreground">{detail}</span>
-			) : null}
-		</div>
-		<div className="flex shrink-0 items-center gap-2">
-			{action}
+	<li className="flex min-h-12 items-start gap-4 border-b border-border/70 py-3 last:border-b-0">
+		<div className="flex w-20 shrink-0 pt-0.5">
 			<VerdictBadge verdict={verdict} />
 		</div>
-	</div>
+		<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+			<span className="text-sm leading-5 font-medium">{label}</span>
+			{detail ? (
+				<span className="text-[13px] leading-5 break-words text-muted-foreground">
+					{detail}
+				</span>
+			) : null}
+		</div>
+		{action ? <div className="flex shrink-0 items-center">{action}</div> : null}
+	</li>
 );
 
 const UsageBar = ({
@@ -151,7 +149,9 @@ const UsageBar = ({
 		<div className="flex flex-col gap-1.5">
 			<div className="flex items-center justify-between">
 				<span className="text-sm font-medium">{label}</span>
-				<span className={`text-sm font-medium ${VERDICT_STYLES[verdict]}`}>
+				<span
+					className={`text-sm font-medium tabular-nums ${VERDICT_STYLES[verdict]}`}
+				>
 					{percent === undefined ? "—" : `${percent.toFixed(0)}%`}
 				</span>
 			</div>
@@ -247,7 +247,6 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 				<Button
 					variant="outline"
 					size="sm"
-					className="gap-1.5"
 					disabled={isTogglingDashboard || isPublishingPort}
 				>
 					{isTogglingDashboard || isPublishingPort ? (
@@ -299,41 +298,12 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 				: "pass";
 
 	return (
-		<div className="flex w-full flex-col gap-6">
-			<Card className="bg-background">
-				<CardContent className="flex flex-col gap-4 py-6 sm:flex-row sm:items-center sm:justify-between">
-					<div className="flex items-center gap-3">
-						{overall === "pass" ? (
-							<CheckCircle2 className="size-8 text-emerald-500" />
-						) : overall === "fail" ? (
-							<XCircle className="size-8 text-destructive" />
-						) : overall === "warn" ? (
-							<AlertTriangle className="size-8 text-amber-500" />
-						) : (
-							<HeartPulse className="size-8 text-muted-foreground" />
-						)}
-						<div className="flex flex-col">
-							<span className="text-lg font-semibold">
-								{overall === "pass"
-									? "All checks passing"
-									: overall === "fail"
-										? `${failing} ${failing === 1 ? "check needs" : "checks need"} attention`
-										: overall === "warn"
-											? `${unreachableServers} ${unreachableServers === 1 ? "server is" : "servers are"} unreachable`
-											: "Running checks…"}
-							</span>
-							<span className="text-sm text-muted-foreground">
-								{passing} passing · {failing} failing · Dokploy{" "}
-								{version.data ?? "—"}
-							</span>
-						</div>
-					</div>
-					<Button
-						variant="outline"
-						onClick={refreshAll}
-						disabled={anyLoading}
-						className="gap-2"
-					>
+		<>
+			<PageHeader
+				title="System health"
+				description="Docker, Traefik, Postgres, storage and fleet reachability in one place."
+				actions={
+					<Button variant="outline" onClick={refreshAll} disabled={anyLoading}>
 						{anyLoading ? (
 							<Loader2 className="size-4 animate-spin" />
 						) : (
@@ -341,17 +311,69 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 						)}
 						Refresh
 					</Button>
-				</CardContent>
-			</Card>
+				}
+			/>
 
-			<Section
+			<StatStrip>
+				<Stat
+					label="Overall"
+					value={
+						<span className="flex items-center gap-2">
+							{overall === "pass" ? (
+								<CheckCircle2 className="size-5 shrink-0 text-emerald-500" />
+							) : overall === "fail" ? (
+								<XCircle className="size-5 shrink-0 text-destructive" />
+							) : overall === "warn" ? (
+								<AlertTriangle className="size-5 shrink-0 text-amber-500" />
+							) : (
+								<HeartPulse className="size-5 shrink-0 text-muted-foreground" />
+							)}
+							<span className="truncate">
+								{overall === "pass"
+									? "Healthy"
+									: overall === "fail"
+										? "Attention"
+										: overall === "warn"
+											? "Degraded"
+											: "Checking"}
+							</span>
+						</span>
+					}
+					caption={
+						overall === "pass"
+							? "All checks passing"
+							: overall === "fail"
+								? `${failing} ${failing === 1 ? "check needs" : "checks need"} attention`
+								: overall === "warn"
+									? `${unreachableServers} ${unreachableServers === 1 ? "server is" : "servers are"} unreachable`
+									: "Running checks…"
+					}
+				/>
+				<Stat label="Passing" value={passing} caption="Checks" />
+				<Stat
+					label="Failing"
+					value={
+						<span className={failing > 0 ? "text-destructive" : undefined}>
+							{failing}
+						</span>
+					}
+					caption="Checks"
+				/>
+				<Stat
+					label="Dokploy"
+					value={version.data ?? "—"}
+					caption="Running version"
+				/>
+			</StatStrip>
+
+			<HealthSection
 				title="Core services"
 				description="Postgres and Traefik, probed inside their running containers."
 				isLoading={infrastructure.isLoading}
 				error={infrastructure.error}
 				unavailableNote="Infrastructure health is restricted to organization admins."
 			>
-				<div className="flex flex-col">
+				<ul className="flex max-w-4xl flex-col">
 					{infraEntries.map(([name, value]) => (
 						<StatusRow
 							key={name}
@@ -360,16 +382,16 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 							detail={"message" in value ? value.message : undefined}
 						/>
 					))}
-				</div>
-			</Section>
+				</ul>
+			</HealthSection>
 
-			<Section
+			<HealthSection
 				title="Host capabilities"
 				description="What the panel can reach on this host."
 				isLoading={capabilities.isLoading}
 				error={capabilities.error}
 			>
-				<div className="flex flex-col">
+				<ul className="flex max-w-4xl flex-col">
 					{capabilityEntries.map(([name, value]) => (
 						<StatusRow
 							key={name}
@@ -387,25 +409,23 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 							action={remediationFor(value.remediation)}
 						/>
 					))}
-				</div>
-			</Section>
+				</ul>
+			</HealthSection>
 
-			<Section
+			<HealthSection
 				title="Fleet"
 				description="Reachability and headroom for every server in this organization."
 				isLoading={fleet.isLoading}
 				error={fleet.error}
 			>
 				{(fleet.data?.servers ?? []).length === 0 ? (
-					<span className="text-sm text-muted-foreground">
-						No servers registered.
-					</span>
+					<EmptyState icon={ServerIcon} title="No servers registered" />
 				) : (
 					<div className="flex flex-col gap-4">
 						{fleet.data?.drift?.dockerVersions &&
 						fleet.data.drift.dockerVersions.length > 1 ? (
-							<div className="flex flex-col gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 sm:flex-row sm:items-center sm:justify-between">
-								<div className="flex items-center gap-2">
+							<div className="flex flex-col gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+								<div className="flex items-center gap-2.5">
 									<AlertTriangle className="size-4 shrink-0 text-amber-500" />
 									<span className="text-sm">
 										Docker version drift across servers:{" "}
@@ -429,68 +449,114 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 								) : null}
 							</div>
 						) : null}
+						<div className="overflow-hidden rounded-lg border border-border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Server</TableHead>
+										<TableHead>Status</TableHead>
+										<TableHead>Docker</TableHead>
+										<TableHead className="text-right">Containers</TableHead>
+										<TableHead className="text-right">Disk</TableHead>
+										<TableHead className="text-right">Memory</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{(fleet.data?.servers ?? []).map((row) => (
+										<TableRow key={row.serverId ?? "dokploy-host"}>
+											<TableCell>
+												<div className="flex items-center gap-2">
+													<ServerIcon className="size-4 text-muted-foreground" />
+													<span className="font-medium">{row.name}</span>
+												</div>
+											</TableCell>
+											<TableCell>
+												{row.reachable ? (
+													<VerdictBadge
+														verdict="pass"
+														labels={{ pass: "Reachable" }}
+													/>
+												) : (
+													<div className="flex flex-col gap-1">
+														<VerdictBadge
+															verdict="fail"
+															labels={{ fail: "Unreachable" }}
+														/>
+														{row.error ? (
+															<span className="text-xs text-muted-foreground">
+																{row.error}
+															</span>
+														) : null}
+													</div>
+												)}
+											</TableCell>
+											<TableCell className="tabular-nums">
+												{row.dockerVersion ?? "—"}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{row.containersRunning ?? "—"}
+												{row.containersTotal !== undefined
+													? ` / ${row.containersTotal}`
+													: ""}
+											</TableCell>
+											<TableCell
+												className={`text-right font-medium tabular-nums ${VERDICT_STYLES[percentVerdict(row.diskUsedPercent)]}`}
+											>
+												{row.diskUsedPercent === undefined
+													? "—"
+													: `${row.diskUsedPercent.toFixed(0)}%`}
+											</TableCell>
+											<TableCell
+												className={`text-right font-medium tabular-nums ${VERDICT_STYLES[percentVerdict(row.memUsedPercent)]}`}
+											>
+												{row.memUsedPercent === undefined
+													? "—"
+													: `${row.memUsedPercent.toFixed(0)}%`}
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</div>
+					</div>
+				)}
+			</HealthSection>
+
+			<HealthSection
+				title="Docker disk usage"
+				description="Space held by images, containers, volumes and build cache."
+				isLoading={diskUsage.isLoading}
+				error={diskUsage.error}
+			>
+				{(diskUsage.data ?? []).length === 0 ? (
+					<EmptyState icon={HardDrive} title="No disk usage reported" />
+				) : (
+					<div className="overflow-hidden rounded-lg border border-border">
 						<Table>
 							<TableHeader>
 								<TableRow>
-									<TableHead>Server</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead>Docker</TableHead>
-									<TableHead>Containers</TableHead>
-									<TableHead>Disk</TableHead>
-									<TableHead>Memory</TableHead>
+									<TableHead>Type</TableHead>
+									<TableHead className="text-right">Total</TableHead>
+									<TableHead className="text-right">Active</TableHead>
+									<TableHead className="text-right">Size</TableHead>
+									<TableHead className="text-right">Reclaimable</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{(fleet.data?.servers ?? []).map((row) => (
-									<TableRow key={row.serverId ?? "dokploy-host"}>
-										<TableCell>
-											<div className="flex items-center gap-2">
-												<ServerIcon className="size-4 text-muted-foreground" />
-												<span className="font-medium">{row.name}</span>
-											</div>
+								{(diskUsage.data ?? []).map((item) => (
+									<TableRow key={item.type}>
+										<TableCell className="font-medium">{item.type}</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{item.totalCount}
 										</TableCell>
-										<TableCell>
-											{row.reachable ? (
-												<VerdictBadge
-													verdict="pass"
-													labels={{ pass: "Reachable" }}
-												/>
-											) : (
-												<div className="flex flex-col gap-1">
-													<VerdictBadge
-														verdict="fail"
-														labels={{ fail: "Unreachable" }}
-													/>
-													{row.error ? (
-														<span className="text-xs text-muted-foreground">
-															{row.error}
-														</span>
-													) : null}
-												</div>
-											)}
+										<TableCell className="text-right tabular-nums">
+											{item.active}
 										</TableCell>
-										<TableCell className="text-sm">
-											{row.dockerVersion ?? "—"}
+										<TableCell className="text-right tabular-nums">
+											{item.size}
 										</TableCell>
-										<TableCell className="text-sm">
-											{row.containersRunning ?? "—"}
-											{row.containersTotal !== undefined
-												? ` / ${row.containersTotal}`
-												: ""}
-										</TableCell>
-										<TableCell
-											className={`text-sm font-medium ${VERDICT_STYLES[percentVerdict(row.diskUsedPercent)]}`}
-										>
-											{row.diskUsedPercent === undefined
-												? "—"
-												: `${row.diskUsedPercent.toFixed(0)}%`}
-										</TableCell>
-										<TableCell
-											className={`text-sm font-medium ${VERDICT_STYLES[percentVerdict(row.memUsedPercent)]}`}
-										>
-											{row.memUsedPercent === undefined
-												? "—"
-												: `${row.memUsedPercent.toFixed(0)}%`}
+										<TableCell className="text-right text-muted-foreground tabular-nums">
+											{item.reclaimable}
 										</TableCell>
 									</TableRow>
 								))}
@@ -498,48 +564,8 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 						</Table>
 					</div>
 				)}
-			</Section>
-
-			<Section
-				title="Docker disk usage"
-				description="Space held by images, containers, volumes and build cache."
-				isLoading={diskUsage.isLoading}
-				error={diskUsage.error}
-			>
-				{(diskUsage.data ?? []).length === 0 ? (
-					<span className="text-sm text-muted-foreground">
-						No disk usage reported.
-					</span>
-				) : (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Type</TableHead>
-								<TableHead className="text-right">Total</TableHead>
-								<TableHead className="text-right">Active</TableHead>
-								<TableHead className="text-right">Size</TableHead>
-								<TableHead className="text-right">Reclaimable</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{(diskUsage.data ?? []).map((item) => (
-								<TableRow key={item.type}>
-									<TableCell className="font-medium">{item.type}</TableCell>
-									<TableCell className="text-right">
-										{item.totalCount}
-									</TableCell>
-									<TableCell className="text-right">{item.active}</TableCell>
-									<TableCell className="text-right">{item.size}</TableCell>
-									<TableCell className="text-right text-muted-foreground">
-										{item.reclaimable}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				)}
-			</Section>
-		</div>
+			</HealthSection>
+		</>
 	);
 };
 

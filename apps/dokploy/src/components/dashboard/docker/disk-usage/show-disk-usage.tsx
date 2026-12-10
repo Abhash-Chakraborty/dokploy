@@ -24,16 +24,11 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
+import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import {
 	Table,
@@ -83,7 +78,6 @@ const SortableHeader = ({
 );
 
 const StatCard = ({
-	icon: Icon,
 	title,
 	item,
 	isLoading,
@@ -93,26 +87,21 @@ const StatCard = ({
 	item?: DiskUsageItem;
 	isLoading: boolean;
 }) => (
-	<Card className="p-4">
-		<div className="flex items-center gap-2 text-sm text-muted-foreground">
-			<Icon className="size-4" />
-			{title}
-		</div>
-		{isLoading ? (
-			<div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-				<Loader2 className="size-4 animate-spin" />
-			</div>
-		) : (
-			<>
-				<div className="mt-2 text-2xl font-semibold">{item?.size ?? "-"}</div>
-				<div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-					<span>{item?.totalCount ?? 0} total</span>
-					<span>{item?.active ?? 0} active</span>
-					<span>{item?.reclaimable ?? "-"} reclaimable</span>
-				</div>
-			</>
-		)}
-	</Card>
+	<Stat
+		label={title}
+		value={
+			isLoading ? (
+				<Loader2 className="my-2 size-4 animate-spin text-muted-foreground" />
+			) : (
+				(item?.size ?? "-")
+			)
+		}
+		caption={
+			isLoading
+				? undefined
+				: `${item?.totalCount ?? 0} total · ${item?.active ?? 0} active · ${item?.reclaimable ?? "-"} reclaimable`
+		}
+	/>
 );
 
 export const ShowDiskUsage = ({ serverId }: Props) => {
@@ -278,8 +267,8 @@ export const ShowDiskUsage = ({ serverId }: Props) => {
 	});
 
 	return (
-		<div className="w-full space-y-4">
-			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+		<div className="flex w-full flex-col gap-6">
+			<StatStrip>
 				{STAT_CARDS.map((stat) => (
 					<StatCard
 						key={stat.type}
@@ -289,138 +278,122 @@ export const ShowDiskUsage = ({ serverId }: Props) => {
 						isLoading={isLoadingDiskUsage}
 					/>
 				))}
-			</div>
-			<Card className=" border-none bg-transparent p-0 shadow-none">
-				<div className="w-full">
-					<CardHeader>
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<div>
-								<CardTitle className="text-xl flex flex-row gap-2">
-									Build Cache
-								</CardTitle>
-								<CardDescription>
-									Cache layers kept by the Docker builder on the selected
-									server.
-								</CardDescription>
-							</div>
-							<DialogAction
-								title="Prune build cache"
-								description="This will remove all build cache entries that are not currently in use. This action cannot be undone."
-								onClick={handlePrune}
-								disabled={isPruning}
-							>
-								<Button variant="outline" size="sm" disabled={isPruning}>
-									<Trash2 className="size-4 mr-1" />
-									Prune build cache
-								</Button>
-							</DialogAction>
+			</StatStrip>
+			<section className="flex w-full flex-col gap-4">
+				<SectionHeader
+					title="Build cache"
+					description="Cache layers kept by the Docker builder on the selected server."
+					actions={
+						<DialogAction
+							title="Prune build cache"
+							description="This will remove all build cache entries that are not currently in use. This action cannot be undone."
+							onClick={handlePrune}
+							disabled={isPruning}
+						>
+							<Button variant="outline" size="sm" disabled={isPruning}>
+								<Trash2 className="size-4 mr-1" />
+								Prune build cache
+							</Button>
+						</DialogAction>
+					}
+				/>
+				{isLoadingBuildCache ? (
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading
+					</div>
+				) : !buildCache?.length ? (
+					<EmptyState
+						icon={Database}
+						title="No build cache found"
+						description={
+							'Layers cached by "docker build" on this server will appear here.'
+						}
+					/>
+				) : (
+					<>
+						<div className="flex flex-wrap items-center gap-2">
+							<Input
+								placeholder="Search by id, type or description..."
+								value={globalFilter}
+								onChange={(e) => setGlobalFilter(e.target.value)}
+								className="max-w-xs"
+							/>
 						</div>
-					</CardHeader>
-					<CardContent className="space-y-4 py-8 border-t px-3 sm:px-6">
-						{isLoadingBuildCache ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[45vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : !buildCache?.length ? (
-							<div className="flex min-h-[45vh] w-full flex-col items-center justify-center gap-4 py-10">
-								<div className="rounded-full bg-muted p-4">
-									<Database className="size-10 text-muted-foreground" />
-								</div>
-								<div className="space-y-1 text-center">
-									<p className="text-sm font-medium">No build cache found</p>
-									<p className="max-w-sm text-sm text-muted-foreground">
-										Layers cached by "docker build" on this server will appear
-										here.
-									</p>
-								</div>
-							</div>
-						) : (
-							<>
-								<div className="flex flex-wrap items-center gap-2">
-									<Input
-										placeholder="Search by id, type or description..."
-										value={globalFilter}
-										onChange={(e) => setGlobalFilter(e.target.value)}
-										className="max-w-xs"
-									/>
-								</div>
-								<div className="overflow-x-auto">
-									<Table>
-										<TableHeader>
-											{table.getHeaderGroups().map((headerGroup) => (
-												<TableRow key={headerGroup.id}>
-													{headerGroup.headers.map((header) => (
-														<TableHead key={header.id}>
-															{header.isPlaceholder
-																? null
-																: flexRender(
-																		header.column.columnDef.header,
-																		header.getContext(),
-																	)}
-														</TableHead>
-													))}
-												</TableRow>
+						<div className="overflow-hidden rounded-lg border border-border">
+							<Table>
+								<TableHeader>
+									{table.getHeaderGroups().map((headerGroup) => (
+										<TableRow key={headerGroup.id}>
+											{headerGroup.headers.map((header) => (
+												<TableHead key={header.id}>
+													{header.isPlaceholder
+														? null
+														: flexRender(
+																header.column.columnDef.header,
+																header.getContext(),
+															)}
+												</TableHead>
 											))}
-										</TableHeader>
-										<TableBody>
-											{table.getRowModel().rows?.length ? (
-												table.getRowModel().rows.map((row) => (
-													<TableRow key={row.id}>
-														{row.getVisibleCells().map((cell) => (
-															<TableCell key={cell.id}>
-																{flexRender(
-																	cell.column.columnDef.cell,
-																	cell.getContext(),
-																)}
-															</TableCell>
-														))}
-													</TableRow>
-												))
-											) : (
-												<TableRow>
-													<TableCell
-														colSpan={columns.length}
-														className="h-24 text-center text-muted-foreground"
-													>
-														No build cache entries match your filters.
+										</TableRow>
+									))}
+								</TableHeader>
+								<TableBody>
+									{table.getRowModel().rows?.length ? (
+										table.getRowModel().rows.map((row) => (
+											<TableRow key={row.id}>
+												{row.getVisibleCells().map((cell) => (
+													<TableCell key={cell.id}>
+														{flexRender(
+															cell.column.columnDef.cell,
+															cell.getContext(),
+														)}
 													</TableCell>
-												</TableRow>
-											)}
-										</TableBody>
-									</Table>
+												))}
+											</TableRow>
+										))
+									) : (
+										<TableRow>
+											<TableCell
+												colSpan={columns.length}
+												className="h-24 text-center text-muted-foreground"
+											>
+												No build cache entries match your filters.
+											</TableCell>
+										</TableRow>
+									)}
+								</TableBody>
+							</Table>
+						</div>
+						{table.getPageCount() > 1 && (
+							<div className="flex flex-wrap items-center justify-between gap-4">
+								<span className="text-sm text-muted-foreground tabular-nums">
+									Page {table.getState().pagination.pageIndex + 1} of{" "}
+									{table.getPageCount()}
+								</span>
+								<div className="flex gap-2">
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => table.previousPage()}
+										disabled={!table.getCanPreviousPage()}
+									>
+										Previous
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => table.nextPage()}
+										disabled={!table.getCanNextPage()}
+									>
+										Next
+									</Button>
 								</div>
-								{table.getPageCount() > 1 && (
-									<div className="flex items-center justify-end gap-4">
-										<span className="text-sm text-muted-foreground">
-											Page {table.getState().pagination.pageIndex + 1} of{" "}
-											{table.getPageCount()}
-										</span>
-										<div className="flex gap-2">
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.previousPage()}
-												disabled={!table.getCanPreviousPage()}
-											>
-												Previous
-											</Button>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.nextPage()}
-												disabled={!table.getCanNextPage()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-							</>
+							</div>
 						)}
-					</CardContent>
-				</div>
-			</Card>
+					</>
+				)}
+			</section>
 		</div>
 	);
 };

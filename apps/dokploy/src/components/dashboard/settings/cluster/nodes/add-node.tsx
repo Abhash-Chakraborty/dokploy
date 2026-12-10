@@ -21,15 +21,15 @@ export const AddNode = ({ serverId }: Props) => {
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				<Button className="w-full cursor-pointer space-x-3">
+				<Button>
 					<PlusIcon className="h-4 w-4" />
-					Add Node
+					Add node
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-4xl">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Add Node
+						Add node
 						<InfoTooltip
 							variant="warning"
 							content="The new node must have the same CPU architecture as the nodes already in the cluster."
