@@ -141,7 +141,7 @@ describe("getBackupFilesInclude", () => {
 				databaseType: "postgres",
 				customName: null,
 			} as never),
-		).toBe(`{backup-a-*,${date}}.{sql.gz,bson.gz,sql.gz.bin,bson.gz.bin}`);
+		).toBe(`{backup-a-*,${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin}`);
 	});
 
 	test("older files carry the custom name", () => {
@@ -152,7 +152,7 @@ describe("getBackupFilesInclude", () => {
 				customName: "daily",
 			} as never),
 		).toBe(
-			`{backup-a-*,${date},daily-${date}}.{sql.gz,bson.gz,sql.gz.bin,bson.gz.bin}`,
+			`{backup-a-*,${date},daily-${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin}`,
 		);
 	});
 
@@ -233,7 +233,7 @@ describe("keepLatestNBackups", () => {
 				'  echo "2026-08-04 03:28:00;dokploy-local-2026-08-04T03-28-00-000Z.sql.gz"',
 				'  echo "2026-08-04 03:29:00;2026-08-04T03-29-00-000Z.sql.gz"',
 				'  echo "2026-08-04 03:30:00;dokploy-local-2026-08-04T03-30-00-000Z.sql.gz"',
-				'elif [ "$1" = "delete" ]; then',
+				'elif [ "$1" = "deletefile" ]; then',
 				`  echo "\${@: -1}" >> "${deletedFile}"`,
 				"fi",
 			].join("\n"),

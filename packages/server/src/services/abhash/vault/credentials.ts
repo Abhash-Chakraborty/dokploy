@@ -21,7 +21,6 @@ export const CREDENTIAL_COLUMNS: {
 	columns: string[];
 	json?: boolean;
 }[] = [
-	{ table: "ssh-key", pk: "sshKeyId", columns: ["privateKey"] },
 	{
 		table: "destination",
 		pk: "destinationId",

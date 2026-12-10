@@ -48,7 +48,7 @@ describe("migration startup safety", () => {
 
 	it("gates the main server behind the migration process", () => {
 		expect(packageJson.scripts.start).toBe(
-			"node -r dotenv/config dist/migration.mjs && node -r dotenv/config dist/server.mjs",
+			"node -r dotenv/config dist-server/migration.mjs && NODE_ENV=production node -r dotenv/config dist-server/server.mjs",
 		);
 		// Pinned to a shape, not a literal, so a release bump doesn't fail this.
 		expect(packageJson.version).toMatch(/^v\d+\.\d+\.\d+/);

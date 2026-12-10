@@ -4,7 +4,7 @@ import {
 	environments,
 	organization,
 	projects,
-	sshKeys,
+	registry,
 	user,
 } from "@dokploy/server/db/schema";
 import { setSetting } from "@dokploy/server/services/abhash/flags";
@@ -209,48 +209,49 @@ describe("vault secrets", () => {
 
 describe("credential encryption", () => {
 	it("encrypts stored credentials and reads them back, both ways", async () => {
-		const [key] = await db
-			.insert(sshKeys)
+		// Upstream always encrypts ssh-key.privateKey; the switch covers the columns it leaves plain.
+		const [row] = await db
+			.insert(registry)
 			.values({
-				name: `key-${suffix}`,
-				privateKey: "-----BEGIN PRIVATE KEY-----\nsandbox\n",
-				publicKey: "ssh-ed25519 AAAA sandbox",
+				registryName: `registry-${suffix}`,
+				username: "sandbox",
+				password: "registry-password-1",
 				organizationId,
 			})
 			.returning();
-		const sshKeyId = key?.sshKeyId as string;
+		const registryId = row?.registryId as string;
 		const raw = async () => {
-			const rows = await db.execute<{ privateKey: string }>(
-				sql`SELECT "privateKey" FROM "ssh-key" WHERE "sshKeyId" = ${sshKeyId}`,
+			const rows = await db.execute<{ password: string }>(
+				sql`SELECT "password" FROM "registry" WHERE "registryId" = ${registryId}`,
 			);
-			return rows[0]?.privateKey ?? "";
+			return rows[0]?.password ?? "";
 		};
 		const viaDrizzle = async () =>
 			(
-				await db.query.sshKeys.findFirst({
-					where: eq(sshKeys.sshKeyId, sshKeyId),
+				await db.query.registry.findFirst({
+					where: eq(registry.registryId, registryId),
 				})
-			)?.privateKey;
+			)?.password;
 
-		expect(await raw()).toContain("BEGIN PRIVATE KEY");
+		expect(await raw()).toBe("registry-password-1");
 
 		await setCredentialEncryptionEnabled(true, ownerId);
 		expect(await raw()).toMatch(/^enc:v1:/);
-		expect(await viaDrizzle()).toContain("BEGIN PRIVATE KEY");
+		expect(await viaDrizzle()).toBe("registry-password-1");
 
 		// A value written while encryption is on is stored encrypted.
 		await db
-			.update(sshKeys)
-			.set({ privateKey: "-----BEGIN PRIVATE KEY-----\nrotated\n" })
-			.where(eq(sshKeys.sshKeyId, sshKeyId));
+			.update(registry)
+			.set({ password: "registry-password-2" })
+			.where(eq(registry.registryId, registryId));
 		expect(await raw()).toMatch(/^enc:v1:/);
-		expect(await viaDrizzle()).toContain("rotated");
+		expect(await viaDrizzle()).toBe("registry-password-2");
 
 		// Turning it off converts back, so the previous image still works.
 		await setCredentialEncryptionEnabled(false, ownerId);
-		expect(await raw()).toContain("BEGIN PRIVATE KEY");
-		expect(await viaDrizzle()).toContain("rotated");
+		expect(await raw()).toBe("registry-password-2");
+		expect(await viaDrizzle()).toBe("registry-password-2");
 
-		await db.delete(sshKeys).where(eq(sshKeys.sshKeyId, sshKeyId));
+		await db.delete(registry).where(eq(registry.registryId, registryId));
 	});
 });
