@@ -30,8 +30,8 @@ export const ClearDeployments = ({ id, type }: Props) => {
 		<AlertDialog>
 			<AlertDialogTrigger asChild>
 				<Button variant="outline" className="w-fit" isLoading={isPending}>
-					Clear deployments
 					<Paintbrush className="size-4" />
+					Clear deployments
 				</Button>
 			</AlertDialogTrigger>
 			<AlertDialogContent>

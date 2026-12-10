@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
+import { FormActions } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import {
@@ -135,21 +136,21 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 	}, [form, onSubmit, isPending]);
 
 	return (
-		<Card className="bg-background px-6 pb-6">
+		<Card>
 			<Form {...form}>
 				<form
 					onSubmit={form.handleSubmit(onSubmit)}
-					className="flex w-full flex-col gap-4"
+					className="flex w-full flex-col gap-6"
 				>
 					<Secrets
 						name="env"
-						title="Environment Settings"
+						title="Environment variables"
 						description={
 							<span>
-								You can add environment variables to your resource.
+								Available to the application at runtime.
 								{hasChanges && (
-									<span className="text-yellow-500 ml-2">
-										(You have unsaved changes)
+									<span className="ml-2 font-medium text-foreground">
+										Unsaved changes
 									</span>
 								)}
 							</span>
@@ -162,20 +163,18 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 					{data?.buildType === "dockerfile" && (
 						<Secrets
 							name="buildArgs"
-							title="Build-time Arguments"
+							title="Build-time arguments"
 							description={
 								<span>
-									Arguments are available only at build-time. See
-									documentation&nbsp;
+									Only available while the image builds.{" "}
 									<a
 										className="text-primary"
 										href="https://docs.docker.com/build/building/variables/"
 										target="_blank"
 										rel="noopener noreferrer"
 									>
-										here
+										Docker docs
 									</a>
-									.
 								</span>
 							}
 							placeholder="NPM_TOKEN=xyz"
@@ -185,20 +184,18 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 					{data?.buildType === "dockerfile" && (
 						<Secrets
 							name="buildSecrets"
-							title="Build-time Secrets"
+							title="Build-time secrets"
 							description={
 								<span>
-									Secrets are specially designed for sensitive information and
-									are only available at build-time. See documentation&nbsp;
+									For sensitive values; only available while the image builds.{" "}
 									<a
 										className="text-primary"
 										href="https://docs.docker.com/build/building/secrets/"
 										target="_blank"
 										rel="noopener noreferrer"
 									>
-										here
+										Docker docs
 									</a>
-									.
 								</span>
 							}
 							placeholder="NPM_TOKEN=xyz"
@@ -210,14 +207,12 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 							control={form.control}
 							name="createEnvFile"
 							render={({ field }) => (
-								<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
+								<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0">
 									<div className="space-y-0.5">
-										<FormLabel>Create Environment File</FormLabel>
+										<FormLabel>Create .env file</FormLabel>
 										<FormDescription>
-											When enabled, an .env file will be created in the same
-											directory as your Dockerfile during the build process.
-											Disable this if you don't want to generate an environment
-											file.
+											Writes an .env file next to the Dockerfile during the
+											build.
 										</FormDescription>
 									</div>
 									<FormControl>
@@ -232,21 +227,20 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 						/>
 					)}
 					{canWrite && (
-						<div className="flex flex-row justify-end gap-2">
-							{hasChanges && (
-								<Button type="button" variant="outline" onClick={handleCancel}>
-									Cancel
-								</Button>
-							)}
+						<FormActions className="pt-0">
 							<Button
 								isLoading={isPending}
-								className="w-fit"
 								type="submit"
 								disabled={!hasChanges}
 							>
 								Save
 							</Button>
-						</div>
+							{hasChanges && (
+								<Button type="button" variant="outline" onClick={handleCancel}>
+									Cancel
+								</Button>
+							)}
+						</FormActions>
 					)}
 				</form>
 			</Form>

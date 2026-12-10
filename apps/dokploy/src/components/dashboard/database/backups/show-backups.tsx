@@ -10,9 +10,11 @@ import {
 } from "~/components/icons/data-tools-icons";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -99,19 +101,19 @@ export const ShowBackups = ({
 		api.backup.remove.useMutation();
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center flex-wrap gap-4 justify-between">
+		<Card>
+			<CardHeader>
 				{!hideHeading && (
-					<div className="flex flex-col gap-1">
+					<>
 						<CardTitle>Backups</CardTitle>
 						<CardDescription>
 							Scheduled copies of this database, sent to your storage.
 						</CardDescription>
-					</div>
+					</>
 				)}
 
 				{postgres && postgres?.backups?.length > 0 && (
-					<div className="flex flex-col lg:flex-row gap-4 w-full lg:w-auto">
+					<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
 						{databaseType !== "web-server" && (
 							<HandleBackup
 								id={id}
@@ -126,70 +128,68 @@ export const ShowBackups = ({
 							backupType={backupType}
 							serverId={"serverId" in postgres ? postgres.serverId : undefined}
 						/>
-					</div>
+					</CardAction>
 				)}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{data?.length === 0 ? (
-					<div className="flex flex-col items-center gap-3 min-h-[35vh] justify-center">
-						<DatabaseBackup className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground text-center">
-							To create a backup it is required to set at least 1 provider.
-							Please, go to{" "}
-							<Link
-								to="/dashboard/backups"
-								search={{ tab: "storage" }}
-								className="text-foreground"
-							>
-								S3 Destinations
-							</Link>{" "}
-							to do so.
-						</span>
-					</div>
+					<EmptyState
+						icon={DatabaseBackup}
+						title="No storage destination"
+						description="Backups need at least one S3 destination to upload to."
+						action={
+							<Button asChild size="sm" variant="outline">
+								<Link to="/dashboard/backups" search={{ tab: "storage" }}>
+									Open S3 destinations
+								</Link>
+							</Button>
+						}
+					/>
 				) : (
 					<div className="flex flex-col gap-4 w-full">
 						{postgres?.backups.length === 0 ? (
-							<div className="flex w-full flex-col items-center justify-center gap-3 pt-10">
-								<DatabaseBackup className="size-8 text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									No backups configured
-								</span>
-								<div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
-									<HandleBackup
-										id={id}
-										databaseType={databaseType}
-										backupType={backupType}
-										refetch={refetch}
-									/>
-									<RestoreBackup
-										id={id}
-										databaseType={databaseType}
-										backupType={backupType}
-										serverId={
-											"serverId" in postgres ? postgres.serverId : undefined
-										}
-									/>
-								</div>
-							</div>
+							<EmptyState
+								icon={DatabaseBackup}
+								title="No backups yet"
+								description="Schedule a backup, or restore one from a destination."
+								action={
+									<>
+										<HandleBackup
+											id={id}
+											databaseType={databaseType}
+											backupType={backupType}
+											refetch={refetch}
+										/>
+										<RestoreBackup
+											id={id}
+											databaseType={databaseType}
+											backupType={backupType}
+											serverId={
+												"serverId" in postgres ? postgres.serverId : undefined
+											}
+										/>
+									</>
+								}
+							/>
 						) : (
-							<div className="flex flex-col pt-2 gap-4">
+							<div className="flex flex-col gap-4">
 								{backupType === "compose" && (
-									<AlertBlock title="Compose Backups">
+									<AlertBlock title="Compose backups" className="max-w-3xl">
 										Make sure the compose is running before creating a backup.
 									</AlertBlock>
 								)}
-								<div className="flex flex-col gap-6">
+								<div className="flex flex-col divide-y divide-border/70">
 									{postgres?.backups.map((backup) => {
 										const serverId =
 											"serverId" in postgres ? postgres.serverId : undefined;
 
 										return (
 											<div key={backup.backupId}>
-												<div className="flex w-full flex-col md:flex-row md:items-start justify-between gap-4 rounded-lg p-4 hover:bg-muted/50 transition-colors bg-muted/40">
-													<div className="flex flex-col w-full gap-4">
+												<div className="flex w-full flex-col justify-between gap-4 py-4 md:flex-row md:items-start">
+													<div className="flex w-full flex-col gap-3">
 														<div className="flex items-center gap-3">
 															{backup.backupType === "compose" && (
-																<div className="flex items-center justify-center size-10 rounded-lg">
+																<div className="flex size-8 items-center justify-center rounded-md">
 																	{backup.databaseType === "postgres" && (
 																		<PostgresqlIcon className="size-7" />
 																	)}
@@ -231,59 +231,59 @@ export const ShowBackups = ({
 															</div>
 														</div>
 
-														<div className="flex flex-wrap gap-x-8 gap-y-2">
-															<div className="min-w-[200px]">
-																<span className="text-sm font-medium text-muted-foreground">
+														<div className="grid grid-cols-2 gap-x-8 gap-y-2 sm:grid-cols-3 xl:grid-cols-6">
+															<div className="min-w-0">
+																<span className="text-xs text-muted-foreground">
 																	Destination
 																</span>
-																<p className="font-medium text-sm mt-0.5">
+																<p className="mt-0.5 truncate text-[13px]">
 																	{backup.destination.name}
 																</p>
 															</div>
 
-															<div className="min-w-[150px]">
-																<span className="text-sm font-medium text-muted-foreground">
+															<div className="min-w-0">
+																<span className="text-xs text-muted-foreground">
 																	Database
 																</span>
-																<p className="font-medium text-sm mt-0.5">
+																<p className="mt-0.5 truncate text-[13px]">
 																	{backup.database}
 																</p>
 															</div>
 
-															<div className="min-w-[120px]">
-																<span className="text-sm font-medium text-muted-foreground">
+															<div className="min-w-0">
+																<span className="text-xs text-muted-foreground">
 																	Schedule
 																</span>
-																<p className="font-medium text-sm mt-0.5">
+																<p className="mt-0.5 truncate text-[13px]">
 																	{backup.schedule}
 																</p>
 															</div>
 
-															<div className="min-w-[150px]">
-																<span className="text-sm font-medium text-muted-foreground">
-																	Prefix Storage
+															<div className="min-w-0">
+																<span className="text-xs text-muted-foreground">
+																	Storage prefix
 																</span>
-																<p className="font-medium text-sm mt-0.5">
+																<p className="mt-0.5 truncate text-[13px]">
 																	{backup.prefix}
 																</p>
 															</div>
 
 															{backup.customName && (
-																<div className="min-w-[150px]">
-																	<span className="text-sm font-medium text-muted-foreground">
-																		Custom Name
+																<div className="min-w-0">
+																	<span className="text-xs text-muted-foreground">
+																		Custom name
 																	</span>
-																	<p className="font-medium text-sm mt-0.5">
+																	<p className="mt-0.5 truncate text-[13px]">
 																		{backup.customName}
 																	</p>
 																</div>
 															)}
 
-															<div className="min-w-[100px]">
-																<span className="text-sm font-medium text-muted-foreground">
-																	Keep Latest
+															<div className="min-w-0">
+																<span className="text-xs text-muted-foreground">
+																	Keep latest
 																</span>
-																<p className="font-medium text-sm mt-0.5">
+																<p className="mt-0.5 truncate text-[13px]">
 																	{backup.keepLatestCount || "All"}
 																</p>
 															</div>
@@ -306,8 +306,9 @@ export const ShowBackups = ({
 																variant="ghost"
 																size="icon"
 																className="size-8"
+																aria-label="Run history"
 															>
-																<ClipboardList className="size-4  transition-colors " />
+																<ClipboardList className="size-4" />
 															</Button>
 														</ShowDeploymentsModal>
 														<TooltipProvider delayDuration={0}>
@@ -318,6 +319,7 @@ export const ShowBackups = ({
 																		variant="ghost"
 																		size="icon"
 																		className="size-8"
+																		aria-label="Run backup now"
 																		isLoading={
 																			isManualBackup &&
 																			activeManualBackup === backup.backupId
@@ -328,9 +330,7 @@ export const ShowBackups = ({
 																				backupId: backup.backupId as string,
 																			})
 																				.then(async () => {
-																					toast.success(
-																						"Manual Backup Successful",
-																					);
+																					toast.success("Backup finished");
 																				})
 																				.catch(() => {
 																					toast.error(
@@ -343,9 +343,7 @@ export const ShowBackups = ({
 																		<Play className="size-4 " />
 																	</Button>
 																</TooltipTrigger>
-																<TooltipContent>
-																	Run Manual Backup
-																</TooltipContent>
+																<TooltipContent>Run backup now</TooltipContent>
 															</Tooltip>
 														</TooltipProvider>
 
@@ -357,7 +355,7 @@ export const ShowBackups = ({
 															refetch={refetch}
 														/>
 														<DialogAction
-															title="Delete Backup"
+															title="Delete backup"
 															description="Are you sure you want to delete this backup?"
 															type="destructive"
 															onClick={async () => {
@@ -378,10 +376,11 @@ export const ShowBackups = ({
 															<Button
 																variant="ghost"
 																size="icon"
-																className="group hover:bg-red-500/10 size-8"
+																className="size-8 hover:text-destructive"
+																aria-label="Delete backup"
 																isLoading={isRemoving}
 															>
-																<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+																<Trash2 className="size-4" />
 															</Button>
 														</DialogAction>
 													</div>

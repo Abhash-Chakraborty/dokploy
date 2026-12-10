@@ -92,31 +92,29 @@ export const AddCommandCompose = ({ composeId }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between">
-				<div>
-					<CardTitle className="flex items-center gap-2 text-xl">
-						Run Command
-						<InfoTooltip
-							variant="warning"
-							content={
-								<span>
-									Changing the default command can break deploys, logs and
-									monitoring. It starts with <code>docker</code>.
-								</span>
-							}
-						/>
-					</CardTitle>
-					<CardDescription>
-						Override a custom command to the compose file
-					</CardDescription>
-				</div>
+		<Card>
+			<CardHeader>
+				<CardTitle className="flex items-center gap-2">
+					Run command
+					<InfoTooltip
+						variant="warning"
+						content={
+							<span>
+								Changing the default command can break deploys, logs and
+								monitoring. It starts with <code>docker</code>.
+							</span>
+						}
+					/>
+				</CardTitle>
+				<CardDescription>
+					Override the command used to start the compose file.
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
+						className="grid w-full max-w-3xl gap-4"
 					>
 						<div className="flex flex-col gap-4">
 							{data?.composeType === "docker-compose" && (
@@ -124,7 +122,7 @@ export const AddCommandCompose = ({ composeId }: Props) => {
 									control={form.control}
 									name="pullImages"
 									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
+										<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
 												<FormLabel>Pull latest images on deploy</FormLabel>
 												<FormDescription>
@@ -153,15 +151,13 @@ export const AddCommandCompose = ({ composeId }: Props) => {
 											<Input placeholder="Custom command" {...field} />
 										</FormControl>
 
-										<FormDescription>
-											Default Command ({defaultCommand})
-										</FormDescription>
+										<FormDescription>Default: {defaultCommand}</FormDescription>
 										<FormMessage />
 									</FormItem>
 								)}
 							/>
 						</div>
-						<div className="flex justify-end">
+						<div className="flex flex-wrap items-center gap-2 pt-2">
 							<Button isLoading={isPending} type="submit" className="w-fit">
 								Save
 							</Button>

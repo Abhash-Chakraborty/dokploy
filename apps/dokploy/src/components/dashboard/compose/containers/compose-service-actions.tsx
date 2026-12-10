@@ -66,7 +66,7 @@ export const ComposeServiceActions = ({
 	};
 
 	return (
-		<div className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 bg-muted/40">
+		<div className="flex flex-wrap items-center gap-2">
 			<Select value={service} onValueChange={setService}>
 				<SelectTrigger size="sm" className="w-56" aria-label="Service">
 					<SelectValue placeholder="Pick a service" />
@@ -120,7 +120,7 @@ export const ComposeServiceActions = ({
 				</Button>
 				<Input
 					aria-label="Replicas"
-					className="h-9 w-14 rounded-none border-x-0 text-center tabular-nums"
+					className="h-8 w-14 rounded-none border-x-0 text-center tabular-nums"
 					value={replicas}
 					inputMode="numeric"
 					onChange={(event) => {

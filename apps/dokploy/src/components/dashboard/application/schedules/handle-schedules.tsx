@@ -323,17 +323,13 @@ export const HandleSchedules = ({ id, scheduleId, scheduleType }: Props) => {
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
 				{scheduleId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10"
-					>
-						<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
+					<Button variant="ghost" size="icon" aria-label="Edit schedule">
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
 					<Button>
-						<PlusCircle className="w-4 h-4 mr-2" />
-						Add Schedule
+						<PlusCircle className="w-4 h-4" />
+						Add schedule
 					</Button>
 				)}
 			</DialogTrigger>

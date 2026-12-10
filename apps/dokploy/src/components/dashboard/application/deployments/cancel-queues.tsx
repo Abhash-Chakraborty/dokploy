@@ -34,8 +34,8 @@ export const CancelQueues = ({ id, type }: Props) => {
 		<AlertDialog>
 			<AlertDialogTrigger asChild>
 				<Button variant="destructive" className="w-fit" isLoading={isPending}>
-					Cancel Queues
 					<Ban className="size-4" />
+					Cancel queues
 				</Button>
 			</AlertDialogTrigger>
 			<AlertDialogContent>

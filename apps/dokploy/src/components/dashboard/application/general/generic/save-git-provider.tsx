@@ -106,7 +106,7 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 	return (
 		<Form {...form}>
 			<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-				<div className="grid grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+				<div className="grid max-w-[960px] grid-cols-2 items-start gap-4 lg:grid-cols-4">
 					<FormField
 						control={form.control}
 						name="repositoryURL"
@@ -122,7 +122,7 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 											className="flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"
 										>
 											<GitIcon className="h-4 w-4" />
-											<span>View Repository</span>
+											<span>View repository</span>
 										</a>
 									)}
 								</div>
@@ -202,7 +202,7 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 						name="buildPath"
 						render={({ field }) => (
 							<FormItem className="col-span-2">
-								<FormLabel>Build Path</FormLabel>
+								<FormLabel>Build path</FormLabel>
 								<FormControl>
 									<Input placeholder="/" {...field} />
 								</FormControl>
@@ -216,7 +216,7 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 						render={({ field }) => (
 							<FormItem className="col-span-2 lg:col-span-4">
 								<div className="flex items-center gap-2">
-									<FormLabel>Watch Paths</FormLabel>
+									<FormLabel>Watch paths</FormLabel>
 									<InfoTooltip
 										content={
 											<>
@@ -298,13 +298,13 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 										onCheckedChange={field.onChange}
 									/>
 								</FormControl>
-								<FormLabel>Enable Submodules</FormLabel>
+								<FormLabel>Enable submodules</FormLabel>
 							</FormItem>
 						)}
 					/>
 				</div>
 
-				<div className="flex flex-row justify-end">
+				<div className="flex flex-wrap items-center gap-2 pt-2">
 					<Button type="submit" className="w-fit" isLoading={isPending}>
 						Save
 					</Button>

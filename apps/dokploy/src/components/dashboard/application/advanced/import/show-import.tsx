@@ -145,20 +145,22 @@ export const ShowImport = ({ composeId }: Props) => {
 
 	return (
 		<>
-			<Card className="bg-background">
+			<Card>
 				<CardHeader>
-					<CardTitle className="text-xl">Import</CardTitle>
-					<CardDescription>Import your Template configuration</CardDescription>
+					<CardTitle>Import</CardTitle>
+					<CardDescription>
+						Import a template configuration into this service.
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4">
-					<AlertBlock type="warning">
-						Warning: Importing a template will remove all existing environment
-						variables, mounts, and domains from this service.
+					<AlertBlock type="warning" className="max-w-3xl">
+						Importing a template removes this service's environment variables,
+						mounts and domains.
 					</AlertBlock>
 					<Form {...form}>
 						<form
 							onSubmit={form.handleSubmit(onSubmit)}
-							className="grid w-full gap-4"
+							className="grid w-full max-w-3xl gap-4"
 						>
 							<FormField
 								control={form.control}
@@ -177,10 +179,9 @@ export const ShowImport = ({ composeId }: Props) => {
 									</FormItem>
 								)}
 							/>
-							<div className="flex justify-end gap-2">
+							<div className="flex flex-wrap items-center gap-2">
 								<Button
 									type="button"
-									className="w-fit"
 									variant="outline"
 									isLoading={isLoadingTemplate}
 									onClick={handleLoadTemplate}
@@ -191,14 +192,12 @@ export const ShowImport = ({ composeId }: Props) => {
 							<Dialog open={showModal} onOpenChange={setShowModal}>
 								<DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col">
 									<DialogHeader>
-										<DialogTitle className="text-2xl font-bold">
-											Template Information
-										</DialogTitle>
+										<DialogTitle>Template information</DialogTitle>
 										<DialogDescription className="space-y-2">
 											<p>Review the template information before importing</p>
 											<AlertBlock type="warning">
-												Warning: This will remove all existing environment
-												variables, mounts, and domains from this service.
+												This removes this service's environment variables,
+												mounts and domains.
 											</AlertBlock>
 										</DialogDescription>
 									</DialogHeader>
@@ -206,10 +205,8 @@ export const ShowImport = ({ composeId }: Props) => {
 									<div className="flex flex-col gap-6 flex-1 min-h-0 overflow-y-auto pr-1">
 										<div className="space-y-4">
 											<div className="flex items-center gap-2">
-												<Code2 className="h-5 w-5 text-primary" />
-												<h3 className="text-lg font-semibold">
-													Docker Compose
-												</h3>
+												<Code2 className="size-4 text-muted-foreground" />
+												<h3 className="text-sm font-medium">Docker Compose</h3>
 											</div>
 											<div className="max-h-[45vh] overflow-auto rounded-md bg-muted/40">
 												<CodeEditor
@@ -227,8 +224,8 @@ export const ShowImport = ({ composeId }: Props) => {
 											templateInfo.template.domains.length > 0 && (
 												<div className="space-y-4">
 													<div className="flex items-center gap-2">
-														<Globe2 className="h-5 w-5 text-primary" />
-														<h3 className="text-lg font-semibold">Domains</h3>
+														<Globe2 className="size-4 text-muted-foreground" />
+														<h3 className="text-sm font-medium">Domains</h3>
 													</div>
 													<div className="grid grid-cols-1 gap-3">
 														{templateInfo.template.domains.map(
@@ -260,9 +257,9 @@ export const ShowImport = ({ composeId }: Props) => {
 											templateInfo.template.envs.length > 0 && (
 												<div className="space-y-4">
 													<div className="flex items-center gap-2">
-														<Code2 className="h-5 w-5 text-primary" />
-														<h3 className="text-lg font-semibold">
-															Environment Variables
+														<Code2 className="size-4 text-muted-foreground" />
+														<h3 className="text-sm font-medium">
+															Environment variables
 														</h3>
 													</div>
 													<div className="grid grid-cols-1 gap-2">
@@ -282,8 +279,8 @@ export const ShowImport = ({ composeId }: Props) => {
 											templateInfo.template.mounts.length > 0 && (
 												<div className="space-y-4">
 													<div className="flex items-center gap-2">
-														<HardDrive className="h-5 w-5 text-primary" />
-														<h3 className="text-lg font-semibold">Mounts</h3>
+														<HardDrive className="size-4 text-muted-foreground" />
+														<h3 className="text-sm font-medium">Mounts</h3>
 													</div>
 													<div className="grid grid-cols-1 gap-2">
 														{templateInfo.template.mounts.map(

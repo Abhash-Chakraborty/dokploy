@@ -12,7 +12,13 @@ import {
 	AlertDialogTrigger,
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -54,31 +60,28 @@ export const RebuildDatabase = ({ id, type }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background border-destructive/50">
+		<Card>
 			<CardHeader>
-				<CardTitle className="text-xl flex items-center gap-2">
-					<AlertTriangle className="h-5 w-5 text-destructive" />
-					Danger Zone
+				<CardTitle className="flex items-center gap-2 text-destructive">
+					<AlertTriangle className="size-4" />
+					Danger zone
 				</CardTitle>
+				<CardDescription>
+					Rebuild the database: resets it to its initial state and removes all
+					data, tables and configuration.
+				</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<div className="flex flex-col gap-4">
-					<div className="flex flex-col gap-2">
-						<h3 className="text-base font-semibold">Rebuild Database</h3>
-						<p className="text-sm text-muted-foreground">
-							This action will completely reset your database to its initial
-							state. All data, tables, and configurations will be removed.
-						</p>
-					</div>
 					<AlertDialog>
 						<AlertDialogTrigger asChild>
 							<Button
 								isLoading={isPending}
 								variant="outline"
-								className="w-full border-destructive/50 hover:bg-destructive/10 hover:text-destructive text-destructive"
+								className="w-fit text-destructive hover:text-destructive"
 							>
-								<DatabaseIcon className="mr-2 h-4 w-4" />
-								Rebuild Database
+								<DatabaseIcon className="h-4 w-4" />
+								Rebuild database
 							</Button>
 						</AlertDialogTrigger>
 						<AlertDialogContent>

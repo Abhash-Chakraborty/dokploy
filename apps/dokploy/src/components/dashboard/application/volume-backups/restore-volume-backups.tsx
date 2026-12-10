@@ -159,16 +159,16 @@ export const RestoreVolumeBackups = ({
 			<DialogTrigger asChild>
 				{trigger ?? (
 					<Button variant="outline">
-						<RotateCcw className="mr-2 size-4" />
-						Restore Volume Backup
+						<RotateCcw className="size-4" />
+						Restore volume backup
 					</Button>
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle className="flex items-center">
-						<RotateCcw className="mr-2 size-4" />
-						Restore Volume Backup
+						<RotateCcw className="size-4" />
+						Restore volume backup
 					</DialogTitle>
 					<DialogDescription>
 						Select a destination and search for volume backup files

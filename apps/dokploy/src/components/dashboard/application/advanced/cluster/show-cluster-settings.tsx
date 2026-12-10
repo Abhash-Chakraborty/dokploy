@@ -7,9 +7,11 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { EmptyState } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -148,24 +150,24 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between">
-				<div>
-					<CardTitle className="flex items-center gap-2 text-xl">
-						Cluster Settings
-						<InfoTooltip content="Redeploy after changing the cluster settings to apply them." />
-					</CardTitle>
-					<CardDescription>
-						Modify swarm settings for the service.
-					</CardDescription>
-				</div>
-				<AddSwarmSettings id={id} type={type} />
+		<Card>
+			<CardHeader>
+				<CardTitle className="flex items-center gap-2">
+					Cluster settings
+					<InfoTooltip content="Redeploy after changing the cluster settings to apply them." />
+				</CardTitle>
+				<CardDescription>
+					Swarm settings for this service: replicas, placement and registry.
+				</CardDescription>
+				<CardAction>
+					<AddSwarmSettings id={id} type={type} />
+				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
+						className="grid w-full max-w-3xl gap-4"
 					>
 						<div className="flex flex-col gap-4">
 							<FormField
@@ -191,7 +193,7 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 									</FormItem>
 								)}
 							/>
-							<div className="flex flex-wrap items-end gap-4 rounded-lg px-4 py-3 bg-muted/40">
+							<div className="flex flex-wrap items-end gap-4">
 								<FormField
 									control={form.control}
 									name="spread"
@@ -263,23 +265,21 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 						{type === "application" && (
 							<>
 								{registries && registries?.length === 0 ? (
-									<div className="pt-10">
-										<div className="flex flex-col items-center gap-3">
-											<Server className="size-8 text-muted-foreground" />
-											<span className="text-base text-muted-foreground">
-												To use a cluster feature, you need to configure at least
-												a registry first. Please, go to{" "}
+									<EmptyState
+										icon={Server}
+										title="No registry configured"
+										description="Cluster features need a registry to push the image to."
+										action={
+											<Button asChild size="sm" variant="outline">
 												<Link
 													to="/dashboard/docker"
 													search={{ tab: "swarm", subtab: "nodes" }}
-													className="text-foreground"
 												>
-													Settings
-												</Link>{" "}
-												to do so.
-											</span>
-										</div>
-									</div>
+													Open Docker settings
+												</Link>
+											</Button>
+										}
+									/>
 								) : (
 									<>
 										<FormField
@@ -320,7 +320,7 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 							</>
 						)}
 
-						<div className="flex justify-end">
+						<div className="flex flex-wrap items-center gap-2 pt-2">
 							<Button isLoading={isPending} type="submit" className="w-fit">
 								Save
 							</Button>

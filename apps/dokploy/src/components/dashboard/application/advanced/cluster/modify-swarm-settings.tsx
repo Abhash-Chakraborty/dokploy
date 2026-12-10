@@ -145,20 +145,20 @@ export const AddSwarmSettings = ({ id, type }: Props) => {
 			<DialogTrigger asChild>
 				<Button variant="secondary" className="cursor-pointer w-fit">
 					<Settings className="size-4 text-muted-foreground" />
-					Swarm Settings
+					Swarm settings
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-6xl max-h-[85vh]">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Swarm Settings
+						Swarm settings
 						<InfoTooltip
 							variant="warning"
 							content="Some settings, placement constraints in particular, can leave logs, monitoring and backups unable to find the service."
 						/>
 					</DialogTitle>
 					<DialogDescription>
-						Configure swarm settings for your service.
+						Docker Swarm options for this service.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="flex gap-4 h-[60vh] py-4">

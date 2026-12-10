@@ -29,13 +29,13 @@ export const KillBuild = ({ id, type }: Props) => {
 		<AlertDialog>
 			<AlertDialogTrigger asChild>
 				<Button variant="outline" className="w-fit" isLoading={isPending}>
-					Kill Build
 					<Scissors className="size-4" />
+					Kill build
 				</Button>
 			</AlertDialogTrigger>
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Are you sure to kill the build?</AlertDialogTitle>
+					<AlertDialogTitle>Kill the running build?</AlertDialogTitle>
 					<AlertDialogDescription>
 						This will kill the build process
 					</AlertDialogDescription>

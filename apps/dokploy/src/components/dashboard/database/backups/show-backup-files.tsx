@@ -63,12 +63,17 @@ export const ShowBackupFiles = ({ backupId }: Props) => {
 				<Tooltip>
 					<TooltipTrigger asChild>
 						<DialogTrigger asChild>
-							<Button variant="ghost" size="icon" className="size-8">
+							<Button
+								variant="ghost"
+								size="icon"
+								className="size-8"
+								aria-label="Backup files"
+							>
 								<FolderOpen className="size-4" />
 							</Button>
 						</DialogTrigger>
 					</TooltipTrigger>
-					<TooltipContent>Backup Files</TooltipContent>
+					<TooltipContent>Backup files</TooltipContent>
 				</Tooltip>
 			</TooltipProvider>
 

@@ -11,6 +11,7 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "~/components/ui/alert-dialog";
+import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -25,15 +26,21 @@ export const RefreshToken = ({ id, type }: Props) => {
 	const utils = api.useUtils();
 	return (
 		<AlertDialog>
-			<AlertDialogTrigger>
-				<RefreshCcw className="h-4 w-4 cursor-pointer text-muted-foreground" />
+			<AlertDialogTrigger asChild>
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					aria-label="Regenerate webhook URL"
+				>
+					<RefreshCcw />
+				</Button>
 			</AlertDialogTrigger>
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+					<AlertDialogTitle>Regenerate the webhook URL?</AlertDialogTitle>
 					<AlertDialogDescription>
-						This action cannot be undone. This will change the refresh token and
-						other tokens will be invalidated.
+						The current URL stops working. Update it wherever it is used. This
+						can't be undone.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

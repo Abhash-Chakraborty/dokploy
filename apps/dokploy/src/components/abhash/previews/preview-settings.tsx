@@ -91,13 +91,13 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 	};
 
 	const row =
-		"flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border/60 py-3 last:border-b-0";
+		"flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border/60 py-3 last:border-b-0";
 	const off = !data.enabled;
 
 	return (
 		<Card id="preview-settings" className="scroll-mt-4">
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2 text-xl">
+				<CardTitle className="flex items-center gap-2">
 					Previews
 					<span
 						aria-live="polite"

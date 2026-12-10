@@ -12,7 +12,13 @@ import { ShowBuildChooseForm } from "~/components/dashboard/application/build/sh
 import { ShowProviderForm } from "~/components/dashboard/application/general/generic/show";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
 import { Switch } from "~/components/ui/switch";
 import {
 	Tooltip,
@@ -53,15 +59,18 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 
 	return (
 		<>
-			<Card className="bg-background">
+			<Card>
 				<CardHeader>
-					<CardTitle className="text-xl">Deploy Settings</CardTitle>
+					<CardTitle>Deploy</CardTitle>
+					<CardDescription>
+						Build and run this application, or open a shell in its container.
+					</CardDescription>
 				</CardHeader>
-				<CardContent className="grid grid-cols-2 lg:flex lg:flex-row lg:flex-wrap gap-4">
+				<CardContent className="flex flex-wrap items-center gap-2">
 					<TooltipProvider delayDuration={0} disableHoverableContent={false}>
 						{canDeploy && (
 							<DialogAction
-								title="Deploy Application"
+								title="Deploy application"
 								description="Are you sure you want to deploy this application?"
 								type="default"
 								onClick={async () => {
@@ -89,28 +98,26 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 								<Button
 									variant="default"
 									isLoading={data?.applicationStatus === "running"}
-									className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
 								>
 									<Tooltip>
 										<TooltipTrigger asChild>
-											<div className="flex items-center">
-												<Rocket className="size-4 mr-1" />
+											<div className="flex items-center gap-1.5">
+												<Rocket className="size-4" />
 												Deploy
 											</div>
 										</TooltipTrigger>
-											<TooltipContent sideOffset={5} className="z-60">
-												<p>
-													Downloads the source code and performs a complete
-													build
-												</p>
-											</TooltipContent>
+										<TooltipContent sideOffset={5} className="z-60">
+											<p>
+												Downloads the source code and performs a complete build
+											</p>
+										</TooltipContent>
 									</Tooltip>
 								</Button>
 							</DialogAction>
 						)}
 						{canDeploy && (
 							<DialogAction
-								title="Reload Application"
+								title="Reload application"
 								description="Are you sure you want to reload this application?"
 								type="default"
 								onClick={async () => {
@@ -127,28 +134,24 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 										});
 								}}
 							>
-								<Button
-									variant="secondary"
-									isLoading={isReloading}
-									className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
-								>
+								<Button variant="secondary" isLoading={isReloading}>
 									<Tooltip>
 										<TooltipTrigger asChild>
-											<div className="flex items-center">
-												<RefreshCcw className="size-4 mr-1" />
+											<div className="flex items-center gap-1.5">
+												<RefreshCcw className="size-4" />
 												Reload
 											</div>
 										</TooltipTrigger>
-											<TooltipContent sideOffset={5} className="z-60">
-												<p>Reload the application without rebuilding it</p>
-											</TooltipContent>
+										<TooltipContent sideOffset={5} className="z-60">
+											<p>Reload the application without rebuilding it</p>
+										</TooltipContent>
 									</Tooltip>
 								</Button>
 							</DialogAction>
 						)}
 						{canDeploy && (
 							<DialogAction
-								title="Rebuild Application"
+								title="Rebuild application"
 								description="Are you sure you want to rebuild this application?"
 								type="default"
 								onClick={async () => {
@@ -167,21 +170,20 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 								<Button
 									variant="secondary"
 									isLoading={data?.applicationStatus === "running"}
-									className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
 								>
 									<Tooltip>
 										<TooltipTrigger asChild>
-											<div className="flex items-center">
-												<Hammer className="size-4 mr-1" />
+											<div className="flex items-center gap-1.5">
+												<Hammer className="size-4" />
 												Rebuild
 											</div>
 										</TooltipTrigger>
-											<TooltipContent sideOffset={5} className="z-60">
-												<p>
-													Only rebuilds the application without downloading new
-													code
-												</p>
-											</TooltipContent>
+										<TooltipContent sideOffset={5} className="z-60">
+											<p>
+												Only rebuilds the application without downloading new
+												code
+											</p>
+										</TooltipContent>
 									</Tooltip>
 								</Button>
 							</DialogAction>
@@ -189,7 +191,7 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 
 						{canDeploy && data?.applicationStatus === "idle" ? (
 							<DialogAction
-								title="Start Application"
+								title="Start application"
 								description="Are you sure you want to start this application?"
 								type="default"
 								onClick={async () => {
@@ -205,30 +207,26 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 										});
 								}}
 							>
-								<Button
-									variant="secondary"
-									isLoading={isStarting}
-									className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
-								>
+								<Button variant="secondary" isLoading={isStarting}>
 									<Tooltip>
 										<TooltipTrigger asChild>
-											<div className="flex items-center">
-												<CheckCircle2 className="size-4 mr-1" />
+											<div className="flex items-center gap-1.5">
+												<CheckCircle2 className="size-4" />
 												Start
 											</div>
 										</TooltipTrigger>
-											<TooltipContent sideOffset={5} className="z-60">
-												<p>
-													Start the application (requires a previous successful
-													build)
-												</p>
-											</TooltipContent>
+										<TooltipContent sideOffset={5} className="z-60">
+											<p>
+												Start the application (requires a previous successful
+												build)
+											</p>
+										</TooltipContent>
 									</Tooltip>
 								</Button>
 							</DialogAction>
 						) : canDeploy ? (
 							<DialogAction
-								title="Stop Application"
+								title="Stop application"
 								description="Are you sure you want to stop this application?"
 								onClick={async () => {
 									await stop({
@@ -243,21 +241,17 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 										});
 								}}
 							>
-								<Button
-									variant="danger"
-									isLoading={isStopping}
-									className="flex items-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-offset-2"
-								>
+								<Button variant="danger" isLoading={isStopping}>
 									<Tooltip>
 										<TooltipTrigger asChild>
-											<div className="flex items-center">
-												<Ban className="size-4 mr-1" />
+											<div className="flex items-center gap-1.5">
+												<Ban className="size-4" />
 												Stop
 											</div>
 										</TooltipTrigger>
-											<TooltipContent sideOffset={5} className="z-60">
-												<p>Stop the currently running application</p>
-											</TooltipContent>
+										<TooltipContent sideOffset={5} className="z-60">
+											<p>Stop the currently running application</p>
+										</TooltipContent>
 									</Tooltip>
 								</Button>
 							</DialogAction>
@@ -268,59 +262,61 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 						serverId={data?.serverId || ""}
 						serviceId={applicationId}
 					>
-						<Button
-							variant="outline"
-							className="flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-offset-2 col-span-2"
-						>
-							<Terminal className="size-4 mr-1" />
-							Open Terminal
+						<Button variant="outline">
+							<Terminal className="size-4" />
+							Open terminal
 						</Button>
 					</DockerTerminalModal>
 					{canUpdateService && (
-						<div className="flex flex-row items-center gap-2 justify-between col-span-2 md:col-span-1 py-3 border-b border-border/60 last:border-b-0">
-							<span className="text-sm font-medium">Autodeploy</span>
-							<Switch
-								aria-label="Toggle autodeploy"
-								checked={data?.autoDeploy || false}
-								onCheckedChange={async (enabled) => {
-									await update({
-										applicationId,
-										autoDeploy: enabled,
-									})
-										.then(async () => {
-											toast.success("Auto Deploy Updated");
-											await refetch();
+						<div className="flex items-center gap-4 sm:ml-2 sm:border-l sm:border-border sm:pl-4">
+							<label
+								htmlFor="autodeploy-switch"
+								className="flex items-center gap-2 text-[13px] font-medium"
+							>
+								<Switch
+									id="autodeploy-switch"
+									aria-label="Toggle autodeploy"
+									checked={data?.autoDeploy || false}
+									onCheckedChange={async (enabled) => {
+										await update({
+											applicationId,
+											autoDeploy: enabled,
 										})
-										.catch(() => {
-											toast.error("Error updating Auto Deploy");
-										});
-								}}
-								className="flex flex-row gap-2 items-center data-[state=checked]:bg-primary"
-							/>
-						</div>
-					)}
-
-					{canUpdateService && (
-						<div className="flex flex-row items-center gap-2 justify-between col-span-2 md:col-span-1 py-3 border-b border-border/60 last:border-b-0">
-							<span className="text-sm font-medium">Clean Cache</span>
-							<Switch
-								aria-label="Toggle clean cache"
-								checked={data?.cleanCache || false}
-								onCheckedChange={async (enabled) => {
-									await update({
-										applicationId,
-										cleanCache: enabled,
-									})
-										.then(async () => {
-											toast.success("Clean Cache Updated");
-											await refetch();
+											.then(async () => {
+												toast.success("Autodeploy updated");
+												await refetch();
+											})
+											.catch(() => {
+												toast.error("Error updating autodeploy");
+											});
+									}}
+								/>
+								Autodeploy
+							</label>
+							<label
+								htmlFor="clean-cache-switch"
+								className="flex items-center gap-2 text-[13px] font-medium"
+							>
+								<Switch
+									id="clean-cache-switch"
+									aria-label="Toggle clean cache"
+									checked={data?.cleanCache || false}
+									onCheckedChange={async (enabled) => {
+										await update({
+											applicationId,
+											cleanCache: enabled,
 										})
-										.catch(() => {
-											toast.error("Error updating Clean Cache");
-										});
-								}}
-								className="flex flex-row gap-2 items-center data-[state=checked]:bg-primary"
-							/>
+											.then(async () => {
+												toast.success("Clean cache updated");
+												await refetch();
+											})
+											.catch(() => {
+												toast.error("Error updating clean cache");
+											});
+									}}
+								/>
+								Clean cache
+							</label>
 						</div>
 					)}
 				</CardContent>

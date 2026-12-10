@@ -324,7 +324,7 @@ export const createColumns = ({
 								size="icon"
 								className="group hover:bg-blue-500/10 h-8 w-8"
 							>
-								<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
+								<PenBoxIcon className="size-3.5" />
 							</Button>
 						</AddDomain>
 					)}
@@ -343,7 +343,7 @@ export const createColumns = ({
 								className="group hover:bg-red-500/10 h-8 w-8"
 								isLoading={isDeleting}
 							>
-								<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+								<Trash2 className="size-4" />
 							</Button>
 						</DialogAction>
 					)}

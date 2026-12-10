@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { FormActions } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -92,21 +93,18 @@ export const AddCommand = ({ applicationId }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between">
-				<div>
-					<CardTitle className="text-xl">Run Command</CardTitle>
-					<CardDescription>
-						Run a custom command in the container after the application
-						initialized
-					</CardDescription>
-				</div>
+		<Card>
+			<CardHeader>
+				<CardTitle>Run command</CardTitle>
+				<CardDescription>
+					Override the command the container runs once it starts.
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
+						className="grid w-full max-w-3xl gap-4"
 					>
 						<div className="flex flex-col gap-4">
 							<FormField
@@ -124,23 +122,11 @@ export const AddCommand = ({ applicationId }: Props) => {
 								)}
 							/>
 
-							<div className="space-y-2">
-								<div className="flex items-center justify-between">
-									<FormLabel>Arguments (Args)</FormLabel>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										onClick={() => append({ value: "" })}
-									>
-										<Plus className="h-4 w-4 mr-1" />
-										Add Argument
-									</Button>
-								</div>
-
+							<div className="flex flex-col gap-2">
+								<FormLabel>Arguments</FormLabel>
 								{fields.length === 0 && (
-									<p className="text-sm text-muted-foreground">
-										No arguments added yet. Click "Add Argument" to add one.
+									<p className="text-[13px] text-muted-foreground">
+										No arguments.
 									</p>
 								)}
 
@@ -162,8 +148,10 @@ export const AddCommand = ({ applicationId }: Props) => {
 													</FormControl>
 													<Button
 														type="button"
-														variant="destructive"
+														variant="ghost"
 														size="icon"
+														className="hover:text-destructive"
+														aria-label="Remove argument"
 														onClick={() => remove(index)}
 													>
 														<Trash2 className="h-4 w-4" />
@@ -174,13 +162,23 @@ export const AddCommand = ({ applicationId }: Props) => {
 										)}
 									/>
 								))}
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className="w-fit"
+									onClick={() => append({ value: "" })}
+								>
+									<Plus className="h-4 w-4" />
+									Add argument
+								</Button>
 							</div>
 						</div>
-						<div className="flex justify-end">
-							<Button isLoading={isPending} type="submit" className="w-fit">
+						<FormActions>
+							<Button isLoading={isPending} type="submit">
 								Save
 							</Button>
-						</div>
+						</FormActions>
 					</form>
 				</Form>
 			</CardContent>

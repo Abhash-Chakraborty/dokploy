@@ -357,21 +357,22 @@ export const HandleBackup = ({
 					<Button
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10 size-8"
+						className="size-8"
+						aria-label="Edit backup"
 					>
-						<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						{backupId ? "Update Backup" : "Create Backup"}
+						{backupId ? "Update backup" : "Create backup"}
 					</Button>
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>
-						{backupId ? "Update Backup" : "Create Backup"}
+						{backupId ? "Update backup" : "Create backup"}
 					</DialogTitle>
 					<DialogDescription>
 						{backupId ? "Update a backup" : "Add a new backup"}

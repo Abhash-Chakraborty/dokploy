@@ -47,17 +47,17 @@ export const ShowConvertedCompose = ({ composeId }: Props) => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button className="max-lg:w-full" variant="outline">
+				<Button variant="outline">
 					<Puzzle className="h-4 w-4" />
-					Preview Compose
+					Preview compose
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-6xl max-h-[85vh] flex flex-col">
 				<DialogHeader>
-					<DialogTitle>Converted Compose</DialogTitle>
+					<DialogTitle>Converted compose file</DialogTitle>
 					<DialogDescription>
-						Preview your docker-compose file with added domains. Note: At least
-						one domain must be specified for this conversion to take effect.
+						Your compose file with the domains added. It only changes once the
+						service has at least one domain.
 					</DialogDescription>
 				</DialogHeader>
 				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
@@ -92,7 +92,8 @@ export const ShowConvertedCompose = ({ composeId }: Props) => {
 										});
 								}}
 							>
-								Refresh <RefreshCw className="ml-2 h-4 w-4" />
+								<RefreshCw className="h-4 w-4" />
+								Refresh
 							</Button>
 						</div>
 

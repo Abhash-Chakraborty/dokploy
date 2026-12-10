@@ -7,9 +7,9 @@ import {
 	GitlabIcon,
 } from "~/components/icons/data-tools-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { KeyValue, KeyValueList } from "~/components/shared/layout";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import type { RouterOutputs } from "~/utils/api";
 
 interface Props {
@@ -77,73 +77,49 @@ export const UnauthorizedGitProvider = ({ service, onDisconnect }: Props) => {
 	const { repo, branch, owner } = getRepositoryInfo();
 
 	return (
-		<div className="space-y-4">
+		<div className="flex max-w-3xl flex-col gap-4">
 			<Alert>
 				<AlertCircle className="h-4 w-4" />
 				<AlertDescription>
-					This application is connected to a {service.sourceType} repository
-					through a git provider that you don't have access to. You can see
-					basic repository information below, but cannot modify the
-					configuration.
+					This service is connected to a {service.sourceType} repository through
+					a Git provider you don't have access to. You can see the repository
+					below but can't change it.
 				</AlertDescription>
 			</Alert>
 
-			<Card className="border-dashed border-2 border-muted-foreground/20 bg-transparent">
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						{getProviderIcon(service.sourceType)}
-						<span className="capitalize text-sm font-medium">
-							{service.sourceType} Repository
-						</span>
-					</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-3">
-					{owner && (
-						<div>
-							<span className="text-sm font-medium text-muted-foreground">
-								Owner:
-							</span>
-							<p className="text-sm">{owner}</p>
-						</div>
-					)}
-					{repo && (
-						<div>
-							<span className="text-sm font-medium text-muted-foreground">
-								Repository:
-							</span>
-							<p className="text-sm">{repo}</p>
-						</div>
-					)}
-					{branch && (
-						<div>
-							<span className="text-sm font-medium text-muted-foreground">
-								Branch:
-							</span>
-							<p className="text-sm">{branch}</p>
-						</div>
-					)}
+			<div className="flex items-center gap-2 text-sm font-medium">
+				{getProviderIcon(service.sourceType)}
+				<span className="capitalize">{service.sourceType} repository</span>
+			</div>
+			<KeyValueList>
+				{owner && <KeyValue label="Owner">{owner}</KeyValue>}
+				{repo && (
+					<KeyValue label="Repository">
+						<span className="truncate">{repo}</span>
+					</KeyValue>
+				)}
+				{branch && <KeyValue label="Branch">{branch}</KeyValue>}
+			</KeyValueList>
 
-					<div className="pt-4 border-t">
-						<DialogAction
-							title="Disconnect Repository"
-							description="Are you sure you want to disconnect this repository?"
-							type="default"
-							onClick={async () => {
-								onDisconnect();
-							}}
-						>
-							<Button variant="secondary" className="w-full">
-								<Unlink className="size-4 mr-2" />
-								Disconnect Repository
-							</Button>
-						</DialogAction>
-						<p className="text-xs text-muted-foreground mt-2">
-							Disconnecting will allow you to configure a new repository with
-							your own git providers.
-						</p>
-					</div>
-				</CardContent>
-			</Card>
+			<div className="flex flex-col gap-2">
+				<DialogAction
+					title="Disconnect repository"
+					description="Are you sure you want to disconnect this repository?"
+					type="default"
+					onClick={async () => {
+						onDisconnect();
+					}}
+				>
+					<Button variant="secondary" className="w-fit">
+						<Unlink className="size-4" />
+						Disconnect repository
+					</Button>
+				</DialogAction>
+				<p className="text-[13px] text-muted-foreground">
+					After disconnecting you can connect a repository through your own Git
+					providers.
+				</p>
+			</div>
 		</div>
 	);
 };

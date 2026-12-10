@@ -12,7 +12,9 @@ import { UpdateLibsql } from "~/components/dashboard/libsql/update-libsql";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { LibsqlIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
+import { EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
+import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
@@ -132,26 +134,16 @@ function Libsql() {
 					/>
 					<div className="pt-2">
 						{data?.server?.serverStatus === "inactive" ? (
-							<div className="flex h-[55vh] py-10">
-								<div className="max-w-3xl mx-auto flex flex-col items-center justify-center self-center gap-3">
-									<ServerOff className="size-10 text-muted-foreground self-center" />
-									<span className="text-center text-base text-muted-foreground">
-										This service is hosted on the server {data.server.name}, but
-										this server has been disabled because your current plan
-										doesn't include enough servers. Please purchase more servers
-										to regain access to this application.
-									</span>
-									<span className="text-center text-base text-muted-foreground">
-										Go to{" "}
-										<Link
-											to="/dashboard/settings/billing"
-											className="text-primary"
-										>
-											Billing
-										</Link>
-									</span>
-								</div>
-							</div>
+							<EmptyState
+								icon={ServerOff}
+								title={`The server ${data.server.name} is disabled`}
+								description="Your current plan doesn't include enough servers. Add servers to your plan to manage this service again."
+								action={
+									<Button asChild size="sm" variant="outline">
+										<Link to="/dashboard/settings/billing">Open billing</Link>
+									</Button>
+								}
+							/>
 						) : (
 							<Tabs
 								value={tab}
@@ -188,7 +180,7 @@ function Libsql() {
 									</TabsContent>
 									<TabsContent value="monitoring">
 										<div className="pt-2.5">
-											<div className="flex flex-col gap-4 rounded-lg p-6 bg-muted/40">
+											<div className="flex flex-col gap-4">
 												{data?.serverId && isCloud ? (
 													<ContainerPaidMonitoring
 														appName={data?.appName || ""}

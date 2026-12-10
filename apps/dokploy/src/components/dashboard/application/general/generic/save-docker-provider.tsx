@@ -79,7 +79,7 @@ export const SaveDockerProvider = ({ applicationId }: Props) => {
 				onSubmit={form.handleSubmit(onSubmit)}
 				className="flex flex-col gap-4"
 			>
-				<div className="grid md:grid-cols-2 gap-4 ">
+				<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
 					<div className="space-y-4">
 						<FormField
 							control={form.control}
@@ -87,7 +87,7 @@ export const SaveDockerProvider = ({ applicationId }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<div className="space-y-0.5">
-										<FormLabel>Docker Image</FormLabel>
+										<FormLabel>Docker image</FormLabel>
 										<FormDescription>
 											Include the registry unless it's a Docker Hub image.
 										</FormDescription>
@@ -162,13 +162,13 @@ export const SaveDockerProvider = ({ applicationId }: Props) => {
 					</div>
 				</div>
 
-				<div className="flex flex-row justify-end">
+				<div className="flex flex-wrap items-center gap-2 pt-2">
 					<Button
 						type="submit"
 						className="w-fit"
 						isLoading={form.formState.isSubmitting}
 					>
-						Save{" "}
+						Save
 					</Button>
 				</div>
 			</form>

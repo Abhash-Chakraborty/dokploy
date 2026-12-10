@@ -240,7 +240,7 @@ export const RollbackConfigForm = ({ id, type }: RollbackConfigFormProps) => {
 					)}
 				/>
 
-				<div className="flex justify-end gap-2">
+				<div className="flex flex-wrap items-center gap-2 pt-2">
 					<Button
 						type="button"
 						variant="outline"

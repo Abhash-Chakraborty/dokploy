@@ -197,9 +197,9 @@ export const ShowResources = ({ id, type }: Props) => {
 	};
 
 	return (
-		<Card className="bg-background">
+		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2 text-xl">
+				<CardTitle className="flex items-center gap-2">
 					Resources
 					<InfoTooltip content="Redeploy after changing the resources to apply them." />
 				</CardTitle>
@@ -212,7 +212,7 @@ export const ShowResources = ({ id, type }: Props) => {
 					<form
 						id="hook-form"
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-8 "
+						className="grid w-full max-w-[960px] gap-6"
 					>
 						<div className="grid w-full md:grid-cols-2 gap-4">
 							<FormField
@@ -225,7 +225,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												className="flex items-center gap-2"
 												onClick={(e) => e.preventDefault()}
 											>
-												<FormLabel>Memory Limit</FormLabel>
+												<FormLabel>Memory limit</FormLabel>
 												<InfoTooltip
 													content={
 														<>
@@ -259,7 +259,7 @@ export const ShowResources = ({ id, type }: Props) => {
 											className="flex items-center gap-2"
 											onClick={(e) => e.preventDefault()}
 										>
-											<FormLabel>Memory Reservation</FormLabel>
+											<FormLabel>Memory reservation</FormLabel>
 											<InfoTooltip
 												content={
 													<>
@@ -294,7 +294,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												className="flex items-center gap-2"
 												onClick={(e) => e.preventDefault()}
 											>
-												<FormLabel>CPU Limit</FormLabel>
+												<FormLabel>CPU limit</FormLabel>
 												<InfoTooltip
 													content={
 														<>
@@ -329,7 +329,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												className="flex items-center gap-2"
 												onClick={(e) => e.preventDefault()}
 											>
-												<FormLabel>CPU Reservation</FormLabel>
+												<FormLabel>CPU reservation</FormLabel>
 												<InfoTooltip
 													content={
 														<>
@@ -366,7 +366,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												className="flex items-center gap-2"
 												onClick={(e) => e.preventDefault()}
 											>
-												<FormLabel>SHM Size</FormLabel>
+												<FormLabel>SHM size</FormLabel>
 												<InfoTooltip
 													content={
 														<>
@@ -392,11 +392,10 @@ export const ShowResources = ({ id, type }: Props) => {
 							/>
 						</div>
 
-						{/* Ulimits Section */}
-						<div className="space-y-4">
+						<div className="flex flex-col gap-3">
 							<div className="flex items-center justify-between">
 								<div className="flex items-center gap-2">
-									<FormLabel className="text-base">Ulimits</FormLabel>
+									<FormLabel>Ulimits</FormLabel>
 									<InfoTooltip
 										content={
 											<>
@@ -415,18 +414,15 @@ export const ShowResources = ({ id, type }: Props) => {
 										append({ Name: "nofile", Soft: 65535, Hard: 65535 })
 									}
 								>
-									<Plus className="h-4 w-4 mr-1" />
-									Add Ulimit
+									<Plus className="h-4 w-4" />
+									Add ulimit
 								</Button>
 							</div>
 
 							{fields.length > 0 && (
 								<div className="space-y-3">
 									{fields.map((field, index) => (
-										<div
-											key={field.id}
-											className="flex items-start gap-3 p-3 rounded-lg bg-muted/30 bg-muted/40"
-										>
+										<div key={field.id} className="flex items-start gap-3">
 											<FormField
 												control={form.control}
 												name={`ulimitsSwarm.${index}.Name`}
@@ -463,7 +459,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												render={({ field }) => (
 													<FormItem className="w-32">
 														<FormLabel className="text-xs">
-															Soft Limit
+															Soft limit
 														</FormLabel>
 														<FormControl>
 															<Input
@@ -491,7 +487,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												render={({ field }) => (
 													<FormItem className="w-32">
 														<FormLabel className="text-xs">
-															Hard Limit
+															Hard limit
 														</FormLabel>
 														<FormControl>
 															<Input
@@ -517,7 +513,8 @@ export const ShowResources = ({ id, type }: Props) => {
 												type="button"
 												variant="ghost"
 												size="icon"
-												className="mt-6 text-destructive hover:text-destructive"
+												className="mt-6 hover:text-destructive"
+												aria-label="Remove ulimit"
 												onClick={() => remove(index)}
 											>
 												<Trash2 className="h-4 w-4" />
@@ -528,14 +525,13 @@ export const ShowResources = ({ id, type }: Props) => {
 							)}
 
 							{fields.length === 0 && (
-								<p className="text-sm text-muted-foreground">
-									No ulimits configured. Click &quot;Add Ulimit&quot; to set
-									resource limits.
+								<p className="text-[13px] text-muted-foreground">
+									No ulimits set.
 								</p>
 							)}
 						</div>
 
-						<div className="flex w-full justify-end">
+						<div className="flex flex-wrap items-center gap-2 pt-2">
 							<Button isLoading={isPending} type="submit">
 								Save
 							</Button>

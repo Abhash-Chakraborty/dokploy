@@ -1,7 +1,9 @@
 import { File, Loader2 } from "lucide-react";
 import { CodeEditor } from "~/components/shared/code-editor";
+import { EmptyState } from "~/components/shared/layout";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -27,43 +29,39 @@ export const ShowTraefikConfig = ({ applicationId }: Props) => {
 	if (!canRead) return null;
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between">
-				<div>
-					<CardTitle className="text-xl">Traefik</CardTitle>
-					<CardDescription>
-						Modify the traefik config, in rare cases you may need to add
-						specific config, be careful because modifying incorrectly can break
-						traefik and your application
-					</CardDescription>
-				</div>
+		<Card>
+			<CardHeader>
+				<CardTitle>Traefik</CardTitle>
+				<CardDescription>
+					The Traefik config for this application. Edit it only when you need
+					to: a broken config can take the application offline.
+				</CardDescription>
+				{!isPending && data && (
+					<CardAction>
+						<UpdateTraefikConfig applicationId={applicationId} />
+					</CardAction>
+				)}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{isPending ? (
-					<span className="text-base text-muted-foreground flex flex-row gap-3 items-center justify-center min-h-[10vh]">
+					<span className="flex items-center gap-2 text-[13px] text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
 						Loading...
-						<Loader2 className="animate-spin" />
 					</span>
 				) : !data ? (
-					<div className="flex w-full flex-col items-center justify-center gap-3 pt-10">
-						<File className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground">
-							No traefik config detected
-						</span>
-					</div>
+					<EmptyState
+						icon={File}
+						title="No Traefik config found"
+						description="It is created when the application is deployed."
+					/>
 				) : (
-					<div className="flex flex-col pt-2 relative">
-						<div className="flex flex-col gap-6 max-h-140 min-h-40 overflow-y-auto">
-							<CodeEditor
-								lineWrapping
-								value={data || "Empty"}
-								disabled
-								className="font-mono"
-							/>
-							<div className="flex justify-end absolute z-50 right-6 top-6">
-								<UpdateTraefikConfig applicationId={applicationId} />
-							</div>
-						</div>
+					<div className="flex max-h-140 min-h-40 flex-col overflow-y-auto">
+						<CodeEditor
+							lineWrapping
+							value={data || "Empty"}
+							disabled
+							className="font-mono"
+						/>
 					</div>
 				)}
 			</CardContent>

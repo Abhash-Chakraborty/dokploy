@@ -123,10 +123,10 @@ export const TransferService = ({ id, type, serverId }: Props) => {
 					<Button
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10"
+						aria-label="Move to another environment"
 						isLoading={isTransferring}
 					>
-						<ArrowRightLeft className="size-4 text-primary group-hover:text-blue-500" />
+						<ArrowRightLeft className="size-4" />
 					</Button>
 				</DialogTrigger>
 				<DialogContent className="sm:max-w-lg">
