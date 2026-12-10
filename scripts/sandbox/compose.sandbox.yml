@@ -10,6 +10,10 @@ services:
   postgres:
     image: postgres:16
     labels: *labels
+    # This box also runs production: cap the sandbox and give it a quarter of the default CPU weight.
+    cpus: 0.5
+    mem_limit: 512m
+    cpu_shares: 256
     environment:
       POSTGRES_USER: dokploy
       POSTGRES_PASSWORD: sandbox
@@ -24,6 +28,9 @@ services:
   redis:
     image: redis:7
     labels: *labels
+    cpus: 0.25
+    mem_limit: 128m
+    cpu_shares: 256
     ports: ["127.0.0.1:${REDIS_PORT:?}:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -34,6 +41,9 @@ services:
   dind:
     image: docker:28-dind
     labels: *labels
+    cpus: 1.0
+    mem_limit: 2g
+    cpu_shares: 256
     privileged: true
     command: ["--host=tcp://0.0.0.0:2375", "--tls=false"]
     environment:
