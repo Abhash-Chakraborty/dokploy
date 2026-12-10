@@ -352,6 +352,12 @@ const main = async () => {
 	}
 };
 
+// The Next.js server this replaced logged stray rejections; a bare Node server exits on them,
+// so one failed background Docker or SSH call would take the whole panel down.
+process.on("unhandledRejection", (reason) => {
+	console.error("Unhandled rejection", reason);
+});
+
 main().catch((error) => {
 	console.error("Failed to start the Dokploy server", error);
 	process.exit(1);
