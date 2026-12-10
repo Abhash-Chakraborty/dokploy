@@ -1483,16 +1483,18 @@ function EnvironmentPage() {
 																			: storedState(service.status)
 																	}
 																/>
-																<div className="hidden w-64 shrink-0 items-center justify-between gap-4 text-xs text-muted-foreground md:flex">
+																<div className="hidden w-80 shrink-0 items-center justify-between gap-4 text-xs text-muted-foreground md:flex">
 																	<span className="flex min-w-0 items-center gap-1.5">
 																		<ServerIcon className="size-3 shrink-0" />
 																		<span className="truncate">
 																			{service.serverName || "Dokploy server"}
 																		</span>
 																	</span>
-																	<DateTooltip date={service.createdAt}>
-																		Created
-																	</DateTooltip>
+																	<span className="shrink-0 whitespace-nowrap">
+																		<DateTooltip date={service.createdAt}>
+																			Created
+																		</DateTooltip>
+																	</span>
 																</div>
 															</div>
 														</Link>

@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
+import { ServicePreview } from "~/components/abhash/previews/service-preview";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { AddCommandCompose } from "~/components/dashboard/compose/advanced/add-command";
 import { IsolatedDeploymentTab } from "~/components/dashboard/compose/advanced/add-isolation";
@@ -260,6 +262,9 @@ function Service() {
 								<Suspense fallback={null}>
 									<TabsContent value="general">
 										<div className="flex flex-col gap-4 pt-2.5">
+											{permissions?.deployment.read && (
+												<ServicePreview serviceId={composeId} type="compose" />
+											)}
 											<ShowGeneralCompose composeId={composeId} />
 										</div>
 									</TabsContent>
@@ -425,6 +430,7 @@ function Service() {
 												<AssignComposeNetworks composeId={composeId} />
 												<IsolatedDeploymentTab composeId={composeId} />
 												<FreshVolumes composeId={composeId} />
+												<PreviewSettings serviceId={composeId} />
 											</div>
 										</TabsContent>
 									)}

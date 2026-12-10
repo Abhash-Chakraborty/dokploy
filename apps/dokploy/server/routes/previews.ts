@@ -39,7 +39,7 @@ export default async function handler(
 
 	const preview = await findPreviewByDeployment(deploymentId);
 	const serviceId = preview?.applicationId ?? preview?.composeId;
-	if (!preview || preview.status !== "done" || !serviceId) {
+	if (!preview || !preview.capturedAt || !serviceId) {
 		sendJson(res, 404, { message: "Not found" });
 		return;
 	}

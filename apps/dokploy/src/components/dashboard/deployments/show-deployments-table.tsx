@@ -26,6 +26,10 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { AppRouter } from "@/server/api/root";
+import {
+	DeploymentPreviews,
+	DeploymentThumb,
+} from "~/components/abhash/previews/deployment-previews";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -268,6 +272,10 @@ export function ShowDeploymentsTable({
 					if (!info) return <span className="text-muted-foreground">—</span>;
 					return (
 						<div className="flex items-center gap-2">
+							<DeploymentThumb
+								deploymentId={row.original.deploymentId}
+								className="mr-1"
+							/>
 							{info.icon ? (
 								<img
 									src={info.icon}
@@ -572,58 +580,62 @@ export function ShowDeploymentsTable({
 					</div>
 				) : (
 					<>
-						<div className="overflow-x-auto">
-							<Table>
-								<TableHeader>
-									{table.getHeaderGroups().map((headerGroup) => (
-										<TableRow key={headerGroup.id}>
-											{headerGroup.headers.map((header) => (
-												<TableHead key={header.id}>
-													{header.isPlaceholder
-														? null
-														: flexRender(
-																header.column.columnDef.header,
-																header.getContext(),
-															)}
-												</TableHead>
-											))}
-										</TableRow>
-									))}
-								</TableHeader>
-								<TableBody>
-									{table.getRowModel().rows?.length ? (
-										table.getRowModel().rows.map((row) => (
-											<TableRow key={row.id}>
-												{row.getVisibleCells().map((cell) => (
-													<TableCell key={cell.id}>
-														{flexRender(
-															cell.column.columnDef.cell,
-															cell.getContext(),
-														)}
-													</TableCell>
+						<DeploymentPreviews
+							deployments={table.getRowModel().rows.map((row) => row.original)}
+						>
+							<div className="overflow-x-auto">
+								<Table>
+									<TableHeader>
+										{table.getHeaderGroups().map((headerGroup) => (
+											<TableRow key={headerGroup.id}>
+												{headerGroup.headers.map((header) => (
+													<TableHead key={header.id}>
+														{header.isPlaceholder
+															? null
+															: flexRender(
+																	header.column.columnDef.header,
+																	header.getContext(),
+																)}
+													</TableHead>
 												))}
 											</TableRow>
-										))
-									) : (
-										<TableRow>
-											<TableCell
-												colSpan={columns.length}
-												className=" text-center"
-											>
-												<div className="flex flex-col min-h-[45vh] items-center justify-center gap-2 text-muted-foreground">
-													<SquareStack className="size-8" />
-													<p className="font-medium">No deployments found</p>
-													<p className="text-sm">
-														Deployments from applications and compose will
-														appear here.
-													</p>
-												</div>
-											</TableCell>
-										</TableRow>
-									)}
-								</TableBody>
-							</Table>
-						</div>
+										))}
+									</TableHeader>
+									<TableBody>
+										{table.getRowModel().rows?.length ? (
+											table.getRowModel().rows.map((row) => (
+												<TableRow key={row.id}>
+													{row.getVisibleCells().map((cell) => (
+														<TableCell key={cell.id}>
+															{flexRender(
+																cell.column.columnDef.cell,
+																cell.getContext(),
+															)}
+														</TableCell>
+													))}
+												</TableRow>
+											))
+										) : (
+											<TableRow>
+												<TableCell
+													colSpan={columns.length}
+													className=" text-center"
+												>
+													<div className="flex flex-col min-h-[45vh] items-center justify-center gap-2 text-muted-foreground">
+														<SquareStack className="size-8" />
+														<p className="font-medium">No deployments found</p>
+														<p className="text-sm">
+															Deployments from applications and compose will
+															appear here.
+														</p>
+													</div>
+												</TableCell>
+											</TableRow>
+										)}
+									</TableBody>
+								</Table>
+							</div>
+						</DeploymentPreviews>
 						<div className="flex flex-col gap-4 px-4 py-4 border-t sm:flex-row sm:items-center sm:justify-between">
 							<div className="flex items-center gap-2 flex-wrap">
 								<span className="text-sm text-muted-foreground whitespace-nowrap">

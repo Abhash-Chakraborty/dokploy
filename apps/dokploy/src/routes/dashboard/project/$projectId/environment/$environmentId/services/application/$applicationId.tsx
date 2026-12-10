@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
+import { ServicePreview } from "~/components/abhash/previews/service-preview";
 import { ShowHighAvailability } from "~/components/dashboard/application/advanced/cluster/show-high-availability";
 import { AddCommand } from "~/components/dashboard/application/advanced/general/add-command";
 import { ShowGeneralApplication } from "~/components/dashboard/application/general/show";
@@ -279,6 +281,12 @@ function Service() {
 								<Suspense fallback={null}>
 									<TabsContent value="general">
 										<div className="flex flex-col gap-4 pt-2.5">
+											{permissions?.deployment.read && (
+												<ServicePreview
+													serviceId={applicationId}
+													type="application"
+												/>
+											)}
 											<ShowGeneralApplication applicationId={applicationId} />
 										</div>
 									</TabsContent>
@@ -427,6 +435,7 @@ function Service() {
 												<ShowSecurity applicationId={applicationId} />
 												<ShowPorts applicationId={applicationId} />
 												<ShowTraefikConfig applicationId={applicationId} />
+												<PreviewSettings serviceId={applicationId} />
 											</div>
 										</TabsContent>
 									)}

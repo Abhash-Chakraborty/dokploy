@@ -2,6 +2,10 @@ import { Link, type LinkProps, linkOptions } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { ArrowRight, Server } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
+import {
+	DeploymentThumb,
+	useDeploymentPreviews,
+} from "~/components/abhash/previews/deployment-previews";
 import { StatusPill, useLiveServices } from "~/components/shared/live-status";
 import { PageHeader, SectionHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
@@ -157,6 +161,8 @@ export const ShowHome = () => {
 			.slice(0, 10);
 	}, [deployments]);
 
+	const previews = useDeploymentPreviews(recentDeployments);
+
 	const deployStats = useMemo(() => {
 		const now = Date.now();
 		const weekMs = 7 * 24 * 60 * 60 * 1000;
@@ -306,6 +312,11 @@ export const ShowHome = () => {
 									key={d.deploymentId}
 									className="flex items-center border-b border-border/60 text-[13px] transition-colors hover:bg-muted/40"
 								>
+									<DeploymentThumb
+										deploymentId={d.deploymentId}
+										rows={previews}
+										className="my-1 mr-4"
+									/>
 									<Link
 										{...info.link}
 										className="flex min-w-0 flex-1 items-center gap-4 py-2.5"

@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	DeploymentThumb,
+	useDeploymentPreviews,
+} from "~/components/abhash/previews/deployment-previews";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -79,6 +83,11 @@ export const ShowDeployments = ({
 		);
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const previews = useDeploymentPreviews(
+		type === "application" || type === "compose" || type === "previewDeployment"
+			? (deployments ?? [])
+			: [],
+	);
 
 	const { mutateAsync: rollback, isPending: isRollingBack } =
 		api.rollback.rollback.useMutation();
@@ -293,6 +302,10 @@ export const ShowDeployments = ({
 									key={deployment.deploymentId}
 									className="flex flex-col gap-4 rounded-lg p-4 sm:flex-row sm:items-center sm:justify-between bg-muted/40"
 								>
+									<DeploymentThumb
+										deploymentId={deployment.deploymentId}
+										rows={previews}
+									/>
 									<div className="flex flex-1 flex-col min-w-0">
 										<span className="flex items-center gap-4 font-medium capitalize text-foreground">
 											{index + 1}. {deployment.status}
