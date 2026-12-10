@@ -1,7 +1,12 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../../db";
-import { abhashServerMesh, abhashServerMeta, server } from "../../../db/schema";
+import {
+	abhashServerMesh,
+	abhashServerMeta,
+	type MeshKind,
+	server,
+} from "../../../db/schema";
 import { defineJob } from "../jobs/registry";
 import { closeConnection, execPooled } from "../ssh/pool";
 import {
@@ -12,13 +17,14 @@ import {
 	syncPeers,
 } from "./service";
 
-const statusScript = {
+const statusScript: Record<MeshKind, string> = {
 	netbird: "netbird status --json 2>/dev/null || netbird status 2>/dev/null",
 	headscale: "tailscale status --json 2>/dev/null",
-} as const;
+	tailscale: "tailscale status --json 2>/dev/null",
+};
 
 /** Reads the mesh address the client actually got, from the server itself. */
-export const readMeshIp = (kind: "netbird" | "headscale", output: string) => {
+export const readMeshIp = (kind: MeshKind, output: string) => {
 	try {
 		const parsed = JSON.parse(output) as Record<string, unknown>;
 		if (kind === "netbird") {
@@ -67,7 +73,13 @@ export const meshJoinJob = defineJob({
 
 		await log(`Making sure the ${provider.kind} groups and policy exist…`);
 		const plan = await client.ensurePolicy(false);
-		for (const line of [...plan.create, ...plan.remove]) await log(`  ${line}`);
+		for (const line of [
+			...plan.create,
+			...plan.remove,
+			...(plan.notes ?? []),
+		]) {
+			await log(`  ${line}`);
+		}
 
 		const enrollment = await client.createEnrollmentKey(hostname);
 		// The key would otherwise appear in the job log.

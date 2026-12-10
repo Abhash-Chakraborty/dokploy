@@ -30,8 +30,11 @@ const PROBE = [
 	'  echo "version=$(netbird version 2>/dev/null | head -n1)";',
 	"  netbird status --json 2>/dev/null || netbird status 2>/dev/null;",
 	"elif command -v tailscale >/dev/null 2>&1; then",
-	'  echo "kind=headscale";',
+	'  echo "kind=tailscale-client";',
 	'  echo "version=$(tailscale version 2>/dev/null | head -n1)";',
+	// The control server is the only thing that tells hosted Tailscale from
+	// Headscale; the client is the same binary.
+	`  echo "control=$(tailscale debug prefs 2>/dev/null | sed -n 's/.*"ControlURL": *"\\([^"]*\\)".*/\\1/p' | head -n1)";`,
 	"  tailscale status --json 2>/dev/null;",
 	"else",
 	'  echo "kind=none";',
@@ -47,14 +50,65 @@ export const isMeshAddress = (address: string) => {
 	return octets[0] === 100 && (octets[1] ?? 0) >= 64 && (octets[1] ?? 0) <= 127;
 };
 
-const parseProbe = (stdout: string) => {
-	const kindLine = stdout.match(/^kind=(\w+)$/m)?.[1] ?? "none";
+const TAILSCALE_CONTROL_HOSTS = new Set([
+	"controlplane.tailscale.com",
+	"login.tailscale.com",
+]);
+
+/**
+ * Hosted Tailscale or Headscale, for a server running the `tailscale` client.
+ * The control URL decides; without it (an older client, or no permission to
+ * read prefs) the MagicDNS suffix does, since only Tailscale hands out ts.net.
+ */
+export const tailscaleFlavor = (
+	controlUrl: string,
+	status: string,
+): "tailscale" | "headscale" => {
+	if (controlUrl) {
+		try {
+			return TAILSCALE_CONTROL_HOSTS.has(new URL(controlUrl).hostname)
+				? "tailscale"
+				: "headscale";
+		} catch {
+			return "headscale";
+		}
+	}
+	let suffix = "";
+	try {
+		const parsed = JSON.parse(status) as {
+			MagicDNSSuffix?: string;
+			CurrentTailnet?: { MagicDNSSuffix?: string } | null;
+			Self?: { DNSName?: string };
+		};
+		suffix = (
+			parsed.CurrentTailnet?.MagicDNSSuffix ||
+			parsed.MagicDNSSuffix ||
+			parsed.Self?.DNSName ||
+			""
+		).replace(/\.$/, "");
+	} catch {}
+	// With nothing to go on, the client's default control server is Tailscale's.
+	if (!suffix) return "tailscale";
+	return /(^|\.)(ts\.net|tailscale\.net)$/.test(suffix)
+		? "tailscale"
+		: "headscale";
+};
+
+/** Turns the probe's output into what the settings page shows. */
+export const readProbe = (stdout: string) => {
+	const kindLine = stdout.match(/^kind=([\w-]+)$/m)?.[1] ?? "none";
 	const version = stdout.match(/^version=(.*)$/m)?.[1]?.trim() || null;
+	const control = stdout.match(/^control=(.*)$/m)?.[1]?.trim() ?? "";
 	const body = stdout
 		.split("\n")
-		.filter((line) => !/^(kind|version)=/.test(line))
+		.filter((line) => !/^(kind|version|control)=/.test(line))
 		.join("\n");
-	return { kindLine, version, body };
+	if (kindLine === "none") return { kind: null, version: null, meshIp: null };
+	const kind: MeshKind =
+		kindLine === "tailscale-client"
+			? tailscaleFlavor(control, body)
+			: (kindLine as MeshKind);
+	return { kind, version, meshIp: readMeshIp(kind, body) ?? null };
 };
 
 export const detectMesh = async (
@@ -85,22 +139,12 @@ export const detectMesh = async (
 				const result = await execPooled(row.serverId, PROBE, {
 					timeoutMs: 30_000,
 				});
-				const { kindLine, version, body } = parseProbe(result.stdout);
-				if (kindLine === "none") {
-					return {
-						...base,
-						kind: null,
-						meshIp: null,
-						clientVersion: null,
-						error: null,
-					};
-				}
-				const kind = kindLine as MeshKind;
+				const probe = readProbe(result.stdout);
 				return {
 					...base,
-					kind,
-					meshIp: readMeshIp(kind, body) ?? null,
-					clientVersion: version,
+					kind: probe.kind,
+					meshIp: probe.meshIp,
+					clientVersion: probe.version,
 					error: null,
 				};
 			} catch (error) {

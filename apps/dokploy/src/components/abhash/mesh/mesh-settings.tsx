@@ -29,23 +29,34 @@ import { Switch } from "~/components/ui/switch";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Provider = RouterOutputs["mesh"]["list"]["providers"][number];
-type Kind = "netbird" | "headscale";
+type Kind = Provider["kind"];
 
 const fail = (error: Error) => toast.error(error.message);
 
 const KIND_LABEL: Record<Kind, string> = {
 	netbird: "NetBird (self-hosted)",
+	tailscale: "Tailscale",
 	headscale: "Tailscale client with Headscale",
 };
+
+const KIND_DEFAULTS: Record<Kind, { name: string; tokenRef: string }> = {
+	netbird: { name: "NetBird", tokenRef: "${{secret.NETBIRD_TOKEN}}" },
+	tailscale: { name: "Tailscale", tokenRef: "${{secret.TAILSCALE_API_KEY}}" },
+	headscale: { name: "Headscale", tokenRef: "${{secret.HEADSCALE_TOKEN}}" },
+};
+
+const TAILSCALE_API_URL = "https://api.tailscale.com";
 
 const EditProvider = ({ provider }: { provider?: Provider }) => {
 	const utils = api.useUtils();
 	const [open, setOpen] = useState(false);
 	const [kind, setKind] = useState<Kind>(provider?.kind ?? "netbird");
-	const [name, setName] = useState(provider?.name ?? "NetBird");
+	const [name, setName] = useState(
+		provider?.name ?? KIND_DEFAULTS.netbird.name,
+	);
 	const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "");
 	const [tokenRef, setTokenRef] = useState(
-		provider?.tokenRef ?? "${{secret.NETBIRD_TOKEN}}",
+		provider?.tokenRef ?? KIND_DEFAULTS.netbird.tokenRef,
 	);
 	const [groupPrefix, setGroupPrefix] = useState(
 		provider?.settings.groupPrefix ?? "dokploy",
@@ -60,6 +71,16 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 		String(provider?.settings.sshPort ?? 22),
 	);
 	const save = api.mesh.save.useMutation();
+
+	const changeKind = (next: Kind) => {
+		// Follow the provider with the suggested name and secret, unless the
+		// person already typed their own.
+		if (name === KIND_DEFAULTS[kind].name) setName(KIND_DEFAULTS[next].name);
+		if (tokenRef === KIND_DEFAULTS[kind].tokenRef) {
+			setTokenRef(KIND_DEFAULTS[next].tokenRef);
+		}
+		setKind(next);
+	};
 
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
@@ -90,7 +111,7 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 							<Label>Provider</Label>
 							<Select
 								value={kind}
-								onValueChange={(value) => setKind(value as Kind)}
+								onValueChange={(value) => changeKind(value as Kind)}
 								disabled={!!provider}
 							>
 								<SelectTrigger>
@@ -98,6 +119,9 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 								</SelectTrigger>
 								<SelectContent>
 									<SelectItem value="netbird">{KIND_LABEL.netbird}</SelectItem>
+									<SelectItem value="tailscale">
+										{KIND_LABEL.tailscale}
+									</SelectItem>
 									<SelectItem value="headscale">
 										{KIND_LABEL.headscale}
 									</SelectItem>
@@ -112,24 +136,36 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 							/>
 						</div>
 					</div>
+					{kind !== "tailscale" && (
+						<div className="flex flex-col gap-1.5">
+							<Label>
+								{kind === "netbird" ? "Management URL" : "Headscale URL"}
+							</Label>
+							<Input
+								value={baseUrl}
+								placeholder={
+									kind === "netbird"
+										? "https://netbird.example.com"
+										: "https://headscale.example.com"
+								}
+								onChange={(event) => setBaseUrl(event.target.value)}
+							/>
+						</div>
+					)}
 					<div className="flex flex-col gap-1.5">
 						<Label>
-							{kind === "netbird" ? "Management URL" : "Headscale URL"}
+							{kind === "tailscale"
+								? "API access token (a vault secret)"
+								: "API token (a vault secret)"}
 						</Label>
-						<Input
-							value={baseUrl}
-							placeholder="https://netbird.example.com"
-							onChange={(event) => setBaseUrl(event.target.value)}
-						/>
-					</div>
-					<div className="flex flex-col gap-1.5">
-						<Label>API token (a vault secret)</Label>
 						<Input
 							value={tokenRef}
 							onChange={(event) => setTokenRef(event.target.value)}
 						/>
 						<p className="text-xs text-muted-foreground">
-							Only the name is stored here.
+							{kind === "tailscale"
+								? "Generate one in the Tailscale admin console at Settings > Keys; only the secret's name is stored here."
+								: "Only the name is stored here."}
 						</p>
 					</div>
 					<div className="grid gap-3 sm:grid-cols-2">
@@ -180,7 +216,7 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 									id: provider?.id,
 									kind,
 									name,
-									baseUrl,
+									baseUrl: kind === "tailscale" ? TAILSCALE_API_URL : baseUrl,
 									tokenRef,
 									settings: {
 										groupPrefix,
@@ -343,7 +379,8 @@ export const MeshSettings = () => {
 							)}
 						</div>
 						<p className="truncate text-xs text-muted-foreground">
-							{KIND_LABEL[provider.kind]} · {provider.baseUrl}
+							{KIND_LABEL[provider.kind]}
+							{provider.kind === "tailscale" ? "" : ` · ${provider.baseUrl}`}
 							{provider.lastSyncAt
 								? ` · synced ${formatDistanceToNow(new Date(provider.lastSyncAt), { addSuffix: true })}`
 								: ""}
@@ -375,9 +412,13 @@ export const MeshSettings = () => {
 													result.plan.create.length
 														? `Would create:\n  ${result.plan.create.join("\n  ")}`
 														: "Nothing to create.",
+													result.plan.remove.length
+														? `Would remove:\n  ${result.plan.remove.join("\n  ")}`
+														: "",
 													result.plan.keep.length
 														? `Already there:\n  ${result.plan.keep.join("\n  ")}`
 														: "",
+													...(result.plan.notes ?? []),
 													result.snippet
 														? `Paste this into your Headscale policy:\n${result.snippet}`
 														: "",

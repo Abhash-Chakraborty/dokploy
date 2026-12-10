@@ -14,6 +14,7 @@ import {
 	listProviders,
 	setActiveProvider,
 	syncPeers,
+	TAILSCALE_API_URL,
 } from "@dokploy/server/services/abhash/mesh";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
@@ -83,7 +84,7 @@ export const abhashMeshRouter = createTRPCRouter({
 		.input(
 			z.object({
 				id: z.string().optional(),
-				kind: z.enum(["netbird", "headscale"]),
+				kind: z.enum(["netbird", "headscale", "tailscale"]),
 				name: z.string().trim().min(1).max(60),
 				baseUrl: z.string().trim().url(),
 				tokenRef: z
@@ -98,7 +99,11 @@ export const abhashMeshRouter = createTRPCRouter({
 		)
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
-			const { id, ...values } = input;
+			const { id, ...rest } = input;
+			const values = {
+				...rest,
+				baseUrl: rest.kind === "tailscale" ? TAILSCALE_API_URL : rest.baseUrl,
+			};
 			const [row] = id
 				? await db
 						.update(abhashMeshProvider)

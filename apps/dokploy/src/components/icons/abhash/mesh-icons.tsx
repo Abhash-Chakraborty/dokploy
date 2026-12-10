@@ -29,7 +29,32 @@ export const NetBirdIcon = (props: SVGProps<SVGSVGElement>) => (
 	</svg>
 );
 
+/** Tailscale's nine-dot mark: the solid dots draw the T. */
 export const TailscaleIcon = (props: SVGProps<SVGSVGElement>) => (
+	<svg
+		viewBox="0 0 24 24"
+		fill="none"
+		xmlns="http://www.w3.org/2000/svg"
+		aria-hidden="true"
+		{...props}
+	>
+		<title>Tailscale</title>
+		{[3, 12, 21].map((cy) =>
+			[3, 12, 21].map((cx) => (
+				<circle
+					key={`${cx}-${cy}`}
+					cx={cx}
+					cy={cy}
+					r="2.6"
+					fill="currentColor"
+					opacity={cy === 12 || (cy === 21 && cx === 12) ? 1 : 0.3}
+				/>
+			)),
+		)}
+	</svg>
+);
+
+export const HeadscaleIcon = (props: SVGProps<SVGSVGElement>) => (
 	<svg
 		viewBox="0 0 24 24"
 		fill="none"
@@ -53,12 +78,16 @@ export const TailscaleIcon = (props: SVGProps<SVGSVGElement>) => (
 	</svg>
 );
 
+const ICONS = {
+	netbird: NetBirdIcon,
+	headscale: HeadscaleIcon,
+	tailscale: TailscaleIcon,
+};
+
 export const MeshIcon = ({
 	kind,
 	...props
-}: SVGProps<SVGSVGElement> & { kind: "netbird" | "headscale" }) =>
-	kind === "netbird" ? (
-		<NetBirdIcon {...props} />
-	) : (
-		<TailscaleIcon {...props} />
-	);
+}: SVGProps<SVGSVGElement> & { kind: keyof typeof ICONS }) => {
+	const Icon = ICONS[kind];
+	return <Icon {...props} />;
+};

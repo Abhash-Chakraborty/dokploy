@@ -223,7 +223,7 @@ export const compileRules = async (
 			chain: "input",
 			action: "allow",
 			protocol: "udp",
-			port: provider?.kind === "headscale" ? "41641" : "51820",
+			port: provider?.kind === "netbird" ? "51820" : "41641",
 			from: "any",
 			comment: "Mesh client",
 		});
