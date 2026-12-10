@@ -285,6 +285,9 @@ function Service() {
 												<ServicePreview
 													serviceId={applicationId}
 													type="application"
+													name={data?.name}
+													icon={data?.icon}
+													status={data?.applicationStatus}
 												/>
 											)}
 											<ShowGeneralApplication applicationId={applicationId} />
