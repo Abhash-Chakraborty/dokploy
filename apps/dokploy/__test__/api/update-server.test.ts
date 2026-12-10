@@ -24,6 +24,13 @@ vi.mock("@dokploy/server", () => ({
 	getDockerDiskUsage: noop,
 	getDockerResourceType: mockGetDockerResourceType,
 	getDokployImageTag: () => "canary",
+	getDokployUpdateArguments: (tag: string) => [
+		"service",
+		"update",
+		"--image",
+		`ghcr.io/abhash-chakraborty/dokploy:${tag}`,
+		"dokploy",
+	],
 	getLogCleanupStatus: noop,
 	getUpdateData: mockGetUpdateData,
 	getWebServerSettings: noop,
@@ -143,7 +150,11 @@ describe("settings.updateServer", () => {
 
 		expect(mockSpawnAsync).toHaveBeenCalledWith(
 			"docker",
-			expect.arrayContaining(["service", "update", "dokploy/dokploy:v9.9.9"]),
+			expect.arrayContaining([
+				"service",
+				"update",
+				"ghcr.io/abhash-chakraborty/dokploy:v9.9.9",
+			]),
 		);
 	});
 });
