@@ -1,11 +1,12 @@
 import { Link, type LinkProps, linkOptions } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
-import { ArrowRight, Server } from "lucide-react";
+import { Lock, Rocket, Server } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import {
 	DeploymentThumb,
 	useDeploymentPreviews,
 } from "~/components/abhash/previews/deployment-previews";
+import { EmptyState } from "~/components/shared/layout";
 import { StatusPill, useLiveServices } from "~/components/shared/live-status";
 import { PageHeader, SectionHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
@@ -22,6 +23,9 @@ const statusDotClass: Record<string, string> = {
 	error: "bg-status-failed",
 	idle: "bg-status-stopped",
 };
+
+const plural = (count: number, one: string, many: string) =>
+	`${count} ${count === 1 ? one : many}`;
 
 function getServiceInfo(d: any) {
 	const app = d.application;
@@ -74,16 +78,20 @@ function Stat({
 	detail?: ReactNode;
 	to?: LinkProps["to"];
 }) {
+	// A rule above each figure instead of dividers between them: side dividers
+	// either touch the next column's text or indent the first column.
 	const className =
-		"flex min-w-0 flex-col gap-1 py-1 pr-4 odd:pl-0 even:border-l even:border-border/60 even:pl-6 lg:px-6 lg:first:pl-0 lg:[&+&]:border-l";
+		"flex min-w-0 flex-col gap-1 border-t border-border/70 pt-3";
 	const body = (
 		<>
-			<span className="text-xs text-muted-foreground">{label}</span>
+			<span className="text-[13px] text-muted-foreground">{label}</span>
 			<span className="text-2xl font-semibold tracking-tight tabular-nums">
 				{value}
 			</span>
 			{detail && (
-				<span className="truncate text-xs text-muted-foreground">{detail}</span>
+				<span className="text-xs leading-5 text-muted-foreground">
+					{detail}
+				</span>
 			)}
 		</>
 	);
@@ -92,7 +100,10 @@ function Stat({
 		return (
 			<Link
 				to={to}
-				className={cn(className, "transition-opacity hover:opacity-80")}
+				className={cn(
+					className,
+					"transition-colors hover:border-foreground/40",
+				)}
 			>
 				{body}
 			</Link>
@@ -161,7 +172,18 @@ export const ShowHome = () => {
 			.slice(0, 10);
 	}, [deployments]);
 
-	const previews = useDeploymentPreviews(recentDeployments);
+	const allPreviews = useDeploymentPreviews(recentDeployments);
+	// Only real captures earn a thumbnail here; a "no preview" placeholder on
+	// every row of the overview is noise. The deployments page still shows them.
+	const previews = useMemo(
+		() =>
+			new Map(
+				Array.from(allPreviews).filter(
+					([, row]) => row.status === "done" || row.status === "pending",
+				),
+			),
+		[allPreviews],
+	);
 
 	const deployStats = useMemo(() => {
 		const now = Date.now();
@@ -207,25 +229,22 @@ export const ShowHome = () => {
 				}
 				actions={
 					<Button asChild variant="secondary">
-						<Link to="/dashboard/projects">
-							Projects
-							<ArrowRight className="size-4" />
-						</Link>
+						<Link to="/dashboard/projects">All projects</Link>
 					</Button>
 				}
 			/>
 
-			<div className="grid grid-cols-2 gap-y-5 lg:grid-cols-4">
+			<div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
 				<Stat
 					label="Projects"
 					value={totals.projects}
-					detail={`${totals.environments} ${totals.environments === 1 ? "environment" : "environments"}`}
+					detail={plural(totals.environments, "environment", "environments")}
 					to="/dashboard/projects"
 				/>
 				<Stat
 					label="Services"
 					value={totals.services}
-					detail={`${totals.applications} apps · ${totals.compose} compose · ${totals.databases} databases`}
+					detail={`${plural(totals.applications, "app", "apps")} · ${totals.compose} compose · ${plural(totals.databases, "database", "databases")}`}
 				/>
 				<Stat
 					label="Deploys this week"
@@ -243,7 +262,7 @@ export const ShowHome = () => {
 						</span>
 					}
 					detail={
-						<span className="flex gap-3">
+						<span className="flex flex-wrap gap-x-3">
 							{tally.failed + tally.restarting > 0 && (
 								<span className="text-status-failed">
 									{tally.failed + tally.restarting} down
@@ -256,7 +275,7 @@ export const ShowHome = () => {
 			</div>
 
 			{unhealthy.length > 0 && (
-				<section className="flex flex-col gap-2">
+				<section className="flex flex-col gap-3">
 					<SectionHeader title="Needs attention" />
 					<ul>
 						{unhealthy.map((item) => (
@@ -279,28 +298,29 @@ export const ShowHome = () => {
 				</section>
 			)}
 
-			<section className="flex flex-col gap-2">
+			<section className="flex flex-col gap-3">
 				<SectionHeader
 					title="Recent deployments"
 					actions={
 						canReadDeployments ? (
-							<Link
-								to="/dashboard/deployments"
-								className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-							>
-								All deployments
-							</Link>
+							<Button asChild variant="secondary">
+								<Link to="/dashboard/deployments">All deployments</Link>
+							</Button>
 						) : undefined
 					}
 				/>
 				{!canReadDeployments ? (
-					<p className="py-8 text-[13px] text-muted-foreground">
-						You do not have permission to view deployments.
-					</p>
+					<EmptyState
+						icon={Lock}
+						title="You can't view deployments"
+						description="Ask an admin for permission to read deployments."
+					/>
 				) : recentDeployments.length === 0 ? (
-					<p className="py-8 text-[13px] text-muted-foreground">
-						No deployments yet.
-					</p>
+					<EmptyState
+						icon={Rocket}
+						title="No deployments yet"
+						description="Deploy a service from its project and it shows up here."
+					/>
 				) : (
 					<ul>
 						{recentDeployments.map((d) => {
@@ -335,10 +355,10 @@ export const ShowHome = () => {
 											<Server className="size-3 shrink-0" />
 											<span className="truncate">{info.serverName}</span>
 										</span>
-										<span className="hidden w-20 text-right text-xs capitalize text-muted-foreground sm:inline">
+										<span className="hidden w-20 text-xs capitalize text-muted-foreground sm:inline">
 											{status === "done" ? "deployed" : status}
 										</span>
-										<span className="hidden w-28 whitespace-nowrap text-right text-xs text-muted-foreground md:inline">
+										<span className="hidden w-28 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground md:inline">
 											{formatDistanceToNow(new Date(d.createdAt), {
 												addSuffix: true,
 											})}

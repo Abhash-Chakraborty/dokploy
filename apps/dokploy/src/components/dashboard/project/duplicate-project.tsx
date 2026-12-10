@@ -179,7 +179,7 @@ export const DuplicateProject = ({
 			</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>Duplicate Services</DialogTitle>
+					<DialogTitle>Duplicate services</DialogTitle>
 					<DialogDescription>
 						Choose where to duplicate the selected services
 					</DialogDescription>
@@ -253,7 +253,7 @@ export const DuplicateProject = ({
 								<>
 									{/* Step 1: Select Project */}
 									<div className="grid gap-2">
-										<Label>Target Project</Label>
+										<Label>Target project</Label>
 										<Select
 											value={selectedTargetProject}
 											onValueChange={(value) => {
@@ -282,7 +282,7 @@ export const DuplicateProject = ({
 									{/* Step 2: Select Environment (only show if project is selected) */}
 									{selectedTargetProject && (
 										<div className="grid gap-2">
-											<Label>Target Environment</Label>
+											<Label>Target environment</Label>
 											<Select
 												value={selectedTargetEnvironment}
 												onValueChange={setSelectedTargetEnvironment}

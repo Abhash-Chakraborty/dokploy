@@ -126,14 +126,14 @@ export const EnvironmentVariables = ({ environmentId, children }: Props) => {
 						onSelect={(e) => e.preventDefault()}
 					>
 						<Terminal className="size-4" />
-						<span>Environment Variables</span>
+						<span>Environment variables</span>
 					</DropdownMenuItem>
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-6xl">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Environment Variables
+						Environment variables
 						<InfoTooltip
 							content={
 								<span>

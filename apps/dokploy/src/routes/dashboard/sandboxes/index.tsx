@@ -1,15 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Box } from "lucide-react";
 import { AddSandbox } from "~/components/dashboard/sandbox/add-sandbox";
 import { ShowSandboxes } from "~/components/dashboard/sandbox/show-sandboxes";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { ServerFilter } from "~/components/shared/server-filter";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -31,32 +24,24 @@ function SandboxesPage() {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 
 	return (
-		<div className="pb-10">
-			<ServerFilter>
-				{(serverId) => (
-					<Card className="w-full">
-						<div>
-							<CardHeader className="flex flex-row flex-wrap justify-between items-center gap-4">
-								<div className="flex flex-col gap-1">
-									<CardTitle className="text-xl flex items-center gap-2">
-										<Box className="size-6 text-muted-foreground" />
-										Sandboxes
-									</CardTitle>
-									<CardDescription>
-										Ephemeral containers for agents and automations.
-									</CardDescription>
-								</div>
+		<ServerFilter inlinePicker>
+			{(serverId, picker) => (
+				<PageContainer className="pb-10">
+					<PageHeader
+						title="Sandboxes"
+						description="Short-lived containers for agents and automations."
+						actions={
+							<div className="flex flex-wrap items-center gap-2">
+								{picker}
 								{permissions?.sandbox.create && (
 									<AddSandbox serverId={serverId} />
 								)}
-							</CardHeader>
-							<CardContent className="py-8 border-t px-3 sm:px-6">
-								<ShowSandboxes serverId={serverId} />
-							</CardContent>
-						</div>
-					</Card>
-				)}
-			</ServerFilter>
-		</div>
+							</div>
+						}
+					/>
+					<ShowSandboxes serverId={serverId} />
+				</PageContainer>
+			)}
+		</ServerFilter>
 	);
 }

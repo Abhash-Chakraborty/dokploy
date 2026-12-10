@@ -266,8 +266,9 @@ export const ActivityButton = () => {
 							<>
 								<div className="min-h-0 flex-1 divide-y overflow-auto divide-border/60">
 									{data?.jobs.length === 0 && (
-										<p className="p-6 text-center text-sm text-muted-foreground">
-											No jobs yet.
+										<p className="py-4 text-[13px] text-muted-foreground">
+											No jobs yet. Deploys, backups and drills show up here
+											while they run.
 										</p>
 									)}
 									{data?.jobs.map((job) => (
@@ -275,7 +276,7 @@ export const ActivityButton = () => {
 											type="button"
 											key={job.id}
 											onClick={() => setSelected(job)}
-											className="flex w-full items-center gap-3 p-3 text-left text-sm hover:bg-muted/50"
+											className="flex w-full items-center gap-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/50"
 										>
 											<StatusBadge status={job.status} />
 											<div className="min-w-0 flex-1">

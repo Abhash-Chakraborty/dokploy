@@ -282,7 +282,7 @@ export const StepTwo = ({ templateInfo, setTemplateInfo }: StepProps) => {
 										</AccordionContent>
 									</AccordionItem>
 									<AccordionItem value="env-variables">
-										<AccordionTrigger>Environment Variables</AccordionTrigger>
+										<AccordionTrigger>Environment variables</AccordionTrigger>
 										<AccordionContent>
 											<ScrollArea className="w-full rounded-md bg-muted/40">
 												<div className="p-4 space-y-4">
@@ -335,7 +335,7 @@ export const StepTwo = ({ templateInfo, setTemplateInfo }: StepProps) => {
 														onClick={addEnvVariable}
 													>
 														<PlusCircle className="h-4 w-4 mr-2" />
-														Add Variable
+														Add variable
 													</Button>
 												</div>
 											</ScrollArea>
@@ -406,14 +406,14 @@ export const StepTwo = ({ templateInfo, setTemplateInfo }: StepProps) => {
 														onClick={addDomain}
 													>
 														<PlusCircle className="h-4 w-4 mr-2" />
-														Add Domain
+														Add domain
 													</Button>
 												</div>
 											</ScrollArea>
 										</AccordionContent>
 									</AccordionItem>
 									<AccordionItem value="mounts">
-										<AccordionTrigger>Configuration Files</AccordionTrigger>
+										<AccordionTrigger>Configuration files</AccordionTrigger>
 										<AccordionContent>
 											<ScrollArea className="w-full rounded-md bg-muted/40">
 												<div className="p-4 space-y-4">
@@ -501,7 +501,7 @@ export const StepTwo = ({ templateInfo, setTemplateInfo }: StepProps) => {
 							}}
 							variant="outline"
 						>
-							Change Variant
+							Change variant
 						</Button>
 					)}
 				</div>

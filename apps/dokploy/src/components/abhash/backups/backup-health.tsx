@@ -1,8 +1,16 @@
 import { formatDistanceToNow } from "date-fns";
-import { History, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import {
+	Archive,
+	History,
+	Play,
+	Plus,
+	ShieldCheck,
+	Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -531,21 +539,29 @@ export const BackupHealth = ({ embedded = false }: { embedded?: boolean }) => {
 	const check = api.abhashBackups.checkRepository.useMutation();
 	const remove = api.abhashBackups.removePolicy.useMutation();
 
+	const description =
+		"Encrypted snapshots, and drills that prove a restore works.";
+	const actions = (
+		<div className="flex flex-wrap gap-2">
+			<AddRepository />
+			{data && data.repositories.length > 0 && (
+				<AddPolicy repositories={data.repositories} />
+			)}
+		</div>
+	);
+
 	return (
 		<section className="flex flex-col gap-4">
-			<PageHeader
-				// Inside the Backups tabs the tab label is the heading already.
-				title={embedded ? "" : "Backups and drills"}
-				description="Encrypted snapshots, and drills that prove a restore works."
-				actions={
-					<div className="flex gap-2">
-						<AddRepository />
-						{data && data.repositories.length > 0 && (
-							<AddPolicy repositories={data.repositories} />
-						)}
-					</div>
-				}
-			/>
+			{/* Inside the Backups tabs the tab label is the heading already. */}
+			{embedded ? (
+				<SectionHeader description={description} actions={actions} />
+			) : (
+				<PageHeader
+					title="Backups and drills"
+					description={description}
+					actions={actions}
+				/>
+			)}
 
 			{data && data.repositories.length > 0 && (
 				<ul className="flex flex-wrap gap-2">
@@ -584,21 +600,29 @@ export const BackupHealth = ({ embedded = false }: { embedded?: boolean }) => {
 				</ul>
 			)}
 
+			{data?.policies.length === 0 && (
+				<EmptyState
+					icon={Archive}
+					title="No snapshot policies yet"
+					description={
+						data.repositories.length > 0
+							? "Add a policy to snapshot a database or volume into a repository."
+							: "Add a repository first, then a policy that snapshots into it."
+					}
+				/>
+			)}
 			<ul className="divide-y divide-border/60">
-				{data?.policies.length === 0 && (
-					<li className="p-6 text-center text-sm text-muted-foreground">
-						No backups yet.
-					</li>
-				)}
 				{data?.policies.map((policy) => (
 					<li
 						key={policy.id}
-						className="flex flex-wrap items-center gap-3 px-4 py-3"
+						className="flex flex-wrap items-center gap-3 py-3"
 					>
 						<div className="min-w-0 flex-1">
 							<div className="flex flex-wrap items-center gap-2">
 								<span className="font-medium">{policy.name}</span>
-								<Badge variant="outline">{policy.targetKind}</Badge>
+								<span className="text-xs text-muted-foreground">
+									{policy.targetKind}
+								</span>
 								{policy.stale ? (
 									<Badge variant="red">
 										{policy.lastSuccess ? "out of date" : "never run"}

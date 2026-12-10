@@ -181,7 +181,7 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 				</DialogTrigger>
 				<DialogContent className="sm:max-w-xl">
 					<DialogHeader>
-						<DialogTitle>Import Compose</DialogTitle>
+						<DialogTitle>Import compose</DialogTitle>
 						<DialogDescription>
 							Paste a base64-encoded compose export to preview and import it
 						</DialogDescription>
@@ -301,7 +301,7 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 								name="appName"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>App Name</FormLabel>
+										<FormLabel>App name</FormLabel>
 										<FormControl>
 											<Input placeholder="my-app" {...field} />
 										</FormControl>
@@ -350,7 +350,7 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 				<DialogContent className="max-w-[60vw]">
 					<DialogHeader>
 						<DialogTitle className="text-2xl font-bold">
-							Template Information
+							Template information
 						</DialogTitle>
 						<DialogDescription className="space-y-2">
 							<p>Review the template information before importing</p>
@@ -410,7 +410,7 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 										<div className="flex items-center gap-2">
 											<Code2 className="h-5 w-5 text-primary" />
 											<h3 className="text-lg font-semibold">
-												Environment Variables
+												Environment variables
 											</h3>
 										</div>
 										<div className="grid grid-cols-1 gap-2">

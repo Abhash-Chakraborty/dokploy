@@ -37,7 +37,7 @@ export const StepThree = ({ templateInfo }: StepProps) => {
 							/>
 						</div>
 						<div>
-							<h3 className="text-sm font-semibold">Environment Variables</h3>
+							<h3 className="text-sm font-semibold">Environment variables</h3>
 							<ul className="list-disc pl-5">
 								{templateInfo?.details?.envVariables.map(
 									(
@@ -86,7 +86,7 @@ export const StepThree = ({ templateInfo }: StepProps) => {
 							</ul>
 						</div>
 						<div>
-							<h3 className="text-sm font-semibold">Configuration Files</h3>
+							<h3 className="text-sm font-semibold">Configuration files</h3>
 							<ul className="list-disc pl-5">
 								{templateInfo?.details?.configFiles?.map((file, index) => (
 									<li key={index}>

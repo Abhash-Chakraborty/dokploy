@@ -249,7 +249,7 @@ export const AddApplication = ({ environmentId, projectName }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<FormLabel className="flex items-center gap-2">
-										App Name
+										App name
 										<InfoTooltip
 											side="right"
 											content={

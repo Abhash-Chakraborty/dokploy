@@ -14,22 +14,23 @@ import {
 } from "@tanstack/react-table";
 import type { inferRouterOutputs } from "@trpc/server";
 import {
-	ArrowUpDown,
 	ChevronLeft,
 	ChevronRight,
 	CircuitBoard,
-	ExternalLink,
 	GlobeIcon,
 	Loader2,
+	Rocket,
+	SearchX,
 	Server,
-	SquareStack,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import type { AppRouter } from "@/server/api/root";
 import {
-	DeploymentPreviews,
 	DeploymentThumb,
+	useDeploymentPreviews,
 } from "~/components/abhash/previews/deployment-previews";
+import type { PreviewRow } from "~/components/abhash/previews/format";
+import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -48,27 +49,31 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
+import { type SortableColumn, SortHeader, StatusLabel } from "./status-label";
 
 type DeploymentRow =
 	inferRouterOutputs<AppRouter>["deployment"]["allCentralized"][number];
 
-const statusVariants: Record<
-	string,
-	| "default"
-	| "secondary"
-	| "destructive"
-	| "outline"
-	| "yellow"
-	| "green"
-	| "red"
-> = {
-	running: "yellow",
-	done: "green",
-	error: "red",
-	cancelled: "outline",
+// Narrow columns go first on small screens so a row never scrolls sideways.
+const columnVisibility: Record<string, string> = {
+	projectName: "hidden lg:table-cell",
+	environmentName: "hidden lg:table-cell",
+	serverName: "hidden md:table-cell",
+	title: "hidden xl:table-cell",
+	createdAt: "hidden sm:table-cell text-right",
 };
+
+// Compose stacks and apps without a domain never get a capture; a "no preview"
+// tile on each of their rows says nothing. Failed captures still show.
+const PreviewRowsContext = createContext<Map<string, PreviewRow>>(new Map());
+
+function ServiceThumb({ deploymentId }: { deploymentId: string }) {
+	const rows = useContext(PreviewRowsContext);
+	return <DeploymentThumb deploymentId={deploymentId} rows={rows} />;
+}
 
 function getServiceInfo(d: DeploymentRow) {
 	const app = d.application;
@@ -141,15 +146,16 @@ export function DeploymentFilters({
 	setTypeFilter,
 }: DeploymentFilterState) {
 	return (
-		<div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:justify-end">
+		<div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
 			<Input
-				placeholder="Search deployments..."
+				placeholder="Search deployments"
+				aria-label="Search deployments"
 				value={globalFilter}
 				onChange={(e) => setGlobalFilter(e.target.value)}
-				className="h-9 w-full sm:w-[240px]"
+				className="w-full sm:w-[240px]"
 			/>
 			<Select value={statusFilter} onValueChange={setStatusFilter}>
-				<SelectTrigger className="h-9 w-[130px]">
+				<SelectTrigger className="w-[130px]" aria-label="Status">
 					<SelectValue placeholder="Status" />
 				</SelectTrigger>
 				<SelectContent>
@@ -161,7 +167,7 @@ export function DeploymentFilters({
 				</SelectContent>
 			</Select>
 			<Select value={typeFilter} onValueChange={setTypeFilter}>
-				<SelectTrigger className="h-9 w-[130px]">
+				<SelectTrigger className="w-[130px]" aria-label="Type">
 					<SelectValue placeholder="Type" />
 				</SelectTrigger>
 				<SelectContent>
@@ -250,48 +256,35 @@ export function ShowDeploymentsTable({
 			{
 				id: "serviceName",
 				accessorFn: (row: DeploymentRow) => getServiceInfo(row)?.name ?? "",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Service
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
+				header: ({ column }: { column: SortableColumn }) => (
+					<SortHeader column={column} label="Service" />
 				),
 				cell: ({ row }: { row: { original: DeploymentRow } }) => {
 					const info = getServiceInfo(row.original);
 					if (!info) return <span className="text-muted-foreground">—</span>;
 					return (
-						<div className="flex items-center gap-2">
-							<DeploymentThumb
-								deploymentId={row.original.deploymentId}
-								className="mr-1"
-							/>
+						<div className="flex min-w-0 items-center gap-3">
+							<ServiceThumb deploymentId={row.original.deploymentId} />
 							{info.icon ? (
 								<img
 									src={info.icon}
-									alt={info.name}
-									className="size-4 object-contain shrink-0"
+									alt=""
+									className="size-4 shrink-0 object-contain"
 								/>
 							) : info.type === "Application" ? (
-								<GlobeIcon className="size-4 text-muted-foreground shrink-0" />
+								<GlobeIcon className="size-4 shrink-0 text-muted-foreground" />
 							) : (
-								<CircuitBoard className="size-4 text-muted-foreground shrink-0" />
+								<CircuitBoard className="size-4 shrink-0 text-muted-foreground" />
 							)}
-							<div className="flex flex-col min-w-0">
-								<span className="font-medium truncate">{info.name}</span>
-								<Badge variant="outline" className="w-fit text-[10px]">
+							<div className="flex min-w-0 flex-col">
+								<span className="truncate font-medium">{info.name}</span>
+								<span className="truncate text-xs text-muted-foreground">
 									{info.type}
-								</Badge>
+									<span className="lg:hidden">
+										{" "}
+										· {info.projectName} / {info.environmentName}
+									</span>
+								</span>
 							</div>
 						</div>
 					);
@@ -301,22 +294,8 @@ export function ShowDeploymentsTable({
 				id: "projectName",
 				accessorFn: (row: DeploymentRow) =>
 					getServiceInfo(row)?.projectName ?? "",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Project
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
+				header: ({ column }: { column: SortableColumn }) => (
+					<SortHeader column={column} label="Project" />
 				),
 				cell: ({ row }: { row: { original: DeploymentRow } }) => {
 					const info = getServiceInfo(row.original);
@@ -331,22 +310,8 @@ export function ShowDeploymentsTable({
 				id: "environmentName",
 				accessorFn: (row: DeploymentRow) =>
 					getServiceInfo(row)?.environmentName ?? "",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Environment
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
+				header: ({ column }: { column: SortableColumn }) => (
+					<SortHeader column={column} label="Environment" />
 				),
 				cell: ({ row }: { row: { original: DeploymentRow } }) => {
 					const info = getServiceInfo(row.original);
@@ -364,22 +329,8 @@ export function ShowDeploymentsTable({
 					row.application?.server?.name ??
 					row.compose?.server?.name ??
 					"",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Server
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
+				header: ({ column }: { column: SortableColumn }) => (
+					<SortHeader column={column} label="Server" />
 				),
 				cell: ({ row }: { row: { original: DeploymentRow } }) => {
 					const d = row.original;
@@ -407,9 +358,9 @@ export function ShowDeploymentsTable({
 						return <span className="text-muted-foreground">—</span>;
 					}
 					return (
-						<div className="flex flex-col gap-0.5 text-sm">
+						<div className="flex flex-col gap-0.5">
 							{serverName && (
-								<div className="flex items-center gap-1.5 flex-wrap">
+								<div className="flex flex-wrap items-center gap-1.5">
 									<Server className="size-3.5 text-muted-foreground shrink-0" />
 									<span className="truncate">{serverName}</span>
 									{serverType && (
@@ -442,78 +393,31 @@ export function ShowDeploymentsTable({
 			},
 			{
 				accessorKey: "title",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Title
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
+				header: ({ column }: { column: SortableColumn }) => (
+					<SortHeader column={column} label="Title" />
 				),
 				cell: ({ row }: { row: { original: DeploymentRow } }) => (
-					<span className="text-sm truncate max-w-[200px] block">
+					<span className="block max-w-[240px] truncate">
 						{row.original.title || "—"}
 					</span>
 				),
 			},
 			{
 				accessorKey: "status",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Status
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
+				header: ({ column }: { column: SortableColumn }) => (
+					<SortHeader column={column} label="Status" />
 				),
 				cell: ({ row }: { row: { original: DeploymentRow } }) => {
-					const status = row.original.status ?? "running";
-					return (
-						<Badge variant={statusVariants[status] ?? "secondary"}>
-							{status}
-						</Badge>
-					);
+					return <StatusLabel status={row.original.status ?? "running"} />;
 				},
 			},
 			{
 				accessorKey: "createdAt",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Created
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
+				header: ({ column }: { column: SortableColumn }) => (
+					<SortHeader column={column} label="Created" align="right" />
 				),
 				cell: ({ row }: { row: { original: DeploymentRow } }) => (
-					<span className="text-muted-foreground text-sm whitespace-nowrap">
+					<span className="whitespace-nowrap text-muted-foreground tabular-nums">
 						{row.original.createdAt
 							? new Date(row.original.createdAt).toLocaleString()
 							: "—"}
@@ -529,10 +433,7 @@ export function ShowDeploymentsTable({
 					if (!info) return null;
 					return (
 						<Button variant="ghost" size="sm" asChild>
-							<Link {...info.link} className="gap-1">
-								<ExternalLink className="size-4" />
-								Open
-							</Link>
+							<Link {...info.link}>Open</Link>
 						</Button>
 					);
 				},
@@ -560,8 +461,18 @@ export function ShowDeploymentsTable({
 		getPaginationRowModel: getPaginationRowModel(),
 	});
 
+	const pageRows = table.getRowModel().rows.map((row) => row.original);
+	const allPreviews = useDeploymentPreviews(pageRows);
+	const previews = useMemo(
+		() =>
+			new Map(
+				Array.from(allPreviews).filter(([, row]) => row.status !== "skipped"),
+			),
+		[allPreviews],
+	);
+
 	return (
-		<div className="space-y-2">
+		<div className="flex flex-col gap-3">
 			{!filters && (
 				<DeploymentFilters
 					globalFilter={globalFilter}
@@ -572,24 +483,42 @@ export function ShowDeploymentsTable({
 					setTypeFilter={setInternalTypeFilter}
 				/>
 			)}
-			<div className="px-0">
+			<div>
 				{isLoading ? (
-					<div className="flex gap-4 w-full items-center justify-center min-h-[45vh] text-muted-foreground">
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
 						<Loader2 className="size-4 animate-spin" />
-						<span>Loading deployments...</span>
+						Loading deployments…
 					</div>
+				) : filteredData.length === 0 ? (
+					deploymentsList?.length ? (
+						<EmptyState
+							icon={SearchX}
+							title="No deployments match"
+							description="Try another search, or set status and type back to all."
+						/>
+					) : (
+						<EmptyState
+							icon={Rocket}
+							title="No deployments yet"
+							description="Application and compose deployments show up here once they start."
+						/>
+					)
 				) : (
 					<>
-						<DeploymentPreviews
-							deployments={table.getRowModel().rows.map((row) => row.original)}
-						>
+						<PreviewRowsContext.Provider value={previews}>
 							<div className="overflow-x-auto">
 								<Table>
 									<TableHeader>
 										{table.getHeaderGroups().map((headerGroup) => (
 											<TableRow key={headerGroup.id}>
 												{headerGroup.headers.map((header) => (
-													<TableHead key={header.id}>
+													<TableHead
+														key={header.id}
+														className={cn(
+															"first:pl-0 last:pr-0",
+															columnVisibility[header.column.id],
+														)}
+													>
 														{header.isPlaceholder
 															? null
 															: flexRender(
@@ -602,43 +531,33 @@ export function ShowDeploymentsTable({
 										))}
 									</TableHeader>
 									<TableBody>
-										{table.getRowModel().rows?.length ? (
-											table.getRowModel().rows.map((row) => (
-												<TableRow key={row.id}>
-													{row.getVisibleCells().map((cell) => (
-														<TableCell key={cell.id}>
-															{flexRender(
-																cell.column.columnDef.cell,
-																cell.getContext(),
-															)}
-														</TableCell>
-													))}
-												</TableRow>
-											))
-										) : (
-											<TableRow>
-												<TableCell
-													colSpan={columns.length}
-													className=" text-center"
-												>
-													<div className="flex flex-col min-h-[45vh] items-center justify-center gap-2 text-muted-foreground">
-														<SquareStack className="size-8" />
-														<p className="font-medium">No deployments found</p>
-														<p className="text-sm">
-															Deployments from applications and compose will
-															appear here.
-														</p>
-													</div>
-												</TableCell>
-											</TableRow>
-										)}
+										{table.getRowModel().rows?.length
+											? table.getRowModel().rows.map((row) => (
+													<TableRow key={row.id}>
+														{row.getVisibleCells().map((cell) => (
+															<TableCell
+																key={cell.id}
+																className={cn(
+																	"first:pl-0 last:w-px last:pr-0",
+																	columnVisibility[cell.column.id],
+																)}
+															>
+																{flexRender(
+																	cell.column.columnDef.cell,
+																	cell.getContext(),
+																)}
+															</TableCell>
+														))}
+													</TableRow>
+												))
+											: null}
 									</TableBody>
 								</Table>
 							</div>
-						</DeploymentPreviews>
-						<div className="flex flex-col gap-4 px-4 py-4 border-t sm:flex-row sm:items-center sm:justify-between">
-							<div className="flex items-center gap-2 flex-wrap">
-								<span className="text-sm text-muted-foreground whitespace-nowrap">
+						</PreviewRowsContext.Provider>
+						<div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="whitespace-nowrap text-[13px] text-muted-foreground">
 									Rows per page
 								</span>
 								<Select
@@ -651,7 +570,10 @@ export function ShowDeploymentsTable({
 										}));
 									}}
 								>
-									<SelectTrigger className="h-8 w-[70px]">
+									<SelectTrigger
+										className="w-[70px]"
+										aria-label="Rows per page"
+									>
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent side="top">
@@ -662,24 +584,18 @@ export function ShowDeploymentsTable({
 										))}
 									</SelectContent>
 								</Select>
-								<span className="text-sm text-muted-foreground whitespace-nowrap">
-									Showing{" "}
-									{filteredData.length === 0
-										? 0
-										: pagination.pageIndex * pagination.pageSize + 1}{" "}
-									to{" "}
+								<span className="whitespace-nowrap text-[13px] text-muted-foreground tabular-nums">
+									{pagination.pageIndex * pagination.pageSize + 1}–
 									{Math.min(
 										(pagination.pageIndex + 1) * pagination.pageSize,
 										filteredData.length,
 									)}{" "}
-									of {filteredData.length} entries
+									of {filteredData.length}
 								</span>
 							</div>
 							<div className="flex items-center gap-2">
 								<Button
 									variant="outline"
-									size="sm"
-									className="h-8"
 									onClick={() => table.previousPage()}
 									disabled={!table.getCanPreviousPage()}
 								>
@@ -688,8 +604,6 @@ export function ShowDeploymentsTable({
 								</Button>
 								<Button
 									variant="outline"
-									size="sm"
-									className="h-8"
 									onClick={() => table.nextPage()}
 									disabled={!table.getCanNextPage()}
 								>

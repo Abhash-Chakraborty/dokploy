@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
-import { ArrowUpRight, Loader2, Play } from "lucide-react";
+import { ArrowUpRight, DatabaseBackup, Loader2, Play } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { EmptyState } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Tooltip,
@@ -122,20 +123,18 @@ export const BackupJobs = () => {
 
 	if (isPending) {
 		return (
-			<div className="flex items-center gap-2 py-10 text-[13px] text-muted-foreground">
+			<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
 				<Loader2 className="size-4 animate-spin" /> Loading backups…
 			</div>
 		);
 	}
 	if (!jobs?.length) {
 		return (
-			<div className="flex flex-col items-start gap-2 py-10">
-				<span className="text-[15px] font-semibold">No backups yet</span>
-				<span className="max-w-lg text-[13px] text-muted-foreground">
-					A backup copies a database, a volume or Dokploy itself on a schedule
-					and sends it to your storage. Start with “New backup”.
-				</span>
-			</div>
+			<EmptyState
+				icon={DatabaseBackup}
+				title="No backups yet"
+				description="A backup copies a database, a volume or Dokploy itself to your storage on a schedule. Start with New backup."
+			/>
 		);
 	}
 
@@ -147,14 +146,16 @@ export const BackupJobs = () => {
 
 	return (
 		<div className="overflow-x-auto">
-			<table className="w-full min-w-[720px] text-[13px]">
+			<table className="w-full text-[13px]">
 				<thead>
-					<tr className="text-left text-xs text-muted-foreground">
+					<tr className="border-b border-border/60 text-left text-xs text-muted-foreground">
 						<th className="h-9 pr-4 font-medium">What</th>
-						<th className="h-9 pr-4 font-medium">When</th>
-						<th className="h-9 pr-4 font-medium">Where</th>
+						<th className="hidden h-9 pr-4 font-medium sm:table-cell">When</th>
+						<th className="hidden h-9 pr-4 font-medium md:table-cell">Where</th>
 						<th className="h-9 pr-4 font-medium">Last run</th>
-						<th className="h-9 w-32" />
+						<th className="h-9 w-px">
+							<span className="sr-only">Actions</span>
+						</th>
 					</tr>
 				</thead>
 				{[...groups.entries()].map(([project, rows]) => (
@@ -162,7 +163,7 @@ export const BackupJobs = () => {
 						<tr>
 							<th
 								colSpan={5}
-								className="pt-5 pb-1.5 text-left text-xs font-medium text-muted-foreground"
+								className="pt-4 pb-1.5 text-left text-xs font-medium text-muted-foreground"
 							>
 								{project}
 							</th>
@@ -175,30 +176,30 @@ export const BackupJobs = () => {
 									!job.enabled && "text-muted-foreground",
 								)}
 							>
-								<td className="py-2.5 pr-4">
-									<span className="font-medium">{job.name}</span>
-									<span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">
-										{KIND_LABEL[job.kind]}
+								<td className="py-2 pr-4">
+									<span className="block font-medium">{job.name}</span>
+									<span className="block text-xs text-muted-foreground">
+										{[
+											KIND_LABEL[job.kind],
+											job.service,
+											!job.enabled && "paused",
+										]
+											.filter(Boolean)
+											.join(" · ")}
 									</span>
-									{job.service && (
-										<span className="ml-2 text-muted-foreground">
-											{job.service}
-										</span>
-									)}
-									{!job.enabled && (
-										<span className="ml-2 text-xs">· paused</span>
-									)}
 								</td>
-								<td className="py-2.5 pr-4">
+								<td className="hidden py-2 pr-4 sm:table-cell">
 									{describeCron(job.schedule) ?? (
 										<span className="font-mono text-xs">{job.schedule}</span>
 									)}
 								</td>
-								<td className="py-2.5 pr-4">{job.storage}</td>
-								<td className="py-2.5 pr-4">
+								<td className="hidden py-2 pr-4 md:table-cell">
+									{job.storage}
+								</td>
+								<td className="py-2 pr-4">
 									<RunStatus job={job} />
 								</td>
-								<td className="py-2.5 text-right whitespace-nowrap">
+								<td className="py-2 text-right whitespace-nowrap">
 									<Button
 										variant="ghost"
 										size="sm"
@@ -206,7 +207,10 @@ export const BackupJobs = () => {
 										onClick={() => runJob(job)}
 									>
 										{running !== job.id && <Play className="size-3.5" />}
-										Run now
+										<span className="hidden sm:inline">Run now</span>
+										<span className="sr-only sm:hidden">
+											Run {job.name} now
+										</span>
 									</Button>
 									{job.href && (
 										<Button variant="ghost" size="icon-sm" asChild>

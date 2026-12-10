@@ -1,9 +1,11 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
 	ArrowUpDown,
+	FolderInput,
 	Loader2,
 	MoreHorizontalIcon,
 	Search,
+	SearchX,
 	TrashIcon,
 } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useState } from "react";
@@ -12,6 +14,7 @@ import { AlertBlock } from "~/components/shared/alert-block";
 import { BreadcrumbSidebar } from "~/components/shared/breadcrumb-sidebar";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { FocusShortcutInput } from "~/components/shared/focus-shortcut-input";
+import { EmptyState } from "~/components/shared/layout";
 import { useLiveServices } from "~/components/shared/live-status";
 import { PageHeader } from "~/components/shared/page-header";
 import { TagBadge } from "~/components/shared/tag-badge";
@@ -208,14 +211,13 @@ export const ShowProjects = () => {
 					}
 				/>
 				{isPending ? (
-					<div className="flex items-center gap-2 py-16 text-[13px] text-muted-foreground">
+					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
 						<Loader2 className="size-4 animate-spin" /> Loading projects…
 					</div>
 				) : (
 					<>
 						<div className="flex flex-wrap items-center gap-2">
 							<div className="relative w-full sm:w-80">
-								<Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
 								<FocusShortcutInput
 									placeholder="Filter projects"
 									value={searchQuery}
@@ -223,6 +225,8 @@ export const ShowProjects = () => {
 									autoComplete="off"
 									className="pl-8"
 								/>
+								{/* After the input: drawn before it, the field's fill covers the icon. */}
+								<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
 							</div>
 							<TagFilter
 								tags={
@@ -252,25 +256,30 @@ export const ShowProjects = () => {
 						</div>
 
 						{filteredProjects.length === 0 ? (
-							<div className="flex flex-col items-start gap-2 py-12">
-								<span className="text-[15px] font-semibold">
-									{data?.length ? "No projects match" : "No projects yet"}
-								</span>
-								<span className="text-[13px] text-muted-foreground">
-									{data?.length
+							<EmptyState
+								icon={data?.length ? SearchX : FolderInput}
+								title={data?.length ? "No projects match" : "No projects yet"}
+								description={
+									data?.length
 										? "Try another name or clear the tag filter."
-										: "A project groups the apps, databases and stacks that belong together."}
-								</span>
-							</div>
+										: "A project groups the apps, databases and stacks that belong together."
+								}
+							/>
 						) : (
 							<div className="overflow-x-auto">
-								<table className="w-full min-w-[640px] text-[13px]">
+								<table className="w-full table-fixed text-[13px]">
 									<thead>
-										<tr className="text-left text-xs text-muted-foreground">
+										<tr className="border-b border-border/60 text-left text-xs text-muted-foreground">
 											<th className="h-9 pr-4 font-medium">Name</th>
-											<th className="h-9 pr-4 font-medium">Services</th>
-											<th className="h-9 pr-4 font-medium">Environments</th>
-											<th className="h-9 pr-4 font-medium">Created</th>
+											<th className="hidden h-9 w-64 pr-4 font-medium sm:table-cell">
+												Services
+											</th>
+											<th className="hidden h-9 w-32 pr-4 text-right font-medium md:table-cell">
+												Environments
+											</th>
+											<th className="hidden h-9 w-36 pr-4 text-right font-medium md:table-cell">
+												Created
+											</th>
 											<th className="h-9 w-10" />
 										</tr>
 									</thead>
@@ -303,7 +312,7 @@ export const ShowProjects = () => {
 													key={project.projectId}
 													className="group relative border-b border-border/60 transition-colors hover:bg-muted/40"
 												>
-													<td className="py-3 pr-4">
+													<td className="min-w-0 py-3 pr-4">
 														{environment ? (
 															<Link
 																to="/dashboard/project/$projectId/environment/$environmentId"
@@ -311,17 +320,17 @@ export const ShowProjects = () => {
 																	projectId: project.projectId,
 																	environmentId: environment.environmentId,
 																}}
-																className="font-medium after:absolute after:inset-0 focus-visible:outline-none"
+																className="block truncate font-medium after:absolute after:inset-0 focus-visible:outline-none"
 															>
 																{project.name}
 															</Link>
 														) : (
-															<span className="font-medium">
+															<span className="block truncate font-medium">
 																{project.name}
 															</span>
 														)}
 														{(project.description || !environment) && (
-															<p className="mt-0.5 text-xs text-muted-foreground">
+															<p className="mt-0.5 truncate text-xs text-muted-foreground">
 																{environment
 																	? project.description
 																	: "No environment you can open"}
@@ -339,19 +348,19 @@ export const ShowProjects = () => {
 															</div>
 														)}
 													</td>
-													<td className="py-3 pr-4">
+													<td className="hidden py-3 pr-4 sm:table-cell">
 														<ServiceTally
 															tally={tally}
 															total={services.length}
 														/>
 													</td>
-													<td className="py-3 pr-4 text-muted-foreground">
+													<td className="hidden py-3 pr-4 text-right text-muted-foreground tabular-nums md:table-cell">
 														{project.environments.length}
 													</td>
-													<td className="py-3 pr-4 text-muted-foreground">
+													<td className="hidden py-3 pr-4 text-right whitespace-nowrap text-muted-foreground md:table-cell">
 														<DateTooltip date={project.createdAt} />
 													</td>
-													<td className="relative z-10 py-3 text-right">
+													<td className="relative z-10 py-3 text-right align-middle">
 														<ProjectActions
 															projectId={project.projectId}
 															canDelete={!!permissions?.project.delete}

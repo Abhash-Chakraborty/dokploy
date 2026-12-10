@@ -4,11 +4,14 @@ import {
 	redirect,
 	useNavigate,
 } from "@tanstack/react-router";
+import { Server } from "lucide-react";
 import { HostCrontab } from "~/components/abhash/fleet/host-crontab";
 import { ShowSchedules } from "~/components/dashboard/application/schedules/show-schedules";
 import { ShowAllSchedules } from "~/components/dashboard/schedules/show-all-schedules";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { ServerFilter } from "~/components/shared/server-filter";
+import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { pageTitle } from "~/lib/head";
 
@@ -52,7 +55,7 @@ function SchedulesPage() {
 	return (
 		<PageContainer className="pb-10">
 			<PageHeader
-				title="Automation"
+				title="Schedules"
 				description="Every scheduled job in this organization, across projects, servers and the Dokploy host."
 			/>
 			<Tabs value={tab} onValueChange={setTab} className="w-full">
@@ -81,22 +84,18 @@ function SchedulesPage() {
 								{serverId ? (
 									<HostCrontab serverId={serverId} />
 								) : (
-									<div className="flex h-40 flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
-										<span>Pick a server to see its crontabs.</span>
-										<span className="max-w-md text-xs">
-											This Dokploy host is not in the list: Dokploy runs in a
-											container, so the crontab it can read is the container's,
-											not the machine's. Add the machine as a server — over SSH
-											to itself — and it appears here and in the command centre
-											like any other.
-										</span>
-										<Link
-											to="/dashboard/settings/servers"
-											className="text-xs underline"
-										>
-											Add this machine as a server
-										</Link>
-									</div>
+									<EmptyState
+										icon={Server}
+										title="Pick a server to see its crontabs"
+										description="This Dokploy host isn't in the list: Dokploy runs in a container, so the crontab it can read is the container's, not the machine's. Add the machine as a server, over SSH to itself, and it shows up here and in the command centre like any other."
+										action={
+											<Button asChild variant="secondary">
+												<Link to="/dashboard/settings/servers">
+													Add this machine as a server
+												</Link>
+											</Button>
+										}
+									/>
 								)}
 							</TabsContent>
 						</>
