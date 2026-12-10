@@ -3,7 +3,7 @@ import { formatDistanceToNow } from "date-fns";
 import { Clock, ExternalLinkIcon, KeyIcon, Tag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { PageContainer, SectionHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
@@ -16,7 +16,7 @@ export const ShowApiKeys = () => {
 
 	return (
 		<PageContainer>
-			<PageHeader
+			<SectionHeader
 				title="API/CLI Keys"
 				description="Generate and manage API keys to access the API/CLI."
 				actions={

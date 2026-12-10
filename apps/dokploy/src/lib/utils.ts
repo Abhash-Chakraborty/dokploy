@@ -5,7 +5,10 @@ export function cn(...inputs: ClassValue[]) {
 	return twMerge(clsx(inputs));
 }
 
+// crypto.subtle exists only in secure contexts; Dokploy is often opened over
+// plain http://IP:3000, where the Gravatar option is simply left out.
 export async function generateSHA256Hash(text: string) {
+	if (!globalThis.crypto?.subtle) return null;
 	const encoder = new TextEncoder();
 	const data = encoder.encode(text);
 	const hashBuffer = await crypto.subtle.digest("SHA-256", data);
