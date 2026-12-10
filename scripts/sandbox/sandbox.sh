@@ -109,8 +109,10 @@ cmd_dev() {
 	*) die "SANDBOX_APP_HOST must be loopback or a NetBird 100.64.0.0/10 address" ;;
 	esac
 	load_ports
+	# Production shares this box: the dev server runs at low CPU priority with a capped heap.
 	with_env env HOST="$host" BETTER_AUTH_URL="http://$host:$APP_PORT" \
-		pnpm --dir "$ROOT/apps/dokploy" run dev
+		NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=1536" \
+		nice -n 10 pnpm --dir "$ROOT/apps/dokploy" run dev
 }
 
 cmd_up() {
