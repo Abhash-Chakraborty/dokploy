@@ -47,5 +47,17 @@ export const getAbhashPublicWhitelabelingConfig = async () => {
 		loginLinkUrl: loginLinkUrl ?? null,
 		hideCommunityLinks: hideCommunityLinks ?? false,
 		hideLoginGradient: hideLoginGradient ?? false,
+		passwordResetGuide: config.passwordResetGuide ?? null,
+		supportEmail: config.supportEmail ?? null,
+		dualModeBranding: config.dualModeBranding ?? false,
+		logoLightUrl: config.dualModeBranding
+			? (config.logoLightUrl ?? null)
+			: null,
+		loginLogoLightUrl: config.dualModeBranding
+			? (config.loginLogoLightUrl ?? null)
+			: null,
+		faviconLightUrl: config.dualModeBranding
+			? (config.faviconLightUrl ?? null)
+			: null,
 	};
 };

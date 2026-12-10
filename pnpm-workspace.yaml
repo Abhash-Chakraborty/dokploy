@@ -1,41 +1,14 @@
 packages:
   - "apps/api"
   - "apps/dokploy"
+  - "apps/dokploy-next"
   - "apps/schedules"
   - "packages/server"
 
 # Supply-chain hardening: refuse package versions younger than N days,
 # so newly-published malicious versions get caught/yanked before we install them.
 # Disabled for now — kept breaking builds on unrelated fresh transitive deps
-# (see upstream PR #4679). Re-enable when there's a per-scope threshold or exclude list.
+# (see PR #4679). Re-enable when there's a per-scope threshold or exclude list.
 # minimumReleaseAge: 1440
 
-overrides:
-  esbuild: "0.20.2"
-  tar: ">=7.5.19 <8.0.0"
-  protobufjs: ">=7.5.5 <8.0.0"
 
-peerDependencyRules:
-  ignoreMissing:
-    - prisma
-    - "@prisma/client"
-    - "@prisma/engines"
-    - "@electric-sql/pglite"
-    - typescript
-    - drizzle-kit
-
-onlyBuiltDependencies:
-  - "@scarf/scarf"
-  - "@tree-sitter-grammars/tree-sitter-yaml"
-  - bcrypt
-  - better-sqlite3
-  - core-js-pure
-  - cpu-features
-  - esbuild
-  - msgpackr-extract
-  - node-pty
-  - protobufjs
-  - sharp
-  - ssh2
-  - tree-sitter
-  - tree-sitter-json

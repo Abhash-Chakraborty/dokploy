@@ -13,7 +13,14 @@ const files = execFileSync(
 	{ encoding: "utf8" },
 )
 	.split("\n")
-	.filter((file) => file && !file.includes("/proprietary/"));
+	// apps/dokploy-next is upstream's frozen Next app, kept only so merges stay
+	// clean; it is never built or shipped.
+	.filter(
+		(file) =>
+			file &&
+			!file.includes("/proprietary/") &&
+			!file.startsWith("apps/dokploy-next/"),
+	);
 
 const pattern =
 	/(?:from\s+|import\s*\(\s*|require\s*\(\s*|vi\.mock\s*\(\s*)["'][^"']*\/proprietary(?:\/|["'])/;

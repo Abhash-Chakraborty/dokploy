@@ -1,0 +1,15 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces/wght.css";
+@import "@fontsource-variable/fraunces/wght-italic.css";
+@import "./globals.css";
+
+:root {
+	--font-inter: "Inter Variable", sans-serif;
+	/* Terminals and font-mono read this. Geist Mono only applies where it is installed locally:
+	   the fork loaded it through next/font, and no @fontsource package for it is bundled yet. */
+	--font-geist-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.font-fraunces {
+	font-family: "Fraunces Variable", serif;
+}

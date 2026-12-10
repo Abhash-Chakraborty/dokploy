@@ -1,11 +1,7 @@
-import { exec } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exit } from "node:process";
-import { promisify } from "node:util";
-
-const execAsync = promisify(exec);
 
 const ensureLocalAuthEnv = () => {
 	const envPath = join(process.cwd(), ".env");
@@ -38,7 +34,6 @@ import {
 	createDefaultServerTraefikConfig,
 	createDefaultTraefikConfig,
 	initializeStandaloneTraefik,
-	TRAEFIK_VERSION,
 } from "@dokploy/server/setup/traefik-setup";
 
 (async () => {
@@ -50,7 +45,6 @@ import {
 		await initializeNetwork();
 		createDefaultTraefikConfig();
 		createDefaultServerTraefikConfig();
-		await execAsync(`docker pull traefik:v${TRAEFIK_VERSION}`);
 		await initializeStandaloneTraefik();
 		await initializePostgres();
 		console.log("Dokploy setup completed");

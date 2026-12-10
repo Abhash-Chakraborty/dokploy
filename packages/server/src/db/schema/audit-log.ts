@@ -54,6 +54,7 @@ export type AuditAction =
 	| "login"
 	| "logout"
 	| "restore"
+	| "download"
 	| "run"
 	| "start"
 	| "stop"
@@ -61,7 +62,9 @@ export type AuditAction =
 	| "rebuild"
 	| "move"
 	| "suspend"
-	| "reactivate";
+	| "reactivate"
+	| "export"
+	| "import";
 
 export type AuditResourceType =
 	| "project"
@@ -103,4 +106,7 @@ export type AuditResourceType =
 	| "job"
 	| "secret"
 	| "agent"
-	| "approval";
+	| "approval"
+	| "sandbox"
+	| "telemetryProvider"
+	| "ai";

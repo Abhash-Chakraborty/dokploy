@@ -5,6 +5,7 @@ import type {
 	NewAuditLog,
 } from "../../db/schema";
 import { auditLog } from "../../db/schema";
+import { emitAuditEvent, redactAuditValue } from "../../lib/audit-stream";
 
 export type AbhashAuditEvent = {
 	organizationId?: string | null;
@@ -16,6 +17,7 @@ export type AbhashAuditEvent = {
 	resourceId?: string | null;
 	resourceName?: string | null;
 	metadata?: Record<string, unknown> | string | null;
+	requestId?: string;
 };
 
 const serializeMetadata = (
@@ -29,6 +31,13 @@ const serializeMetadata = (
 };
 
 export const createAuditLog = async (event: AbhashAuditEvent) => {
+	emitAuditEvent({
+		source: "domain",
+		...event,
+		resourceId: event.resourceId ?? undefined,
+		resourceName: event.resourceName ?? undefined,
+		metadata: redactAuditValue(event.metadata),
+	});
 	const payload: NewAuditLog = {
 		organizationId: event.organizationId,
 		userId: event.userId,

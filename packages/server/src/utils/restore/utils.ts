@@ -89,9 +89,9 @@ const getMongoSpecificCommand = (
 	backupFile: string,
 ): string => {
 	// Per restore, so two running at once cannot overwrite each other.
-	const tempDir = `/tmp/dokploy-restore-$(date +%s)-$$`;
+	const tempDir = "/tmp/dokploy-restore-$(date +%s)-$$";
 	const fileName = backupFile.split("/").pop() || "backup.sql.gz";
-	const decompressedName = fileName.replace(".gz", "");
+	const decompressedName = fileName.replace(/\.gz$/, "");
 	return `
 rm -rf ${tempDir} && \
 mkdir -p ${tempDir} && \

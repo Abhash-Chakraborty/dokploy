@@ -1,0 +1,47 @@
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { WebDomain } from "~/components/dashboard/settings/web-domain";
+import { WebServer } from "~/components/dashboard/settings/web-server";
+import { pageTitle } from "~/lib/head";
+
+export const Route = createFileRoute("/dashboard/settings/server")({
+	beforeLoad: async ({ context }) => {
+		const isCloud = await context.trpc.settings.isCloud.fetch();
+		if (isCloud) {
+			throw redirect({ to: "/dashboard/home" });
+		}
+		const user = await context.trpc.user.get.fetch().catch(() => null);
+		if ((user?.role ?? "member") === "member") {
+			throw redirect({ to: "/dashboard/settings/profile" });
+		}
+	},
+	head: ({ matches }) => pageTitle(matches, "Server"),
+	component: Page,
+});
+
+function Page() {
+	return (
+		<div className="flex w-full flex-col gap-8">
+			<WebServer />
+			<WebDomain />
+			<p className="text-[13px] text-muted-foreground">
+				Backups of Dokploy itself are on the{" "}
+				<Link
+					to="/dashboard/backups"
+					hash="dokploy-backups"
+					className="text-foreground underline underline-offset-4"
+				>
+					Backups
+				</Link>{" "}
+				page, next to every other backup. Host checks (Docker, Swarm, Traefik)
+				are on{" "}
+				<Link
+					to="/dashboard/system-health"
+					className="text-foreground underline underline-offset-4"
+				>
+					System health
+				</Link>
+				.
+			</p>
+		</div>
+	);
+}

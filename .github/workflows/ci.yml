@@ -22,7 +22,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 24.17.0
+          node-version-file: .nvmrc
           cache: "pnpm"
       - run: node scripts/check-no-proprietary-imports.mjs
       - run: pnpm install --frozen-lockfile
@@ -84,7 +84,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 24.17.0
+          node-version-file: .nvmrc
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter=@dokploy/server run build
@@ -138,7 +138,7 @@ jobs:
             echo "$path -> $code"
           done
           # The client bundle must load, or every page is blank.
-          js=$(curl -s http://localhost:3000/register | grep -oE '/_next/static/[^"]+\.js' | head -1)
+          js=$(curl -s http://localhost:3000/register | grep -oE '/assets/[^"]+\.js' | head -1)
           [ -n "$js" ] || { echo "::error::no script in /register"; exit 1; }
           curl -sf -o /dev/null "http://localhost:3000$js"
           echo "client bundle ok: $js"

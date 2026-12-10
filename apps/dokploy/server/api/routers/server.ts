@@ -1,44 +1,58 @@
 import {
-	createServer,
+	CONNECT_TOKEN_TTL_SECONDS,
+	createConnectToken,
+	createSshKey,
 	defaultCommand,
 	deleteServer,
+	findCloudServerByServerId,
+	findCloudServerIds,
+	findPlanServersByUserId,
 	findServerById,
-	findServersByUserId,
 	findUserById,
+	generateSSHKey,
 	getAccessibleServerIds,
 	getFleetOverview,
+	getMetricsOrigin,
+	getPostHogSessionId,
 	getPublicIpWithFallback,
 	getServicesByServerId,
 	haveActiveServices,
 	IS_CLOUD,
 	redactServerSshKey,
 	removeDeploymentsByServerId,
+	removeServerVectorAgent,
 	serverAudit,
 	serverSetup,
 	serverValidate,
 	setupMonitoring,
 	updateServerById,
+	updateUser,
 	upgradeDockerOnServer,
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
-import { isMetricsUrlAllowed } from "@dokploy/server/services/abhash/metrics-endpoints";
-import { findMemberByUserId } from "@dokploy/server/services/permission";
+import { providerFetch } from "@dokploy/server/services/logs-and-metrics/provider-fetch";
+import {
+	findMemberByUserId,
+	hasPermission,
+} from "@dokploy/server/services/permission";
+import { findSSHKeyById } from "@dokploy/server/services/ssh-key";
 import { TRPCError } from "@trpc/server";
 import { observable } from "@trpc/server/observable";
 import { and, desc, eq, getTableColumns, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { updateServersBasedOnQuantity } from "@/pages/api/stripe/webhook";
 import {
 	adminProcedure,
 	createTRPCRouter,
 	protectedProcedure,
+	requireSensitiveVerification,
 	withPermission,
 } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
 import {
 	apiCreateServer,
 	apiFindOneServer,
+	apiGenerateConnectCommand,
 	apiRemoveServer,
 	apiUpdateServer,
 	apiUpdateServerBuildsConcurrency,
@@ -48,44 +62,69 @@ import {
 	mariadb,
 	mongo,
 	mysql,
-	organization,
 	postgres,
 	redis,
 	server,
 } from "@/server/db/schema";
+import { updateServersBasedOnQuantity } from "@/server/routes/stripe/webhook";
+import {
+	canOwnerCreateMoreServers,
+	createServerWithSideEffects,
+	readServerSetupLog,
+} from "@/server/utils/connect-server";
 import { applyDockerCleanupSchedule } from "@/server/utils/docker-cleanup";
+
+// Users without server.read only get what the server pickers render
+const toServerOptions = async (
+	ctx: Parameters<typeof hasPermission>[0],
+	servers: (typeof server.$inferSelect)[],
+) => {
+	await findMemberByUserId(ctx.user.id, ctx.session.activeOrganizationId);
+	if (await hasPermission(ctx, { server: ["read"] })) {
+		return servers;
+	}
+	return servers.map(({ serverId, name, ipAddress }) => ({
+		serverId,
+		name,
+		ipAddress,
+	}));
+};
+
+const assertSshKeyInOrganization = async (
+	sshKeyId: string | null | undefined,
+	organizationId: string,
+) => {
+	if (!sshKeyId) return;
+	const sshKey = await findSSHKeyById(sshKeyId);
+	if (sshKey.organizationId !== organizationId) {
+		throw new TRPCError({
+			code: "UNAUTHORIZED",
+			message: "You are not authorized to use this SSH key",
+		});
+	}
+};
 
 export const serverRouter = createTRPCRouter({
 	create: withPermission("server", "create")
 		.input(apiCreateServer)
 		.mutation(async ({ ctx, input }) => {
 			try {
-				const user = await findUserById(ctx.user.ownerId);
-				const servers = await findServersByUserId(user.id);
-				if (IS_CLOUD && servers.length >= user.serversQuantity) {
+				if (!(await canOwnerCreateMoreServers(ctx.user.ownerId))) {
 					throw new TRPCError({
 						code: "BAD_REQUEST",
 						message: "You cannot create more servers",
 					});
 				}
-				const project = await createServer(
-					input,
+				await assertSshKeyInOrganization(
+					input.sshKeyId,
 					ctx.session.activeOrganizationId,
 				);
-				try {
-					await applyDockerCleanupSchedule(
-						project.serverId,
-						ctx.session.activeOrganizationId,
-						input.enableDockerCleanup,
-					);
-				} catch (error) {
-					console.error("Failed to schedule docker cleanup:", error);
-				}
-				await audit(ctx, {
-					action: "create",
-					resourceType: "server",
-					resourceId: project.serverId,
-					resourceName: project.name,
+				const project = await createServerWithSideEffects({
+					input,
+					organizationId: ctx.session.activeOrganizationId,
+					actor: ctx.user,
+					ownerId: ctx.user.ownerId,
+					sessionId: getPostHogSessionId(ctx.req.headers),
 				});
 				return project;
 			} catch (error) {
@@ -98,6 +137,88 @@ export const serverRouter = createTRPCRouter({
 					cause: error,
 				});
 			}
+		}),
+
+	generateConnectCommand: withPermission("server", "create")
+		.input(apiGenerateConnectCommand)
+		.mutation(async ({ ctx, input }) => {
+			const onboarding = IS_CLOUD && input.onboarding;
+			if (!(await canOwnerCreateMoreServers(ctx.user.ownerId))) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "You cannot create more servers",
+				});
+			}
+			if (onboarding) {
+				await updateUser(ctx.user.id, { serverConnectFailure: null });
+			}
+			const organizationId = ctx.session.activeOrganizationId;
+			const keys = await generateSSHKey("ed25519");
+			const sshKey = await createSshKey({
+				name: input.name,
+				description: input.description,
+				privateKey: keys.privateKey,
+				publicKey: keys.publicKey,
+				organizationId,
+			});
+			await audit(ctx, {
+				action: "create",
+				resourceType: "sshKey",
+				resourceId: sshKey.sshKeyId,
+				resourceName: sshKey.name,
+			});
+			const expiresAt =
+				Math.floor(Date.now() / 1000) + CONNECT_TOKEN_TTL_SECONDS;
+			const token = createConnectToken(
+				{
+					sshKeyId: sshKey.sshKeyId,
+					userId: ctx.user.id,
+					expiresAt,
+					serverType: input.serverType,
+					enableDockerCleanup: input.enableDockerCleanup,
+					onboarding,
+				},
+				keys.privateKey,
+			);
+			return { token, sshKeyId: sshKey.sshKeyId, expiresAt };
+		}),
+	connectStatus: withPermission("server", "create")
+		.input(z.object({ sshKeyId: z.string().min(1) }))
+		.query(async ({ ctx, input }) => {
+			await assertSshKeyInOrganization(
+				input.sshKeyId,
+				ctx.session.activeOrganizationId,
+			);
+			const connected = await db.query.server.findFirst({
+				where: eq(server.sshKeyId, input.sshKeyId),
+				columns: { serverId: true, name: true, ipAddress: true },
+			});
+			return connected ?? null;
+		}),
+
+	connectFailure: withPermission("server", "create").query(async ({ ctx }) => {
+		const currentUser = await findUserById(ctx.user.id);
+		return currentUser.serverConnectFailure;
+	}),
+
+	setupLog: withPermission("server", "read")
+		.input(apiFindOneServer)
+		.query(async ({ ctx, input }) => {
+			const target = await findServerById(input.serverId);
+			if (target.organizationId !== ctx.session.activeOrganizationId) {
+				throw new TRPCError({
+					code: "UNAUTHORIZED",
+					message: "You are not authorized to access this server",
+				});
+			}
+			const accessibleIds = await getAccessibleServerIds(ctx.session);
+			if (!accessibleIds.has(input.serverId)) {
+				throw new TRPCError({
+					code: "UNAUTHORIZED",
+					message: "You are not authorized to access this server",
+				});
+			}
+			return readServerSetupLog(input.serverId);
 		}),
 
 	one: withPermission("server", "read")
@@ -119,7 +240,10 @@ export const serverRouter = createTRPCRouter({
 				});
 			}
 
-			return redactServerSshKey(server);
+			return {
+				...redactServerSshKey(server),
+				isCloudServer: !!(await findCloudServerByServerId(server.serverId)),
+			};
 		}),
 	getDefaultCommand: withPermission("server", "read")
 		.input(apiFindOneServer)
@@ -243,7 +367,12 @@ export const serverRouter = createTRPCRouter({
 			.orderBy(desc(server.createdAt))
 			.groupBy(server.serverId);
 
-		return result.filter((s) => accessibleIds.has(s.serverId));
+		const cloudServerIds = await findCloudServerIds(
+			ctx.session.activeOrganizationId,
+		);
+		return result
+			.filter((s) => accessibleIds.has(s.serverId))
+			.map((s) => ({ ...s, isCloudServer: cloudServerIds.has(s.serverId) }));
 	}),
 	allForPermissions: withPermission("member", "update")
 		.use(async ({ ctx, next }) => {
@@ -269,18 +398,10 @@ export const serverRouter = createTRPCRouter({
 			});
 		}),
 	count: protectedProcedure.query(async ({ ctx }) => {
-		const organizations = await db.query.organization.findMany({
-			where: eq(organization.ownerId, ctx.user.id),
-			with: {
-				servers: true,
-			},
-		});
-
-		const servers = organizations.flatMap((org) => org.servers);
-
-		return servers.length ?? 0;
+		const servers = await findPlanServersByUserId(ctx.user.id);
+		return servers.length;
 	}),
-	withSSHKey: withPermission("server", "read").query(async ({ ctx }) => {
+	withSSHKey: protectedProcedure.query(async ({ ctx }) => {
 		const accessibleIds = await getAccessibleServerIds(ctx.session);
 
 		const result = await db.query.server.findMany({
@@ -298,9 +419,12 @@ export const serverRouter = createTRPCRouter({
 						eq(server.serverType, "deploy"),
 					),
 		});
-		return result.filter((s) => accessibleIds.has(s.serverId));
+		return toServerOptions(
+			ctx,
+			result.filter((s) => accessibleIds.has(s.serverId)),
+		);
 	}),
-	buildServers: withPermission("server", "read").query(async ({ ctx }) => {
+	buildServers: protectedProcedure.query(async ({ ctx }) => {
 		const accessibleIds = await getAccessibleServerIds(ctx.session);
 
 		const result = await db.query.server.findMany({
@@ -318,7 +442,10 @@ export const serverRouter = createTRPCRouter({
 						eq(server.serverType, "build"),
 					),
 		});
-		return result.filter((s) => accessibleIds.has(s.serverId));
+		return toServerOptions(
+			ctx,
+			result.filter((s) => accessibleIds.has(s.serverId)),
+		);
 	}),
 	setup: withPermission("server", "create")
 		.input(apiFindOneServer)
@@ -363,9 +490,14 @@ export const serverRouter = createTRPCRouter({
 					});
 				}
 				return observable<string>((emit) => {
+					// The setup keeps running after the client leaves; emitting then throws.
+					let closed = false;
 					serverSetup(input.serverId, (log) => {
-						emit.next(log);
+						if (!closed) emit.next(log);
 					});
+					return () => {
+						closed = true;
+					};
 				});
 			} catch (error) {
 				throw error;
@@ -401,6 +533,10 @@ export const serverRouter = createTRPCRouter({
 						version: string;
 					};
 					railpack: {
+						enabled: boolean;
+						version: string;
+					};
+					traefik: {
 						enabled: boolean;
 						version: string;
 					};
@@ -518,6 +654,7 @@ export const serverRouter = createTRPCRouter({
 			}
 		}),
 	remove: withPermission("server", "delete")
+		.use(requireSensitiveVerification)
 		.input(apiRemoveServer)
 		.mutation(async ({ input, ctx }) => {
 			try {
@@ -529,6 +666,14 @@ export const serverRouter = createTRPCRouter({
 					});
 				}
 
+				if (await findCloudServerByServerId(input.serverId)) {
+					throw new TRPCError({
+						code: "BAD_REQUEST",
+						message:
+							"This server is a Cloud Server. Terminate it from Billing → Cloud Servers.",
+					});
+				}
+
 				const activeServers = await haveActiveServices(input.serverId);
 
 				if (activeServers) {
@@ -537,11 +682,16 @@ export const serverRouter = createTRPCRouter({
 						message: "Server has active services, please delete them first",
 					});
 				}
+				const vectorAgentRemovalWarning =
+					await removeServerVectorAgent(currentServer);
 				await audit(ctx, {
 					action: "delete",
 					resourceType: "server",
 					resourceId: currentServer.serverId,
 					resourceName: currentServer.name,
+					...(vectorAgentRemovalWarning
+						? { metadata: { vectorAgentRemovalWarning } }
+						: {}),
 				});
 				await removeDeploymentsByServerId(currentServer);
 				await deleteServer(input.serverId);
@@ -552,7 +702,10 @@ export const serverRouter = createTRPCRouter({
 					await updateServersBasedOnQuantity(admin.id, admin.serversQuantity);
 				}
 
-				return redactServerSshKey(currentServer);
+				return {
+					...redactServerSshKey(currentServer),
+					vectorAgentRemovalWarning,
+				};
 			} catch (error) {
 				throw error;
 			}
@@ -575,6 +728,26 @@ export const serverRouter = createTRPCRouter({
 						message: "Server is inactive",
 					});
 				}
+
+				// Connection settings belong to the droplet; changing them would orphan the server the customer pays for.
+				if (
+					(await findCloudServerByServerId(input.serverId)) &&
+					(input.ipAddress !== server.ipAddress ||
+						input.port !== server.port ||
+						input.username !== server.username ||
+						input.sshKeyId !== server.sshKeyId)
+				) {
+					throw new TRPCError({
+						code: "BAD_REQUEST",
+						message:
+							"The IP, port, username and SSH key of a Cloud Server can't be changed.",
+					});
+				}
+
+				await assertSshKeyInOrganization(
+					input.sshKeyId,
+					ctx.session.activeOrganizationId,
+				);
 				const currentServer = await updateServerById(input.serverId, {
 					...input,
 				});
@@ -635,21 +808,11 @@ export const serverRouter = createTRPCRouter({
 			}),
 		)
 		.query(async ({ input, ctx }) => {
-			if (
-				!(await isMetricsUrlAllowed(
-					input.url,
-					ctx.session.activeOrganizationId,
-				))
-			) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: "Unknown monitoring endpoint",
-				});
-			}
 			try {
-				const url = new URL(input.url);
+				const origin = await getMetricsOrigin(ctx.session, input.url);
+				const url = new URL(`${origin}/metrics`);
 				url.searchParams.append("limit", input.dataPoints);
-				const response = await fetch(url.toString(), {
+				const response = await providerFetch(url.toString(), {
 					headers: {
 						Authorization: `Bearer ${input.token}`,
 					},

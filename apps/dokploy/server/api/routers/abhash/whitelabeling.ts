@@ -32,9 +32,15 @@ const emptyWhitelabelingConfig = {
 	loginLinkUrl: null,
 	hideCommunityLinks: null,
 	hideLoginGradient: null,
+	passwordResetGuide: null,
+	supportEmail: null,
+	logoLightUrl: null,
+	loginLogoLightUrl: null,
+	faviconLightUrl: null,
+	dualModeBranding: false,
 };
 
-/** Invalidate the SSR branding cache in _document.tsx so the next request picks up fresh settings. */
+/** Invalidate the SSR branding cache so the next request picks up fresh settings. */
 const clearBrandingSSRCache = () => {
 	globalThis.__SETTINGS_CACHE = null;
 };

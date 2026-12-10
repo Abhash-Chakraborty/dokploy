@@ -8,6 +8,8 @@
 #   sandbox.sh env                       print the sandbox environment
 #   sandbox.sh migrate                   run migrations against the sandbox DB
 #   sandbox.sh dev                       run the dev server against the sandbox
+#                                        (SANDBOX_APP_HOST=<NetBird IP> to open it
+#                                        from another device on the mesh)
 #   sandbox.sh test [vitest args]        run the test suite, real-Docker suites
 #                                        included, against the sandbox daemon
 #   sandbox.sh test:integration          run DB-backed integration tests
@@ -91,6 +93,24 @@ with_env() {
 		case "$DOCKER_HOST" in tcp://127.0.0.1:*) ;; *) die "DOCKER_HOST is not the sandbox daemon" ;; esac
 		"$@"
 	)
+}
+
+# The app listens on loopback unless SANDBOX_APP_HOST names a NetBird address
+# (100.64.0.0/10), never on the server's public interface.
+cmd_dev() {
+	local host=${SANDBOX_APP_HOST:-127.0.0.1}
+	case "$host" in
+	127.0.0.1) ;;
+	100.*)
+		local second=${host#100.}
+		second=${second%%.*}
+		[ "$second" -ge 64 ] && [ "$second" -le 127 ] || die "SANDBOX_APP_HOST must be loopback or a NetBird 100.64.0.0/10 address"
+		;;
+	*) die "SANDBOX_APP_HOST must be loopback or a NetBird 100.64.0.0/10 address" ;;
+	esac
+	load_ports
+	with_env env HOST="$host" BETTER_AUTH_URL="http://$host:$APP_PORT" \
+		pnpm --dir "$ROOT/apps/dokploy" run dev
 }
 
 cmd_up() {
@@ -195,7 +215,7 @@ down) cmd_down ;;
 status) cmd_status ;;
 env) guard && cat "$ENV_FILE" ;;
 migrate) with_env pnpm --dir "$ROOT/apps/dokploy" run migration:run ;;
-dev) with_env pnpm --dir "$ROOT/apps/dokploy" run dev ;;
+dev) cmd_dev ;;
 test) with_env pnpm --dir "$ROOT/apps/dokploy" exec vitest --config __test__/vitest.config.ts --run "$@" ;;
 test:integration) with_env pnpm --dir "$ROOT/apps/dokploy" run test:integration "$@" ;;
 exec)
