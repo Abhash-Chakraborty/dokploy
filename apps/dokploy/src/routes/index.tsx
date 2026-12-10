@@ -16,11 +16,13 @@ import {
 	SsoLogin,
 	useSsoLoginConfig,
 } from "~/components/abhash/auth/sso-login";
-import { OnboardingLayout } from "~/components/layouts/onboarding-layout";
+import {
+	AuthHeading,
+	AuthLinks,
+	OnboardingLayout,
+} from "~/components/layouts/onboarding-layout";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Logo } from "~/components/shared/logo";
 import { Button } from "~/components/ui/button";
-import { CardContent, CardDescription } from "~/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -327,9 +329,7 @@ function Home() {
 			{hasAlternativeMethod && showEmailPassword && (
 				<div className="flex items-center gap-3">
 					<Separator className="flex-1" />
-					<span className="shrink-0 text-xs uppercase text-muted-foreground">
-						Or continue with
-					</span>
+					<span className="shrink-0 text-xs text-muted-foreground">or</span>
 					<Separator className="flex-1" />
 				</div>
 			)}
@@ -376,7 +376,7 @@ function Home() {
 								type="submit"
 								isLoading={isLoginLoading}
 							>
-								Login
+								Sign in
 							</Button>
 						</form>
 					</Form>
@@ -387,50 +387,33 @@ function Home() {
 
 	const forgotPasswordContent = (
 		<div className="flex flex-col gap-4">
-			<p className="text-sm text-muted-foreground whitespace-pre-line">
+			<p className="whitespace-pre-line text-[13px] text-muted-foreground">
 				{whitelabeling?.passwordResetGuide ||
 					"To reset your password, please contact your administrator. They will help you regain access to your account."}
 			</p>
 			<Button className="w-full" asChild>
-				<a href={`mailto:${whitelabeling?.supportEmail}`}>Get Support</a>
+				<a href={`mailto:${whitelabeling?.supportEmail}`}>Contact support</a>
 			</Button>
 		</div>
 	);
 
 	return (
 		<>
-			<div className="flex flex-col space-y-2 text-center">
-				<h1 className="text-2xl font-semibold tracking-tight">
-					<div className="flex flex-row items-center justify-center gap-2">
-						<Logo
-							className="size-12"
-							logoUrl={
-								whitelabeling?.loginLogoUrl ||
-								whitelabeling?.logoUrl ||
-								undefined
-							}
-							logoLightUrl={
-								whitelabeling?.loginLogoLightUrl ||
-								whitelabeling?.logoLightUrl ||
-								undefined
-							}
-						/>
-						{whitelabeling?.loginHeading || "Sign in"}
-					</div>
-				</h1>
-				<p className="text-sm text-muted-foreground">
-					{whitelabeling?.loginSubheading ||
-						(sso.providers.length > 0
-							? "Sign in to continue"
-							: "Enter your email and password to sign in")}
-				</p>
-			</div>
+			<AuthHeading
+				title={whitelabeling?.loginHeading || "Sign in"}
+				description={
+					whitelabeling?.loginSubheading ||
+					(sso.providers.length > 0
+						? "Sign in to continue"
+						: "Enter your email and password to sign in")
+				}
+			/>
 			{error && (
-				<AlertBlock type="error" className="my-2">
+				<AlertBlock type="error">
 					<span>{error}</span>
 				</AlertBlock>
 			)}
-			<CardContent className="p-0">
+			<div className="flex flex-col gap-6">
 				{!isTwoFactor ? (
 					showForgotPassword ? (
 						forgotPasswordContent
@@ -447,7 +430,7 @@ function Home() {
 							autoComplete="on"
 						>
 							<div className="flex flex-col gap-2">
-								<Label htmlFor="totp-code">2FA Code</Label>
+								<Label htmlFor="totp-code">Authentication code</Label>
 								{/* Visible input so password managers can autofill it */}
 								<div className="group relative isolate w-56">
 									<Input
@@ -486,22 +469,29 @@ function Home() {
 										))}
 									</div>
 								</div>
-								<CardDescription>
-									Enter the 6-digit code from your authenticator app
-								</CardDescription>
+								<p className="text-[13px] text-muted-foreground">
+									Enter the 6-digit code from your authenticator app.
+								</p>
 								<button
 									type="button"
 									onClick={() => setIsBackupCodeModalOpen(true)}
-									className="text-sm text-muted-foreground hover:underline self-start mt-2"
+									className="mt-2 self-start text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
 								>
 									Lost access to your authenticator app?
 								</button>
 							</div>
 
-							<div className="flex gap-4">
+							<div className="flex gap-2">
+								<Button
+									className="flex-1"
+									type="submit"
+									isLoading={isTwoFactorLoading}
+								>
+									Verify
+								</Button>
 								<Button
 									variant="outline"
-									className="w-full"
+									className="flex-1"
 									type="button"
 									onClick={() => {
 										setIsTwoFactor(false);
@@ -509,13 +499,6 @@ function Home() {
 									}}
 								>
 									Back
-								</Button>
-								<Button
-									className="w-full"
-									type="submit"
-									isLoading={isTwoFactorLoading}
-								>
-									Verify
 								</Button>
 							</div>
 						</form>
@@ -526,7 +509,7 @@ function Home() {
 						>
 							<DialogContent>
 								<DialogHeader>
-									<DialogTitle>Enter Backup Code</DialogTitle>
+									<DialogTitle>Enter a backup code</DialogTitle>
 									<DialogDescription>
 										Enter one of your backup codes to access your account
 									</DialogDescription>
@@ -534,17 +517,18 @@ function Home() {
 
 								<form onSubmit={onBackupCodeSubmit} className="space-y-4">
 									<div className="flex flex-col gap-2">
-										<Label>Backup Code</Label>
+										<Label htmlFor="backup-code">Backup code</Label>
 										<Input
+											id="backup-code"
 											value={backupCode}
 											onChange={(e) => setBackupCode(e.target.value)}
 											placeholder="Enter your backup code"
 											className="font-mono"
 										/>
-										<CardDescription>
-											Enter one of the backup codes you received when setting up
-											2FA
-										</CardDescription>
+										<p className="text-[13px] text-muted-foreground">
+											One of the backup codes you saved when you set up
+											two-factor authentication.
+										</p>
 									</div>
 
 									<div className="flex gap-4">
@@ -573,50 +557,28 @@ function Home() {
 					</>
 				)}
 
-				<div className="flex flex-row justify-between flex-wrap">
-					<div className="mt-4 text-center text-sm flex flex-row justify-center gap-2">
-						{IS_CLOUD && (
-							<Link
-								className="hover:underline text-muted-foreground"
-								to="/register"
-							>
-								Create an account
-							</Link>
-						)}
-					</div>
-
-					<div className="mt-4 text-sm flex flex-row justify-center gap-2">
-						{IS_CLOUD ? (
-							<Link
-								className="hover:underline text-muted-foreground"
-								to="/send-reset-password"
-							>
-								Lost your password?
-							</Link>
-						) : hasCustomPasswordReset && !isTwoFactor ? (
-							<button
-								type="button"
-								className="hover:underline text-muted-foreground"
-								onClick={() => setShowForgotPassword((prev) => !prev)}
-							>
-								{showForgotPassword
-									? "Go back to login"
-									: "Lost your password?"}
-							</button>
-						) : !hasCustomPasswordReset ? (
-							<a
-								className="hover:underline text-muted-foreground"
-								href="https://docs.dokploy.com/docs/core/reset-password"
-								target="_blank"
-								rel="noreferrer"
-							>
-								Lost your password?
-							</a>
-						) : null}
-					</div>
-				</div>
-				<div className="p-2" />
-			</CardContent>
+				<AuthLinks>
+					{IS_CLOUD ? (
+						<Link to="/send-reset-password">Forgot your password?</Link>
+					) : hasCustomPasswordReset && !isTwoFactor ? (
+						<button
+							type="button"
+							onClick={() => setShowForgotPassword((prev) => !prev)}
+						>
+							{showForgotPassword ? "Back to sign in" : "Forgot your password?"}
+						</button>
+					) : !hasCustomPasswordReset ? (
+						<a
+							href="https://docs.dokploy.com/docs/core/reset-password"
+							target="_blank"
+							rel="noreferrer"
+						>
+							Forgot your password?
+						</a>
+					) : null}
+					{IS_CLOUD && <Link to="/register">Create an account</Link>}
+				</AuthLinks>
+			</div>
 		</>
 	);
 }

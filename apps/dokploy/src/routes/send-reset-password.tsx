@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { OnboardingLayout } from "~/components/layouts/onboarding-layout";
+import {
+	AuthHeading,
+	AuthLinks,
+	OnboardingLayout,
+} from "~/components/layouts/onboarding-layout";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Logo } from "~/components/shared/logo";
 import { Button } from "~/components/ui/button";
-import { CardContent, CardDescription, CardTitle } from "~/components/ui/card";
 import {
 	Form,
 	FormControl,
@@ -19,7 +21,6 @@ import {
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
-import { useWhitelabelingPublic } from "~/utils/hooks/use-whitelabeling";
 
 const loginSchema = z.object({
 	email: z
@@ -64,7 +65,6 @@ function SendResetPasswordPage() {
 }
 
 function SendResetPassword() {
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const [temp, _setTemp] = useState<AuthResponse>({
 		is2FAEnabled: false,
 		authId: "",
@@ -100,83 +100,45 @@ function SendResetPassword() {
 		setIsLoading(false);
 	};
 	return (
-		<div className="flex w-full items-center justify-center ">
-			<div className="flex flex-col items-center gap-4 w-full">
-				<Link to="/" className="flex flex-row items-center gap-2">
-					<Logo
-						logoUrl={
-							whitelabeling?.loginLogoUrl || whitelabeling?.logoUrl || undefined
-						}
-						logoLightUrl={
-							whitelabeling?.loginLogoLightUrl ||
-							whitelabeling?.logoLightUrl ||
-							undefined
-						}
-					/>
-					<span className="font-medium text-sm">
-						{whitelabeling?.appName || "Dokploy"}
-					</span>
-				</Link>
-				<CardTitle className="text-2xl font-bold">Reset Password</CardTitle>
-				<CardDescription>
-					Enter your email to reset your password
-				</CardDescription>
-
-				<div className="mx-auto w-full max-w-lg bg-transparent ">
-					<CardContent className="p-0">
-						{error && (
-							<AlertBlock type="error" className="my-2">
-								{error}
-							</AlertBlock>
-						)}
-						{!temp.is2FAEnabled ? (
-							<Form {...form}>
-								<form
-									method="post"
-									onSubmit={form.handleSubmit(onSubmit)}
-									className="grid gap-4"
-								>
-									<div className="space-y-4">
-										<FormField
-											control={form.control}
-											name="email"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>Email</FormLabel>
-													<FormControl>
-														<Input
-															placeholder="Email"
-															maxLength={255}
-															{...field}
-														/>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
+		<>
+			<AuthHeading
+				title="Reset your password"
+				description="Enter your email and we'll send you a reset link."
+			/>
+			{error && <AlertBlock type="error">{error}</AlertBlock>}
+			{!temp.is2FAEnabled ? (
+				<Form {...form}>
+					<form
+						method="post"
+						onSubmit={form.handleSubmit(onSubmit)}
+						className="flex flex-col gap-4"
+					>
+						<FormField
+							control={form.control}
+							name="email"
+							render={({ field }) => (
+								<FormItem>
+									<FormLabel>Email</FormLabel>
+									<FormControl>
+										<Input
+											placeholder="you@example.com"
+											maxLength={255}
+											{...field}
 										/>
-
-										<Button
-											type="submit"
-											isLoading={isLoading}
-											className="w-full"
-										>
-											Send Reset Link
-										</Button>
-									</div>
-								</form>
-							</Form>
-						) : null}
-
-						<div className="flex flex-row justify-between flex-wrap">
-							<div className="mt-4 text-center text-sm flex flex-row justify-center gap-2">
-								<Link className="hover:underline text-muted-foreground" to="/">
-									Login
-								</Link>
-							</div>
-						</div>
-					</CardContent>
-				</div>
-			</div>
-		</div>
+									</FormControl>
+									<FormMessage />
+								</FormItem>
+							)}
+						/>
+						<Button type="submit" isLoading={isLoading} className="w-full">
+							Send reset link
+						</Button>
+					</form>
+				</Form>
+			) : null}
+			<AuthLinks>
+				<Link to="/">Back to sign in</Link>
+			</AuthLinks>
+		</>
 	);
 }

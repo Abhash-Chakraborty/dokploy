@@ -25,8 +25,8 @@ export const DrawerLogs = ({ isOpen, onClose, filteredLogs }: Props) => {
 		>
 			<SheetContent className="w-full sm:max-w-[740px]! flex flex-col">
 				<SheetHeader>
-					<SheetTitle>Deployment Logs</SheetTitle>
-					<SheetDescription>Details of the request log entry.</SheetDescription>
+					<SheetTitle>Deployment logs</SheetTitle>
+					<SheetDescription>Live output of this deployment.</SheetDescription>
 				</SheetHeader>
 				<VirtualLogList
 					logs={filteredLogs}

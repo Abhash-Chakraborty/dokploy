@@ -63,13 +63,13 @@ export const TruncateTooltip = ({ text, className, ...props }: Props) => {
 				}}
 			>
 				<TooltipTrigger asChild>{content}</TooltipTrigger>
-					<TooltipContent
-						side="bottom"
-						align="start"
-						className="max-w-[280px] break-words border text-sm"
-					>
-						<p>{text}</p>
-					</TooltipContent>
+				<TooltipContent
+					side="bottom"
+					align="start"
+					className="max-w-[280px] break-words"
+				>
+					<p>{text}</p>
+				</TooltipContent>
 			</Tooltip>
 		</TooltipProvider>
 	);

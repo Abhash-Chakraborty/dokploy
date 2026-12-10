@@ -26,32 +26,32 @@ export const StatusTooltip = ({ status, className }: Props) => {
 					{status === "idle" && (
 						<div
 							className={cn(
-								"size-3.5 rounded-full bg-muted-foreground dark:bg-card",
+								"size-2.5 rounded-full bg-muted-foreground/50",
 								className,
 							)}
 						/>
 					)}
 					{status === "error" && (
 						<div
-							className={cn("size-3.5 rounded-full bg-destructive", className)}
+							className={cn("size-2.5 rounded-full bg-destructive", className)}
 						/>
 					)}
 					{status === "done" && (
 						<div
-							className={cn("size-3.5 rounded-full bg-green-500", className)}
+							className={cn("size-2.5 rounded-full bg-green-500", className)}
 						/>
 					)}
 					{status === "cancelled" && (
 						<div
 							className={cn(
-								"size-3.5 rounded-full bg-muted-foreground",
+								"size-2.5 rounded-full bg-muted-foreground",
 								className,
 							)}
 						/>
 					)}
 					{status === "running" && (
 						<div
-							className={cn("size-3.5 rounded-full bg-yellow-500", className)}
+							className={cn("size-2.5 rounded-full bg-yellow-500", className)}
 						/>
 					)}
 				</TooltipTrigger>

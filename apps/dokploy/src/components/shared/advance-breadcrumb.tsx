@@ -283,12 +283,7 @@ export const AdvanceBreadcrumb = () => {
 	if (!projectId) {
 		return (
 			<HeaderSlot>
-				<div className="flex items-center gap-2">
-					<div className="flex items-center gap-2">
-						<FolderInput className="size-4 text-muted-foreground" />
-						<span className="font-medium">Projects</span>
-					</div>
-				</div>
+				<span className="text-[13px] text-foreground">Projects</span>
 			</HeaderSlot>
 		);
 	}
@@ -296,18 +291,17 @@ export const AdvanceBreadcrumb = () => {
 	return (
 		<HeaderSlot>
 			<div className="flex min-w-0 w-full items-center gap-2">
-				<div className="flex min-w-0 items-center overflow-x-auto">
-					{/* Project Selector */}
+				<div className="-ml-2 flex min-w-0 items-center overflow-x-auto">
 					<Popover open={projectOpen} onOpenChange={setProjectOpen}>
 						<PopoverTrigger asChild>
 							<Button
 								variant="ghost"
 								aria-expanded={projectOpen}
-								className="h-auto px-1 md:px-2 py-1.5 hover:bg-accent gap-1 md:gap-2 shrink-0"
+								className="h-7 shrink-0 gap-1.5 px-2"
 							>
 								<FolderInput className="size-4 text-muted-foreground" />
 								<span
-									className="font-medium max-w-[120px] sm:max-w-[200px] lg:max-w-[320px] truncate"
+									className="max-w-[120px] truncate sm:max-w-[200px] lg:max-w-[320px]"
 									title={currentProject?.name}
 								>
 									{currentProject?.name || "Select Project"}
@@ -436,16 +430,20 @@ export const AdvanceBreadcrumb = () => {
 						</PopoverContent>
 					</Popover>
 
-					{/* Environment Selector */}
+					{projectEnvironments && projectEnvironments.length > 0 && (
+						<span aria-hidden className="text-muted-foreground/50">
+							/
+						</span>
+					)}
 					{projectEnvironments && projectEnvironments.length > 1 && (
 						<Popover open={environmentOpen} onOpenChange={setEnvironmentOpen}>
 							<PopoverTrigger asChild>
 								<Button
 									variant="ghost"
 									aria-expanded={environmentOpen}
-									className="h-auto px-1 md:px-2 py-1.5 hover:bg-accent gap-1 md:gap-2 shrink-0"
+									className="h-7 shrink-0 gap-1.5 px-2"
 								>
-									<span className="font-medium max-w-[120px] sm:max-w-[200px] lg:max-w-[320px] truncate">
+									<span className="max-w-[120px] truncate sm:max-w-[200px] lg:max-w-[320px]">
 										{currentEnvironment?.name || "production"}
 									</span>
 									<ChevronDown className="size-4 text-muted-foreground" />
@@ -500,28 +498,29 @@ export const AdvanceBreadcrumb = () => {
 					)}
 
 					{projectEnvironments && projectEnvironments.length === 1 && (
-						<p className="text-sm font-normal ml-1 shrink-0 max-w-[120px] sm:max-w-[200px] lg:max-w-[320px] truncate">
+						<p className="max-w-[120px] shrink-0 truncate px-2 text-[13px] text-muted-foreground sm:max-w-[200px] lg:max-w-[320px]">
 							{currentEnvironment?.name || "production"}
 						</p>
 					)}
 
-					{/* Service Selector - only show when viewing a service */}
 					{serviceId && environmentId && currentService && (
 						<>
-							<span className="mx-1 text-muted-foreground/60">/</span>
+							<span aria-hidden className="text-muted-foreground/50">
+								/
+							</span>
 
 							<Popover open={serviceOpen} onOpenChange={setServiceOpen}>
 								<PopoverTrigger asChild>
 									<Button
 										variant="ghost"
 										aria-expanded={serviceOpen}
-										className="h-auto px-1 md:px-2 py-1.5 hover:bg-accent gap-1 md:gap-2 shrink-0"
+										className="h-7 shrink-0 gap-1.5 px-2 text-foreground"
 									>
 										<ServiceTypeIcon
 											type={currentService.type}
 											icon={currentService.icon}
 										/>
-										<span className="font-medium max-w-[120px] sm:max-w-[200px] lg:max-w-[320px] truncate">
+										<span className="max-w-[120px] truncate sm:max-w-[200px] lg:max-w-[320px]">
 											{currentService.name}
 										</span>
 										<ChevronDown className="size-4 text-muted-foreground" />
@@ -586,11 +585,11 @@ export const AdvanceBreadcrumb = () => {
 								</PopoverContent>
 							</Popover>
 
-							{/* Close button to go back to environment */}
 							<Button
 								variant="ghost"
 								size="icon"
-								className="size-7 ml-1 hidden md:flex"
+								aria-label="Back to the environment"
+								className="ml-1 hidden size-7 md:flex"
 								onClick={() => {
 									navigate({
 										to: "/dashboard/project/$projectId/environment/$environmentId",

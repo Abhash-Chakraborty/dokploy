@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Button } from "~/components/ui/button";
+import { cn } from "~/lib/utils";
 
 const SLOW_AFTER_MS = 10_000;
 
 // Shaped like a page (title, toolbar, rows) so content lands where the skeleton was.
-export function RoutePending() {
+export function RoutePending({ className }: { className?: string } = {}) {
 	const [slow, setSlow] = useState(false);
 
 	useEffect(() => {
@@ -16,7 +17,7 @@ export function RoutePending() {
 		<div
 			role="status"
 			aria-live="polite"
-			className="flex w-full flex-col gap-6 pt-4"
+			className={cn("flex w-full flex-col gap-6 pt-4", className)}
 		>
 			<div className="flex min-h-14 items-start justify-between gap-4">
 				{slow ? (
@@ -57,6 +58,24 @@ export function RoutePending() {
 					</div>
 				))}
 			</div>
+		</div>
+	);
+}
+
+// Before the dashboard layout has loaded there is no sidebar or gutter yet, so draw both.
+export function DashboardPending() {
+	return (
+		<div className="flex min-h-svh w-full">
+			<div className="hidden w-64 shrink-0 flex-col gap-2 border-r border-border/70 p-3 md:flex">
+				<span className="h-8 w-40 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
+				{[0, 1, 2, 3, 4, 5].map((item) => (
+					<span
+						key={item}
+						className="h-7 w-full animate-pulse rounded-md bg-muted/60 motion-reduce:animate-none"
+					/>
+				))}
+			</div>
+			<RoutePending className="px-4 pt-14 sm:px-6" />
 		</div>
 	);
 }

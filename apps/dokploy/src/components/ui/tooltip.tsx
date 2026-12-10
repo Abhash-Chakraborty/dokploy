@@ -35,9 +35,7 @@ function Tooltip({
 	disableHoverableContent?: boolean;
 }) {
 	const inherited = React.useContext(DelayContext);
-	return (
-		<TooltipRoot delay={delayDuration ?? inherited ?? 300} {...props} />
-	);
+	return <TooltipRoot delay={delayDuration ?? inherited ?? 300} {...props} />;
 }
 
 function TooltipTrigger({
