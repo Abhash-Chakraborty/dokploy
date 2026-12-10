@@ -20,19 +20,30 @@ const dockerEnv = {
 	DOKPLOY_DOCKER_PORT: dockerTarget.port,
 };
 
+// *.real.test.ts run Docker, git and builders for real and take minutes, so they get their own command.
+const realTests = "**/*.real.test.ts";
+const onlyRealTests = process.env.VITEST_REAL === "true";
+
 export default defineConfig({
 	test: {
-		include: ["__test__/**/*.test.ts"], // Incluir solo los archivos de test en el directorio __test__
+		include: onlyRealTests
+			? [`__test__/${realTests}`]
+			: ["__test__/**/*.test.ts"],
 		exclude: [
 			"**/node_modules/**",
 			"**/dist/**",
 			"**/.docker/**",
 			// DB-backed; run via vitest.integration.config.ts in the sandbox.
 			"__test__/integration/**",
-			...(sandboxDockerHost ? [] : ["**/*.real.test.ts"]),
+			...(onlyRealTests || sandboxDockerHost ? [] : [realTests]),
 		],
 		pool: "forks",
 		env: dockerEnv,
+		// Reloading node_modules for every file was most of the run time; setup.ts
+		// resets the module graph and env between files instead.
+		isolate: false,
+		// The first test of a file pays for importing @dokploy/server after resetModules.
+		testTimeout: 20_000,
 		setupFiles: [path.resolve(__dirname, "setup.ts")],
 	},
 	define: {

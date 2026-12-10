@@ -1,4 +1,4 @@
-import type { MeshSettings } from "../../../db/schema";
+import type { MeshKind, MeshSettings } from "../../../db/schema";
 
 export type MeshPeer = {
 	id: string;
@@ -22,10 +22,12 @@ export type PolicyPlan = {
 	keep: string[];
 	/** Rules Dokploy manages but that no longer belong. */
 	remove: string[];
+	/** Side effects worth reading before applying, e.g. a reformatted file. */
+	notes?: string[];
 };
 
 export interface MeshProvider {
-	kind: "netbird" | "headscale";
+	kind: MeshKind;
 	/** Reachability plus a human-readable version, for the settings page. */
 	test(): Promise<{ ok: boolean; detail: string }>;
 	listPeers(): Promise<MeshPeer[]>;
@@ -57,12 +59,19 @@ export class MeshApiError extends Error {
 	}
 }
 
-export const request = async <T>(
+type RequestOptions = RequestInit & {
+	auth: "token" | "bearer";
+	/** Return the body as text instead of parsing it as JSON. */
+	raw?: boolean;
+};
+
+/** Like `request`, but also returns the response headers (ETags). */
+export const send = async <T>(
 	context: ProviderContext,
 	path: string,
-	init: RequestInit & { auth: "token" | "bearer" },
-): Promise<T> => {
-	const { auth, ...rest } = init;
+	init: RequestOptions,
+): Promise<{ data: T; headers: Headers }> => {
+	const { auth, raw, ...rest } = init;
 	const response = await fetch(`${trimUrl(context.baseUrl)}${path}`, {
 		...rest,
 		headers: {
@@ -81,5 +90,14 @@ export const request = async <T>(
 			response.status,
 		);
 	}
-	return (text ? JSON.parse(text) : null) as T;
+	return {
+		data: (raw ? text : text ? JSON.parse(text) : null) as T,
+		headers: response.headers,
+	};
 };
+
+export const request = async <T>(
+	context: ProviderContext,
+	path: string,
+	init: RequestOptions,
+): Promise<T> => (await send<T>(context, path, init)).data;

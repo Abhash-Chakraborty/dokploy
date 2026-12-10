@@ -1,4 +1,4 @@
-import { CLEANUP_CRON_JOB } from "@dokploy/server/constants";
+import { CLEANUP_CRON_JOB, IS_CLOUD } from "@dokploy/server/constants";
 import { member } from "@dokploy/server/db/schema";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import { findDestinationById } from "@dokploy/server/services/destination";
@@ -13,22 +13,15 @@ import { cleanupAll } from "../docker/utils";
 import { sendDockerCleanupNotifications } from "../notifications/docker-cleanup";
 import { execAsync, execAsyncRemote } from "../process/execAsync";
 import { redactRcloneCredentials } from "./redact";
-import { planRetention } from "./retention";
-import { getS3Credentials, normalizeS3Path, scheduleBackup } from "./utils";
+import {
+	getBackupFilesInclude,
+	getBackupFolder,
+	getS3Credentials,
+	scheduleBackup,
+} from "./utils";
 
 export const initCronJobs = async () => {
 	console.log("Setting up cron jobs....");
-
-	const admin = await db.query.member.findFirst({
-		where: eq(member.role, "owner"),
-		with: {
-			user: true,
-		},
-	});
-
-	if (!admin) {
-		return;
-	}
 
 	const webServerSettings = await getWebServerSettings();
 
@@ -41,7 +34,12 @@ export const initCronJobs = async () => {
 
 				await cleanupAll();
 
-				await sendDockerCleanupNotifications(admin.user.id);
+				const owner = await db.query.member.findFirst({
+					where: eq(member.role, "owner"),
+				});
+				if (owner) {
+					await sendDockerCleanupNotifications(owner.organizationId);
+				}
 			});
 		} catch (error) {
 			console.error("[Backup] Docker Cleanup Error", error);
@@ -51,7 +49,7 @@ export const initCronJobs = async () => {
 	const servers = await getAllServers();
 
 	for (const server of servers) {
-		const { serverId, enableDockerCleanup, name } = server;
+		const { serverId, enableDockerCleanup, name, organizationId } = server;
 		if (enableDockerCleanup) {
 			try {
 				scheduleJob(serverId, CLEANUP_CRON_JOB, async () => {
@@ -62,7 +60,7 @@ export const initCronJobs = async () => {
 					await cleanupAll(serverId);
 
 					await sendDockerCleanupNotifications(
-						admin.user.id,
+						organizationId,
 						`Docker cleanup for Server ${name} (${serverId})`,
 					);
 				});
@@ -111,20 +109,7 @@ export const initCronJobs = async () => {
 	}
 };
 
-const getServiceAppName = (backup: BackupSchedule): string => {
-	if (backup.compose?.appName) {
-		return backup.serviceName
-			? `${backup.compose.appName}_${backup.serviceName}`
-			: backup.compose.appName;
-	}
-	const serviceAppName =
-		backup.postgres?.appName ||
-		backup.mysql?.appName ||
-		backup.mariadb?.appName ||
-		backup.mongo?.appName ||
-		backup.libsql?.appName;
-	return serviceAppName || backup.appName;
-};
+const CHECKSUM = ".sha256";
 
 export const keepLatestNBackups = async (
 	backup: BackupSchedule,
@@ -133,35 +118,50 @@ export const keepLatestNBackups = async (
 	// 0 also immediately returns which is good as the empty "keep latest" field in the UI
 	// is saved as 0 in the database
 	if (!backup.keepLatestCount) return;
+	if (IS_CLOUD && !serverId) return;
 
 	try {
 		const destination = await findDestinationById(backup.destinationId);
 		const rcloneFlags = getS3Credentials(destination);
-		const appName = getServiceAppName(backup);
-		const backupFilesPath = `:s3:${destination.bucket}/${appName}/${normalizeS3Path(backup.prefix)}`;
+		const backupFilesPath = `:s3:${destination.bucket}/${getBackupFolder(backup)}`;
 
-		// The include pattern keeps retention to Dokploy's own files. libsql
-		// writes a gzipped tar, so it is listed here too or it never prunes.
-		const backupPattern =
-			backup.databaseType === "web-server"
-				? /\.zip$/
-				: /\.(sql\.gz|bson\.gz|tar\.gz)$/;
 		const run = (command: string) =>
 			serverId ? execAsyncRemote(serverId, command) : execAsync(command);
-		// Only Dokploy's own backups write a .sha256 beside each archive.
-		const include =
-			backup.databaseType === "web-server"
-				? "*.{zip,zip.sha256}"
-				: "*.{sql.gz,bson.gz,tar.gz}";
+		// --files-only --include: only this backup's own files are touched by rclone.
+		// Web-server backups also write a .sha256 beside each archive.
+		const includes = [getBackupFilesInclude(backup)];
+		if (backup.databaseType === "web-server") includes.push("*.zip.sha256");
+		// sort by server mtime: custom names break lexical order
 		const { stdout } = await run(
-			`rclone lsf ${rcloneFlags.join(" ")} --include "${include}" ${backupFilesPath}`,
+			`rclone lsf ${rcloneFlags.join(" ")} --files-only ${includes.map((include) => `--include ${quote([include])}`).join(" ")} --format "tp" --use-server-modtime ${quote([backupFilesPath])}`,
 		);
-		const doomed = planRetention(
-			stdout.split("\n"),
-			backup.keepLatestCount,
-			(name) => backupPattern.test(name),
-		);
-		for (const name of doomed) {
+		const files = stdout
+			.split("\n")
+			.map((line) => line.trim())
+			.filter(Boolean)
+			.map((line) => {
+				const separator = line.indexOf(";");
+				return {
+					modTime: line.slice(0, separator),
+					name: line.slice(separator + 1),
+				};
+			});
+		const backups = files
+			.filter((file) => !file.name.endsWith(CHECKSUM))
+			.sort((a, b) => b.modTime.localeCompare(a.modTime))
+			.map((file) => file.name);
+		const kept = new Set(backups.slice(0, backup.keepLatestCount));
+		// A checksum goes with its backup; ones whose backup is gone are cleared too.
+		const orphanChecksums = files
+			.map((file) => file.name)
+			.filter(
+				(name) =>
+					name.endsWith(CHECKSUM) && !kept.has(name.slice(0, -CHECKSUM.length)),
+			);
+		for (const name of [
+			...backups.slice(backup.keepLatestCount),
+			...orphanChecksums,
+		]) {
 			await run(
 				`rclone deletefile ${rcloneFlags.join(" ")} ${quote([`${backupFilesPath}${name}`])}`,
 			);

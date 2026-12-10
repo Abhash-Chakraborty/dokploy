@@ -5,10 +5,19 @@ import { scim } from "@better-auth/scim";
 import * as bcrypt from "bcrypt";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import {
+	APIError,
+	createAuthMiddleware,
+	getSessionFromCtx,
+	isAPIError,
+} from "better-auth/api";
 import { admin, organization, twoFactor } from "better-auth/plugins";
 import { and, desc, eq } from "drizzle-orm";
-import { IS_CLOUD } from "../constants";
+import {
+	ACCOUNT_DEACTIVATED_MESSAGE,
+	getRootAdminIds,
+	IS_CLOUD,
+} from "../constants";
 import { db } from "../db";
 import * as schema from "../db/schema";
 import { createAuditLog } from "../services/abhash/audit-log";
@@ -29,18 +38,38 @@ import {
 	getTrustedProviders,
 	getUserByToken,
 } from "../services/admin";
+import { transferGitProvidersToOrganizationOwner } from "../services/git-provider";
+import {
+	isSensitiveActionAllowed,
+	SENSITIVE_VERIFICATION_REQUIRED,
+} from "../services/sensitive-action";
 import {
 	getWebServerSettings,
 	updateWebServerSettings,
 } from "../services/web-server-settings";
+import {
+	DISPOSABLE_EMAIL_MESSAGE,
+	isDisposableEmail,
+} from "../utils/disposable-email";
 import { sendUserLoginNotifications } from "../utils/notifications/user-login";
+import {
+	isWeakNewPassword,
+	STRONG_PASSWORD_MESSAGE,
+} from "../utils/password-validation";
 import { getHubSpotUTK, submitToHubSpot } from "../utils/tracking/hubspot";
+import { captureEvent, getPostHogSessionId } from "../utils/tracking/posthog";
 import {
 	sendEmail,
 	sendVerificationEmail,
 } from "../verification/send-verification-email";
 import { getPublicIpWithFallback } from "../wss/utils";
 import { ac, adminRole, memberRole, ownerRole } from "./access-control";
+import {
+	emitAuditEvent,
+	isAuditStreamEnabled,
+	redactAuditValue,
+	requestNetworkFields,
+} from "./audit-stream";
 import { betterAuthSecret } from "./auth-secret";
 import { ssoWithDomainVerified } from "./sso-plugin";
 
@@ -83,481 +112,794 @@ const requestMetadata = (request?: Request | null, path?: string) => ({
 	host: request?.headers.get("host") || null,
 });
 
-const { handler, api } = betterAuth({
-	database: drizzleAdapter(db, {
-		provider: "pg",
-		schema: schema,
-	}),
-	disabledPaths: [
-		"/organization/create",
-		"/organization/update",
-		"/organization/delete",
-		...(!IS_CLOUD ? ["/verify-email"] : []),
-	],
-	secret: betterAuthSecret,
-	onAPIError: {
-		errorURL: "/",
-	},
-	hooks: {
-		before: abhashAuthBefore,
-		after: abhashAuthAfter,
-	},
-	// Better Auth enables rate limiting in production but only with its global
-	// 100-per-10s budget, which is no obstacle to credential stuffing. These
-	// rules put a real ceiling on the endpoints where guessing pays off.
-	// Keyed by IP, so sign-in stays loose enough for a team behind one NAT while
-	// still cutting the brute-force budget by three orders of magnitude.
-	rateLimit: {
-		enabled: true,
-		window: 10,
-		max: 100,
-		customRules: {
-			"/sign-in/email": { window: 60, max: 10 },
-			"/sign-up/email": { window: 60, max: 10 },
-			"/forget-password": { window: 300, max: 3 },
-			"/reset-password": { window: 300, max: 5 },
-			"/two-factor/verify-totp": { window: 60, max: 5 },
-			"/two-factor/verify-backup-code": { window: 300, max: 5 },
-			"/two-factor/verify-otp": { window: 60, max: 5 },
-			"/sign-in/passkey": { window: 60, max: 10 },
-			// Only starts a redirect to the IdP, which does its own throttling.
-			"/sign-in/sso": { window: 60, max: 30 },
-			"/change-password": { window: 300, max: 5 },
-			"/change-email": { window: 300, max: 5 },
-		},
-	},
-	...(authBaseURL ? { baseURL: authBaseURL } : {}),
-	...(!IS_CLOUD
-		? {
-				advanced: {
-					useSecureCookies: false,
-					defaultCookieAttributes: {
-						sameSite: "lax",
-						secure: false,
-						httpOnly: true,
-						path: "/",
-					},
-				},
-			}
-		: {}),
-
-	account: {
-		accountLinking: {
-			enabled: true,
-			async trustedProviders() {
-				const fromDb = await getTrustedProviders();
-				return [...configuredTrustedProviders, ...fromDb];
-			},
-			allowDifferentEmails: true,
-		},
-	},
-	appName: "Dokploy",
-	socialProviders: configuredSocialProviders,
-	logger: {
-		disabled: process.env.NODE_ENV === "production",
-	},
-	async trustedOrigins() {
-		// Neither generating the OpenAPI document nor `next build` has a
-		// database; asking for one there only waits on DNS.
-		if (
-			process.env.DOKPLOY_OPENAPI_GENERATION === "true" ||
-			process.env.NEXT_PHASE === "phase-production-build"
-		)
-			return [];
-		try {
-			if (IS_CLOUD) {
-				return await getTrustedOrigins();
-			}
-			const [trustedOrigins, settings] = await Promise.all([
-				getTrustedOrigins(),
-				getWebServerSettings(),
-			]);
-			if (!settings) return [];
-			const devOrigins =
-				process.env.NODE_ENV === "development"
-					? [
-							"http://localhost:3000",
-							"https://absolutely-handy-falcon.ngrok-free.app",
-						]
-					: [];
-			return [
-				...(settings?.serverIp ? [`http://${settings?.serverIp}:3000`] : []),
-				...(settings?.host ? [`https://${settings?.host}`] : []),
-				...devOrigins,
-				...trustedOrigins,
-				...(await ssoTrustedOrigins()),
-			];
-		} catch (error) {
-			console.error("Failed to resolve trusted origins:", error);
-			return [];
+const resolveTrustedOrigins = async () => {
+	// Generating the OpenAPI document has no database; asking for one there
+	// only waits on DNS.
+	if (process.env.DOKPLOY_OPENAPI_GENERATION === "true") return [];
+	try {
+		if (IS_CLOUD) {
+			return await getTrustedOrigins();
 		}
-	},
-	emailVerification: {
-		sendOnSignUp: true,
-		autoSignInAfterVerification: true,
-		sendOnSignIn: true,
-		sendVerificationEmail: async ({ user, url }) => {
-			if (IS_CLOUD) {
-				await sendVerificationEmail({
-					userName: user.name || "User",
-					email: user.email,
-					verificationUrl: url,
-				});
-			}
+		const [trustedOrigins, settings] = await Promise.all([
+			getTrustedOrigins(),
+			getWebServerSettings(),
+		]);
+
+		if (!settings) return [];
+
+		const devOrigins =
+			process.env.NODE_ENV === "development"
+				? ["http://localhost:3000", "https://dev.dokploy.cloud"]
+				: [];
+		return [
+			...(settings?.serverIp ? [`http://${settings?.serverIp}:3000`] : []),
+			...(settings?.host ? [`https://${settings?.host}`] : []),
+			...devOrigins,
+			...trustedOrigins,
+			...(await ssoTrustedOrigins()),
+		];
+	} catch (error) {
+		console.error("Failed to resolve trusted origins:", error);
+		return [];
+	}
+};
+
+const rewriteToCanonicalOrigin = async (url: string): Promise<string> => {
+	try {
+		const configured = process.env.BETTER_AUTH_URL;
+		let origin: string | null = configured ?? null;
+		if (!origin) {
+			const settings = await getWebServerSettings();
+			origin = settings?.host
+				? `${settings.https ? "https" : "http"}://${settings.host}`
+				: settings?.serverIp
+					? `http://${settings.serverIp}:3000`
+					: null;
+		}
+		if (!origin) return url;
+		const target = new URL(url);
+		const canonical = new URL(origin);
+		target.protocol = canonical.protocol;
+		target.host = canonical.host;
+		return target.toString();
+	} catch {
+		return url;
+	}
+};
+
+const recordSessionActivity = async (session: {
+	userId: string;
+	impersonatedBy?: string | null;
+}) => {
+	if (session.impersonatedBy) return;
+	try {
+		await db
+			.update(schema.user)
+			.set({ lastSessionAt: new Date() })
+			.where(eq(schema.user.id, session.userId));
+	} catch (error) {
+		console.error("Failed to record session activity:", error);
+	}
+};
+
+const SENSITIVE_AUTH_PATHS = [
+	"/organization/remove-member",
+	"/organization/cancel-invitation",
+	"/organization/leave",
+	"/organization/create-role",
+	"/organization/update-role",
+	"/organization/delete-role",
+	"/api-key/delete",
+	"/sso/update-provider",
+	"/sso/delete-provider",
+	"/passkey/generate-register-options",
+	"/passkey/verify-registration",
+	"/passkey/delete-passkey",
+	"/link-social",
+	"/unlink-account",
+	"/two-factor/enable",
+	"/two-factor/disable",
+	"/two-factor/get-totp-uri",
+	"/two-factor/generate-backup-codes",
+	"/change-password",
+];
+
+// Read-only, or only lowers privilege (an impersonated session can never pass the check).
+const UNGUARDED_ADMIN_PATHS = [
+	"/admin/list-users",
+	"/admin/stop-impersonating",
+];
+
+const SENSITIVE_AUTH_GET_PATHS = [
+	"/callback/",
+	"/oauth2/callback",
+	"/sso/callback",
+	"/verify-email",
+	"/admin/",
+	"/api-key/",
+	"/list-sessions",
+	"/two-factor/",
+];
+
+type AuthHookContext = Parameters<typeof getSessionFromCtx>[0];
+
+// Only HTTP calls: server-side auth.api calls (getSession, verifyApiKey) have no request.
+const auditAuthRequest = async (ctx: AuthHookContext, outcome: unknown) => {
+	const method = ctx.request?.method;
+	if (!isAuditStreamEnabled() || !method) return;
+	if (
+		method === "GET" &&
+		!SENSITIVE_AUTH_GET_PATHS.some((path) => ctx.path.startsWith(path))
+	) {
+		return;
+	}
+	const error = isAPIError(outcome) ? outcome : undefined;
+	// OAuth/SSO callbacks redirect on both outcomes; a failure carries ?error= in the Location.
+	const location = error?.headers
+		? new Headers(error.headers).get("location")
+		: null;
+	const redirectError = location
+		? new URL(location, "http://localhost").searchParams.get("error")
+		: null;
+	const ok = (!error || error.statusCode < 400) && !redirectError;
+	// Before hooks run ahead of sessionMiddleware, so a rejection there has no session yet.
+	const actor =
+		ctx.context.newSession ??
+		ctx.context.session ??
+		(error ? await getSessionFromCtx(ctx).catch(() => null) : null);
+	emitAuditEvent({
+		source: "auth",
+		path: ctx.path,
+		type: method,
+		ok,
+		errorCode: ok
+			? undefined
+			: (redirectError ?? String(error?.statusCode ?? "")),
+		userId: actor?.user.id ?? null,
+		userEmail: actor?.user.email ?? null,
+		userRole: actor?.user.role ?? null,
+		organizationId: actor?.session.activeOrganizationId ?? null,
+		sessionId: actor?.session.id ?? null,
+		impersonatedBy: actor?.session.impersonatedBy ?? null,
+		authMethod: actor ? "session" : "anonymous",
+		input: redactAuditValue({ body: ctx.body, query: ctx.query }),
+		...requestNetworkFields(ctx.request?.headers),
+	});
+};
+
+// A before-hook rejection skips the after hook, so it is audited on the way out.
+const auditRejections =
+	<T>(hook: (ctx: AuthHookContext) => Promise<T>) =>
+	async (ctx: AuthHookContext) => {
+		try {
+			return await hook(ctx);
+		} catch (error) {
+			if (isAPIError(error)) await auditAuthRequest(ctx, error);
+			throw error;
+		}
+	};
+
+// The fork's guards are middlewares themselves. The outer hook context carries
+// returnHeaders: true, which would make them answer { headers, response }
+// instead of the bare response (e.g. the 204 a SCIM DELETE short-circuits with).
+const runForkAuthHook = (
+	hook: typeof abhashAuthBefore | typeof abhashAuthAfter,
+	ctx: AuthHookContext,
+) => hook({ ...ctx, returnHeaders: false });
+
+const createBetterAuth = () =>
+	betterAuth({
+		database: drizzleAdapter(db, {
+			provider: "pg",
+			schema: schema,
+		}),
+		disabledPaths: [
+			"/sso/register",
+			"/organization/create",
+			"/organization/update",
+			"/organization/delete",
+			"/organization/update-member-role",
+			"/organization/invite-member",
+			// Only check membership and return invitation ids, which are sign-up tokens.
+			"/organization/list-invitations",
+			"/organization/get-full-organization",
+			"/api-key/create",
+			"/api-key/update",
+			"/scim/generate-token",
+			"/scim/list-provider-connections",
+			"/scim/get-provider-connection",
+			"/scim/delete-provider-connection",
+			// Let Cloud root admins take over an account without the user's consent.
+			"/admin/set-user-password",
+			"/admin/update-user",
+			"/admin/create-user",
+			"/admin/list-user-sessions",
+			...(!IS_CLOUD
+				? [
+						"/verify-email",
+						"/organization/update-member-role",
+						"/organization/invite-member",
+					]
+				: []),
+		],
+		secret: betterAuthSecret,
+		onAPIError: {
+			errorURL: "/",
 		},
-	},
-	emailAndPassword: {
-		enabled: true,
-		autoSignIn: !IS_CLOUD,
-		requireEmailVerification: IS_CLOUD && process.env.NODE_ENV === "production",
-		password: {
-			async hash(password) {
-				return bcrypt.hashSync(password, 10);
+		// Better Auth enables rate limiting in production but only with its global
+		// 100-per-10s budget, which is no obstacle to credential stuffing. These
+		// rules put a real ceiling on the endpoints where guessing pays off.
+		// Keyed by IP, so sign-in stays loose enough for a team behind one NAT while
+		// still cutting the brute-force budget by three orders of magnitude.
+		rateLimit: {
+			enabled: true,
+			window: 10,
+			max: 100,
+			customRules: {
+				"/sign-in/email": { window: 60, max: 10 },
+				"/sign-up/email": { window: 60, max: 10 },
+				"/forget-password": { window: 300, max: 3 },
+				"/reset-password": { window: 300, max: 5 },
+				"/two-factor/verify-totp": { window: 60, max: 5 },
+				"/two-factor/verify-backup-code": { window: 300, max: 5 },
+				"/two-factor/verify-otp": { window: 60, max: 5 },
+				"/sign-in/passkey": { window: 60, max: 10 },
+				// Only starts a redirect to the IdP, which does its own throttling.
+				"/sign-in/sso": { window: 60, max: 30 },
+				"/change-password": { window: 300, max: 5 },
+				"/change-email": { window: 300, max: 5 },
 			},
-			async verify({ hash, password }) {
-				return bcrypt.compareSync(password, hash);
+		},
+		...(authBaseURL ? { baseURL: authBaseURL } : {}),
+		...(!IS_CLOUD
+			? {
+					advanced: {
+						useSecureCookies: false,
+						defaultCookieAttributes: {
+							sameSite: "lax",
+							secure: false,
+							httpOnly: true,
+							path: "/",
+						},
+					},
+				}
+			: {
+					advanced: {
+						ipAddress: {
+							// Traefik rewrites X-Forwarded-For to the Swarm ingress IP; Cloudflare's header survives.
+							ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+						},
+					},
+				}),
+
+		account: {
+			accountLinking: {
+				enabled: true,
+				async trustedProviders() {
+					const fromDb = await getTrustedProviders();
+					return [...configuredTrustedProviders, ...fromDb];
+				},
+				allowDifferentEmails: true,
 			},
 		},
-		sendResetPassword: async ({ user, url }) => {
-			await sendEmail({
-				email: user.email,
-				subject: "Reset your password",
-				text: `
-				<p>Click the link to reset your password: <a href="${url}">Reset Password</a></p>
-				`,
-			});
+		appName: "Dokploy",
+		socialProviders: configuredSocialProviders,
+		logger: {
+			disabled: process.env.NODE_ENV === "production",
 		},
-	},
-	databaseHooks: {
-		user: {
-			create: {
-				before: async (_user, context) => {
-					if (context?.path.includes("/scim")) {
-						return { data: { emailVerified: true } };
+		trustedOrigins: resolveTrustedOrigins,
+		hooks: {
+			before: createAuthMiddleware(
+				auditRejections(async (ctx) => {
+					ctx.context.trustedOrigins = [
+						...(ctx.context.baseURL
+							? [new URL(ctx.context.baseURL).origin]
+							: []),
+						...(await resolveTrustedOrigins()),
+					].filter(Boolean);
+
+					// Runs ahead of the sensitive-action check so endpoints the fork
+					// hides answer 404 instead of asking for verification first.
+					const forkResponse = await runForkAuthHook(abhashAuthBefore, ctx);
+					if (forkResponse) return forkResponse;
+
+					if (
+						SENSITIVE_AUTH_PATHS.includes(ctx.path) ||
+						(ctx.path.startsWith("/admin/") &&
+							!UNGUARDED_ADMIN_PATHS.includes(ctx.path))
+					) {
+						const current = await getSessionFromCtx(ctx);
+						// Calls without a cookie come from server-side auth.api.* usage, already guarded by tRPC.
+						if (
+							current &&
+							!(await isSensitiveActionAllowed({
+								sessionId: current.session.id,
+								// better-auth authenticates these routes by cookie only, so an x-api-key header must not exempt them.
+								isApiKeyRequest: false,
+							}))
+						) {
+							throw new APIError("FORBIDDEN", {
+								message: SENSITIVE_VERIFICATION_REQUIRED,
+							});
+						}
 					}
-					if (!IS_CLOUD) {
+
+					if (ctx.path === "/admin/remove-user") {
+						throw new APIError("FORBIDDEN", {
+							message: "Use the account deletion flow to remove users",
+						});
+					}
+
+					if (ctx.path === "/admin/impersonate-user") {
+						const targetUserId = (ctx.body as { userId?: string } | undefined)
+							?.userId;
+						const target = targetUserId
+							? await db.query.user.findFirst({
+									where: eq(schema.user.id, targetUserId),
+									columns: { allowImpersonation: true },
+								})
+							: undefined;
+						if (!target?.allowImpersonation) {
+							throw new APIError("FORBIDDEN", {
+								message: "This user has not allowed impersonation",
+							});
+						}
+					}
+
+					if (ctx.path === "/two-factor/enable") {
+						const session = await getSessionFromCtx(ctx);
+						if (session && !session.user.twoFactorEnabled) {
+							await db
+								.update(schema.twoFactor)
+								.set({ verified: false })
+								.where(
+									and(
+										eq(schema.twoFactor.userId, session.user.id),
+										eq(schema.twoFactor.verified, true),
+									),
+								);
+						}
+					}
+
+					if (isWeakNewPassword(ctx.path, ctx.body)) {
+						throw new APIError("BAD_REQUEST", {
+							message: STRONG_PASSWORD_MESSAGE,
+						});
+					}
+				}),
+			),
+			after: createAuthMiddleware(async (ctx) => {
+				await auditAuthRequest(ctx, ctx.context.returned);
+				await runForkAuthHook(abhashAuthAfter, ctx);
+			}),
+		},
+		emailVerification: {
+			sendOnSignUp: true,
+			autoSignInAfterVerification: true,
+			sendOnSignIn: true,
+			sendVerificationEmail: async ({ user, url }) => {
+				if (IS_CLOUD) {
+					await sendVerificationEmail({
+						userName: user.name || "User",
+						email: user.email,
+						verificationUrl: await rewriteToCanonicalOrigin(url),
+					});
+				}
+			},
+		},
+		emailAndPassword: {
+			enabled: true,
+			autoSignIn: !IS_CLOUD,
+			requireEmailVerification:
+				IS_CLOUD && process.env.NODE_ENV === "production",
+			password: {
+				async hash(password) {
+					return bcrypt.hashSync(password, 10);
+				},
+				async verify({ hash, password }) {
+					return bcrypt.compareSync(password, hash);
+				},
+			},
+			sendResetPassword: async ({ user, url }) => {
+				const safeUrl = await rewriteToCanonicalOrigin(url);
+				await sendEmail({
+					email: user.email,
+					subject: "Reset your password",
+					text: `
+				<p>Click the link to reset your password: <a href="${safeUrl}">Reset Password</a></p>
+				`,
+				});
+			},
+		},
+		databaseHooks: {
+			user: {
+				create: {
+					before: async (_user, context) => {
+						if (context?.path.includes("/scim")) {
+							return { data: { emailVerified: true } };
+						}
+						if (IS_CLOUD && (await isDisposableEmail(_user.email))) {
+							throw new APIError("BAD_REQUEST", {
+								message: DISPOSABLE_EMAIL_MESSAGE,
+							});
+						}
+						if (!IS_CLOUD) {
+							const isSSORequest = context?.path.includes("/sso");
+							const xDokployToken =
+								context?.request?.headers?.get("x-dokploy-token");
+							if (xDokployToken) {
+								let invitation: Awaited<ReturnType<typeof getUserByToken>>;
+								try {
+									invitation = await getUserByToken(xDokployToken);
+								} catch {
+									throw new APIError("BAD_REQUEST", {
+										message: "Invalid invitation token",
+									});
+								}
+								if (invitation.isExpired) {
+									throw new APIError("BAD_REQUEST", {
+										message: "Invitation has expired",
+									});
+								}
+								if (invitation.status !== "pending") {
+									throw new APIError("BAD_REQUEST", {
+										message: "Invitation has already been used",
+									});
+								}
+								if (
+									_user.email.toLowerCase().trim() !==
+									invitation.email.toLowerCase().trim()
+								) {
+									throw new APIError("BAD_REQUEST", {
+										message: "Email does not match invitation",
+									});
+								}
+							} else if (isSSORequest) {
+								await assertSsoSignUpAllowed(
+									context?.params?.providerId,
+									_user.email,
+								);
+							} else {
+								const isAdminPresent = await db.query.member.findFirst({
+									where: eq(schema.member.role, "owner"),
+								});
+								if (isAdminPresent) {
+									throw new APIError("BAD_REQUEST", {
+										message: "Admin is already created",
+									});
+								}
+							}
+						}
+					},
+					after: async (user, context) => {
 						const isSSORequest = context?.path.includes("/sso");
-						const xDokployToken =
-							context?.request?.headers?.get("x-dokploy-token");
-						if (xDokployToken) {
-							let invitation: Awaited<ReturnType<typeof getUserByToken>>;
+						const isSCIMRequest = context?.path.includes("/scim");
+						const isAdminPresent = await db.query.member.findFirst({
+							where: eq(schema.member.role, "owner"),
+						});
+
+						if (!IS_CLOUD && !isAdminPresent) {
+							await updateWebServerSettings({
+								serverIp: await getPublicIpWithFallback(),
+								instanceOwnerId: user.id,
+							});
+						}
+
+						if (IS_CLOUD) {
 							try {
-								invitation = await getUserByToken(xDokployToken);
-							} catch {
-								throw new APIError("BAD_REQUEST", {
-									message: "Invalid invitation token",
-								});
+								const hutk = getHubSpotUTK(
+									context?.request?.headers?.get("cookie") || undefined,
+								);
+								// Cast to include additional fields
+								const userWithFields = user as typeof user & {
+									lastName?: string;
+								};
+								const hubspotSuccess = await submitToHubSpot(
+									{
+										email: user.email,
+										firstName: user.name || "", // name is mapped to firstName column
+										lastName: userWithFields.lastName || "",
+									},
+									hutk,
+								);
+								if (!hubspotSuccess) {
+									console.error("Failed to submit to HubSpot");
+								}
+							} catch (error) {
+								console.error("Error submitting to HubSpot", error);
 							}
-							if (invitation.isExpired) {
-								throw new APIError("BAD_REQUEST", {
-									message: "Invitation has expired",
-								});
+						}
+
+						if (isSCIMRequest) {
+							const membership = await db.query.member.findFirst({
+								where: eq(schema.member.userId, user.id),
+							});
+							if (membership) {
+								const defaultRole = await resolveOrganizationDefaultRole(
+									membership.organizationId,
+								);
+								if (defaultRole !== membership.role) {
+									await db
+										.update(schema.member)
+										.set({ role: defaultRole })
+										.where(eq(schema.member.id, membership.id));
+								}
 							}
-							if (invitation.status !== "pending") {
-								throw new APIError("BAD_REQUEST", {
-									message: "Invitation has already been used",
+							return;
+						}
+
+						if (IS_CLOUD || !isAdminPresent) {
+							const createdOrganization = await db.transaction(async (tx) => {
+								const organization = await tx
+									.insert(schema.organization)
+									.values({
+										name: "My Organization",
+										ownerId: user.id,
+										createdAt: new Date(),
+									})
+									.returning()
+									.then((res) => res[0]);
+
+								await tx.insert(schema.member).values({
+									userId: user.id,
+									organizationId: organization?.id || "",
+									role: "owner",
+									createdAt: new Date(),
+									isDefault: true, // Mark first organization as default
 								});
-							}
-							if (
-								_user.email.toLowerCase().trim() !==
-								invitation.email.toLowerCase().trim()
-							) {
-								throw new APIError("BAD_REQUEST", {
-									message: "Email does not match invitation",
+
+								return organization;
+							});
+
+							if (IS_CLOUD) {
+								void captureEvent({
+									distinctId: user.id,
+									event: "user_signed_up",
+									organizationId: createdOrganization?.id,
+									sessionId: getPostHogSessionId(context?.request?.headers),
+									properties: {
+										method: context?.path,
+										$set: { email: user.email, name: user.name },
+										$set_once: { signed_up_at: new Date().toISOString() },
+									},
 								});
 							}
 						} else if (isSSORequest) {
-							await assertSsoSignUpAllowed(
-								context?.params?.providerId,
-								_user.email,
-							);
-						} else {
-							const isAdminPresent = await db.query.member.findFirst({
-								where: eq(schema.member.role, "owner"),
-							});
-							if (isAdminPresent) {
+							const providerId = context?.params?.providerId;
+							if (!providerId) {
 								throw new APIError("BAD_REQUEST", {
-									message: "Admin is already created",
+									message: "Provider ID is required",
 								});
 							}
+							await ensureSsoMembership(user, providerId);
 						}
-					}
+					},
 				},
-				after: async (user, context) => {
-					const isSSORequest = context?.path.includes("/sso");
-					const isSCIMRequest = context?.path.includes("/scim");
-					const isAdminPresent = await db.query.member.findFirst({
-						where: eq(schema.member.role, "owner"),
-					});
-
-					if (!IS_CLOUD && !isAdminPresent) {
-						await updateWebServerSettings({
-							serverIp: await getPublicIpWithFallback(),
-						});
-					}
-
-					if (IS_CLOUD) {
-						try {
-							const hutk = getHubSpotUTK(
-								context?.request?.headers?.get("cookie") || undefined,
-							);
-							// Cast to include additional fields
-							const userWithFields = user as typeof user & {
-								lastName?: string;
-							};
-							const hubspotSuccess = await submitToHubSpot(
-								{
-									email: user.email,
-									firstName: user.name || "", // name is mapped to firstName column
-									lastName: userWithFields.lastName || "",
-								},
-								hutk,
-							);
-							if (!hubspotSuccess) {
-								console.error("Failed to submit to HubSpot");
-							}
-						} catch (error) {
-							console.error("Error submitting to HubSpot", error);
-						}
-					}
-
-					if (isSCIMRequest) {
-						const membership = await db.query.member.findFirst({
-							where: eq(schema.member.userId, user.id),
-						});
-						if (membership) {
-							const defaultRole = await resolveOrganizationDefaultRole(
-								membership.organizationId,
-							);
-							if (defaultRole !== membership.role) {
-								await db
-									.update(schema.member)
-									.set({ role: defaultRole })
-									.where(eq(schema.member.id, membership.id));
-							}
-						}
-						return;
-					}
-
-					if (IS_CLOUD || !isAdminPresent) {
-						await db.transaction(async (tx) => {
-							const organization = await tx
-								.insert(schema.organization)
-								.values({
-									name: "My Organization",
-									ownerId: user.id,
-									createdAt: new Date(),
-								})
-								.returning()
-								.then((res) => res[0]);
-
-							await tx.insert(schema.member).values({
-								userId: user.id,
-								organizationId: organization?.id || "",
-								role: "owner",
-								createdAt: new Date(),
-								isDefault: true, // Mark first organization as default
+			},
+			session: {
+				create: {
+					before: async (session) => {
+						if (IS_CLOUD) {
+							const dbUser = await db.query.user.findFirst({
+								where: eq(schema.user.id, session.userId),
+								columns: { deactivatedAt: true },
 							});
-						});
-					} else if (isSSORequest) {
-						const providerId = context?.params?.providerId;
-						if (!providerId) {
-							throw new APIError("BAD_REQUEST", {
-								message: "Provider ID is required",
-							});
+							if (dbUser?.deactivatedAt) {
+								throw new APIError("FORBIDDEN", {
+									message: ACCOUNT_DEACTIVATED_MESSAGE,
+									code: "ACCOUNT_DEACTIVATED",
+								});
+							}
+							await recordSessionActivity(session);
 						}
-						await ensureSsoMembership(user, providerId);
-					}
+						// Find the default organization for this user
+						// Priority: 1) isDefault=true, 2) most recently created
+						const member = await db.query.member.findFirst({
+							where: eq(schema.member.userId, session.userId),
+							orderBy: [
+								desc(schema.member.isDefault),
+								desc(schema.member.createdAt),
+							],
+							with: {
+								organization: true,
+							},
+						});
+
+						return {
+							data: {
+								...session,
+								activeOrganizationId: member?.organization.id,
+							},
+						};
+					},
+					after: async (session, context) => {
+						const orgId = (
+							session as typeof session & { activeOrganizationId?: string }
+						).activeOrganizationId;
+						if (!orgId) return;
+						const memberRecord = await db.query.member.findFirst({
+							where: and(
+								eq(schema.member.userId, session.userId),
+								eq(schema.member.organizationId, orgId),
+							),
+							with: { user: true },
+						});
+						if (!memberRecord) return;
+						const meta = requestMetadata(context?.request, context?.path);
+						await createAuditLog({
+							organizationId: orgId,
+							userId: session.userId,
+							userEmail: memberRecord.user.email,
+							userRole: memberRecord.role,
+							action: "login",
+							resourceType: "session",
+							metadata: meta,
+						});
+						// Fire and forget so notification latency never blocks the login.
+						void sendUserLoginNotifications({
+							organizationId: orgId,
+							userEmail: memberRecord.user.email,
+							userRole: memberRecord.role,
+							ipAddress: meta.ipAddress ?? undefined,
+							userAgent: meta.userAgent ?? undefined,
+						});
+					},
+				},
+				update: {
+					after: async (session) => {
+						// Session rows can be deleted without hooks (revoke, password change), so record activity while they are used.
+						if (IS_CLOUD && session) await recordSessionActivity(session);
+					},
+				},
+				delete: {
+					after: async (session, context) => {
+						const orgId = (
+							session as typeof session & { activeOrganizationId?: string }
+						).activeOrganizationId;
+						if (!orgId) return;
+						const memberRecord = await db.query.member.findFirst({
+							where: and(
+								eq(schema.member.userId, session.userId),
+								eq(schema.member.organizationId, orgId),
+							),
+							with: { user: true },
+						});
+						if (!memberRecord) return;
+						await createAuditLog({
+							organizationId: orgId,
+							userId: session.userId,
+							userEmail: memberRecord.user.email,
+							userRole: memberRecord.role,
+							action: "logout",
+							resourceType: "session",
+							metadata: requestMetadata(context?.request, context?.path),
+						});
+					},
 				},
 			},
 		},
 		session: {
-			create: {
-				before: async (session) => {
-					// Find the default organization for this user
-					// Priority: 1) isDefault=true, 2) most recently created
-					const member = await db.query.member.findFirst({
-						where: eq(schema.member.userId, session.userId),
-						orderBy: [
-							desc(schema.member.isDefault),
-							desc(schema.member.createdAt),
-						],
-						with: {
-							organization: true,
-						},
-					});
-
-					return {
-						data: {
-							...session,
-							activeOrganizationId: member?.organization.id,
-						},
-					};
-				},
-				after: async (session, context) => {
-					const orgId = (
-						session as typeof session & { activeOrganizationId?: string }
-					).activeOrganizationId;
-					if (!orgId) return;
-					const memberRecord = await db.query.member.findFirst({
-						where: and(
-							eq(schema.member.userId, session.userId),
-							eq(schema.member.organizationId, orgId),
-						),
-						with: { user: true },
-					});
-					if (!memberRecord) return;
-					await createAuditLog({
-						organizationId: orgId,
-						userId: session.userId,
-						userEmail: memberRecord.user.email,
-						userRole: memberRecord.role,
-						action: "login",
-						resourceType: "session",
-						metadata: requestMetadata(context?.request, context?.path),
-					});
-					// Alert any channel that has the "new login" event enabled. Fire
-					// and forget so notification latency never blocks the login.
-					const meta = requestMetadata(context?.request, context?.path);
-					void sendUserLoginNotifications({
-						organizationId: orgId,
-						userEmail: memberRecord.user.email,
-						userRole: memberRecord.role,
-						ipAddress: meta.ipAddress ?? undefined,
-						userAgent: meta.userAgent ?? undefined,
-					});
-				},
+			expiresIn: 60 * 60 * 24 * 3,
+			updateAge: 60 * 60 * 24,
+		},
+		user: {
+			modelName: "user",
+			fields: {
+				name: "firstName", // Map better-auth's default 'name' field to 'firstName' column
 			},
-			delete: {
-				after: async (session, context) => {
-					const orgId = (
-						session as typeof session & { activeOrganizationId?: string }
-					).activeOrganizationId;
-					if (!orgId) return;
-					const memberRecord = await db.query.member.findFirst({
-						where: and(
-							eq(schema.member.userId, session.userId),
-							eq(schema.member.organizationId, orgId),
-						),
-						with: { user: true },
-					});
-					if (!memberRecord) return;
-					await createAuditLog({
-						organizationId: orgId,
-						userId: session.userId,
-						userEmail: memberRecord.user.email,
-						userRole: memberRecord.role,
-						action: "logout",
-						resourceType: "session",
-						metadata: requestMetadata(context?.request, context?.path),
-					});
+			additionalFields: {
+				role: {
+					type: "string",
+					// required: true,
+					input: false,
+				},
+				ownerId: {
+					type: "string",
+					// required: true,
+					input: false,
+				},
+				allowImpersonation: {
+					fieldName: "allowImpersonation",
+					type: "boolean",
+					defaultValue: false,
+				},
+				lastName: {
+					type: "string",
+					required: false,
+					input: true,
+					defaultValue: "",
+				},
+				enableEnterpriseFeatures: {
+					type: "boolean",
+					required: false,
+					input: false,
+				},
+				isValidEnterpriseLicense: {
+					type: "boolean",
+					required: false,
+					input: false,
 				},
 			},
 		},
-	},
-	session: {
-		expiresIn: 60 * 60 * 24 * 3,
-		updateAge: 60 * 60 * 24,
-	},
-	user: {
-		modelName: "user",
-		fields: {
-			name: "firstName", // Map better-auth's default 'name' field to 'firstName' column
-		},
-		additionalFields: {
-			role: {
-				type: "string",
-				// required: true,
-				input: false,
-			},
-			ownerId: {
-				type: "string",
-				// required: true,
-				input: false,
-			},
-			allowImpersonation: {
-				fieldName: "allowImpersonation",
-				type: "boolean",
-				defaultValue: false,
-			},
-			lastName: {
-				type: "string",
-				required: false,
-				input: true,
-				defaultValue: "",
-			},
-			enableEnterpriseFeatures: {
-				type: "boolean",
-				required: false,
-				input: false,
-			},
-			isValidEnterpriseLicense: {
-				type: "boolean",
-				required: false,
-				input: false,
-			},
-		},
-	},
-	plugins: [
-		apiKey({
-			enableMetadata: true,
-			references: "user",
-		}),
-		ssoWithDomainVerified({
-			// Account linking is trusted per provider (sso_provider.domain_verified,
-			// set explicitly by an admin), never from the IdP's email_verified claim.
-			provisionUser: syncSsoUser,
-			provisionUserOnEveryLogin: true,
-			organizationProvisioning: { disabled: true },
-		}),
-		scim({
-			// Tokens are issued by the fork's SCIM router, never over HTTP.
-			storeSCIMToken: "hashed",
-		}),
-		abhashScimGroups(),
-		twoFactor(),
-		passkey({
-			rpName: "Dokploy",
-			// Dokploy is self-hosted and can be reached through aliases or a domain
-			// changed at runtime. Better Auth validates WebAuthn against the request
-			// origin when these values are omitted, avoiding stale configured hosts.
-		}),
-		organization({
-			ac,
-			roles: {
-				owner: ownerRole,
-				admin: adminRole,
-				member: memberRole,
-			},
-			dynamicAccessControl: {
-				enabled: true,
-				maximumRolesPerOrganization: 10,
-			},
-			organizationHooks: {
-				// Nobody can sign in as an agent, so an agent owner would leave the
-				// organization without anyone able to take it back.
-				beforeUpdateMemberRole: async ({ member, newRole }) => {
-					const roles = Array.isArray(newRole) ? newRole : [newRole];
-					if (!roles.includes("owner")) return;
-					const agent = await db.query.abhashAgent.findFirst({
-						where: eq(schema.abhashAgent.userId, member.userId),
-						columns: { id: true },
-					});
-					if (agent) {
-						throw new APIError("BAD_REQUEST", {
-							message: "An agent cannot own an organization",
+		plugins: [
+			apiKey({
+				enableMetadata: true,
+				references: "user",
+			}),
+			ssoWithDomainVerified({
+				// Account linking is trusted per provider (sso_provider.domain_verified,
+				// set explicitly by an admin), never from the IdP's email_verified claim.
+				provisionUser: syncSsoUser,
+				provisionUserOnEveryLogin: true,
+				organizationProvisioning: { disabled: true },
+			}),
+			scim({
+				// Tokens are issued by the fork's SCIM router, never over HTTP.
+				storeSCIMToken: "hashed",
+			}),
+			abhashScimGroups(),
+			twoFactor(),
+			passkey({
+				rpName: "Dokploy",
+				// Dokploy is self-hosted and can be reached through aliases or a domain
+				// changed at runtime. Better Auth validates WebAuthn against the request
+				// origin when these values are omitted, avoiding stale configured hosts.
+			}),
+			organization({
+				ac,
+				roles: {
+					owner: ownerRole,
+					admin: adminRole,
+					member: memberRole,
+				},
+				dynamicAccessControl: {
+					enabled: true,
+					maximumRolesPerOrganization: 10,
+				},
+				organizationHooks: {
+					// Nobody can sign in as an agent, so an agent owner would leave the
+					// organization without anyone able to take it back.
+					beforeUpdateMemberRole: async ({ member, newRole }) => {
+						const roles = Array.isArray(newRole) ? newRole : [newRole];
+						if (!roles.includes("owner")) return;
+						const agent = await db.query.abhashAgent.findFirst({
+							where: eq(schema.abhashAgent.userId, member.userId),
+							columns: { id: true },
 						});
-					}
+						if (agent) {
+							throw new APIError("BAD_REQUEST", {
+								message: "An agent cannot own an organization",
+							});
+						}
+					},
+					beforeRemoveMember: async ({ member, organization }) => {
+						await transferGitProvidersToOrganizationOwner(
+							member.userId,
+							organization.id,
+						);
+					},
 				},
-			},
-		}),
-		admin(
-			IS_CLOUD
-				? { adminUserIds: [process.env.USER_ADMIN_ID as string] }
-				: { adminRoles: [] },
-		),
-	],
-});
+			}),
+			admin(
+				IS_CLOUD
+					? {
+							adminUserIds: getRootAdminIds(),
+							roles: {},
+						}
+					: { adminRoles: [] },
+			),
+		],
+	});
+
+const globalForAuth = globalThis as unknown as {
+	betterAuthInstance?: ReturnType<typeof createBetterAuth>;
+};
+
+if (!globalForAuth.betterAuthInstance) {
+	globalForAuth.betterAuthInstance = createBetterAuth();
+}
+
+const { handler, api } = globalForAuth.betterAuthInstance;
 
 const _auth = {
 	handler,
@@ -567,12 +909,30 @@ const _auth = {
 	generateSCIMToken: api.generateSCIMToken,
 	listSCIMProviderConnections: api.listSCIMProviderConnections,
 	deleteSCIMProviderConnection: api.deleteSCIMProviderConnection,
+	verifyPassword: api.verifyPassword,
+	verifyTOTP: api.verifyTOTP,
 };
 
 export type AuthType = typeof _auth;
 export const auth: AuthType = _auth;
 
-export const validateRequest = async (request: IncomingMessage) => {
+// The OpenAPI handler and the tRPC context both validate the same request;
+// without this an API key's usage counters would be consumed twice per call.
+const validatedRequests = new WeakMap<
+	IncomingMessage,
+	ReturnType<typeof resolveRequest>
+>();
+
+export const validateRequest = (request: IncomingMessage) => {
+	let result = validatedRequests.get(request);
+	if (!result) {
+		result = resolveRequest(request);
+		validatedRequests.set(request, result);
+	}
+	return result;
+};
+
+const resolveRequest = async (request: IncomingMessage) => {
 	const apiKey = request.headers["x-api-key"] as string;
 	if (apiKey) {
 		try {
@@ -581,6 +941,18 @@ export const validateRequest = async (request: IncomingMessage) => {
 					key: apiKey,
 				},
 			});
+
+			if (error?.code === "RATE_LIMITED" || error?.code === "USAGE_EXCEEDED") {
+				const tryAgainIn = (error as { details?: { tryAgainIn?: number } })
+					.details?.tryAgainIn;
+				return {
+					session: null,
+					user: null,
+					rateLimited: {
+						retryAfterSeconds: tryAgainIn ? Math.ceil(tryAgainIn / 1000) : null,
+					},
+				};
+			}
 
 			if (error) {
 				throw new Error(error.message?.toString() || "Error verifying API key");
@@ -601,7 +973,11 @@ export const validateRequest = async (request: IncomingMessage) => {
 
 			// The admin plugin blocks new sessions for banned users, but API keys
 			// bypass sessions entirely.
-			if (!apiKeyRecord || apiKeyRecord.user.banned) {
+			if (
+				!apiKeyRecord ||
+				apiKeyRecord.user.banned ||
+				apiKeyRecord.user.deactivatedAt
+			) {
 				return {
 					session: null,
 					user: null,
@@ -631,6 +1007,13 @@ export const validateRequest = async (request: IncomingMessage) => {
 				},
 			});
 
+			if (!member) {
+				return {
+					session: null,
+					user: null,
+				};
+			}
+
 			// When accessing from DB, use actual column names
 			const userFromDb = apiKeyRecord.user as typeof apiKeyRecord.user & {
 				firstName: string;
@@ -644,6 +1027,7 @@ export const validateRequest = async (request: IncomingMessage) => {
 				session: {
 					userId: apiKeyRecord.user.id,
 					activeOrganizationId: organizationId || "",
+					apiKeyId: apiKeyRecord.id,
 				},
 				user: {
 					id: userFromDb.id,
@@ -704,6 +1088,13 @@ export const validateRequest = async (request: IncomingMessage) => {
 				user: true,
 			},
 		});
+
+		if (member?.user.deactivatedAt) {
+			return {
+				session: null,
+				user: null,
+			};
+		}
 
 		session.user.role = member?.role || "member";
 		session.user.enableEnterpriseFeatures =

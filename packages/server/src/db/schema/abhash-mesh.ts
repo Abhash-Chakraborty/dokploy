@@ -12,7 +12,7 @@ import { nanoid } from "nanoid";
 import { organization } from "./account";
 import { server } from "./server";
 
-export type MeshKind = "netbird" | "headscale";
+export type MeshKind = "netbird" | "headscale" | "tailscale";
 
 export type MeshSettings = {
 	/** Groups and tags Dokploy manages; it never touches anything else. */
@@ -47,7 +47,7 @@ export const abhashMeshProvider = pgTable(
 			.references(() => organization.id, { onDelete: "cascade" }),
 		kind: text("kind").$type<MeshKind>().notNull(),
 		name: text("name").notNull(),
-		/** Management URL: self-hosted NetBird, or Headscale. */
+		/** Management URL: self-hosted NetBird, Headscale, or Tailscale's API. */
 		baseUrl: text("base_url").notNull(),
 		/** ${{secret.NAME}} for the API token; the value never lives here. */
 		tokenRef: text("token_ref").notNull(),

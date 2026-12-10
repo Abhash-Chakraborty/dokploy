@@ -11,6 +11,7 @@ import {
 import { resolveSecretRefs } from "../vault/secrets";
 import { headscale } from "./headscale";
 import { netbird } from "./netbird";
+import { tailscale } from "./tailscale";
 import type { MeshProvider } from "./types";
 
 export type ProviderRow = typeof abhashMeshProvider.$inferSelect;
@@ -47,7 +48,7 @@ const builders: Record<
 		token: string;
 		settings: MeshSettings;
 	}) => MeshProvider
-> = { netbird, headscale };
+> = { netbird, headscale, tailscale };
 
 /** Builds a client, resolving the API token from the vault just in time. */
 export const clientFor = async (row: ProviderRow): Promise<MeshProvider> => {

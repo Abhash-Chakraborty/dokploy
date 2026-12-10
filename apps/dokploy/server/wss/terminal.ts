@@ -16,7 +16,12 @@ import { Client, type ConnectConfig } from "ssh2";
 import { WebSocketServer } from "ws";
 import { getDockerHost } from "../utils/docker";
 import { canAccessTerminalOverWss } from "./authorize";
-import { parseTerminalResizeMessage, setupLocalServerSSHKey } from "./utils";
+import { hasPlanOverWss } from "./plan";
+import {
+	auditWssConnection,
+	parseTerminalResizeMessage,
+	setupLocalServerSSHKey,
+} from "./utils";
 
 const COMMAND_TO_ALLOW_LOCAL_ACCESS = `
 # ----------------------------------------
@@ -130,6 +135,11 @@ export const setupTerminalWebSocketServer = (
 				Math.max(5, Number.parseInt(url.searchParams.get("rows") || "24", 10)),
 			);
 			const { user, session } = await validateRequest(req);
+			auditWssConnection(ws, req, { user, session });
+			if (!(await hasPlanOverWss(user, session))) {
+				ws.close(4003, "Subscribe to a plan to use Dokploy");
+				return;
+			}
 			if (!user || !session || !serverId) {
 				ws.close(1008, "Authentication or server selection is missing");
 				return;
@@ -269,7 +279,11 @@ export const setupTerminalWebSocketServer = (
 			connectionDetails.keepaliveInterval = 10_000;
 			connectionDetails.keepaliveCountMax = 3;
 
+			// The client may have left while the host login was being prepared.
+			if (ws.readyState !== ws.OPEN) return;
+
 			const conn = new Client();
+			ws.once("close", () => conn.destroy());
 			let _stdout = "";
 			let _stderr = "";
 
@@ -292,6 +306,7 @@ export const setupTerminalWebSocketServer = (
 							.on("close", (code: number, _signal: string) => {
 								ws.send(`\nContainer closed with code: ${code}\n`);
 								conn.end();
+								ws.close();
 							})
 							.on("data", (data: string) => {
 								_stdout += data.toString();
@@ -323,11 +338,6 @@ export const setupTerminalWebSocketServer = (
 								const errorMessage = error?.message as unknown as string;
 								ws.send(errorMessage);
 							}
-						});
-
-						ws.on("close", () => {
-							stream.end();
-							conn.end();
 						});
 					});
 				})

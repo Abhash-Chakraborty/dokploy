@@ -34,11 +34,14 @@ against a disposable sandbox rather than the host Docker. See the isolation
 rules in `CLAUDE.md`. Never run `pnpm run dokploy:setup` here: it initialises
 Swarm, networks, Traefik and Postgres on the host.
 
+Node comes from `.nvmrc` (`nvm use`).
+
 ```bash
 pnpm install
 scripts/sandbox/sandbox.sh up          # Postgres, Redis, Docker-in-Docker (+ --oidc, --traefik)
 scripts/sandbox/sandbox.sh migrate
 scripts/sandbox/sandbox.sh dev         # app on the printed 127.0.0.1 port
+SANDBOX_APP_HOST=100.97.188.112 scripts/sandbox/sandbox.sh dev   # reachable over NetBird
 scripts/sandbox/sandbox.sh test        # full suite, real-Docker tests included
 scripts/sandbox/sandbox.sh down        # removes only com.abhash.sandbox resources
 ```
@@ -90,7 +93,18 @@ Recurring conflict patterns and how they have been resolved:
   enforcement hooks when they reappear.
 - **Enterprise gating.** The fork runs these features unlicensed through its
   own `abhash` routers and services; check new upstream code paths that call
-  the licence-gated `proprietary` helpers.
+  the licence-gated `proprietary` helpers. Features whose only backend is a
+  `proprietary` router (Dokploy Cloud servers, preview-deployment SSO) are
+  removed from the UI instead.
+- **The web app.** Since v0.31.9 upstream ships a TanStack Start app in
+  `apps/dokploy/src` (routes in `src/routes`, `~/` imports) and keeps the old
+  Next app frozen in `apps/dokploy-next`, which is never built. Leave
+  `apps/dokploy-next` byte-identical to upstream. Git pairs renamed files with
+  that frozen copy, so for a merge that moves files, merge a commit of
+  upstream without `apps/dokploy-next` and record the result with
+  `git commit-tree -p main -p upstream/canary`. After adding or removing a
+  route, regenerate `src/routeTree.gen.ts` (`pnpm --filter=dokploy dev` does
+  it on start).
 
 ## Licensing Note
 
@@ -137,13 +151,13 @@ upstream Dokploy. Highlights:
   and help links moved into the user-avatar dropdown.
 - Pages are edge-to-edge (no boxed "canvas"); each page uses a shared
   `PageHeader` with its primary action consolidated top-right
-  (`components/shared/page-header.tsx`).
+  (`src/components/shared/page-header.tsx`).
 - A thin version footer (`V x.y`) appears on every dashboard page.
 
 ### Terminals
 - A top-level **Terminals** page (`/dashboard/terminals`) acts as a master
   console with a server selector, defaulting to the local Dokploy server.
-- `components/shared/terminal-panel.tsx` provides a slide-over terminal usable
+- `src/components/shared/terminal-panel.tsx` provides a slide-over terminal usable
   anywhere; both reuse the existing xterm `TerminalView`.
 
 ### Authentication
@@ -169,7 +183,7 @@ upstream Dokploy. Highlights:
   filter, via `backup.listAll`.
 
 ### AI assistant
-- A right-side **AI sidebar** (`components/shared/ai-sidebar.tsx`) provides a
+- A right-side **AI sidebar** (`src/components/shared/ai-sidebar.tsx`) provides a
   page-context-aware, permission-scoped (read / write / debug) assistant that is
   advisory only — it proposes confirmable steps and never executes actions. It
   reuses the existing AI provider settings.
@@ -477,14 +491,14 @@ groups plugin, banned checks, trusted SSO origins),
 application,docker,settings}.ts` (entitlements, access and app-name checks),
 `apps/dokploy/server/api/trpc.ts` (withPermission carries the route's
 permission), `apps/dokploy/server/api/root.ts`, `packages/server/src/index.ts`,
-`packages/server/src/db/schema/index.ts`, `apps/dokploy/pages/index.tsx` and
-`register.tsx` (sign-in buttons), `apps/dokploy/lib/auth-client.ts`,
-`components/dashboard/application/domains/handle-domain.tsx` (Protect with
-SSO), `components/layouts/{side,user-nav}.tsx`, `esbuild.config.ts`,
+`packages/server/src/db/schema/index.ts`, `apps/dokploy/src/routes/index.tsx`
+and `register.tsx` (sign-in buttons), `apps/dokploy/src/lib/auth-client.ts`,
+`src/components/dashboard/application/domains/handle-domain.tsx` (Protect with
+SSO), `src/components/layouts/{side,user-nav}.tsx`, `esbuild.config.ts`,
 `apps/dokploy/server/server.ts` (starts the job engine and the vault),
 `apps/dokploy/server/api/trpc.ts` (actor in the context, key policy and
 redaction), `apps/dokploy/server/api/utils/audit.ts` (records the actor),
-`apps/dokploy/pages/api/mcp.ts` (actor for MCP calls),
+`apps/dokploy/server/routes/mcp.ts` (actor for MCP calls),
 `packages/server/src/lib/auth.ts` (exposes which API key authenticated),
 `packages/server/src/utils/vault/index.ts` (resolves `${{secret.*}}` first),
 `packages/server/src/utils/process/execAsync.ts` (pooled SSH),

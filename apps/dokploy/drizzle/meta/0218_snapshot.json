@@ -1,2916 +1,9 @@
 {
-  "id": "4aa137c8-d4a1-40c6-baff-02d79f0758c9",
-  "prevId": "c780a0ce-b099-4a6d-8efe-54642614fc31",
+  "id": "9e35429b-9238-49bc-970e-952af3efb870",
+  "prevId": "2299236e-a3f3-4578-955d-8480b3063e40",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.abhash_traefik_middleware": {
-      "name": "abhash_traefik_middleware",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "config": {
-          "name": "config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'manual'"
-        },
-        "project_ids": {
-          "name": "project_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "apply_to_dashboard": {
-          "name": "apply_to_dashboard",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_traefik_middleware_org_name": {
-          "name": "abhash_traefik_middleware_org_name",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_traefik_middleware_organization_id_organization_id_fk": {
-          "name": "abhash_traefik_middleware_organization_id_organization_id_fk",
-          "tableFrom": "abhash_traefik_middleware",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_managed_service": {
-      "name": "abhash_managed_service",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment_id": {
-          "name": "environment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "compose_id": {
-          "name": "compose_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "engine": {
-          "name": "engine",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "config": {
-          "name": "config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "abhash_managed_service_organization_id_organization_id_fk": {
-          "name": "abhash_managed_service_organization_id_organization_id_fk",
-          "tableFrom": "abhash_managed_service",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_managed_service_environment_id_environment_environmentId_fk": {
-          "name": "abhash_managed_service_environment_id_environment_environmentId_fk",
-          "tableFrom": "abhash_managed_service",
-          "tableTo": "environment",
-          "columnsFrom": [
-            "environment_id"
-          ],
-          "columnsTo": [
-            "environmentId"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_managed_service_compose_id_compose_composeId_fk": {
-          "name": "abhash_managed_service_compose_id_compose_composeId_fk",
-          "tableFrom": "abhash_managed_service",
-          "tableTo": "compose",
-          "columnsFrom": [
-            "compose_id"
-          ],
-          "columnsTo": [
-            "composeId"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_webhook": {
-      "name": "abhash_webhook",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "secret_ref": {
-          "name": "secret_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "events": {
-          "name": "events",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "last_status": {
-          "name": "last_status",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_delivered_at": {
-          "name": "last_delivered_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_webhook_org_idx": {
-          "name": "abhash_webhook_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_webhook_organization_id_organization_id_fk": {
-          "name": "abhash_webhook_organization_id_organization_id_fk",
-          "tableFrom": "abhash_webhook",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_backup_policy": {
-      "name": "abhash_backup_policy",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "target_kind": {
-          "name": "target_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "target": {
-          "name": "target",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "repository_id": {
-          "name": "repository_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "copy_to_repository_ids": {
-          "name": "copy_to_repository_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "cron_expression": {
-          "name": "cron_expression",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "timezone": {
-          "name": "timezone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'UTC'"
-        },
-        "retention": {
-          "name": "retention",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"last\":3,\"daily\":7,\"weekly\":4,\"monthly\":6,\"yearly\":1}'::jsonb"
-        },
-        "rpo_hours": {
-          "name": "rpo_hours",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 26
-        },
-        "stop_service": {
-          "name": "stop_service",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "pre_hook": {
-          "name": "pre_hook",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "post_hook": {
-          "name": "post_hook",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "wal_enabled": {
-          "name": "wal_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "wal_ship_minutes": {
-          "name": "wal_ship_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 5
-        },
-        "wal_retention_days": {
-          "name": "wal_retention_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 7
-        },
-        "wal_status": {
-          "name": "wal_status",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_backup_policy_name_idx": {
-          "name": "abhash_backup_policy_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_backup_policy_server_idx": {
-          "name": "abhash_backup_policy_server_idx",
-          "columns": [
-            {
-              "expression": "server_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_backup_policy_organization_id_organization_id_fk": {
-          "name": "abhash_backup_policy_organization_id_organization_id_fk",
-          "tableFrom": "abhash_backup_policy",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_backup_policy_server_id_server_serverId_fk": {
-          "name": "abhash_backup_policy_server_id_server_serverId_fk",
-          "tableFrom": "abhash_backup_policy",
-          "tableTo": "server",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "serverId"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_backup_policy_repository_id_abhash_backup_repository_id_fk": {
-          "name": "abhash_backup_policy_repository_id_abhash_backup_repository_id_fk",
-          "tableFrom": "abhash_backup_policy",
-          "tableTo": "abhash_backup_repository",
-          "columnsFrom": [
-            "repository_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_backup_repository": {
-      "name": "abhash_backup_repository",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "repository": {
-          "name": "repository",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "password_ref": {
-          "name": "password_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "env": {
-          "name": "env",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "initialized": {
-          "name": "initialized",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "last_check_at": {
-          "name": "last_check_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_check_ok": {
-          "name": "last_check_ok",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_backup_repository_name_idx": {
-          "name": "abhash_backup_repository_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_backup_repository_organization_id_organization_id_fk": {
-          "name": "abhash_backup_repository_organization_id_organization_id_fk",
-          "tableFrom": "abhash_backup_repository",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_backup_run": {
-      "name": "abhash_backup_run",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "policy_id": {
-          "name": "policy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'running'"
-        },
-        "snapshot_id": {
-          "name": "snapshot_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "method": {
-          "name": "method",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'logical'"
-        },
-        "wal_start": {
-          "name": "wal_start",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bytes_added": {
-          "name": "bytes_added",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bytes_processed": {
-          "name": "bytes_processed",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "duration_ms": {
-          "name": "duration_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stats": {
-          "name": "stats",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "abhash_backup_run_policy_idx": {
-          "name": "abhash_backup_run_policy_idx",
-          "columns": [
-            {
-              "expression": "policy_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_backup_run_policy_id_abhash_backup_policy_id_fk": {
-          "name": "abhash_backup_run_policy_id_abhash_backup_policy_id_fk",
-          "tableFrom": "abhash_backup_run",
-          "tableTo": "abhash_backup_policy",
-          "columnsFrom": [
-            "policy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_drill_policy": {
-      "name": "abhash_drill_policy",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "policy_id": {
-          "name": "policy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "where": {
-          "name": "where",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'isolated-local'"
-        },
-        "drill_server_id": {
-          "name": "drill_server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cron_expression": {
-          "name": "cron_expression",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "timezone": {
-          "name": "timezone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'UTC'"
-        },
-        "rto_minutes": {
-          "name": "rto_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 30
-        },
-        "queries": {
-          "name": "queries",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "compare_live": {
-          "name": "compare_live",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "abhash_drill_policy_organization_id_organization_id_fk": {
-          "name": "abhash_drill_policy_organization_id_organization_id_fk",
-          "tableFrom": "abhash_drill_policy",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_drill_policy_policy_id_abhash_backup_policy_id_fk": {
-          "name": "abhash_drill_policy_policy_id_abhash_backup_policy_id_fk",
-          "tableFrom": "abhash_drill_policy",
-          "tableTo": "abhash_backup_policy",
-          "columnsFrom": [
-            "policy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_drill_policy_drill_server_id_server_serverId_fk": {
-          "name": "abhash_drill_policy_drill_server_id_server_serverId_fk",
-          "tableFrom": "abhash_drill_policy",
-          "tableTo": "server",
-          "columnsFrom": [
-            "drill_server_id"
-          ],
-          "columnsTo": [
-            "serverId"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_drill_run": {
-      "name": "abhash_drill_run",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "drill_policy_id": {
-          "name": "drill_policy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "snapshot_id": {
-          "name": "snapshot_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'running'"
-        },
-        "rto_seconds": {
-          "name": "rto_seconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checks": {
-          "name": "checks",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "abhash_drill_run_policy_idx": {
-          "name": "abhash_drill_run_policy_idx",
-          "columns": [
-            {
-              "expression": "drill_policy_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_drill_run_drill_policy_id_abhash_drill_policy_id_fk": {
-          "name": "abhash_drill_run_drill_policy_id_abhash_drill_policy_id_fk",
-          "tableFrom": "abhash_drill_run",
-          "tableTo": "abhash_drill_policy",
-          "columnsFrom": [
-            "drill_policy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_firewall_policy": {
-      "name": "abhash_firewall_policy",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_firewall_policy_name_idx": {
-          "name": "abhash_firewall_policy_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_firewall_policy_organization_id_organization_id_fk": {
-          "name": "abhash_firewall_policy_organization_id_organization_id_fk",
-          "tableFrom": "abhash_firewall_policy",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_firewall_rule": {
-      "name": "abhash_firewall_rule",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "policy_id": {
-          "name": "policy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "chain": {
-          "name": "chain",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'input'"
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'allow'"
-        },
-        "protocol": {
-          "name": "protocol",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'tcp'"
-        },
-        "port": {
-          "name": "port",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "comment": {
-          "name": "comment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "priority": {
-          "name": "priority",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 100
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_firewall_rule_policy_idx": {
-          "name": "abhash_firewall_rule_policy_idx",
-          "columns": [
-            {
-              "expression": "policy_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_firewall_rule_server_idx": {
-          "name": "abhash_firewall_rule_server_idx",
-          "columns": [
-            {
-              "expression": "server_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_firewall_rule_organization_id_organization_id_fk": {
-          "name": "abhash_firewall_rule_organization_id_organization_id_fk",
-          "tableFrom": "abhash_firewall_rule",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_firewall_rule_policy_id_abhash_firewall_policy_id_fk": {
-          "name": "abhash_firewall_rule_policy_id_abhash_firewall_policy_id_fk",
-          "tableFrom": "abhash_firewall_rule",
-          "tableTo": "abhash_firewall_policy",
-          "columnsFrom": [
-            "policy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_firewall_rule_server_id_server_serverId_fk": {
-          "name": "abhash_firewall_rule_server_id_server_serverId_fk",
-          "tableFrom": "abhash_firewall_rule",
-          "tableTo": "server",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "serverId"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_server_firewall": {
-      "name": "abhash_server_firewall",
-      "schema": "",
-      "columns": {
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'off'"
-        },
-        "policy_ids": {
-          "name": "policy_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "disabled_auto_rules": {
-          "name": "disabled_auto_rules",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "applied_hash": {
-          "name": "applied_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_at": {
-          "name": "applied_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "drifted_at": {
-          "name": "drifted_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "abhash_server_firewall_server_id_server_serverId_fk": {
-          "name": "abhash_server_firewall_server_id_server_serverId_fk",
-          "tableFrom": "abhash_server_firewall",
-          "tableTo": "server",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "serverId"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_server_firewall_organization_id_organization_id_fk": {
-          "name": "abhash_server_firewall_organization_id_organization_id_fk",
-          "tableFrom": "abhash_server_firewall",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_mesh_provider": {
-      "name": "abhash_mesh_provider",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base_url": {
-          "name": "base_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_ref": {
-          "name": "token_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "settings": {
-          "name": "settings",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"groupPrefix\":\"dokploy\",\"manageDns\":false,\"sshPort\":22,\"swarmOverMesh\":false}'::jsonb"
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "last_sync_at": {
-          "name": "last_sync_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_sync_error": {
-          "name": "last_sync_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_mesh_provider_name_idx": {
-          "name": "abhash_mesh_provider_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_mesh_provider_active_idx": {
-          "name": "abhash_mesh_provider_active_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"abhash_mesh_provider\".\"active\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_mesh_provider_organization_id_organization_id_fk": {
-          "name": "abhash_mesh_provider_organization_id_organization_id_fk",
-          "tableFrom": "abhash_mesh_provider",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_server_mesh": {
-      "name": "abhash_server_mesh",
-      "schema": "",
-      "columns": {
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "provider_id": {
-          "name": "provider_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "peer_id": {
-          "name": "peer_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mesh_ip": {
-          "name": "mesh_ip",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mesh_hostname": {
-          "name": "mesh_hostname",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'unknown'"
-        },
-        "client_version": {
-          "name": "client_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "adopted": {
-          "name": "adopted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "joined_at": {
-          "name": "joined_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_seen_at": {
-          "name": "last_seen_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "abhash_server_mesh_provider_idx": {
-          "name": "abhash_server_mesh_provider_idx",
-          "columns": [
-            {
-              "expression": "provider_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_server_mesh_server_id_server_serverId_fk": {
-          "name": "abhash_server_mesh_server_id_server_serverId_fk",
-          "tableFrom": "abhash_server_mesh",
-          "tableTo": "server",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "serverId"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_server_mesh_provider_id_abhash_mesh_provider_id_fk": {
-          "name": "abhash_server_mesh_provider_id_abhash_mesh_provider_id_fk",
-          "tableFrom": "abhash_server_mesh",
-          "tableTo": "abhash_mesh_provider",
-          "columnsFrom": [
-            "provider_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_server_group": {
-      "name": "abhash_server_group",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_server_group_name_idx": {
-          "name": "abhash_server_group_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_server_group_organization_id_organization_id_fk": {
-          "name": "abhash_server_group_organization_id_organization_id_fk",
-          "tableFrom": "abhash_server_group",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_server_meta": {
-      "name": "abhash_server_meta",
-      "schema": "",
-      "columns": {
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tags": {
-          "name": "tags",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "environment_label": {
-          "name": "environment_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connect_via": {
-          "name": "connect_via",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'public'"
-        },
-        "host_key": {
-          "name": "host_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "host_key_mismatch": {
-          "name": "host_key_mismatch",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "health": {
-          "name": "health",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'unknown'"
-        },
-        "health_message": {
-          "name": "health_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "facts": {
-          "name": "facts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "maintenance": {
-          "name": "maintenance",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "last_seen_at": {
-          "name": "last_seen_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_server_meta_org_idx": {
-          "name": "abhash_server_meta_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_server_meta_health_idx": {
-          "name": "abhash_server_meta_health_idx",
-          "columns": [
-            {
-              "expression": "health",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_server_meta_server_id_server_serverId_fk": {
-          "name": "abhash_server_meta_server_id_server_serverId_fk",
-          "tableFrom": "abhash_server_meta",
-          "tableTo": "server",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "serverId"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_server_meta_organization_id_organization_id_fk": {
-          "name": "abhash_server_meta_organization_id_organization_id_fk",
-          "tableFrom": "abhash_server_meta",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_server_meta_group_id_abhash_server_group_id_fk": {
-          "name": "abhash_server_meta_group_id_abhash_server_group_id_fk",
-          "tableFrom": "abhash_server_meta",
-          "tableTo": "abhash_server_group",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_ansible_project": {
-      "name": "abhash_ansible_project",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "files": {
-          "name": "files",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_ansible_project_name_idx": {
-          "name": "abhash_ansible_project_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_ansible_project_organization_id_organization_id_fk": {
-          "name": "abhash_ansible_project_organization_id_organization_id_fk",
-          "tableFrom": "abhash_ansible_project",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_ansible_template": {
-      "name": "abhash_ansible_template",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "playbook": {
-          "name": "playbook",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "targets": {
-          "name": "targets",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"serverIds\":[],\"all\":false}'::jsonb"
-        },
-        "extra_vars": {
-          "name": "extra_vars",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "check_mode": {
-          "name": "check_mode",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "become": {
-          "name": "become",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "forks": {
-          "name": "forks",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 5
-        },
-        "limit_pattern": {
-          "name": "limit_pattern",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tags": {
-          "name": "tags",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "cron_expression": {
-          "name": "cron_expression",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "timezone": {
-          "name": "timezone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'UTC'"
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_ansible_template_name_idx": {
-          "name": "abhash_ansible_template_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_ansible_template_organization_id_organization_id_fk": {
-          "name": "abhash_ansible_template_organization_id_organization_id_fk",
-          "tableFrom": "abhash_ansible_template",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_ansible_template_project_id_abhash_ansible_project_id_fk": {
-          "name": "abhash_ansible_template_project_id_abhash_ansible_project_id_fk",
-          "tableFrom": "abhash_ansible_template",
-          "tableTo": "abhash_ansible_project",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_agent": {
-      "name": "abhash_agent",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_agent_name_idx": {
-          "name": "abhash_agent_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_agent_user_idx": {
-          "name": "abhash_agent_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_agent_organization_id_organization_id_fk": {
-          "name": "abhash_agent_organization_id_organization_id_fk",
-          "tableFrom": "abhash_agent",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_agent_user_id_user_id_fk": {
-          "name": "abhash_agent_user_id_user_id_fk",
-          "tableFrom": "abhash_agent",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_api_key_policy": {
-      "name": "abhash_api_key_policy",
-      "schema": "",
-      "columns": {
-        "key_id": {
-          "name": "key_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_only": {
-          "name": "read_only",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "allow": {
-          "name": "allow",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "ip_allow_list": {
-          "name": "ip_allow_list",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "approval_mode": {
-          "name": "approval_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'destructive'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "abhash_api_key_policy_organization_id_organization_id_fk": {
-          "name": "abhash_api_key_policy_organization_id_organization_id_fk",
-          "tableFrom": "abhash_api_key_policy",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_api_key_policy_agent_id_abhash_agent_id_fk": {
-          "name": "abhash_api_key_policy_agent_id_abhash_agent_id_fk",
-          "tableFrom": "abhash_api_key_policy",
-          "tableTo": "abhash_agent",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_approval": {
-      "name": "abhash_approval",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requester": {
-          "name": "requester",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operation": {
-          "name": "operation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "input": {
-          "name": "input",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_approval_org_status_idx": {
-          "name": "abhash_approval_org_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_approval_organization_id_organization_id_fk": {
-          "name": "abhash_approval_organization_id_organization_id_fk",
-          "tableFrom": "abhash_approval",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_forward_auth": {
-      "name": "abhash_forward_auth",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base_url": {
-          "name": "base_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "address": {
-          "name": "address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "trust_forward_header": {
-          "name": "trust_forward_header",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "auth_response_headers": {
-          "name": "auth_response_headers",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_forward_auth_slug_idx": {
-          "name": "abhash_forward_auth_slug_idx",
-          "columns": [
-            {
-              "expression": "slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_forward_auth_organization_id_organization_id_fk": {
-          "name": "abhash_forward_auth_organization_id_organization_id_fk",
-          "tableFrom": "abhash_forward_auth",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_job": {
-      "name": "abhash_job",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "target_type": {
-          "name": "target_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "target_id": {
-          "name": "target_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "actor": {
-          "name": "actor",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "input": {
-          "name": "input",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "progress": {
-          "name": "progress",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "schedule_id": {
-          "name": "schedule_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "abhash_job_org_created_idx": {
-          "name": "abhash_job_org_created_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_job_status_idx": {
-          "name": "abhash_job_status_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_job_target_idx": {
-          "name": "abhash_job_target_idx",
-          "columns": [
-            {
-              "expression": "target_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "target_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_job_parent_idx": {
-          "name": "abhash_job_parent_idx",
-          "columns": [
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_job_organization_id_organization_id_fk": {
-          "name": "abhash_job_organization_id_organization_id_fk",
-          "tableFrom": "abhash_job",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_job_parent_id_abhash_job_id_fk": {
-          "name": "abhash_job_parent_id_abhash_job_id_fk",
-          "tableFrom": "abhash_job",
-          "tableTo": "abhash_job",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.abhash_member_meta": {
       "name": "abhash_member_meta",
       "schema": "",
@@ -2947,15 +40,15 @@
         "abhash_member_meta_member_id_member_id_fk": {
           "name": "abhash_member_meta_member_id_member_id_fk",
           "tableFrom": "abhash_member_meta",
-          "tableTo": "member",
           "columnsFrom": [
             "member_id"
           ],
+          "tableTo": "member",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3081,9 +174,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "abhash_role_binding_subject_idx": {
           "name": "abhash_role_binding_subject_idx",
@@ -3108,9 +201,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "abhash_role_binding_scope_idx": {
           "name": "abhash_role_binding_scope_idx",
@@ -3129,24 +222,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "abhash_role_binding_organization_id_organization_id_fk": {
           "name": "abhash_role_binding_organization_id_organization_id_fk",
           "tableFrom": "abhash_role_binding",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3273,9 +366,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "abhash_team_external_idx": {
           "name": "abhash_team_external_idx",
@@ -3294,24 +387,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "abhash_team_organization_id_organization_id_fk": {
           "name": "abhash_team_organization_id_organization_id_fk",
           "tableFrom": "abhash_team",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3363,37 +456,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "abhash_team_member_team_id_abhash_team_id_fk": {
           "name": "abhash_team_member_team_id_abhash_team_id_fk",
           "tableFrom": "abhash_team_member",
-          "tableTo": "abhash_team",
           "columnsFrom": [
             "team_id"
           ],
+          "tableTo": "abhash_team",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "abhash_team_member_user_id_user_id_fk": {
           "name": "abhash_team_member_user_id_user_id_fk",
           "tableFrom": "abhash_team_member",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3460,577 +553,15 @@
         "abhash_user_suspension_user_id_user_id_fk": {
           "name": "abhash_user_suspension_user_id_user_id_fk",
           "tableFrom": "abhash_user_suspension",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_sso_group_mapping": {
-      "name": "abhash_sso_group_mapping",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_id": {
-          "name": "provider_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "group_name": {
-          "name": "group_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "org_role": {
-          "name": "org_role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "team_id": {
-          "name": "team_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "priority": {
-          "name": "priority",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_sso_group_mapping_org_idx": {
-          "name": "abhash_sso_group_mapping_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_sso_group_mapping_organization_id_organization_id_fk": {
-          "name": "abhash_sso_group_mapping_organization_id_organization_id_fk",
-          "tableFrom": "abhash_sso_group_mapping",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_sso_group_mapping_provider_id_sso_provider_provider_id_fk": {
-          "name": "abhash_sso_group_mapping_provider_id_sso_provider_provider_id_fk",
-          "tableFrom": "abhash_sso_group_mapping",
-          "tableTo": "sso_provider",
-          "columnsFrom": [
-            "provider_id"
-          ],
-          "columnsTo": [
-            "provider_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "abhash_sso_group_mapping_team_id_abhash_team_id_fk": {
-          "name": "abhash_sso_group_mapping_team_id_abhash_team_id_fk",
-          "tableFrom": "abhash_sso_group_mapping",
-          "tableTo": "abhash_team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_sso_provider": {
-      "name": "abhash_sso_provider",
-      "schema": "",
-      "columns": {
-        "provider_id": {
-          "name": "provider_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'generic'"
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "show_on_login": {
-          "name": "show_on_login",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "jit_enabled": {
-          "name": "jit_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "require_group_match": {
-          "name": "require_group_match",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "groups_claim": {
-          "name": "groups_claim",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'groups'"
-        },
-        "default_role": {
-          "name": "default_role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'member'"
-        },
-        "max_role": {
-          "name": "max_role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'admin'"
-        },
-        "last_login_at": {
-          "name": "last_login_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "abhash_sso_provider_provider_id_sso_provider_provider_id_fk": {
-          "name": "abhash_sso_provider_provider_id_sso_provider_provider_id_fk",
-          "tableFrom": "abhash_sso_provider",
-          "tableTo": "sso_provider",
-          "columnsFrom": [
-            "provider_id"
-          ],
-          "columnsTo": [
-            "provider_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_secret": {
-      "name": "abhash_secret",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "scope_type": {
-          "name": "scope_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scope_id": {
-          "name": "scope_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tags": {
-          "name": "tags",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "current_version": {
-          "name": "current_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rotate_every_days": {
-          "name": "rotate_every_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "value_updated_at": {
-          "name": "value_updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "abhash_secret_scope_name_idx": {
-          "name": "abhash_secret_scope_name_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "scope_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "scope_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_secret_organization_id_organization_id_fk": {
-          "name": "abhash_secret_organization_id_organization_id_fk",
-          "tableFrom": "abhash_secret",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_secret_usage": {
-      "name": "abhash_secret_usage",
-      "schema": "",
-      "columns": {
-        "secret_id": {
-          "name": "secret_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment_id": {
-          "name": "environment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "abhash_secret_usage_secret_id_abhash_secret_id_fk": {
-          "name": "abhash_secret_usage_secret_id_abhash_secret_id_fk",
-          "tableFrom": "abhash_secret_usage",
-          "tableTo": "abhash_secret",
-          "columnsFrom": [
-            "secret_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "abhash_secret_usage_secret_id_environment_id_pk": {
-          "name": "abhash_secret_usage_secret_id_environment_id_pk",
-          "columns": [
-            "secret_id",
-            "environment_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.abhash_secret_version": {
-      "name": "abhash_secret_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "secret_id": {
-          "name": "secret_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ciphertext": {
-          "name": "ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "wrapped_key": {
-          "name": "wrapped_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key_id": {
-          "name": "key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "abhash_secret_version_idx": {
-          "name": "abhash_secret_version_idx",
-          "columns": [
-            {
-              "expression": "secret_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "abhash_secret_version_key_idx": {
-          "name": "abhash_secret_version_key_idx",
-          "columns": [
-            {
-              "expression": "key_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "abhash_secret_version_secret_id_abhash_secret_id_fk": {
-          "name": "abhash_secret_version_secret_id_abhash_secret_id_fk",
-          "tableFrom": "abhash_secret_version",
-          "tableTo": "abhash_secret",
-          "columnsFrom": [
-            "secret_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4158,15 +689,15 @@
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4318,15 +849,15 @@
         "apikey_reference_id_user_id_fk": {
           "name": "apikey_reference_id_user_id_fk",
           "tableFrom": "apikey",
-          "tableTo": "user",
           "columnsFrom": [
             "reference_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4400,28 +931,28 @@
         "invitation_organization_id_organization_id_fk": {
           "name": "invitation_organization_id_organization_id_fk",
           "tableFrom": "invitation",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "invitation_inviter_id_user_id_fk": {
           "name": "invitation_inviter_id_user_id_fk",
           "tableFrom": "invitation",
-          "tableTo": "user",
           "columnsFrom": [
             "inviter_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4595,28 +1126,28 @@
         "member_organization_id_organization_id_fk": {
           "name": "member_organization_id_organization_id_fk",
           "tableFrom": "member",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "member_user_id_user_id_fk": {
           "name": "member_user_id_user_id_fk",
           "tableFrom": "member",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4683,25 +1214,25 @@
         "organization_owner_id_user_id_fk": {
           "name": "organization_owner_id_user_id_fk",
           "tableFrom": "organization",
-          "tableTo": "user",
           "columnsFrom": [
             "owner_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "organization_slug_unique": {
           "name": "organization_slug_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4762,9 +1293,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "organizationRole_role_idx": {
           "name": "organizationRole_role_idx",
@@ -4777,24 +1308,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "organization_role_organization_id_organization_id_fk": {
           "name": "organization_role_organization_id_organization_id_fk",
           "tableFrom": "organization_role",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4886,9 +1417,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "passkey_credentialID_idx": {
           "name": "passkey_credentialID_idx",
@@ -4901,24 +1432,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "passkey_user_id_user_id_fk": {
           "name": "passkey_user_id_user_id_fk",
           "tableFrom": "passkey",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4981,15 +1512,15 @@
         "two_factor_user_id_user_id_fk": {
           "name": "two_factor_user_id_user_id_fk",
           "tableFrom": "two_factor",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -5106,15 +1637,15 @@
         "ai_organizationId_organization_id_fk": {
           "name": "ai_organizationId_organization_id_fk",
           "tableFrom": "ai",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -5769,155 +2300,155 @@
         "application_customGitSSHKeyId_ssh-key_sshKeyId_fk": {
           "name": "application_customGitSSHKeyId_ssh-key_sshKeyId_fk",
           "tableFrom": "application",
-          "tableTo": "ssh-key",
           "columnsFrom": [
             "customGitSSHKeyId"
           ],
+          "tableTo": "ssh-key",
           "columnsTo": [
             "sshKeyId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_registryId_registry_registryId_fk": {
           "name": "application_registryId_registry_registryId_fk",
           "tableFrom": "application",
-          "tableTo": "registry",
           "columnsFrom": [
             "registryId"
           ],
+          "tableTo": "registry",
           "columnsTo": [
             "registryId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_rollbackRegistryId_registry_registryId_fk": {
           "name": "application_rollbackRegistryId_registry_registryId_fk",
           "tableFrom": "application",
-          "tableTo": "registry",
           "columnsFrom": [
             "rollbackRegistryId"
           ],
+          "tableTo": "registry",
           "columnsTo": [
             "registryId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_environmentId_environment_environmentId_fk": {
           "name": "application_environmentId_environment_environmentId_fk",
           "tableFrom": "application",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "application_githubId_github_githubId_fk": {
           "name": "application_githubId_github_githubId_fk",
           "tableFrom": "application",
-          "tableTo": "github",
           "columnsFrom": [
             "githubId"
           ],
+          "tableTo": "github",
           "columnsTo": [
             "githubId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_gitlabId_gitlab_gitlabId_fk": {
           "name": "application_gitlabId_gitlab_gitlabId_fk",
           "tableFrom": "application",
-          "tableTo": "gitlab",
           "columnsFrom": [
             "gitlabId"
           ],
+          "tableTo": "gitlab",
           "columnsTo": [
             "gitlabId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_giteaId_gitea_giteaId_fk": {
           "name": "application_giteaId_gitea_giteaId_fk",
           "tableFrom": "application",
-          "tableTo": "gitea",
           "columnsFrom": [
             "giteaId"
           ],
+          "tableTo": "gitea",
           "columnsTo": [
             "giteaId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_bitbucketId_bitbucket_bitbucketId_fk": {
           "name": "application_bitbucketId_bitbucket_bitbucketId_fk",
           "tableFrom": "application",
-          "tableTo": "bitbucket",
           "columnsFrom": [
             "bitbucketId"
           ],
+          "tableTo": "bitbucket",
           "columnsTo": [
             "bitbucketId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_serverId_server_serverId_fk": {
           "name": "application_serverId_server_serverId_fk",
           "tableFrom": "application",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "application_buildServerId_server_serverId_fk": {
           "name": "application_buildServerId_server_serverId_fk",
           "tableFrom": "application",
-          "tableTo": "server",
           "columnsFrom": [
             "buildServerId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "application_buildRegistryId_registry_registryId_fk": {
           "name": "application_buildRegistryId_registry_registryId_fk",
           "tableFrom": "application",
-          "tableTo": "registry",
           "columnsFrom": [
             "buildRegistryId"
           ],
+          "tableTo": "registry",
           "columnsTo": [
             "registryId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "application_appName_unique": {
           "name": "application_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6008,9 +2539,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "auditLog_userId_idx": {
           "name": "auditLog_userId_idx",
@@ -6023,9 +2554,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "auditLog_createdAt_idx": {
           "name": "auditLog_createdAt_idx",
@@ -6038,37 +2569,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "audit_log_organization_id_organization_id_fk": {
           "name": "audit_log_organization_id_organization_id_fk",
           "tableFrom": "audit_log",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "audit_log_user_id_user_id_fk": {
           "name": "audit_log_user_id_user_id_fk",
           "tableFrom": "audit_log",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -6211,116 +2742,116 @@
         "backup_destinationId_destination_destinationId_fk": {
           "name": "backup_destinationId_destination_destinationId_fk",
           "tableFrom": "backup",
-          "tableTo": "destination",
           "columnsFrom": [
             "destinationId"
           ],
+          "tableTo": "destination",
           "columnsTo": [
             "destinationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "backup_composeId_compose_composeId_fk": {
           "name": "backup_composeId_compose_composeId_fk",
           "tableFrom": "backup",
-          "tableTo": "compose",
           "columnsFrom": [
             "composeId"
           ],
+          "tableTo": "compose",
           "columnsTo": [
             "composeId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "backup_postgresId_postgres_postgresId_fk": {
           "name": "backup_postgresId_postgres_postgresId_fk",
           "tableFrom": "backup",
-          "tableTo": "postgres",
           "columnsFrom": [
             "postgresId"
           ],
+          "tableTo": "postgres",
           "columnsTo": [
             "postgresId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "backup_mariadbId_mariadb_mariadbId_fk": {
           "name": "backup_mariadbId_mariadb_mariadbId_fk",
           "tableFrom": "backup",
-          "tableTo": "mariadb",
           "columnsFrom": [
             "mariadbId"
           ],
+          "tableTo": "mariadb",
           "columnsTo": [
             "mariadbId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "backup_mysqlId_mysql_mysqlId_fk": {
           "name": "backup_mysqlId_mysql_mysqlId_fk",
           "tableFrom": "backup",
-          "tableTo": "mysql",
           "columnsFrom": [
             "mysqlId"
           ],
+          "tableTo": "mysql",
           "columnsTo": [
             "mysqlId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "backup_mongoId_mongo_mongoId_fk": {
           "name": "backup_mongoId_mongo_mongoId_fk",
           "tableFrom": "backup",
-          "tableTo": "mongo",
           "columnsFrom": [
             "mongoId"
           ],
+          "tableTo": "mongo",
           "columnsTo": [
             "mongoId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "backup_libsqlId_libsql_libsqlId_fk": {
           "name": "backup_libsqlId_libsql_libsqlId_fk",
           "tableFrom": "backup",
-          "tableTo": "libsql",
           "columnsFrom": [
             "libsqlId"
           ],
+          "tableTo": "libsql",
           "columnsTo": [
             "libsqlId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "backup_userId_user_id_fk": {
           "name": "backup_userId_user_id_fk",
           "tableFrom": "backup",
-          "tableTo": "user",
           "columnsFrom": [
             "userId"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "backup_appName_unique": {
           "name": "backup_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6379,15 +2910,15 @@
         "bitbucket_gitProviderId_git_provider_gitProviderId_fk": {
           "name": "bitbucket_gitProviderId_git_provider_gitProviderId_fk",
           "tableFrom": "bitbucket",
-          "tableTo": "git_provider",
           "columnsFrom": [
             "gitProviderId"
           ],
+          "tableTo": "git_provider",
           "columnsTo": [
             "gitProviderId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -6454,38 +2985,38 @@
         "certificate_organizationId_organization_id_fk": {
           "name": "certificate_organizationId_organization_id_fk",
           "tableFrom": "certificate",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "certificate_serverId_server_serverId_fk": {
           "name": "certificate_serverId_server_serverId_fk",
           "tableFrom": "certificate",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "certificate_certificatePath_unique": {
           "name": "certificate_certificatePath_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "certificatePath"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6551,28 +3082,28 @@
         "cloudflare_tunnel_serverId_server_serverId_fk": {
           "name": "cloudflare_tunnel_serverId_server_serverId_fk",
           "tableFrom": "cloudflare_tunnel",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "cloudflare_tunnel_organizationId_organization_id_fk": {
           "name": "cloudflare_tunnel_organizationId_organization_id_fk",
           "tableFrom": "cloudflare_tunnel",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -6904,93 +3435,93 @@
         "compose_customGitSSHKeyId_ssh-key_sshKeyId_fk": {
           "name": "compose_customGitSSHKeyId_ssh-key_sshKeyId_fk",
           "tableFrom": "compose",
-          "tableTo": "ssh-key",
           "columnsFrom": [
             "customGitSSHKeyId"
           ],
+          "tableTo": "ssh-key",
           "columnsTo": [
             "sshKeyId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "compose_environmentId_environment_environmentId_fk": {
           "name": "compose_environmentId_environment_environmentId_fk",
           "tableFrom": "compose",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "compose_githubId_github_githubId_fk": {
           "name": "compose_githubId_github_githubId_fk",
           "tableFrom": "compose",
-          "tableTo": "github",
           "columnsFrom": [
             "githubId"
           ],
+          "tableTo": "github",
           "columnsTo": [
             "githubId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "compose_gitlabId_gitlab_gitlabId_fk": {
           "name": "compose_gitlabId_gitlab_gitlabId_fk",
           "tableFrom": "compose",
-          "tableTo": "gitlab",
           "columnsFrom": [
             "gitlabId"
           ],
+          "tableTo": "gitlab",
           "columnsTo": [
             "gitlabId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "compose_bitbucketId_bitbucket_bitbucketId_fk": {
           "name": "compose_bitbucketId_bitbucket_bitbucketId_fk",
           "tableFrom": "compose",
-          "tableTo": "bitbucket",
           "columnsFrom": [
             "bitbucketId"
           ],
+          "tableTo": "bitbucket",
           "columnsTo": [
             "bitbucketId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "compose_giteaId_gitea_giteaId_fk": {
           "name": "compose_giteaId_gitea_giteaId_fk",
           "tableFrom": "compose",
-          "tableTo": "gitea",
           "columnsFrom": [
             "giteaId"
           ],
+          "tableTo": "gitea",
           "columnsTo": [
             "giteaId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "compose_serverId_server_serverId_fk": {
           "name": "compose_serverId_server_serverId_fk",
           "tableFrom": "compose",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7132,119 +3663,119 @@
         "deployment_applicationId_application_applicationId_fk": {
           "name": "deployment_applicationId_application_applicationId_fk",
           "tableFrom": "deployment",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_composeId_compose_composeId_fk": {
           "name": "deployment_composeId_compose_composeId_fk",
           "tableFrom": "deployment",
-          "tableTo": "compose",
           "columnsFrom": [
             "composeId"
           ],
+          "tableTo": "compose",
           "columnsTo": [
             "composeId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_serverId_server_serverId_fk": {
           "name": "deployment_serverId_server_serverId_fk",
           "tableFrom": "deployment",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_previewDeploymentId_preview_deployments_previewDeploymentId_fk": {
           "name": "deployment_previewDeploymentId_preview_deployments_previewDeploymentId_fk",
           "tableFrom": "deployment",
-          "tableTo": "preview_deployments",
           "columnsFrom": [
             "previewDeploymentId"
           ],
+          "tableTo": "preview_deployments",
           "columnsTo": [
             "previewDeploymentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_scheduleId_schedule_scheduleId_fk": {
           "name": "deployment_scheduleId_schedule_scheduleId_fk",
           "tableFrom": "deployment",
-          "tableTo": "schedule",
           "columnsFrom": [
             "scheduleId"
           ],
+          "tableTo": "schedule",
           "columnsTo": [
             "scheduleId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_backupId_backup_backupId_fk": {
           "name": "deployment_backupId_backup_backupId_fk",
           "tableFrom": "deployment",
-          "tableTo": "backup",
           "columnsFrom": [
             "backupId"
           ],
+          "tableTo": "backup",
           "columnsTo": [
             "backupId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_rollbackId_rollback_rollbackId_fk": {
           "name": "deployment_rollbackId_rollback_rollbackId_fk",
           "tableFrom": "deployment",
-          "tableTo": "rollback",
           "columnsFrom": [
             "rollbackId"
           ],
+          "tableTo": "rollback",
           "columnsTo": [
             "rollbackId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_volumeBackupId_volume_backup_volumeBackupId_fk": {
           "name": "deployment_volumeBackupId_volume_backup_volumeBackupId_fk",
           "tableFrom": "deployment",
-          "tableTo": "volume_backup",
           "columnsFrom": [
             "volumeBackupId"
           ],
+          "tableTo": "volume_backup",
           "columnsTo": [
             "volumeBackupId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "deployment_buildServerId_server_serverId_fk": {
           "name": "deployment_buildServerId_server_serverId_fk",
           "tableFrom": "deployment",
-          "tableTo": "server",
           "columnsFrom": [
             "buildServerId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7330,15 +3861,15 @@
         "destination_organizationId_organization_id_fk": {
           "name": "destination_organizationId_organization_id_fk",
           "tableFrom": "destination",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7407,24 +3938,24 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "dns_provider_organizationId_organization_id_fk": {
           "name": "dns_provider_organizationId_organization_id_fk",
           "tableFrom": "dns_provider",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7575,41 +4106,41 @@
         "domain_composeId_compose_composeId_fk": {
           "name": "domain_composeId_compose_composeId_fk",
           "tableFrom": "domain",
-          "tableTo": "compose",
           "columnsFrom": [
             "composeId"
           ],
+          "tableTo": "compose",
           "columnsTo": [
             "composeId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "domain_applicationId_application_applicationId_fk": {
           "name": "domain_applicationId_application_applicationId_fk",
           "tableFrom": "domain",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "domain_previewDeploymentId_preview_deployments_previewDeploymentId_fk": {
           "name": "domain_previewDeploymentId_preview_deployments_previewDeploymentId_fk",
           "tableFrom": "domain",
-          "tableTo": "preview_deployments",
           "columnsFrom": [
             "previewDeploymentId"
           ],
+          "tableTo": "preview_deployments",
           "columnsTo": [
             "previewDeploymentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7672,15 +4203,15 @@
         "environment_projectId_project_projectId_fk": {
           "name": "environment_projectId_project_projectId_fk",
           "tableFrom": "environment",
-          "tableTo": "project",
           "columnsFrom": [
             "projectId"
           ],
+          "tableTo": "project",
           "columnsTo": [
             "projectId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7756,38 +4287,38 @@
         "forward_auth_settings_providerId_sso_provider_provider_id_fk": {
           "name": "forward_auth_settings_providerId_sso_provider_provider_id_fk",
           "tableFrom": "forward_auth_settings",
-          "tableTo": "sso_provider",
           "columnsFrom": [
             "providerId"
           ],
+          "tableTo": "sso_provider",
           "columnsTo": [
             "provider_id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "forward_auth_settings_serverId_server_serverId_fk": {
           "name": "forward_auth_settings_serverId_server_serverId_fk",
           "tableFrom": "forward_auth_settings",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "forward_auth_settings_serverId_unique": {
           "name": "forward_auth_settings_serverId_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "serverId"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -7849,28 +4380,28 @@
         "git_provider_organizationId_organization_id_fk": {
           "name": "git_provider_organizationId_organization_id_fk",
           "tableFrom": "git_provider",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "git_provider_userId_user_id_fk": {
           "name": "git_provider_userId_user_id_fk",
           "tableFrom": "git_provider",
-          "tableTo": "user",
           "columnsFrom": [
             "userId"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7963,15 +4494,15 @@
         "gitea_gitProviderId_git_provider_gitProviderId_fk": {
           "name": "gitea_gitProviderId_git_provider_gitProviderId_fk",
           "tableFrom": "gitea",
-          "tableTo": "git_provider",
           "columnsFrom": [
             "gitProviderId"
           ],
+          "tableTo": "git_provider",
           "columnsTo": [
             "gitProviderId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8051,15 +4582,15 @@
         "github_gitProviderId_git_provider_gitProviderId_fk": {
           "name": "github_gitProviderId_git_provider_gitProviderId_fk",
           "tableFrom": "github",
-          "tableTo": "git_provider",
           "columnsFrom": [
             "gitProviderId"
           ],
+          "tableTo": "git_provider",
           "columnsTo": [
             "gitProviderId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8145,15 +4676,15 @@
         "gitlab_gitProviderId_git_provider_gitProviderId_fk": {
           "name": "gitlab_gitProviderId_git_provider_gitProviderId_fk",
           "tableFrom": "gitlab",
-          "tableTo": "git_provider",
           "columnsFrom": [
             "gitProviderId"
           ],
+          "tableTo": "git_provider",
           "columnsTo": [
             "gitProviderId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8396,38 +4927,38 @@
         "libsql_environmentId_environment_environmentId_fk": {
           "name": "libsql_environmentId_environment_environmentId_fk",
           "tableFrom": "libsql",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "libsql_serverId_server_serverId_fk": {
           "name": "libsql_serverId_server_serverId_fk",
           "tableFrom": "libsql",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "libsql_appName_unique": {
           "name": "libsql_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8507,28 +5038,28 @@
         "log_drain_serverId_server_serverId_fk": {
           "name": "log_drain_serverId_server_serverId_fk",
           "tableFrom": "log_drain",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "log_drain_organizationId_organization_id_fk": {
           "name": "log_drain_organizationId_organization_id_fk",
           "tableFrom": "log_drain",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8762,38 +5293,38 @@
         "mariadb_environmentId_environment_environmentId_fk": {
           "name": "mariadb_environmentId_environment_environmentId_fk",
           "tableFrom": "mariadb",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mariadb_serverId_server_serverId_fk": {
           "name": "mariadb_serverId_server_serverId_fk",
           "tableFrom": "mariadb",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mariadb_appName_unique": {
           "name": "mariadb_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9021,38 +5552,38 @@
         "mongo_environmentId_environment_environmentId_fk": {
           "name": "mongo_environmentId_environment_environmentId_fk",
           "tableFrom": "mongo",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mongo_serverId_server_serverId_fk": {
           "name": "mongo_serverId_server_serverId_fk",
           "tableFrom": "mongo",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mongo_appName_unique": {
           "name": "mongo_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9168,106 +5699,106 @@
         "mount_applicationId_application_applicationId_fk": {
           "name": "mount_applicationId_application_applicationId_fk",
           "tableFrom": "mount",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mount_composeId_compose_composeId_fk": {
           "name": "mount_composeId_compose_composeId_fk",
           "tableFrom": "mount",
-          "tableTo": "compose",
           "columnsFrom": [
             "composeId"
           ],
+          "tableTo": "compose",
           "columnsTo": [
             "composeId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mount_libsqlId_libsql_libsqlId_fk": {
           "name": "mount_libsqlId_libsql_libsqlId_fk",
           "tableFrom": "mount",
-          "tableTo": "libsql",
           "columnsFrom": [
             "libsqlId"
           ],
+          "tableTo": "libsql",
           "columnsTo": [
             "libsqlId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mount_mariadbId_mariadb_mariadbId_fk": {
           "name": "mount_mariadbId_mariadb_mariadbId_fk",
           "tableFrom": "mount",
-          "tableTo": "mariadb",
           "columnsFrom": [
             "mariadbId"
           ],
+          "tableTo": "mariadb",
           "columnsTo": [
             "mariadbId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mount_mongoId_mongo_mongoId_fk": {
           "name": "mount_mongoId_mongo_mongoId_fk",
           "tableFrom": "mount",
-          "tableTo": "mongo",
           "columnsFrom": [
             "mongoId"
           ],
+          "tableTo": "mongo",
           "columnsTo": [
             "mongoId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mount_mysqlId_mysql_mysqlId_fk": {
           "name": "mount_mysqlId_mysql_mysqlId_fk",
           "tableFrom": "mount",
-          "tableTo": "mysql",
           "columnsFrom": [
             "mysqlId"
           ],
+          "tableTo": "mysql",
           "columnsTo": [
             "mysqlId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mount_postgresId_postgres_postgresId_fk": {
           "name": "mount_postgresId_postgres_postgresId_fk",
           "tableFrom": "mount",
-          "tableTo": "postgres",
           "columnsFrom": [
             "postgresId"
           ],
+          "tableTo": "postgres",
           "columnsTo": [
             "postgresId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mount_redisId_redis_redisId_fk": {
           "name": "mount_redisId_redis_redisId_fk",
           "tableFrom": "mount",
-          "tableTo": "redis",
           "columnsFrom": [
             "redisId"
           ],
+          "tableTo": "redis",
           "columnsTo": [
             "redisId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -9501,38 +6032,38 @@
         "mysql_environmentId_environment_environmentId_fk": {
           "name": "mysql_environmentId_environment_environmentId_fk",
           "tableFrom": "mysql",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mysql_serverId_server_serverId_fk": {
           "name": "mysql_serverId_server_serverId_fk",
           "tableFrom": "mysql",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mysql_appName_unique": {
           "name": "mysql_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -9634,28 +6165,28 @@
         "network_organizationId_organization_id_fk": {
           "name": "network_organizationId_organization_id_fk",
           "tableFrom": "network",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "network_serverId_server_serverId_fk": {
           "name": "network_serverId_server_serverId_fk",
           "tableFrom": "network",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -9959,13 +6490,6 @@
           "notNull": true,
           "default": false
         },
-        "containerHealth": {
-          "name": "containerHealth",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "userLogin": {
           "name": "userLogin",
           "type": "boolean",
@@ -10070,171 +6594,171 @@
         "notification_slackId_slack_slackId_fk": {
           "name": "notification_slackId_slack_slackId_fk",
           "tableFrom": "notification",
-          "tableTo": "slack",
           "columnsFrom": [
             "slackId"
           ],
+          "tableTo": "slack",
           "columnsTo": [
             "slackId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_telegramId_telegram_telegramId_fk": {
           "name": "notification_telegramId_telegram_telegramId_fk",
           "tableFrom": "notification",
-          "tableTo": "telegram",
           "columnsFrom": [
             "telegramId"
           ],
+          "tableTo": "telegram",
           "columnsTo": [
             "telegramId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_discordId_discord_discordId_fk": {
           "name": "notification_discordId_discord_discordId_fk",
           "tableFrom": "notification",
-          "tableTo": "discord",
           "columnsFrom": [
             "discordId"
           ],
+          "tableTo": "discord",
           "columnsTo": [
             "discordId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_emailId_email_emailId_fk": {
           "name": "notification_emailId_email_emailId_fk",
           "tableFrom": "notification",
-          "tableTo": "email",
           "columnsFrom": [
             "emailId"
           ],
+          "tableTo": "email",
           "columnsTo": [
             "emailId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_resendId_resend_resendId_fk": {
           "name": "notification_resendId_resend_resendId_fk",
           "tableFrom": "notification",
-          "tableTo": "resend",
           "columnsFrom": [
             "resendId"
           ],
+          "tableTo": "resend",
           "columnsTo": [
             "resendId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_gotifyId_gotify_gotifyId_fk": {
           "name": "notification_gotifyId_gotify_gotifyId_fk",
           "tableFrom": "notification",
-          "tableTo": "gotify",
           "columnsFrom": [
             "gotifyId"
           ],
+          "tableTo": "gotify",
           "columnsTo": [
             "gotifyId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_ntfyId_ntfy_ntfyId_fk": {
           "name": "notification_ntfyId_ntfy_ntfyId_fk",
           "tableFrom": "notification",
-          "tableTo": "ntfy",
           "columnsFrom": [
             "ntfyId"
           ],
+          "tableTo": "ntfy",
           "columnsTo": [
             "ntfyId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_mattermostId_mattermost_mattermostId_fk": {
           "name": "notification_mattermostId_mattermost_mattermostId_fk",
           "tableFrom": "notification",
-          "tableTo": "mattermost",
           "columnsFrom": [
             "mattermostId"
           ],
+          "tableTo": "mattermost",
           "columnsTo": [
             "mattermostId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_customId_custom_customId_fk": {
           "name": "notification_customId_custom_customId_fk",
           "tableFrom": "notification",
-          "tableTo": "custom",
           "columnsFrom": [
             "customId"
           ],
+          "tableTo": "custom",
           "columnsTo": [
             "customId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_larkId_lark_larkId_fk": {
           "name": "notification_larkId_lark_larkId_fk",
           "tableFrom": "notification",
-          "tableTo": "lark",
           "columnsFrom": [
             "larkId"
           ],
+          "tableTo": "lark",
           "columnsTo": [
             "larkId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_pushoverId_pushover_pushoverId_fk": {
           "name": "notification_pushoverId_pushover_pushoverId_fk",
           "tableFrom": "notification",
-          "tableTo": "pushover",
           "columnsFrom": [
             "pushoverId"
           ],
+          "tableTo": "pushover",
           "columnsTo": [
             "pushoverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_teamsId_teams_teamsId_fk": {
           "name": "notification_teamsId_teams_teamsId_fk",
           "tableFrom": "notification",
-          "tableTo": "teams",
           "columnsFrom": [
             "teamsId"
           ],
+          "tableTo": "teams",
           "columnsTo": [
             "teamsId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "notification_organizationId_organization_id_fk": {
           "name": "notification_organizationId_organization_id_fk",
           "tableFrom": "notification",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -10534,47 +7058,47 @@
         "patch_applicationId_application_applicationId_fk": {
           "name": "patch_applicationId_application_applicationId_fk",
           "tableFrom": "patch",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "patch_composeId_compose_composeId_fk": {
           "name": "patch_composeId_compose_composeId_fk",
           "tableFrom": "patch",
-          "tableTo": "compose",
           "columnsFrom": [
             "composeId"
           ],
+          "tableTo": "compose",
           "columnsTo": [
             "composeId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "patch_filepath_application_unique": {
           "name": "patch_filepath_application_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "filePath",
             "applicationId"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "patch_filepath_compose_unique": {
           "name": "patch_filepath_compose_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "filePath",
             "composeId"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10630,15 +7154,15 @@
         "port_applicationId_application_applicationId_fk": {
           "name": "port_applicationId_application_applicationId_fk",
           "tableFrom": "port",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -10866,38 +7390,38 @@
         "postgres_environmentId_environment_environmentId_fk": {
           "name": "postgres_environmentId_environment_environmentId_fk",
           "tableFrom": "postgres",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "postgres_serverId_server_serverId_fk": {
           "name": "postgres_serverId_server_serverId_fk",
           "tableFrom": "postgres",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "postgres_appName_unique": {
           "name": "postgres_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -10994,38 +7518,38 @@
         "preview_deployments_applicationId_application_applicationId_fk": {
           "name": "preview_deployments_applicationId_application_applicationId_fk",
           "tableFrom": "preview_deployments",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "preview_deployments_domainId_domain_domainId_fk": {
           "name": "preview_deployments_domainId_domain_domainId_fk",
           "tableFrom": "preview_deployments",
-          "tableTo": "domain",
           "columnsFrom": [
             "domainId"
           ],
+          "tableTo": "domain",
           "columnsTo": [
             "domainId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "preview_deployments_appName_unique": {
           "name": "preview_deployments_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11079,15 +7603,15 @@
         "project_organizationId_organization_id_fk": {
           "name": "project_organizationId_organization_id_fk",
           "tableFrom": "project",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11149,15 +7673,15 @@
         "redirect_applicationId_application_applicationId_fk": {
           "name": "redirect_applicationId_application_applicationId_fk",
           "tableFrom": "redirect",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11373,38 +7897,38 @@
         "redis_environmentId_environment_environmentId_fk": {
           "name": "redis_environmentId_environment_environmentId_fk",
           "tableFrom": "redis",
-          "tableTo": "environment",
           "columnsFrom": [
             "environmentId"
           ],
+          "tableTo": "environment",
           "columnsTo": [
             "environmentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "redis_serverId_server_serverId_fk": {
           "name": "redis_serverId_server_serverId_fk",
           "tableFrom": "redis",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "redis_appName_unique": {
           "name": "redis_appName_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "appName"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11478,15 +8002,15 @@
         "registry_organizationId_organization_id_fk": {
           "name": "registry_organizationId_organization_id_fk",
           "tableFrom": "registry",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11541,15 +8065,15 @@
         "rollback_deploymentId_deployment_deploymentId_fk": {
           "name": "rollback_deploymentId_deployment_deploymentId_fk",
           "tableFrom": "rollback",
-          "tableTo": "deployment",
           "columnsFrom": [
             "deploymentId"
           ],
+          "tableTo": "deployment",
           "columnsTo": [
             "deploymentId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11675,54 +8199,54 @@
         "schedule_applicationId_application_applicationId_fk": {
           "name": "schedule_applicationId_application_applicationId_fk",
           "tableFrom": "schedule",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "schedule_composeId_compose_composeId_fk": {
           "name": "schedule_composeId_compose_composeId_fk",
           "tableFrom": "schedule",
-          "tableTo": "compose",
           "columnsFrom": [
             "composeId"
           ],
+          "tableTo": "compose",
           "columnsTo": [
             "composeId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "schedule_serverId_server_serverId_fk": {
           "name": "schedule_serverId_server_serverId_fk",
           "tableFrom": "schedule",
-          "tableTo": "server",
           "columnsFrom": [
             "serverId"
           ],
+          "tableTo": "server",
           "columnsTo": [
             "serverId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "schedule_organizationId_organization_id_fk": {
           "name": "schedule_organizationId_organization_id_fk",
           "tableFrom": "schedule",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11765,32 +8289,32 @@
         "scim_provider_organization_id_organization_id_fk": {
           "name": "scim_provider_organization_id_organization_id_fk",
           "tableFrom": "scim_provider",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "scim_provider_provider_id_unique": {
           "name": "scim_provider_provider_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "provider_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "scim_provider_scim_token_unique": {
           "name": "scim_provider_scim_token_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "scim_token"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11837,26 +8361,26 @@
         "security_applicationId_application_applicationId_fk": {
           "name": "security_applicationId_application_applicationId_fk",
           "tableFrom": "security",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "security_username_applicationId_unique": {
           "name": "security_username_applicationId_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "username",
             "applicationId"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11978,28 +8502,28 @@
         "server_organizationId_organization_id_fk": {
           "name": "server_organizationId_organization_id_fk",
           "tableFrom": "server",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "server_sshKeyId_ssh-key_sshKeyId_fk": {
           "name": "server_sshKeyId_ssh-key_sshKeyId_fk",
           "tableFrom": "server",
-          "tableTo": "ssh-key",
           "columnsFrom": [
             "sshKeyId"
           ],
+          "tableTo": "ssh-key",
           "columnsTo": [
             "sshKeyId"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -12078,25 +8602,25 @@
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "token"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12162,15 +8686,15 @@
         "ssh-key_organizationId_organization_id_fk": {
           "name": "ssh-key_organizationId_organization_id_fk",
           "tableFrom": "ssh-key",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12251,38 +8775,38 @@
         "sso_provider_user_id_user_id_fk": {
           "name": "sso_provider_user_id_user_id_fk",
           "tableFrom": "sso_provider",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "sso_provider_organization_id_organization_id_fk": {
           "name": "sso_provider_organization_id_organization_id_fk",
           "tableFrom": "sso_provider",
-          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "sso_provider_provider_id_unique": {
           "name": "sso_provider_provider_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "provider_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12317,39 +8841,39 @@
         "project_tag_projectId_project_projectId_fk": {
           "name": "project_tag_projectId_project_projectId_fk",
           "tableFrom": "project_tag",
-          "tableTo": "project",
           "columnsFrom": [
             "projectId"
           ],
+          "tableTo": "project",
           "columnsTo": [
             "projectId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "project_tag_tagId_tag_tagId_fk": {
           "name": "project_tag_tagId_tag_tagId_fk",
           "tableFrom": "project_tag",
-          "tableTo": "tag",
           "columnsFrom": [
             "tagId"
           ],
+          "tableTo": "tag",
           "columnsTo": [
             "tagId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "unique_project_tag": {
           "name": "unique_project_tag",
-          "nullsNotDistinct": false,
           "columns": [
             "projectId",
             "tagId"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12396,26 +8920,26 @@
         "tag_organizationId_organization_id_fk": {
           "name": "tag_organizationId_organization_id_fk",
           "tableFrom": "tag",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "unique_org_tag_name": {
           "name": "unique_org_tag_name",
-          "nullsNotDistinct": false,
           "columns": [
             "organizationId",
             "name"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12620,10 +9144,10 @@
       "uniqueConstraints": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12697,24 +9221,24 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "vault_provider_organizationId_organization_id_fk": {
           "name": "vault_provider_organizationId_organization_id_fk",
           "tableFrom": "vault_provider",
-          "tableTo": "organization",
           "columnsFrom": [
             "organizationId"
           ],
+          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12862,119 +9386,119 @@
         "volume_backup_applicationId_application_applicationId_fk": {
           "name": "volume_backup_applicationId_application_applicationId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "application",
           "columnsFrom": [
             "applicationId"
           ],
+          "tableTo": "application",
           "columnsTo": [
             "applicationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_postgresId_postgres_postgresId_fk": {
           "name": "volume_backup_postgresId_postgres_postgresId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "postgres",
           "columnsFrom": [
             "postgresId"
           ],
+          "tableTo": "postgres",
           "columnsTo": [
             "postgresId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_mariadbId_mariadb_mariadbId_fk": {
           "name": "volume_backup_mariadbId_mariadb_mariadbId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "mariadb",
           "columnsFrom": [
             "mariadbId"
           ],
+          "tableTo": "mariadb",
           "columnsTo": [
             "mariadbId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_mongoId_mongo_mongoId_fk": {
           "name": "volume_backup_mongoId_mongo_mongoId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "mongo",
           "columnsFrom": [
             "mongoId"
           ],
+          "tableTo": "mongo",
           "columnsTo": [
             "mongoId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_mysqlId_mysql_mysqlId_fk": {
           "name": "volume_backup_mysqlId_mysql_mysqlId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "mysql",
           "columnsFrom": [
             "mysqlId"
           ],
+          "tableTo": "mysql",
           "columnsTo": [
             "mysqlId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_redisId_redis_redisId_fk": {
           "name": "volume_backup_redisId_redis_redisId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "redis",
           "columnsFrom": [
             "redisId"
           ],
+          "tableTo": "redis",
           "columnsTo": [
             "redisId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_libsqlId_libsql_libsqlId_fk": {
           "name": "volume_backup_libsqlId_libsql_libsqlId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "libsql",
           "columnsFrom": [
             "libsqlId"
           ],
+          "tableTo": "libsql",
           "columnsTo": [
             "libsqlId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_composeId_compose_composeId_fk": {
           "name": "volume_backup_composeId_compose_composeId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "compose",
           "columnsFrom": [
             "composeId"
           ],
+          "tableTo": "compose",
           "columnsTo": [
             "composeId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "volume_backup_destinationId_destination_destinationId_fk": {
           "name": "volume_backup_destinationId_destination_destinationId_fk",
           "tableFrom": "volume_backup",
-          "tableTo": "destination",
           "columnsFrom": [
             "destinationId"
           ],
+          "tableTo": "destination",
           "columnsTo": [
             "destinationId"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -13415,10 +9939,10 @@
     }
   },
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},
