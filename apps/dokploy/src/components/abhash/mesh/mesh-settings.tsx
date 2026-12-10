@@ -256,7 +256,7 @@ const DetectedMesh = () => {
 	const found = data?.filter((row) => row.kind) ?? [];
 
 	return (
-		<div className="flex flex-col gap-3 py-10">
+		<div className="flex flex-col gap-3 border-t pt-4">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div className="min-w-0">
 					<p className="font-medium">Already on a mesh?</p>
