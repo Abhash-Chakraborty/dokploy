@@ -3,7 +3,7 @@ import { ShowRequests } from "~/components/dashboard/requests/show-requests";
 
 export const Route = createFileRoute("/dashboard/requests")({
 	beforeLoad: async ({ context }) => {
-		if (await context.trpc.settings.isCloud.fetch()) {
+		if (await context.trpc.settings.isCloud.ensureData()) {
 			throw redirect({ to: "/dashboard/home" });
 		}
 	},

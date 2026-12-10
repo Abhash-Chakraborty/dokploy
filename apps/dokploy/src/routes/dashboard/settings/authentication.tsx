@@ -8,8 +8,8 @@ import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/settings/authentication")({
 	beforeLoad: async ({ context }) => {
-		const isCloud = await context.trpc.settings.isCloud.fetch();
-		const member = await context.trpc.user.get.fetch().catch(() => null);
+		const isCloud = await context.trpc.settings.isCloud.ensureData();
+		const member = await context.trpc.user.get.ensureData().catch(() => null);
 		if (isCloud || (member?.role !== "owner" && member?.role !== "admin")) {
 			throw redirect({ to: "/dashboard/settings/profile" });
 		}

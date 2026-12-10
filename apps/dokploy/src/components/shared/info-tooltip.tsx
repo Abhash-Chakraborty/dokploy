@@ -1,6 +1,10 @@
 import { Info, TriangleAlert } from "lucide-react";
-import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type { ReactNode } from "react";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 
 type Variant = "info" | "warning" | "critical";
@@ -42,9 +46,8 @@ export const InfoTooltip = ({
 }: InfoTooltipProps) => {
 	const { Icon } = VARIANTS[variant];
 	return (
-		<TooltipPrimitive.Provider delayDuration={100}>
-			<TooltipPrimitive.Root>
-				<TooltipPrimitive.Trigger asChild>
+		<Tooltip delayDuration={100} toggleable>
+				<TooltipTrigger asChild>
 					<button
 						type="button"
 						aria-label={label}
@@ -62,18 +65,15 @@ export const InfoTooltip = ({
 					>
 						<Icon style={{ width: size, height: size }} />
 					</button>
-				</TooltipPrimitive.Trigger>
-				<TooltipPrimitive.Portal>
-					<TooltipPrimitive.Content
+				</TooltipTrigger>
+					<TooltipContent
 						side={side}
 						sideOffset={6}
 						collisionPadding={12}
-						className="z-50 max-w-sm rounded-lg border bg-popover px-3 py-2 text-xs leading-relaxed font-normal text-popover-foreground shadow-md data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-closed:animate-out data-closed:fade-out-0 [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px]"
+						className="block max-w-sm rounded-lg border px-3 py-2 font-normal shadow-md [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px]"
 					>
 						{content}
-					</TooltipPrimitive.Content>
-				</TooltipPrimitive.Portal>
-			</TooltipPrimitive.Root>
-		</TooltipPrimitive.Provider>
+					</TooltipContent>
+			</Tooltip>
 	);
 };

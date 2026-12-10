@@ -5,7 +5,7 @@ import { pageTitle } from "~/lib/head";
 export const Route = createFileRoute("/dashboard/settings/ssh-keys")({
 	beforeLoad: async ({ context }) => {
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.sshKeys.read) {
 			throw redirect({ to: "/" });

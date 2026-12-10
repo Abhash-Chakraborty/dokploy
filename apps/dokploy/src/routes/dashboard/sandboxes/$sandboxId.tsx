@@ -59,8 +59,8 @@ function SandboxPage() {
 
 	return (
 		<div className="pb-10">
-			<Card className="bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">
-				<div className="rounded-xl bg-background shadow-md">
+			<Card className="w-full">
+				<div>
 					<CardHeader className="flex flex-row flex-wrap justify-between items-start gap-4">
 						<div className="flex flex-col gap-2">
 							<CardTitle className="text-xl flex items-center gap-2">

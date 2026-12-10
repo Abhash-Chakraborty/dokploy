@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { showCertificateConflictsHint } from "~/components/dashboard/settings/servers/actions/fix-certificate-conflicts";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { PageContainer, SectionHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import {
 	Form,
@@ -119,9 +119,9 @@ export const WebDomain = () => {
 	};
 
 	return (
-		<PageContainer>
-			<PageHeader
-				title="Server Domain"
+		<PageContainer className="gap-4">
+			<SectionHeader
+				title="Server domain"
 				description="Add a domain to your server application."
 			/>
 			<div className="space-y-2">

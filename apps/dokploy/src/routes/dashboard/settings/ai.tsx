@@ -3,7 +3,7 @@ import { AiForm } from "~/components/dashboard/settings/ai-form";
 
 export const Route = createFileRoute("/dashboard/settings/ai")({
 	beforeLoad: async ({ context }) => {
-		const user = await context.trpc.user.get.fetch().catch(() => null);
+		const user = await context.trpc.user.get.ensureData().catch(() => null);
 		if ((user?.role ?? "member") === "member") {
 			throw redirect({ to: "/" });
 		}

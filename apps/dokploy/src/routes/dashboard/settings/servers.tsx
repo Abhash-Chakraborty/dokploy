@@ -11,7 +11,7 @@ export const Route = createFileRoute("/dashboard/settings/servers")({
 		terminal: typeof search.terminal === "string" ? search.terminal : undefined,
 	}),
 	beforeLoad: async ({ context }) => {
-		const user = await context.trpc.user.get.fetch().catch(() => null);
+		const user = await context.trpc.user.get.ensureData().catch(() => null);
 		if ((user?.role ?? "member") === "member") {
 			throw redirect({ to: "/dashboard/settings/profile" });
 		}

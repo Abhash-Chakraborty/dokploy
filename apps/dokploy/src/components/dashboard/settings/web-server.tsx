@@ -2,6 +2,7 @@ import copy from "copy-to-clipboard";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 import { ShowDokployActions } from "./servers/actions/show-dokploy-actions";
 import { ShowStorageActions } from "./servers/actions/show-storage-actions";
@@ -12,44 +13,53 @@ import { UpdateServer } from "./web-server/update-server";
 export const WebServer = () => {
 	const { data: webServerSettings } =
 		api.settings.getWebServerSettings.useQuery();
-
 	const { data: dokployVersion } = api.settings.getDokployVersion.useQuery();
+	const serverIp = webServerSettings?.serverIp;
 
 	return (
-		<PageContainer>
+		<PageContainer className="gap-4">
 			<PageHeader
 				title="Dokploy server"
 				description="Reload or clean the web server."
+				actions={
+					<>
+						<ShowDokployActions />
+						<ShowTraefikActions />
+						<ShowStorageActions />
+					</>
+				}
 			/>
-			<div className="space-y-6">
-				<div className="grid md:grid-cols-2 gap-4">
-					<ShowDokployActions />
-					<ShowTraefikActions />
-					<ShowStorageActions />
-
-					<UpdateServer />
-				</div>
-
-				<div className="flex items-center flex-wrap justify-between gap-4">
-					<span className="text-sm text-muted-foreground flex items-center gap-1.5">
-						Server IP: {webServerSettings?.serverIp}
-						{webServerSettings?.serverIp && (
-							<CopyIcon
-								className="size-3.5 cursor-pointer hover:text-foreground transition-colors"
+			<dl className="divide-y divide-border border-y text-sm">
+				<div className="flex min-h-11 items-center justify-between gap-4 py-1.5">
+					<dt className="text-muted-foreground">Server IP</dt>
+					<dd className="flex items-center gap-1 font-mono text-[13px]">
+						{serverIp ?? "Not set"}
+						{serverIp && (
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Copy server IP"
 								onClick={() => {
-									copy(webServerSettings.serverIp ?? "");
+									copy(serverIp);
 									toast.success("Copied to clipboard");
 								}}
-							/>
+							>
+								<CopyIcon className="size-3.5" />
+							</Button>
 						)}
-					</span>
-					<span className="text-sm text-muted-foreground">
-						Version: {dokployVersion}
-					</span>
-
+					</dd>
+				</div>
+				<div className="flex min-h-11 items-center justify-between gap-4 py-1.5">
+					<dt className="text-muted-foreground">Version</dt>
+					<dd className="flex items-center gap-3">
+						<span className="font-mono text-[13px]">{dokployVersion}</span>
+						<UpdateServer />
+					</dd>
+				</div>
+				<div className="flex min-h-11 items-center py-1.5">
 					<ToggleDockerCleanup />
 				</div>
-			</div>
+			</dl>
 		</PageContainer>
 	);
 };

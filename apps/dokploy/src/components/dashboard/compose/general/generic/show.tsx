@@ -149,41 +149,41 @@ export const ShowProviderFormCompose = ({ composeId }: Props) => {
 						>
 							<TabsTrigger
 								value="github"
-								className="rounded-none border-b-2 gap-2 border-b-transparent data-[state=active]:border-b-2 data-[state=active]:border-b-border"
+								className="gap-2"
 							>
 								<GithubIcon className="size-4 text-current fill-current" />
 								GitHub
 							</TabsTrigger>
 							<TabsTrigger
 								value="gitlab"
-								className="rounded-none border-b-2 gap-2 border-b-transparent data-[state=active]:border-b-2 data-[state=active]:border-b-border"
+								className="gap-2"
 							>
 								<GitlabIcon className="size-4 text-current fill-current" />
 								GitLab
 							</TabsTrigger>
 							<TabsTrigger
 								value="bitbucket"
-								className="rounded-none border-b-2 gap-2 border-b-transparent data-[state=active]:border-b-2 data-[state=active]:border-b-border"
+								className="gap-2"
 							>
 								<BitbucketIcon className="size-4 text-current fill-current" />
 								Bitbucket
 							</TabsTrigger>
 							<TabsTrigger
 								value="gitea"
-								className="rounded-none border-b-2 gap-2 border-b-transparent data-[state=active]:border-b-2 data-[state=active]:border-b-border"
+								className="gap-2"
 							>
 								<GiteaIcon className="size-4 text-current fill-current" /> Gitea
 							</TabsTrigger>
 							<TabsTrigger
 								value="git"
-								className="rounded-none border-b-2 gap-2 border-b-transparent data-[state=active]:border-b-2 data-[state=active]:border-b-border"
+								className="gap-2"
 							>
 								<GitIcon />
 								Git
 							</TabsTrigger>
 							<TabsTrigger
 								value="raw"
-								className="rounded-none border-b-2 gap-2 border-b-transparent data-[state=active]:border-b-2 data-[state=active]:border-b-border"
+								className="gap-2"
 							>
 								<CodeIcon className="size-4" />
 								Raw

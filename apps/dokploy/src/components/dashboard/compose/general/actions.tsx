@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Ban, CheckCircle2, RefreshCcw, Rocket, Terminal } from "lucide-react";
-import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { Button } from "~/components/ui/button";
@@ -77,13 +76,11 @@ export const ComposeActions = ({ composeId }: Props) => {
 										Deploy
 									</div>
 								</TooltipTrigger>
-								<TooltipPrimitive.Portal>
 									<TooltipContent sideOffset={5} className="z-60">
 										<p>
 											Downloads the source code and performs a complete build
 										</p>
 									</TooltipContent>
-								</TooltipPrimitive.Portal>
 							</Tooltip>
 						</Button>
 					</DialogAction>
@@ -118,13 +115,11 @@ export const ComposeActions = ({ composeId }: Props) => {
 										Rebuild
 									</div>
 								</TooltipTrigger>
-								<TooltipPrimitive.Portal>
 									<TooltipContent sideOffset={5} className="z-60">
 										<p>
 											Rebuilds the compose without downloading the source code
 										</p>
 									</TooltipContent>
-								</TooltipPrimitive.Portal>
 							</Tooltip>
 						</Button>
 					</DialogAction>
@@ -161,13 +156,11 @@ export const ComposeActions = ({ composeId }: Props) => {
 											Start
 										</div>
 									</TooltipTrigger>
-									<TooltipPrimitive.Portal>
 										<TooltipContent sideOffset={5} className="z-60">
 											<p>
 												Start the compose (requires a previous successful build)
 											</p>
 										</TooltipContent>
-									</TooltipPrimitive.Portal>
 								</Tooltip>
 							</Button>
 						</DialogAction>
@@ -200,11 +193,9 @@ export const ComposeActions = ({ composeId }: Props) => {
 											Stop
 										</div>
 									</TooltipTrigger>
-									<TooltipPrimitive.Portal>
 										<TooltipContent sideOffset={5} className="z-60">
 											<p>Stop the currently running compose</p>
 										</TooltipContent>
-									</TooltipPrimitive.Portal>
 								</Tooltip>
 							</Button>
 						</DialogAction>

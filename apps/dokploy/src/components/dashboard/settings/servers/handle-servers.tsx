@@ -422,7 +422,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 							<TabsContent
 								value="command"
 								forceMount
-								className="pt-2 data-[state=inactive]:hidden"
+								className="pt-2"
 							>
 								<ConnectServer
 									session={connectSession}

@@ -23,7 +23,7 @@ export const Route = createFileRoute("/dashboard/overview")({
 			});
 		}
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.service.read) {
 			throw redirect({ to: "/" });

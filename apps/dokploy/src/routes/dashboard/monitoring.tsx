@@ -12,11 +12,11 @@ const DEFAULT_TOKEN = "metrics";
 
 export const Route = createFileRoute("/dashboard/monitoring")({
 	beforeLoad: async ({ context }) => {
-		if (await context.trpc.settings.isCloud.fetch()) {
+		if (await context.trpc.settings.isCloud.ensureData()) {
 			throw redirect({ to: "/dashboard/home" });
 		}
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (!permissions?.monitoring.read || !permissions.docker.read) {
 			throw redirect({ to: "/dashboard/home" });

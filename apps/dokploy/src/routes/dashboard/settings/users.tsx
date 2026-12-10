@@ -12,7 +12,7 @@ export const Route = createFileRoute("/dashboard/settings/users")({
 	}),
 	beforeLoad: async ({ context }) => {
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.member.read) {
 			throw redirect({ to: "/" });

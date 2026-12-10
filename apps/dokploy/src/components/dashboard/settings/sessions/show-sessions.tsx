@@ -295,7 +295,7 @@ export const ShowSessions = () => {
 
 	return (
 		<div className="w-full">
-			<Card className="max-w-6xl mx-auto border-none bg-transparent p-0 shadow-none">
+			<Card className="w-full">
 				<div className="w-full">
 					<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
 						<div className="flex flex-col gap-1.5">

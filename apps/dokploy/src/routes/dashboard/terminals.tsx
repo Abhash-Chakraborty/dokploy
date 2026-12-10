@@ -6,7 +6,7 @@ import { pageTitle } from "~/lib/head";
 export const Route = createFileRoute("/dashboard/terminals")({
 	beforeLoad: async ({ context }) => {
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.server.terminal) {
 			throw redirect({ to: "/" });

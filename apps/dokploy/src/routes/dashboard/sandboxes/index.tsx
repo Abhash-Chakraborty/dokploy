@@ -34,8 +34,8 @@ function SandboxesPage() {
 		<div className="pb-10">
 			<ServerFilter>
 				{(serverId) => (
-					<Card className="bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">
-						<div className="rounded-xl bg-background shadow-md">
+					<Card className="w-full">
+						<div>
 							<CardHeader className="flex flex-row flex-wrap justify-between items-center gap-4">
 								<div className="flex flex-col gap-1">
 									<CardTitle className="text-xl flex items-center gap-2">

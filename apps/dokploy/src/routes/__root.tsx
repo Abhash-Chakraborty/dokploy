@@ -10,7 +10,6 @@ import type { ReactNode } from "react";
 import { SearchCommand } from "~/components/dashboard/search-command";
 import { Analytics } from "~/components/shared/analytics";
 import { ErrorPage } from "~/components/shared/error-page";
-import { RouteProgress } from "~/components/shared/route-progress";
 import { SensitiveActionDialog } from "~/components/shared/sensitive-action-dialog";
 import { Toaster } from "~/components/ui/sonner";
 import { TooltipProvider } from "~/components/ui/tooltip";
@@ -31,7 +30,6 @@ const Providers = ({ children }: { children: ReactNode }) => {
 				enableSystem
 				disableTransitionOnChange
 			>
-				<RouteProgress />
 				<Analytics />
 				<Toaster richColors />
 				<SearchCommand />

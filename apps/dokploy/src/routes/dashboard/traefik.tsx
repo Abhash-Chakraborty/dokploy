@@ -8,7 +8,7 @@ export const Route = createFileRoute("/dashboard/traefik")({
 	}),
 	beforeLoad: async ({ context }) => {
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.traefikFiles.read) {
 			throw redirect({ to: "/" });

@@ -27,7 +27,7 @@ export const Route = createFileRoute("/dashboard/schedules")({
 		// bounced by a bare owner/admin check. Host-level schedules stay restricted
 		// inside the router, which re-checks owner/admin for those rows.
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.schedule.read) {
 			throw redirect({ to: "/dashboard/home" });

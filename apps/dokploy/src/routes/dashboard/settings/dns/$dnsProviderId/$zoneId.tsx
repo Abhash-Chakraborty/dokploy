@@ -17,7 +17,7 @@ export const Route = createFileRoute(
 	"/dashboard/settings/dns/$dnsProviderId/$zoneId",
 )({
 	beforeLoad: async ({ context }) => {
-		const user = await context.trpc.user.get.fetch().catch(() => null);
+		const user = await context.trpc.user.get.ensureData().catch(() => null);
 		if ((user?.role ?? "member") === "member") {
 			throw redirect({ to: "/" });
 		}

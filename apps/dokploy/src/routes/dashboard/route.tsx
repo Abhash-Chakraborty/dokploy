@@ -4,7 +4,7 @@ import { DashboardLayout } from "~/components/layouts/dashboard-layout";
 export const Route = createFileRoute("/dashboard")({
 	ssr: false,
 	beforeLoad: async ({ context }) => {
-		const session = await context.trpc.user.session.fetch().catch(() => null);
+		const session = await context.trpc.user.session.ensureData().catch(() => null);
 		if (!session) {
 			throw redirect({ to: "/" });
 		}

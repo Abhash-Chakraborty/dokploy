@@ -8,7 +8,6 @@ import {
 	SquareStackIcon,
 	Trash2,
 } from "lucide-react";
-import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { toast } from "sonner";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
 import { DateTooltip } from "~/components/shared/date-tooltip";
@@ -241,7 +240,6 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 																				Rebuild
 																			</div>
 																		</TooltipTrigger>
-																		<TooltipPrimitive.Portal>
 																			<TooltipContent
 																				sideOffset={5}
 																				className="z-60"
@@ -251,7 +249,6 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 																					downloading new code
 																				</p>
 																			</TooltipContent>
-																		</TooltipPrimitive.Portal>
 																	</Tooltip>
 																</TooltipProvider>
 															</Button>

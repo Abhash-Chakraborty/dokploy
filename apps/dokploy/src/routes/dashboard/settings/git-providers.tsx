@@ -14,7 +14,7 @@ export const Route = createFileRoute("/dashboard/settings/git-providers")({
 	}),
 	beforeLoad: async ({ context }) => {
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.gitProviders.read) {
 			throw redirect({ to: "/" });

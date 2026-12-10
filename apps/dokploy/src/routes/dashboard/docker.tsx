@@ -26,7 +26,7 @@ export const Route = createFileRoute("/dashboard/docker")({
 	}),
 	beforeLoad: async ({ context }) => {
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.docker.read) {
 			throw redirect({ to: "/" });

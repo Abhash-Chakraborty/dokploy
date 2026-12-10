@@ -71,7 +71,7 @@ function Stat({
 	to?: LinkProps["to"];
 }) {
 	const className =
-		"flex min-w-0 flex-col gap-1 py-1 sm:px-6 sm:first:pl-0 sm:[&+&]:border-l sm:[&+&]:border-border/60";
+		"flex min-w-0 flex-col gap-1 py-1 pr-4 odd:pl-0 even:border-l even:border-border/60 even:pl-6 lg:px-6 lg:first:pl-0 lg:[&+&]:border-l";
 	const body = (
 		<>
 			<span className="text-xs text-muted-foreground">{label}</span>
@@ -99,7 +99,6 @@ function Stat({
 }
 
 export const ShowHome = () => {
-	const { data: auth } = api.user.get.useQuery();
 	const { data: homeStats } = api.project.homeStats.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canReadDeployments = !!permissions?.deployment.read;
@@ -112,8 +111,6 @@ export const ShowHome = () => {
 			refetchInterval: refreshMs,
 		},
 	);
-
-	const firstName = auth?.user?.firstName?.trim();
 
 	const totals = homeStats ?? {
 		projects: 0,
@@ -194,9 +191,9 @@ export const ShowHome = () => {
 	);
 
 	return (
-		<div className="flex w-full flex-col gap-10">
+		<div className="flex w-full flex-col gap-8">
 			<PageHeader
-				title={firstName ? `Welcome back, ${firstName}` : "Welcome back"}
+				title="Overview"
 				description={
 					unhealthy.length > 0
 						? `${unhealthy.length} ${unhealthy.length === 1 ? "service needs" : "services need"} attention`
@@ -212,7 +209,7 @@ export const ShowHome = () => {
 				}
 			/>
 
-			<div className="grid grid-cols-2 gap-y-6 sm:flex sm:flex-wrap">
+			<div className="grid grid-cols-2 gap-y-5 lg:grid-cols-4">
 				<Stat
 					label="Projects"
 					value={totals.projects}
@@ -342,7 +339,7 @@ export const ShowHome = () => {
 											search={{ tab: "logs" }}
 											className="py-2.5 pl-4 text-xs text-muted-foreground transition-colors hover:text-foreground"
 										>
-											logs →
+											Logs
 										</Link>
 									)}
 								</li>

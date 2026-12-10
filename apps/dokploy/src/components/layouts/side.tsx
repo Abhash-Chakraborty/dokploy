@@ -1376,7 +1376,7 @@ export default function Page({ children }: Props) {
 					</Suspense>
 				)}
 				<HeaderSlotProvider value={headerSlot.value}>
-					<header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-3 bg-background/85 px-4 backdrop-blur-sm sm:px-8">
+					<header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-3 bg-background/85 px-4 backdrop-blur-sm sm:px-6">
 						<SidebarTrigger className="-ml-1.5 text-muted-foreground" />
 						<span aria-hidden className="h-4 w-px shrink-0 bg-border" />
 						<div
@@ -1413,8 +1413,9 @@ export default function Page({ children }: Props) {
 					</header>
 					<main
 						className={cn(
-							"flex w-full min-w-0 flex-1 flex-col overflow-x-hidden px-4 pt-2 pb-10 sm:px-8",
-							isSettings && "mx-auto max-w-5xl",
+							"flex w-full min-w-0 flex-1 flex-col overflow-x-hidden px-4 pt-2 pb-10 sm:px-6",
+							// Settings rows stay readable on wide screens; the spare room goes to the right, never between the sidebar and the page.
+							isSettings && "max-w-6xl",
 						)}
 					>
 						{children}

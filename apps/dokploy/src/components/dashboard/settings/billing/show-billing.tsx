@@ -172,7 +172,7 @@ export const ShowBilling = () => {
 
 	return (
 		<div className="w-full">
-			<Card className="max-w-6xl mx-auto border-none bg-transparent p-0 shadow-none">
+			<Card className="w-full">
 				<div className="w-full">
 					<CardHeader className="flex flex-row items-start justify-between">
 						<div>

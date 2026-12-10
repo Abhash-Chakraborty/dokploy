@@ -7,12 +7,12 @@ export const Route = createFileRoute("/dashboard/system-health")({
 	beforeLoad: async ({ context }) => {
 		// The probes this page composes all run against a real host, so it is not
 		// meaningful in cloud. Mirrors the sidebar gate.
-		const isCloud = await context.trpc.settings.isCloud.fetch();
+		const isCloud = await context.trpc.settings.isCloud.ensureData();
 		if (isCloud) {
 			throw redirect({ to: "/dashboard/home" });
 		}
 		const permissions = await context.trpc.user.getPermissions
-			.fetch()
+			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.docker.read) {
 			throw redirect({ to: "/dashboard/home" });

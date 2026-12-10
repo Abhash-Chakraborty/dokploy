@@ -25,7 +25,7 @@ function Page() {
 
 	return (
 		<div className="w-full">
-			<div className="h-full rounded-xl max-w-5xl mx-auto flex flex-col gap-4">
+			<div className="flex h-full flex-col gap-4">
 				<ProfileForm />
 				{isCloud && <LinkingAccount />}
 				{user?.isInstanceOwner && <TransferOwnership />}

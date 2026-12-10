@@ -7,12 +7,12 @@ import { api } from "~/utils/api";
 
 export const Route = createFileRoute("/dashboard/settings/deployments")({
 	beforeLoad: async ({ context }) => {
-		const user = await context.trpc.user.get.fetch().catch(() => null);
+		const user = await context.trpc.user.get.ensureData().catch(() => null);
 		if ((user?.role ?? "member") === "member") {
 			throw redirect({ to: "/dashboard/settings/profile" });
 		}
 		// Concurrent builds is a self-hosted feature only.
-		const isCloud = await context.trpc.settings.isCloud.fetch();
+		const isCloud = await context.trpc.settings.isCloud.ensureData();
 		if (isCloud) {
 			throw redirect({ to: "/dashboard/settings/profile" });
 		}
