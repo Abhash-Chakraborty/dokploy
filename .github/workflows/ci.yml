@@ -28,9 +28,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter=@dokploy/server run typecheck
       - run: pnpm --filter=@dokploy/server run build
-      - run: pnpm --filter=dokploy run typecheck
+      - run: pnpm --filter=./apps/dokploy run typecheck
       # Suites that need a Docker daemon skip themselves; the rest run.
-      - run: pnpm --filter=dokploy run test --run
+      - run: pnpm --filter=./apps/dokploy run test --run
       # Upstream keeps claiming the migration indices this fork uses. Catch a
       # broken snapshot chain or schema/migration drift here rather than at
       # container start.
@@ -102,11 +102,12 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter=@dokploy/server run build
-      - run: pnpm --filter=dokploy run migration:run
-      # Applying twice proves the fork's migrations are idempotent.
-      - run: psql "$DATABASE_URL" -c "DELETE FROM drizzle.__drizzle_migrations WHERE created_at > 1788995453103"
-      - run: pnpm --filter=dokploy run migration:run
-      - run: pnpm --filter=dokploy run test:integration
+      - run: pnpm --filter=./apps/dokploy run migration:run
+      # Applying twice proves the fork's migrations are idempotent. The cutoff is
+      # upstream's last migration (0212); upstream's own are not written to re-run.
+      - run: psql "$DATABASE_URL" -c "DELETE FROM drizzle.__drizzle_migrations WHERE created_at > 1796383171915"
+      - run: pnpm --filter=./apps/dokploy run migration:run
+      - run: pnpm --filter=./apps/dokploy run test:integration
 
   # Builds the release image natively and boots it, so a bundler or Dockerfile
   # change cannot reach main unless the app really starts and serves its JS.
