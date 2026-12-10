@@ -26,16 +26,9 @@ import { HandleNetwork } from "~/components/dashboard/networks/handle-network";
 import { ShowNetworkConfig } from "~/components/dashboard/networks/show-network-config";
 import { SyncNetworks } from "~/components/dashboard/networks/sync-networks";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardAction,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import {
 	Select,
@@ -285,7 +278,7 @@ export const ShowNetworks = ({ serverId }: Props) => {
 			{
 				id: "actions",
 				enableSorting: false,
-				header: () => <div className="text-right">Actions</div>,
+				header: () => <span className="sr-only">Actions</span>,
 				cell: ({ row }) => (
 					<div className="flex items-center justify-end gap-3">
 						<ShowNetworkConfig
@@ -342,152 +335,135 @@ export const ShowNetworks = ({ serverId }: Props) => {
 
 	return (
 		<div className="w-full">
-			<Card className=" border-none bg-transparent p-0 shadow-none">
-				<div className="">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							Networks
-						</CardTitle>
-						<CardDescription>
-							Manage the Docker networks of the selected server.
-						</CardDescription>
-						<CardAction className="self-center">
-							<div className="flex items-center gap-2">
-								{networks && networks.length > 0 && (
+			<section className="flex w-full flex-col gap-4">
+				<SectionHeader
+					title="Networks"
+					description="Docker networks of the selected server."
+					actions={
+						<>
+							{networks && networks.length > 0 && (
+								<Button
+									variant="outline"
+									isLoading={isVerifying}
+									onClick={onVerify}
+								>
+									<ShieldCheck className="size-4" />
+									Verify
+								</Button>
+							)}
+							<SyncNetworks serverId={serverId} />
+							{networks && networks.length > 0 && (
+								<HandleNetwork serverId={serverId} />
+							)}
+						</>
+					}
+				/>
+				{isLoading ? (
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading
+					</div>
+				) : !networks?.length ? (
+					<EmptyState
+						icon={Network}
+						title="No networks yet"
+						description="Create Docker networks for your organization and optionally attach them to a server."
+						action={<HandleNetwork serverId={serverId} />}
+					/>
+				) : (
+					<>
+						<div className="flex flex-wrap items-center gap-2">
+							<Input
+								placeholder="Search by name, subnet, gateway..."
+								value={globalFilter}
+								onChange={(e) => setGlobalFilter(e.target.value)}
+								className="max-w-xs"
+							/>
+							<Select value={driverFilter} onValueChange={setDriverFilter}>
+								<SelectTrigger className="w-[150px]">
+									<SelectValue placeholder="Driver" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All drivers</SelectItem>
+									<SelectItem value="bridge">bridge</SelectItem>
+									<SelectItem value="overlay">overlay</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="overflow-hidden rounded-lg border border-border">
+							<Table>
+								<TableHeader>
+									{table.getHeaderGroups().map((headerGroup) => (
+										<TableRow key={headerGroup.id}>
+											{headerGroup.headers.map((header) => (
+												<TableHead key={header.id}>
+													{header.isPlaceholder
+														? null
+														: flexRender(
+																header.column.columnDef.header,
+																header.getContext(),
+															)}
+												</TableHead>
+											))}
+										</TableRow>
+									))}
+								</TableHeader>
+								<TableBody>
+									{table.getRowModel().rows?.length ? (
+										table.getRowModel().rows.map((row) => (
+											<TableRow key={row.id}>
+												{row.getVisibleCells().map((cell) => (
+													<TableCell key={cell.id}>
+														{flexRender(
+															cell.column.columnDef.cell,
+															cell.getContext(),
+														)}
+													</TableCell>
+												))}
+											</TableRow>
+										))
+									) : (
+										<TableRow>
+											<TableCell
+												colSpan={columns.length}
+												className="h-24 text-center text-muted-foreground"
+											>
+												No networks match your filters.
+											</TableCell>
+										</TableRow>
+									)}
+								</TableBody>
+							</Table>
+						</div>
+						{table.getPageCount() > 1 && (
+							<div className="flex flex-wrap items-center justify-between gap-4">
+								<span className="text-sm text-muted-foreground tabular-nums">
+									Page {table.getState().pagination.pageIndex + 1} of{" "}
+									{table.getPageCount()}
+								</span>
+								<div className="flex gap-2">
 									<Button
 										variant="outline"
-										isLoading={isVerifying}
-										onClick={onVerify}
+										size="sm"
+										onClick={() => table.previousPage()}
+										disabled={!table.getCanPreviousPage()}
 									>
-										<ShieldCheck className="size-4" />
-										Verify
+										Previous
 									</Button>
-								)}
-								<SyncNetworks serverId={serverId} />
-								{networks && networks.length > 0 && (
-									<HandleNetwork serverId={serverId} />
-								)}
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => table.nextPage()}
+										disabled={!table.getCanNextPage()}
+									>
+										Next
+									</Button>
+								</div>
 							</div>
-						</CardAction>
-					</CardHeader>
-
-					<CardContent className="space-y-4 py-8 border-t px-3 sm:px-6">
-						{isLoading ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[45vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : !networks?.length ? (
-							<div className="flex min-h-[45vh] w-full flex-col items-center justify-center gap-4 py-10">
-								<div className="rounded-full bg-muted p-4">
-									<Network className="size-10 text-muted-foreground" />
-								</div>
-								<div className="space-y-1 text-center">
-									<p className="text-sm font-medium">No networks yet</p>
-									<p className="max-w-sm text-sm text-muted-foreground">
-										Create Docker networks for your organization and optionally
-										attach them to a server. Add your first network to get
-										started.
-									</p>
-								</div>
-								<HandleNetwork serverId={serverId} />
-							</div>
-						) : (
-							<>
-								<div className="flex flex-wrap items-center gap-2">
-									<Input
-										placeholder="Search by name, subnet, gateway..."
-										value={globalFilter}
-										onChange={(e) => setGlobalFilter(e.target.value)}
-										className="max-w-xs"
-									/>
-									<Select value={driverFilter} onValueChange={setDriverFilter}>
-										<SelectTrigger className="w-[150px]">
-											<SelectValue placeholder="Driver" />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="all">All drivers</SelectItem>
-											<SelectItem value="bridge">bridge</SelectItem>
-											<SelectItem value="overlay">overlay</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-								<div className="overflow-x-auto">
-									<Table>
-										<TableHeader>
-											{table.getHeaderGroups().map((headerGroup) => (
-												<TableRow key={headerGroup.id}>
-													{headerGroup.headers.map((header) => (
-														<TableHead key={header.id}>
-															{header.isPlaceholder
-																? null
-																: flexRender(
-																		header.column.columnDef.header,
-																		header.getContext(),
-																	)}
-														</TableHead>
-													))}
-												</TableRow>
-											))}
-										</TableHeader>
-										<TableBody>
-											{table.getRowModel().rows?.length ? (
-												table.getRowModel().rows.map((row) => (
-													<TableRow key={row.id}>
-														{row.getVisibleCells().map((cell) => (
-															<TableCell key={cell.id}>
-																{flexRender(
-																	cell.column.columnDef.cell,
-																	cell.getContext(),
-																)}
-															</TableCell>
-														))}
-													</TableRow>
-												))
-											) : (
-												<TableRow>
-													<TableCell
-														colSpan={columns.length}
-														className="h-24 text-center text-muted-foreground"
-													>
-														No networks match your filters.
-													</TableCell>
-												</TableRow>
-											)}
-										</TableBody>
-									</Table>
-								</div>
-								{table.getPageCount() > 1 && (
-									<div className="flex items-center justify-end gap-4">
-										<span className="text-sm text-muted-foreground">
-											Page {table.getState().pagination.pageIndex + 1} of{" "}
-											{table.getPageCount()}
-										</span>
-										<div className="flex gap-2">
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.previousPage()}
-												disabled={!table.getCanPreviousPage()}
-											>
-												Previous
-											</Button>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.nextPage()}
-												disabled={!table.getCanNextPage()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-							</>
 						)}
-					</CardContent>
-				</div>
-			</Card>
+					</>
+				)}
+			</section>
 		</div>
 	);
 };

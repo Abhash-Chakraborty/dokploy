@@ -39,15 +39,15 @@ export function NetworkChart({ data }: NetworkChartProps) {
 	const latestData = data[data.length - 1] || {};
 
 	return (
-		<Card className="bg-transparent">
-			<CardHeader className="border-b py-5">
+		<Card className="rounded-lg border border-border">
+			<CardHeader className="gap-0.5 border-b border-border px-4 py-3">
 				<CardTitle>Network</CardTitle>
-				<CardDescription>
+				<CardDescription className="tabular-nums">
 					Network Total: ↑ {formatNetworkGB(latestData.networkOut)} GB ↓{" "}
 					{formatNetworkGB(latestData.networkIn)} GB (since Boot)
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
+			<CardContent className="px-2 pt-4 pb-4 sm:px-4">
 				<ChartContainer
 					config={chartConfig}
 					className="aspect-auto h-[250px] w-full"

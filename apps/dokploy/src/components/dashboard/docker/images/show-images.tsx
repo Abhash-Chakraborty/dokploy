@@ -18,6 +18,7 @@ import type { AppRouter } from "@/server/api/root";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -30,13 +31,6 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -282,7 +276,7 @@ export const ShowImages = ({ serverId }: Props) => {
 			{
 				id: "actions",
 				enableSorting: false,
-				header: () => <div className="text-right">Actions</div>,
+				header: () => <span className="sr-only">Actions</span>,
 				cell: ({ row }) => (
 					<div className="flex items-center justify-end gap-3">
 						<ShowImageConfig
@@ -326,122 +320,108 @@ export const ShowImages = ({ serverId }: Props) => {
 
 	return (
 		<div className="w-full">
-			<Card className=" border-none bg-transparent p-0 shadow-none">
-				<div className="">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							Images
-						</CardTitle>
-						<CardDescription>
-							Manage the Docker images of the selected server.
-						</CardDescription>
-					</CardHeader>
-
-					<CardContent className="space-y-4 py-8 border-t px-3 sm:px-6">
-						{isLoading ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[45vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : !images?.length ? (
-							<div className="flex min-h-[45vh] w-full flex-col items-center justify-center gap-4 py-10">
-								<div className="rounded-full bg-muted p-4">
-									<Layers className="size-10 text-muted-foreground" />
-								</div>
-								<div className="space-y-1 text-center">
-									<p className="text-sm font-medium">No images found</p>
-									<p className="max-w-sm text-sm text-muted-foreground">
-										Docker images pulled or built on this server will appear
-										here.
-									</p>
-								</div>
-							</div>
-						) : (
-							<>
-								<div className="flex flex-wrap items-center gap-2">
-									<Input
-										placeholder="Search by repository, tag or id..."
-										value={globalFilter}
-										onChange={(e) => setGlobalFilter(e.target.value)}
-										className="max-w-xs"
-									/>
-								</div>
-								<div className="overflow-x-auto">
-									<Table>
-										<TableHeader>
-											{table.getHeaderGroups().map((headerGroup) => (
-												<TableRow key={headerGroup.id}>
-													{headerGroup.headers.map((header) => (
-														<TableHead key={header.id}>
-															{header.isPlaceholder
-																? null
-																: flexRender(
-																		header.column.columnDef.header,
-																		header.getContext(),
-																	)}
-														</TableHead>
-													))}
-												</TableRow>
+			<section className="flex w-full flex-col gap-4">
+				<SectionHeader
+					title="Images"
+					description="Docker images on the selected server."
+				/>
+				{isLoading ? (
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading
+					</div>
+				) : !images?.length ? (
+					<EmptyState
+						icon={Layers}
+						title={"No images found"}
+						description={
+							"Docker images pulled or built on this server will appear here."
+						}
+					/>
+				) : (
+					<>
+						<div className="flex flex-wrap items-center gap-2">
+							<Input
+								placeholder="Search by repository, tag or id..."
+								value={globalFilter}
+								onChange={(e) => setGlobalFilter(e.target.value)}
+								className="max-w-xs"
+							/>
+						</div>
+						<div className="overflow-hidden rounded-lg border border-border">
+							<Table>
+								<TableHeader>
+									{table.getHeaderGroups().map((headerGroup) => (
+										<TableRow key={headerGroup.id}>
+											{headerGroup.headers.map((header) => (
+												<TableHead key={header.id}>
+													{header.isPlaceholder
+														? null
+														: flexRender(
+																header.column.columnDef.header,
+																header.getContext(),
+															)}
+												</TableHead>
 											))}
-										</TableHeader>
-										<TableBody>
-											{table.getRowModel().rows?.length ? (
-												table.getRowModel().rows.map((row) => (
-													<TableRow key={row.id}>
-														{row.getVisibleCells().map((cell) => (
-															<TableCell key={cell.id}>
-																{flexRender(
-																	cell.column.columnDef.cell,
-																	cell.getContext(),
-																)}
-															</TableCell>
-														))}
-													</TableRow>
-												))
-											) : (
-												<TableRow>
-													<TableCell
-														colSpan={columns.length}
-														className="h-24 text-center text-muted-foreground"
-													>
-														No images match your filters.
+										</TableRow>
+									))}
+								</TableHeader>
+								<TableBody>
+									{table.getRowModel().rows?.length ? (
+										table.getRowModel().rows.map((row) => (
+											<TableRow key={row.id}>
+												{row.getVisibleCells().map((cell) => (
+													<TableCell key={cell.id}>
+														{flexRender(
+															cell.column.columnDef.cell,
+															cell.getContext(),
+														)}
 													</TableCell>
-												</TableRow>
-											)}
-										</TableBody>
-									</Table>
+												))}
+											</TableRow>
+										))
+									) : (
+										<TableRow>
+											<TableCell
+												colSpan={columns.length}
+												className="h-24 text-center text-muted-foreground"
+											>
+												No images match your filters.
+											</TableCell>
+										</TableRow>
+									)}
+								</TableBody>
+							</Table>
+						</div>
+						{table.getPageCount() > 1 && (
+							<div className="flex flex-wrap items-center justify-between gap-4">
+								<span className="text-sm text-muted-foreground tabular-nums">
+									Page {table.getState().pagination.pageIndex + 1} of{" "}
+									{table.getPageCount()}
+								</span>
+								<div className="flex gap-2">
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => table.previousPage()}
+										disabled={!table.getCanPreviousPage()}
+									>
+										Previous
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => table.nextPage()}
+										disabled={!table.getCanNextPage()}
+									>
+										Next
+									</Button>
 								</div>
-								{table.getPageCount() > 1 && (
-									<div className="flex items-center justify-end gap-4">
-										<span className="text-sm text-muted-foreground">
-											Page {table.getState().pagination.pageIndex + 1} of{" "}
-											{table.getPageCount()}
-										</span>
-										<div className="flex gap-2">
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.previousPage()}
-												disabled={!table.getCanPreviousPage()}
-											>
-												Previous
-											</Button>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.nextPage()}
-												disabled={!table.getCanNextPage()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-							</>
+							</div>
 						)}
-					</CardContent>
-				</div>
-			</Card>
+					</>
+				)}
+			</section>
 			<AlertDialog
 				open={!!forcePrompt}
 				onOpenChange={(open) => !open && setForcePrompt(null)}

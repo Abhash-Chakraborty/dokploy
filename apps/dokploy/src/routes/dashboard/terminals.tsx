@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
+import { PageHeader } from "~/components/shared/page-header";
 import { TerminalView } from "~/components/shared/terminal-view";
 import { pageTitle } from "~/lib/head";
 
@@ -22,7 +23,12 @@ function Terminals() {
 		// Exactly the space under the top bar (3rem) and inside the page's
 		// padding (0.5rem top; -mb-6 trims the 2.5rem bottom to 1rem), so only the
 		// terminal scrolls.
-		<div className="-mb-6 flex h-[calc(100dvh-4.5rem)] min-h-0 w-full flex-col gap-2 pt-2">
+		<div className="-mb-6 flex h-[calc(100dvh-4.5rem)] min-h-0 w-full flex-col gap-2">
+			<PageHeader
+				title="Terminal"
+				description="A shell on this server or on a connected server."
+				className="shrink-0"
+			/>
 			<TerminalView
 				serverId={serverId}
 				onServerChange={setServerId}

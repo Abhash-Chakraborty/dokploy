@@ -1,7 +1,8 @@
 import { formatMb } from "@dokploy/server/monitoring/units";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { ChartFrame } from "~/components/dashboard/analytics/observe-ui";
+import { SectionHeader } from "~/components/shared/layout";
 import { Progress } from "~/components/ui/progress";
 import { api } from "~/utils/api";
 import { DockerBlockChart } from "./docker-block-chart";
@@ -217,132 +218,82 @@ export const ContainerFreeMonitoring = ({
 	}, [appName, serviceId]);
 
 	return (
-		<div className="rounded-xl bg-background flex flex-col gap-4">
+		<div className="flex flex-col gap-4">
 			{!hideHeader && (
-				<header className="flex items-center justify-between">
-					<div className="space-y-1">
-						<h1 className="text-2xl font-semibold tracking-tight">
-							Monitoring
-						</h1>
-						<p className="text-sm text-muted-foreground">
-							Watch the usage of your server in the current app
-						</p>
-					</div>
-				</header>
+				<SectionHeader
+					title="Monitoring"
+					description="Live usage of this service's containers."
+				/>
 			)}
 
-			<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">CPU Usage</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								Used: {String(currentData.cpu.value ?? "0%")}
-							</span>
-							<Progress
-								value={Number.parseInt(
-									String(currentData.cpu.value ?? "0%").replace("%", ""),
-									10,
-								)}
-								className="w-full"
-							/>
-							<DockerCpuChart accumulativeData={accumulativeData.cpu} />
-						</div>
-					</CardContent>
-				</Card>
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Memory Usage</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								{`Used:  ${currentData.memory.value.used} / Limit: ${currentData.memory.value.total} `}
-							</span>
-							<Progress
-								value={
-									// @ts-expect-error
-									(convertMemoryToBytes(currentData.memory.value.used) /
-										// @ts-expect-error
-										convertMemoryToBytes(currentData.memory.value.total)) *
-									100
-								}
-								className="w-full"
-							/>
-							<DockerMemoryChart
-								accumulativeData={accumulativeData.memory}
-								memoryLimitGB={
-									// @ts-expect-error
-									convertMemoryToBytes(currentData.memory.value.total) /
-									1024 ** 3
-								}
-							/>
-						</div>
-					</CardContent>
-				</Card>
+			<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+				<ChartFrame
+					title="CPU"
+					description={`Used ${String(currentData.cpu.value ?? "0%")}`}
+				>
+					<Progress
+						value={Number.parseInt(
+							String(currentData.cpu.value ?? "0%").replace("%", ""),
+							10,
+						)}
+						className="h-1.5"
+					/>
+					<DockerCpuChart accumulativeData={accumulativeData.cpu} />
+				</ChartFrame>
+				<ChartFrame
+					title="Memory"
+					description={`Used ${currentData.memory.value.used} of ${currentData.memory.value.total}`}
+				>
+					<Progress
+						value={
+							// @ts-expect-error
+							(convertMemoryToBytes(currentData.memory.value.used) /
+								// @ts-expect-error
+								convertMemoryToBytes(currentData.memory.value.total)) *
+							100
+						}
+						className="h-1.5"
+					/>
+					<DockerMemoryChart
+						accumulativeData={accumulativeData.memory}
+						memoryLimitGB={
+							// @ts-expect-error
+							convertMemoryToBytes(currentData.memory.value.total) / 1024 ** 3
+						}
+					/>
+				</ChartFrame>
 				{appName === "dokploy" && (
-					<Card className="bg-background">
-						<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-							<CardTitle className="text-sm font-medium">Disk Space</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<div className="flex flex-col gap-2 w-full">
-								<span className="text-sm text-muted-foreground">
-									{`Used:  ${currentData.disk.value.diskUsage} GB / Limit: ${currentData.disk.value.diskTotal} GB`}
-								</span>
-								<Progress
-									value={currentData.disk.value.diskUsedPercentage}
-									className="w-full"
-								/>
-								<DockerDiskChart
-									accumulativeData={accumulativeData.disk}
-									diskTotal={currentData.disk.value.diskTotal}
-								/>
-							</div>
-						</CardContent>
-					</Card>
+					<ChartFrame
+						title="Disk space"
+						description={`Used ${currentData.disk.value.diskUsage} GB of ${currentData.disk.value.diskTotal} GB`}
+					>
+						<Progress
+							value={currentData.disk.value.diskUsedPercentage}
+							className="h-1.5"
+						/>
+						<DockerDiskChart
+							accumulativeData={accumulativeData.disk}
+							diskTotal={currentData.disk.value.diskTotal}
+						/>
+					</ChartFrame>
 				)}
 				{appName === "dokploy" && (
-					<Card className="bg-background">
-						<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-							<CardTitle className="text-sm font-medium">
-								Docker Disk Usage
-							</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<DockerDiskUsageChart />
-						</CardContent>
-					</Card>
+					<ChartFrame title="Docker disk usage">
+						<DockerDiskUsageChart />
+					</ChartFrame>
 				)}
-
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Block I/O</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								{`Read: ${formatMb(currentData.block.value.readMb)} / Write: ${formatMb(currentData.block.value.writeMb)}`}
-							</span>
-							<DockerBlockChart accumulativeData={accumulativeData.block} />
-						</div>
-					</CardContent>
-				</Card>
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Network I/O</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								{`In: ${formatMb(currentData.network.value.inputMb)} / Out: ${formatMb(currentData.network.value.outputMb)}`}
-							</span>
-							<DockerNetworkChart accumulativeData={accumulativeData.network} />
-						</div>
-					</CardContent>
-				</Card>
+				<ChartFrame
+					title="Block I/O"
+					description={`Read ${formatMb(currentData.block.value.readMb)} · write ${formatMb(currentData.block.value.writeMb)}`}
+				>
+					<DockerBlockChart accumulativeData={accumulativeData.block} />
+				</ChartFrame>
+				<ChartFrame
+					title="Network I/O"
+					description={`In ${formatMb(currentData.network.value.inputMb)} · out ${formatMb(currentData.network.value.outputMb)}`}
+				>
+					<DockerNetworkChart accumulativeData={accumulativeData.network} />
+				</ChartFrame>
 			</div>
 		</div>
 	);

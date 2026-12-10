@@ -43,12 +43,14 @@ export const ContainerCPUChart = ({ data }: Props) => {
 	};
 
 	return (
-		<Card className="bg-transparent">
-			<CardHeader className="border-b py-5">
+		<Card className="rounded-lg border border-border">
+			<CardHeader className="gap-0.5 border-b border-border px-4 py-3">
 				<CardTitle>CPU</CardTitle>
-				<CardDescription>CPU Usage: {latestData.cpu}%</CardDescription>
+				<CardDescription className="tabular-nums">
+					CPU Usage: {latestData.cpu}%
+				</CardDescription>
 			</CardHeader>
-			<CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
+			<CardContent className="px-2 pt-4 pb-4 sm:px-4">
 				<ChartContainer
 					config={chartConfig}
 					className="aspect-auto h-[250px] w-full"

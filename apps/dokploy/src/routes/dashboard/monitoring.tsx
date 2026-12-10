@@ -39,25 +39,23 @@ function Dashboard() {
 				description="Live container and server metrics."
 			/>
 			{isPending ? (
-				<div className="rounded-xl flex px-4 min-h-[50vh] justify-center items-center gap-2 text-muted-foreground bg-muted/40">
-					Loading...
-					<Loader2 className="h-4 w-4 animate-spin" />
+				<div className="flex min-h-[50vh] items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading metrics
 				</div>
 			) : toggleMonitoring ? (
-				<div>
-					<ShowPaidMonitoring
-						BASE_URL={
-							process.env.NODE_ENV === "production"
-								? `http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}/metrics`
-								: BASE_URL
-						}
-						token={
-							process.env.NODE_ENV === "production"
-								? monitoring?.metricsConfig?.server?.token
-								: DEFAULT_TOKEN
-						}
-					/>
-				</div>
+				<ShowPaidMonitoring
+					BASE_URL={
+						process.env.NODE_ENV === "production"
+							? `http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}/metrics`
+							: BASE_URL
+					}
+					token={
+						process.env.NODE_ENV === "production"
+							? monitoring?.metricsConfig?.server?.token
+							: DEFAULT_TOKEN
+					}
+				/>
 			) : (
 				<ContainerFreeMonitoring appName="dokploy" hideHeader />
 			)}

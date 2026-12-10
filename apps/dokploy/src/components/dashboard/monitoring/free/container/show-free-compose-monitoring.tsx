@@ -2,14 +2,9 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { badgeStateColor } from "~/components/dashboard/application/logs/show";
+import { SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { Label } from "~/components/ui/label";
 import {
 	Select,
@@ -64,14 +59,14 @@ export const ComposeFreeMonitoring = ({
 	}, [data]);
 
 	return (
-		<>
-			<CardHeader>
-				<CardTitle className="text-xl">Monitoring</CardTitle>
-				<CardDescription>Watch the usage of your compose</CardDescription>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				<Label>Select a container to watch the monitoring</Label>
-				<div className="flex flex-row gap-4">
+		<div className="flex flex-col gap-4">
+			<SectionHeader
+				title="Monitoring"
+				description="Live usage of this compose's containers."
+			/>
+			<div className="flex flex-col gap-1.5">
+				<Label htmlFor="monitoring-container">Container</Label>
+				<div className="flex items-center gap-2">
 					<Select
 						onValueChange={(value) => {
 							setContainerAppName(value);
@@ -82,9 +77,12 @@ export const ComposeFreeMonitoring = ({
 						}}
 						value={containerAppName}
 					>
-						<SelectTrigger>
+						<SelectTrigger
+							id="monitoring-container"
+							className="w-full sm:max-w-md"
+						>
 							{isPending ? (
-								<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground">
+								<div className="flex items-center gap-2 text-sm text-muted-foreground">
 									<span>Loading...</span>
 									<Loader2 className="animate-spin size-4" />
 								</div>
@@ -122,12 +120,13 @@ export const ComposeFreeMonitoring = ({
 						Restart
 					</Button>
 				</div>
-				<ContainerFreeMonitoring
-					appName={containerAppName || ""}
-					appType={appType}
-					serviceId={serviceId}
-				/>
-			</CardContent>
-		</>
+			</div>
+			<ContainerFreeMonitoring
+				appName={containerAppName || ""}
+				appType={appType}
+				serviceId={serviceId}
+				hideHeader
+			/>
+		</div>
 	);
 };

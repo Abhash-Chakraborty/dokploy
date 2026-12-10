@@ -1,7 +1,6 @@
-import { Box, Cpu, Database, HardDrive, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { KeyValue, KeyValueList } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Separator } from "~/components/ui/separator";
 import { api } from "~/utils/api";
 import { ShowNodeApplications } from "../applications/show-applications";
 import { ShowNodeConfig } from "./show-node-config";
@@ -27,95 +26,65 @@ export function NodeCard({ node, serverId }: Props) {
 		serverId,
 	});
 
+	const header = (
+		<header className="flex flex-wrap items-center gap-2">
+			<span
+				className={`size-2 shrink-0 rounded-full ${node.Status === "Ready" ? "bg-emerald-500" : "bg-red-500"}`}
+				aria-hidden
+			/>
+			<h3 className="text-sm font-medium">{node.Hostname}</h3>
+			<Badge variant="green">{node.ManagerStatus || "Worker"}</Badge>
+		</header>
+	);
+
 	if (isPending) {
 		return (
-			<Card className="w-full bg-background">
-				<CardHeader>
-					<CardTitle className="flex items-center justify-between text-lg">
-						<span className="flex items-center gap-2">{node.Hostname}</span>
-						<Badge variant="green">{node.ManagerStatus || "Worker"}</Badge>
-					</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="flex items-center justify-center">
-						<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-					</div>
-				</CardContent>
-			</Card>
+			<section className="flex flex-col gap-4 rounded-lg border border-border p-4">
+				{header}
+				<div className="flex items-center gap-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading node details
+				</div>
+			</section>
 		);
 	}
 
 	return (
-		<Card className="w-full bg-background">
-			<CardHeader>
-				<CardTitle className="text-lg">Node Status</CardTitle>
-			</CardHeader>
-			<CardContent>
-				<div className="space-y-6">
-					<div className="flex flex-wrap gap-y-2 items-center justify-between">
-						<div className="flex items-center space-x-4 p-2 rounded-xl bg-muted/40">
-							<div
-								className={`h-2.5 w-2.5 rounded-full ${node.Status === "Ready" ? "bg-green-500" : "bg-red-500"}`}
-							/>
-							<div className="font-medium">{node.Hostname}</div>
-							<Badge variant="green">{node.ManagerStatus || "Worker"}</Badge>
-						</div>
-						<div className="flex flex-wrap items-center gap-4">
-							<Badge variant="green">TLS Status: {node.TLSStatus}</Badge>
-							<Badge variant="blue">Availability: {node.Availability}</Badge>
-						</div>
-					</div>
-
-					<Separator />
-
-					<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-						<div className="space-y-2 flex flex-col items-center text-center">
-							<div className="flex items-center text-sm text-muted-foreground">
-								<HardDrive className="mr-2 h-4 w-4" />
-								Engine Version
-							</div>
-							<div>{node.EngineVersion}</div>
-						</div>
-						<div className="space-y-2 flex flex-col items-center text-center">
-							<div className="flex items-center text-sm text-muted-foreground">
-								<Cpu className="mr-2 h-4 w-4" />
-								CPU
-							</div>
-							<div>
-								{data &&
-									(data.Description?.Resources?.NanoCPUs / 1e9).toFixed(2)}{" "}
-								Core(s)
-							</div>
-						</div>
-						<div className="space-y-2 flex flex-col items-center text-center">
-							<div className="flex items-center text-sm text-muted-foreground">
-								<Database className="mr-2 h-4 w-4" />
-								Memory
-							</div>
-							<div>
-								{data &&
-									(
-										data.Description?.Resources?.MemoryBytes /
-										1024 ** 3
-									).toFixed(2)}{" "}
-								GB
-							</div>
-						</div>
-						<div className="space-y-2 flex flex-col items-center text-center">
-							<div className="flex items-center text-sm text-muted-foreground">
-								<Box className="mr-2 h-4 w-4" />
-								IP Address
-							</div>
-							<div>{data?.Status?.Addr}</div>
-						</div>
-					</div>
-
-					<div className="flex justify-end w-full gap-4">
-						<ShowNodeConfig nodeId={node.ID} serverId={serverId} />
-						<ShowNodeApplications serverId={serverId} />
-					</div>
-				</div>
-			</CardContent>
-		</Card>
+		<section className="flex flex-col gap-4 rounded-lg border border-border p-4">
+			{header}
+			<KeyValueList>
+				<KeyValue label="Status">
+					<span className="flex flex-wrap items-center gap-2">
+						<Badge variant="green">TLS {node.TLSStatus}</Badge>
+						<Badge variant="blue">{node.Availability}</Badge>
+					</span>
+				</KeyValue>
+				<KeyValue label="Engine version">
+					<span className="tabular-nums">{node.EngineVersion}</span>
+				</KeyValue>
+				<KeyValue label="CPU">
+					<span className="tabular-nums">
+						{data && (data.Description?.Resources?.NanoCPUs / 1e9).toFixed(2)}{" "}
+						cores
+					</span>
+				</KeyValue>
+				<KeyValue label="Memory">
+					<span className="tabular-nums">
+						{data &&
+							(data.Description?.Resources?.MemoryBytes / 1024 ** 3).toFixed(
+								2,
+							)}{" "}
+						GB
+					</span>
+				</KeyValue>
+				<KeyValue label="IP address">
+					<span className="font-mono text-[13px]">{data?.Status?.Addr}</span>
+				</KeyValue>
+			</KeyValueList>
+			<div className="flex flex-wrap gap-2">
+				<ShowNodeConfig nodeId={node.ID} serverId={serverId} />
+				<ShowNodeApplications serverId={serverId} />
+			</div>
+		</section>
 	);
 }

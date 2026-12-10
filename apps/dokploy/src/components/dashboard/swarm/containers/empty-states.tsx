@@ -54,10 +54,10 @@ export const SwarmNotAvailable = ({
 	errorMessage,
 	onRetry,
 }: SwarmNotAvailableProps) => (
-	<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
+	<div className="flex max-w-2xl flex-col gap-4 py-2">
 		<Alert variant="destructive">
 			<AlertTriangle className="h-4 w-4" />
-			<AlertTitle>Swarm Not Available</AlertTitle>
+			<AlertTitle>Swarm not available</AlertTitle>
 			<AlertDescription>
 				Could not reach Docker Swarm.{" "}
 				{errorMessage && (
@@ -98,7 +98,7 @@ export const SwarmNotAvailable = ({
 			<DocLinks />
 		</div>
 		<Button variant="outline" size="sm" className="w-fit" onClick={onRetry}>
-			<RefreshCw className="h-4 w-4 mr-2" />
+			<RefreshCw className="size-4" />
 			Retry
 		</Button>
 	</div>
@@ -113,10 +113,10 @@ export const ServicesError = ({
 	errorMessage,
 	onRetry,
 }: ServicesErrorProps) => (
-	<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
+	<div className="flex max-w-2xl flex-col gap-4 py-2">
 		<Alert variant="destructive">
 			<AlertTriangle className="h-4 w-4" />
-			<AlertTitle>Failed to Load Services</AlertTitle>
+			<AlertTitle>Failed to load services</AlertTitle>
 			<AlertDescription>
 				Swarm is reachable but service listing failed.{" "}
 				{errorMessage && (
@@ -142,7 +142,7 @@ export const ServicesError = ({
 			</ul>
 		</div>
 		<Button variant="outline" size="sm" className="w-fit" onClick={onRetry}>
-			<RefreshCw className="h-4 w-4 mr-2" />
+			<RefreshCw className="size-4" />
 			Retry
 		</Button>
 	</div>
@@ -154,10 +154,10 @@ interface NoServicesProps {
 }
 
 export const NoServices = ({ nodeCount, onRefresh }: NoServicesProps) => (
-	<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
+	<div className="flex max-w-2xl flex-col gap-4 py-2">
 		<Alert>
 			<Info className="h-4 w-4" />
-			<AlertTitle>No Swarm Services Found</AlertTitle>
+			<AlertTitle>No swarm services found</AlertTitle>
 			<AlertDescription>
 				Docker Swarm is active with <strong>{nodeCount} node(s)</strong>, but
 				there are no application services running in the swarm.
@@ -202,7 +202,7 @@ export const NoServices = ({ nodeCount, onRefresh }: NoServicesProps) => (
 			<DocLinks />
 		</div>
 		<Button variant="outline" size="sm" className="w-fit" onClick={onRefresh}>
-			<RefreshCw className="h-4 w-4 mr-2" />
+			<RefreshCw className="size-4" />
 			Refresh
 		</Button>
 	</div>
@@ -221,10 +221,10 @@ export const NoRunningContainers = ({
 }: NoRunningContainersProps) => {
 	const hasErrors = containers.some((c) => c.Error && c.Error.trim() !== "");
 	return (
-		<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
+		<div className="flex max-w-2xl flex-col gap-4 py-2">
 			<Alert>
 				<AlertTriangle className="h-4 w-4" />
-				<AlertTitle>No Running Containers</AlertTitle>
+				<AlertTitle>No running containers</AlertTitle>
 				<AlertDescription>
 					Found <strong>{serviceCount} service(s)</strong> in the swarm, but
 					none have running containers.
@@ -233,7 +233,7 @@ export const NoRunningContainers = ({
 			{hasErrors && (
 				<Alert variant="destructive">
 					<AlertCircle className="h-4 w-4" />
-					<AlertTitle>Container Errors Detected</AlertTitle>
+					<AlertTitle>Container errors detected</AlertTitle>
 					<AlertDescription>
 						<ul className="list-disc list-inside space-y-1 mt-1">
 							{containers
@@ -274,7 +274,7 @@ export const NoRunningContainers = ({
 				<DocLinks />
 			</div>
 			<Button variant="outline" size="sm" className="w-fit" onClick={onRefresh}>
-				<RefreshCw className="h-4 w-4 mr-2" />
+				<RefreshCw className="size-4" />
 				Refresh
 			</Button>
 		</div>

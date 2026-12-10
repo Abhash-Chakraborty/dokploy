@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Info, Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { SectionHeader } from "~/components/shared/layout";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import { CardTitle } from "~/components/ui/card";
 import { api } from "~/utils/api";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
 import {
@@ -196,9 +196,9 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 
 	if (isLoading) {
 		return (
-			<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[40vh]">
-				<span>Loading containers...</span>
-				<Loader2 className="animate-spin size-4" />
+			<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+				<Loader2 className="size-4 animate-spin" />
+				Loading containers
 			</div>
 		);
 	}
@@ -253,21 +253,16 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<header className="flex items-center flex-wrap gap-4 justify-between">
-				<div className="space-y-1">
-					<CardTitle className="text-xl flex flex-row gap-2">
-						Container Breakdown by Node
-					</CardTitle>
-					<p className="text-sm text-muted-foreground">
-						Showing containers across {nodes?.length ?? 0} swarm node(s)
-						{statsLoading ? "" : " (metrics refresh every 5s)"}
-					</p>
-				</div>
-				<Button variant="outline" size="sm" onClick={handleRefresh}>
-					<RefreshCw className="h-4 w-4 mr-2" />
-					Refresh
-				</Button>
-			</header>
+			<SectionHeader
+				title="Containers by node"
+				description={`Containers across ${nodes?.length ?? 0} swarm node(s)${statsLoading ? "" : ". Metrics refresh every 5 seconds."}`}
+				actions={
+					<Button variant="outline" size="sm" onClick={handleRefresh}>
+						<RefreshCw className="size-4" />
+						Refresh
+					</Button>
+				}
+			/>
 
 			<SummaryCards
 				nodeCount={nodes?.length ?? 0}
@@ -280,7 +275,7 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 			{downNodes.length > 0 && (
 				<Alert variant="destructive">
 					<AlertTriangle className="h-4 w-4" />
-					<AlertTitle>{downNodes.length} Node(s) Unavailable</AlertTitle>
+					<AlertTitle>{downNodes.length} node(s) unavailable</AlertTitle>
 					<AlertDescription>
 						<p className="mb-2">
 							The following nodes are not ready or have been drained. Containers
@@ -302,7 +297,7 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 								search={{ tab: "swarm", subtab: "nodes" }}
 								className="underline underline-offset-4"
 							>
-								Cluster Settings
+								cluster settings
 							</Link>
 						</p>
 					</AlertDescription>
@@ -312,7 +307,7 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 			{isMultiNode && (
 				<Alert>
 					<Info className="h-4 w-4" />
-					<AlertTitle>Multi-Node Metrics Note</AlertTitle>
+					<AlertTitle>Metrics on multi-node clusters</AlertTitle>
 					<AlertDescription>
 						CPU, memory, and I/O metrics are collected from the manager node via{" "}
 						<code className="bg-muted px-1 py-0.5 rounded text-xs">
@@ -340,7 +335,7 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 				<Alert>
 					<Info className="h-4 w-4" />
 					<AlertTitle>
-						{unscheduledServices.length} Service(s) With No Running Tasks
+						{unscheduledServices.length} service(s) with no running tasks
 					</AlertTitle>
 					<AlertDescription>
 						<p className="mb-2">

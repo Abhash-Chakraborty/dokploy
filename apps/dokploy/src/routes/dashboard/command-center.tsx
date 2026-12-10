@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { CommandCenter } from "~/components/abhash/fleet/command-center";
+import { PageContainer } from "~/components/shared/page-header";
 import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/command-center")({
@@ -18,8 +19,8 @@ export const Route = createFileRoute("/dashboard/command-center")({
 
 function Page() {
 	return (
-		<div className="flex w-full flex-col gap-4">
+		<PageContainer className="pb-10">
 			<CommandCenter />
-		</div>
+		</PageContainer>
 	);
 }

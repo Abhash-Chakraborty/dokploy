@@ -86,7 +86,7 @@ export const DockerDiskUsageChart = () => {
 
 	if (chartData.length === 0) {
 		return (
-			<p className="text-xs text-muted-foreground mt-4">
+			<p className="text-[13px] text-muted-foreground">
 				No Docker disk usage data available.
 			</p>
 		);
@@ -94,14 +94,14 @@ export const DockerDiskUsageChart = () => {
 
 	return (
 		<div className="flex flex-col gap-2 w-full">
-			<div className="flex items-center justify-between">
-				<span className="text-sm text-muted-foreground">
-					Total: {formatSize(totalBytes)}
+			<div className="flex items-center justify-between gap-3">
+				<span className="text-[13px] text-muted-foreground tabular-nums">
+					Total {formatSize(totalBytes)}
 				</span>
 				<Button
 					variant="ghost"
-					size="icon"
-					className="h-7 w-7"
+					size="icon-sm"
+					aria-label="Refresh Docker disk usage"
 					onClick={() => refetch()}
 					disabled={isRefetching}
 				>
