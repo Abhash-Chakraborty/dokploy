@@ -786,11 +786,18 @@ function SidebarLogo() {
 				<SidebarMenu
 					className={cn(
 						"flex gap-2",
-						isCollapsed ? "flex-col" : "flex-row justify-between items-center",
+						isCollapsed
+							? "flex-col items-center gap-1"
+							: "flex-row justify-between items-center",
 					)}
 				>
 					{/* Organization Logo and Selector */}
-					<SidebarMenuItem className={"w-full min-w-0"}>
+					<SidebarMenuItem
+						className={cn(
+							"w-full min-w-0",
+							isCollapsed && "flex justify-center",
+						)}
+					>
 						<Popover
 							open={organizationSelectorOpen}
 							onOpenChange={setOrganizationSelectorOpen}
@@ -995,7 +1002,7 @@ function SidebarLogo() {
 					</SidebarMenuItem>
 
 					{/* Notification Bell */}
-					<SidebarMenuItem className={cn(isCollapsed && "mt-2")}>
+					<SidebarMenuItem className={cn(isCollapsed && "flex justify-center")}>
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
 								<Button
@@ -1326,7 +1333,7 @@ export default function Page({ children }: Props) {
 		>
 			<MobileCloser />
 			<Sidebar collapsible="icon" variant="sidebar">
-				<SidebarHeader className="h-12 justify-center py-0">
+				<SidebarHeader className="min-h-12 justify-center py-0 group-data-[collapsible=icon]:py-2">
 					<LogoWrapper />
 				</SidebarHeader>
 				<SidebarContent>

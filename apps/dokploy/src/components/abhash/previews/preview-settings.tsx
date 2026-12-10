@@ -98,7 +98,7 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 		<Card id="preview-settings" className="scroll-mt-4">
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2 text-xl">
-					Preview screenshots
+					Previews
 					<span
 						aria-live="polite"
 						className={cn(
@@ -115,16 +115,19 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 					</span>
 				</CardTitle>
 				<CardDescription>
-					After each successful deploy, Dokploy screenshots the service's domain
-					at desktop and phone size and compares it with the last deploy.
+					After each successful deploy, Dokploy opens the service at desktop and
+					phone size and compares it with the previous deploy. It uses a domain
+					when there is one, and the container itself when there isn't.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col">
 				<div className={row}>
 					<label htmlFor={ids.enabled} className="flex flex-col gap-0.5">
-						<span className="text-sm font-medium">Screenshot every deploy</span>
+						<span className="text-sm font-medium">
+							Take a preview after each deploy
+						</span>
 						<span className="text-[13px] text-muted-foreground">
-							You can still take one by hand from the Preview panel.
+							It shows at the top of the General tab.
 						</span>
 					</label>
 					<Switch
@@ -138,8 +141,8 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 						<span className="text-sm font-medium">Page</span>
 						<span className="text-[13px] text-muted-foreground">
 							{off
-								? "Used when screenshots are on."
-								: "Path on the domain to open, like /pricing."}
+								? "Used when previews are on."
+								: "Path to open, like /pricing."}
 						</span>
 					</label>
 					<div className="flex w-64 flex-col gap-1">
@@ -166,7 +169,7 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 						<span className="text-sm font-medium">Wait after load</span>
 						<span className="text-[13px] text-muted-foreground">
 							{off
-								? "Used when screenshots are on."
+								? "Used when previews are on."
 								: "Gives fonts, images and animations time to settle."}
 						</span>
 					</label>

@@ -14,7 +14,7 @@ import { sendJson } from "../http";
 
 type Ctx = Parameters<typeof checkServicePermissionAndAccess>[0];
 
-/** GET /api/previews/<deploymentId>/<file>: a deployment's screenshot, for members who can read its deployments. */
+/** GET /api/previews/<deploymentId>/<file>: a deployment's preview still, for members who can read its deployments. */
 export default async function handler(
 	req: IncomingMessage,
 	res: ServerResponse,

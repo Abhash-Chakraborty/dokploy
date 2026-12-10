@@ -10,6 +10,7 @@ import {
 	SliderTrack,
 } from "@ui-sdk/react/slider";
 import { useState } from "react";
+import { Button } from "~/components/ui/button";
 import {
 	Select,
 	SelectContent,
@@ -19,11 +20,11 @@ import {
 } from "~/components/ui/select";
 import { cn } from "~/lib/utils";
 import {
-	capturedOnAmong,
 	diffSentence,
 	type PreviewDevice,
 	type PreviewRow,
 	previewSrc,
+	takenOnAmong,
 } from "./format";
 
 export function DeviceSwitch({
@@ -64,7 +65,7 @@ export function DeviceSwitch({
 	);
 }
 
-function CapturePicker({
+function PreviewPicker({
 	label,
 	rows,
 	value,
@@ -80,7 +81,7 @@ function CapturePicker({
 			<span className="text-muted-foreground">{label}</span>
 			<Select value={value} onValueChange={onChange}>
 				<SelectTrigger
-					aria-label={`${label} capture`}
+					aria-label={`${label} preview`}
 					className="w-auto min-w-36"
 				>
 					<SelectValue />
@@ -88,7 +89,7 @@ function CapturePicker({
 				<SelectContent>
 					{rows.map((row) => (
 						<SelectItem key={row.deploymentId} value={row.deploymentId}>
-							{capturedOnAmong(row, rows)}
+							{takenOnAmong(row, rows)}
 						</SelectItem>
 					))}
 				</SelectContent>
@@ -100,9 +101,11 @@ function CapturePicker({
 export function PreviewCompare({
 	rows,
 	initialAfter,
+	onClose,
 }: {
 	rows: PreviewRow[];
 	initialAfter?: string;
+	onClose: () => void;
 }) {
 	const [device, setDevice] = useState<PreviewDevice>("desktop");
 	const startIndex = Math.max(
@@ -127,18 +130,21 @@ export function PreviewCompare({
 		<div className="flex flex-col gap-3">
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 				<DeviceSwitch value={device} onChange={setDevice} />
-				<CapturePicker
+				<PreviewPicker
 					label="Before"
 					rows={rows}
 					value={beforeId}
 					onChange={setBeforeId}
 				/>
-				<CapturePicker
+				<PreviewPicker
 					label="After"
 					rows={rows}
 					value={afterId}
 					onChange={setAfterId}
 				/>
+				<Button variant="ghost" size="sm" onClick={onClose}>
+					Done
+				</Button>
 			</div>
 			<div className="flex flex-wrap items-start gap-x-6 gap-y-3">
 				<div
@@ -151,13 +157,13 @@ export function PreviewCompare({
 				>
 					<img
 						src={previewSrc(before, file)}
-						alt={`Before: ${capturedOnAmong(before, rows)}`}
+						alt={`Before: ${takenOnAmong(before, rows)}`}
 						draggable={false}
 						className="absolute inset-0 size-full object-cover object-top"
 					/>
 					<img
 						src={previewSrc(after, file)}
-						alt={`After: ${capturedOnAmong(after, rows)}`}
+						alt={`After: ${takenOnAmong(after, rows)}`}
 						draggable={false}
 						className="absolute inset-0 size-full object-cover object-top"
 						style={{ clipPath: `inset(0 0 0 ${position}%)` }}
@@ -200,14 +206,14 @@ export function PreviewCompare({
 				<dl className="grid min-w-56 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
 					<dt className="text-muted-foreground">Before</dt>
 					<dd>
-						{capturedOnAmong(before, rows)}
+						{takenOnAmong(before, rows)}
 						<span className="block text-xs text-muted-foreground">
 							{diffSentence(diffOf(before))}
 						</span>
 					</dd>
 					<dt className="text-muted-foreground">After</dt>
 					<dd>
-						{capturedOnAmong(after, rows)}
+						{takenOnAmong(after, rows)}
 						<span className="block text-xs text-muted-foreground">
 							{diffSentence(diffOf(after))}
 						</span>

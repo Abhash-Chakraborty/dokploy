@@ -263,7 +263,13 @@ function Service() {
 									<TabsContent value="general">
 										<div className="flex flex-col gap-4 pt-2.5">
 											{permissions?.deployment.read && (
-												<ServicePreview serviceId={composeId} type="compose" />
+												<ServicePreview
+													serviceId={composeId}
+													type="compose"
+													name={data?.name}
+													icon={data?.icon}
+													status={data?.composeStatus}
+												/>
 											)}
 											<ShowGeneralCompose composeId={composeId} />
 										</div>

@@ -1,16 +1,11 @@
-import { db } from "@dokploy/server/db";
-import { deployments } from "@dokploy/server/db/schema";
-import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
 import {
 	getPreviewSettings,
 	latestPreviews,
 	listPreviews,
 	previewsForDeployments,
-	queuePreviewCapture,
 	setPreviewSettings,
 } from "@dokploy/server/services/abhash/previews";
-import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
+import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "../../trpc";
 
@@ -21,15 +16,19 @@ const readable = async (ctx: Ctx, serviceIds: string[]) => {
 	const allowed = new Set<string>();
 	for (const serviceId of new Set(serviceIds)) {
 		try {
-			await checkServicePermissionAndAccess(ctx, serviceId, { deployment: ["read"] });
+			await checkServicePermissionAndAccess(ctx, serviceId, {
+				deployment: ["read"],
+			});
 			allowed.add(serviceId);
 		} catch {}
 	}
 	return allowed;
 };
 
-const serviceOf = (row: { applicationId: string | null; composeId: string | null }) =>
-	row.applicationId ?? row.composeId ?? "";
+const serviceOf = (row: {
+	applicationId: string | null;
+	composeId: string | null;
+}) => row.applicationId ?? row.composeId ?? "";
 
 export const abhashPreviewsRouter = createTRPCRouter({
 	forService: protectedProcedure
@@ -41,7 +40,9 @@ export const abhashPreviewsRouter = createTRPCRouter({
 			}),
 		)
 		.query(async ({ ctx, input }) => {
-			await checkServicePermissionAndAccess(ctx, input.serviceId, { deployment: ["read"] });
+			await checkServicePermissionAndAccess(ctx, input.serviceId, {
+				deployment: ["read"],
+			});
 			return listPreviews(
 				input.type === "application"
 					? { applicationId: input.serviceId }
@@ -65,31 +66,12 @@ export const abhashPreviewsRouter = createTRPCRouter({
 			return rows.filter((row) => allowed.has(serviceOf(row)));
 		}),
 
-	capture: protectedProcedure
-		.input(z.object({ deploymentId: z.string().min(1) }))
-		.mutation(async ({ ctx, input }) => {
-			const deployment = await db.query.deployments.findFirst({
-				where: eq(deployments.deploymentId, input.deploymentId),
-			});
-			const serviceId = deployment?.applicationId ?? deployment?.composeId;
-			if (!deployment || !serviceId) {
-				throw new TRPCError({ code: "NOT_FOUND", message: "Deployment not found" });
-			}
-			if (deployment.status !== "done") {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: "Only finished deployments can be captured",
-				});
-			}
-			await checkServicePermissionAndAccess(ctx, serviceId, { deployment: ["create"] });
-			void queuePreviewCapture(input.deploymentId, { force: true });
-			return { queued: true };
-		}),
-
 	settings: protectedProcedure
 		.input(z.object({ serviceId: z.string().min(1) }))
 		.query(async ({ ctx, input }) => {
-			await checkServicePermissionAndAccess(ctx, input.serviceId, { deployment: ["read"] });
+			await checkServicePermissionAndAccess(ctx, input.serviceId, {
+				deployment: ["read"],
+			});
 			return getPreviewSettings(input.serviceId);
 		}),
 
@@ -107,7 +89,9 @@ export const abhashPreviewsRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
-			await checkServicePermissionAndAccess(ctx, input.serviceId, { deployment: ["create"] });
+			await checkServicePermissionAndAccess(ctx, input.serviceId, {
+				deployment: ["create"],
+			});
 			const { serviceId, ...settings } = input;
 			return setPreviewSettings(serviceId, settings);
 		}),

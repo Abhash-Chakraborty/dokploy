@@ -3,7 +3,7 @@ name = "dokploy-preview"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Turns deployment screenshots into WebP stills and measures how much changed since the last deploy."
+description = "Turns deployment previews into WebP stills and measures how much changed since the last deploy."
 publish = false
 
 [[bin]]

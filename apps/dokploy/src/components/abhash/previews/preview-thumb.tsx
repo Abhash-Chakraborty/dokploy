@@ -11,11 +11,13 @@ import {
 } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import {
-	capturedAgo,
 	diffSummary,
 	hostOf,
+	isInternal,
 	type PreviewRow,
+	previewName,
 	previewSrc,
+	takenAgo,
 } from "./format";
 
 const frame =
@@ -42,14 +44,13 @@ export function PreviewThumb({
 					className,
 				)}
 			>
-				<span className="sr-only">Capturing</span>
+				<span className="sr-only">Taking a preview</span>
 			</span>
 		);
 	}
 
 	if (row.status !== "done" && row.status !== "pending") {
-		const label =
-			row.status === "failed" ? "Preview capture failed" : "Not captured";
+		const label = row.status === "failed" ? "Preview failed" : "No preview";
 		return (
 			<Tooltip toggleable>
 				<TooltipTrigger
@@ -79,7 +80,7 @@ export function PreviewThumb({
 				href={previewSrc(row, "desktop.webp")}
 				target="_blank"
 				rel="noreferrer"
-				aria-label={`Screenshot of ${row.title || hostOf(row.url) || "the site"}, captured ${capturedAgo(row)}`}
+				aria-label={`Preview of ${previewName(row)}, taken ${takenAgo(row)}`}
 				className={cn(
 					frame,
 					thumbSize,
@@ -121,7 +122,7 @@ function PreviewCardBody({ row }: { row: PreviewRow }) {
 					src={previewSrc(row, "desktop-thumb.webp")}
 					srcSet={`${previewSrc(row, "desktop-thumb.webp")} 480w, ${previewSrc(row, "desktop.webp")} 1440w`}
 					sizes="400px"
-					alt={`Desktop screenshot of ${hostOf(row.url)}`}
+					alt={`Desktop preview of ${previewName(row)}`}
 					width={400}
 					height={250}
 					decoding="async"
@@ -129,7 +130,7 @@ function PreviewCardBody({ row }: { row: PreviewRow }) {
 				/>
 				<img
 					src={previewSrc(row, "mobile-thumb.webp")}
-					alt={`Phone screenshot of ${hostOf(row.url)}`}
+					alt={`Phone preview of ${previewName(row)}`}
 					width={116}
 					height={251}
 					decoding="async"
@@ -138,22 +139,45 @@ function PreviewCardBody({ row }: { row: PreviewRow }) {
 			</div>
 			<div className="flex min-w-0 flex-col gap-0.5 text-[13px]">
 				{row.title && <span className="truncate font-medium">{row.title}</span>}
-				{row.url && (
-					<a
-						href={row.url}
-						target="_blank"
-						rel="noreferrer"
-						className="truncate text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-					>
-						{hostOf(row.url)}
-					</a>
-				)}
+				<PreviewAddress row={row} className="text-muted-foreground" />
 				<span className="text-xs text-muted-foreground">
-					Captured {capturedAgo(row)}
+					Taken {takenAgo(row)}
 					{" · "}
 					{diffSummary(row)}
 				</span>
 			</div>
 		</div>
+	);
+}
+
+export function PreviewAddress({
+	row,
+	className,
+}: {
+	row: PreviewRow;
+	className?: string;
+}) {
+	if (!row.url) return null;
+	// Container and host-port addresses only resolve on the server, so a link would lead nowhere.
+	if (isInternal(row)) {
+		return (
+			<span className={cn("truncate", className)}>
+				<span className="font-mono text-[12px]">{hostOf(row.url)}</span>
+				<span className="text-muted-foreground"> · internal</span>
+			</span>
+		);
+	}
+	return (
+		<a
+			href={row.url}
+			target="_blank"
+			rel="noreferrer"
+			className={cn(
+				"truncate underline-offset-2 outline-none hover:underline focus-visible:underline",
+				className,
+			)}
+		>
+			{hostOf(row.url)}
+		</a>
 	);
 }

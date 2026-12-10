@@ -48,9 +48,9 @@ export const UserNav = () => {
 			<DropdownMenuTrigger asChild>
 				<SidebarMenuButton
 					size="lg"
-					className="h-11 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+					className="h-11 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center"
 				>
-					<Avatar className="size-7 rounded-full">
+					<Avatar className="size-7 shrink-0 rounded-full">
 						<AvatarImage
 							className="object-cover"
 							src={data?.user?.image || ""}
@@ -60,7 +60,7 @@ export const UserNav = () => {
 							{getFallbackAvatarInitials(name)}
 						</AvatarFallback>
 					</Avatar>
-					<div className="grid flex-1 text-left text-sm leading-tight">
+					<div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
 						<span className="truncate text-[13px] font-medium">
 							{name || "Account"}
 						</span>
@@ -68,13 +68,13 @@ export const UserNav = () => {
 							{data?.user?.email}
 						</span>
 					</div>
-					<ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
+					<ChevronsUpDown className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
 				</SidebarMenuButton>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
 				className="w-[--radix-dropdown-menu-trigger-width] min-w-64 rounded-lg"
-				side="bottom"
-				align="end"
+				side="top"
+				align="start"
 				sideOffset={4}
 			>
 				<div className="flex items-center justify-between px-2 py-1.5">

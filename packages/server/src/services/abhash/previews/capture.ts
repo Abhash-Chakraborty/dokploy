@@ -32,12 +32,17 @@ export const previewToolsAvailable = () =>
 	existsSync(SHOT_BIN) && existsSync(ENCODE_BIN);
 
 // Chrome starts in the background; dokploy-shot waits for its DevTools port.
-// The URL comes in as an environment variable so the shell never parses it.
+// The URLs come in as an environment variable so the shell never parses them.
+// Certificate errors are ignored because internal addresses on 443 serve the
+// service's own (often self-signed) certificate.
 const SCRIPT = [
 	"/headless-shell/headless-shell --no-sandbox --use-gl=angle --use-angle=swiftshader",
-	"--remote-debugging-port=9223 --hide-scrollbars --mute-audio about:blank >/dev/null 2>&1 &",
-	'exec /tmp/dokploy-shot "$SHOT_URL" /out --settle "$SHOT_SETTLE" --timeout 45000',
+	"--ignore-certificate-errors --remote-debugging-port=9223 --hide-scrollbars --mute-audio",
+	"about:blank >/dev/null 2>&1 &",
+	'exec /tmp/dokploy-shot /out --settle "$SHOT_SETTLE" --wait 60000 --timeout 45000',
 ].join(" ");
+
+const CONTAINER_TIMEOUT_MS = 130_000;
 
 const ensureImage = async () => {
 	try {
@@ -87,40 +92,71 @@ const untar = async (stream: NodeJS.ReadableStream) => {
 export type ShotSummary = {
 	status?: number | null;
 	title?: string;
+	url?: string;
 	error?: string;
+	/** Set when no address answered within the wait. */
+	unreachable?: boolean;
 };
 
-/** Runs one throwaway Chrome container and returns the two PNGs it took. */
-export const takeScreenshots = async (url: string, settleMs: number) => {
+/**
+ * Runs one throwaway Chrome container, joined to the networks the targets
+ * live on, and returns the two PNGs it took of the first target that answered.
+ */
+export const takePreview = async (
+	targets: { url: string; network?: string }[],
+	settleMs: number,
+) => {
 	await ensureImage();
 	const shot = await readFile(SHOT_BIN);
 	const container = await docker.createContainer({
 		Image: PREVIEW_IMAGE,
 		Entrypoint: ["sh", "-c"],
 		Cmd: [SCRIPT],
-		Env: [`SHOT_URL=${url}`, `SHOT_SETTLE=${Math.round(settleMs)}`],
+		Env: [
+			`SHOT_URLS=${targets.map((target) => target.url).join("\n")}`,
+			`SHOT_SETTLE=${Math.round(settleMs)}`,
+		],
 		Labels: { "dokploy.preview": "true" },
 		HostConfig: {
 			AutoRemove: false,
 			Memory: 1024 * 1024 * 1024,
 			NanoCpus: 1_000_000_000,
 			ShmSize: 256 * 1024 * 1024,
+			ExtraHosts: ["host.docker.internal:host-gateway"],
 		},
 	});
 	try {
+		const networks = new Set(
+			targets.flatMap((target) =>
+				target.network && target.network !== "bridge" ? [target.network] : [],
+			),
+		);
+		for (const network of networks) {
+			// A network that refuses outside containers only costs its own targets.
+			await docker
+				.getNetwork(network)
+				.connect({ Container: container.id })
+				.catch(() => undefined);
+		}
 		await container.putArchive(await tarOf("dokploy-shot", shot, 0o755), {
 			path: "/tmp",
 		});
 		await container.start();
-		const timeout = new Promise<never>((_, reject) =>
-			setTimeout(() => reject(new Error("Screenshot timed out")), 90_000),
+		let timer: NodeJS.Timeout | undefined;
+		const timeout = new Promise<never>((_, reject) => {
+			timer = setTimeout(
+				() => reject(new Error("Preview timed out")),
+				CONTAINER_TIMEOUT_MS,
+			);
+		});
+		await Promise.race([container.wait(), timeout]).finally(() =>
+			clearTimeout(timer),
 		);
-		await Promise.race([container.wait(), timeout]);
 		const files = await untar(await container.getArchive({ path: "/out" }));
 		const summaryFile = files.get("summary.json");
 		const summary: ShotSummary = summaryFile
 			? JSON.parse(summaryFile.toString("utf8"))
-			: { error: "The browser exited without a result" };
+			: { error: "The preview browser exited without a result" };
 		return {
 			summary,
 			desktop: files.get("desktop.png"),
@@ -131,7 +167,12 @@ export const takeScreenshots = async (url: string, settleMs: number) => {
 	}
 };
 
-type Encoded = { width: number; height: number; bytes: number; diff: number | null };
+type Encoded = {
+	width: number;
+	height: number;
+	bytes: number;
+	diff: number | null;
+};
 
 /** Writes <name>.webp and <name>-thumb.webp into `outDir`, diffed against `previous`. */
 export const encodeStill = async (options: {
@@ -146,7 +187,8 @@ export const encodeStill = async (options: {
 		await writeFile(input, options.png);
 		await mkdir(options.outDir, { recursive: true });
 		const args = [input, options.outDir, options.name];
-		if (options.name === "desktop") args.push("--width", "1440", "--thumb", "480");
+		if (options.name === "desktop")
+			args.push("--width", "1440", "--thumb", "480");
 		else args.push("--width", "780", "--thumb", "240");
 		if (options.previousThumb && existsSync(options.previousThumb)) {
 			args.push("--previous", options.previousThumb);
