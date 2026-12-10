@@ -114,6 +114,9 @@ const findApiRoute = (pathname: string): [ApiRoute, string] | null => {
 	if (first === "deploy" && second && segments.length === 3) {
 		return [() => import("./routes/deploy/refresh-token"), second];
 	}
+	if (first === "previews" && second && third && segments.length === 4) {
+		return [() => import("./routes/previews"), `${second}/${third}`];
+	}
 	if (first === "connect" && second && segments.length === 3) {
 		return [() => import("./routes/connect"), second];
 	}

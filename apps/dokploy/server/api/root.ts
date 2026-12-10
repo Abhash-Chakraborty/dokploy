@@ -16,6 +16,7 @@ import { abhashLicenseKeyRouter } from "./routers/abhash/license-key";
 import { abhashLiveRouter } from "./routers/abhash/live";
 import { abhashLocalTerminalRouter } from "./routers/abhash/local-terminal";
 import { abhashMeshRouter } from "./routers/abhash/mesh";
+import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
 import { abhashScimRouter } from "./routers/abhash/scim";
@@ -158,6 +159,7 @@ export const appRouter = createTRPCRouter({
 	ansible: abhashAnsibleRouter,
 	fleet: abhashFleetRouter,
 	mesh: abhashMeshRouter,
+	previews: abhashPreviewsRouter,
 	firewall: abhashFirewallRouter,
 	abhashBackups: abhashBackupsRouter,
 	engines: abhashEnginesRouter,

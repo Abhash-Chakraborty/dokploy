@@ -45,6 +45,7 @@ import { removeRollbackById } from "./rollbacks";
 import { findScheduleById } from "./schedule";
 import { findServerById, type Server } from "./server";
 import { findVolumeBackupById } from "./volume-backups";
+import { queuePreviewCapture } from "./abhash/previews";
 
 export type ServicePath = { href: string | null; label: string };
 
@@ -990,6 +991,9 @@ export const updateDeploymentStatus = async (
 		trackDeploymentResult(deploymentId, deploymentStatus).catch((error) =>
 			console.error("Failed to track deployment result", error),
 		);
+	}
+	if (deploymentStatus === "done") {
+		void queuePreviewCapture(deploymentId);
 	}
 
 	return application;
