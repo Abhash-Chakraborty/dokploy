@@ -13,8 +13,14 @@ import {
 	previewDir,
 	previewsDir,
 	previewToolsAvailable,
-	takeScreenshots,
+	takePreview,
 } from "./capture";
+import {
+	describeUnreachable,
+	discoverTargets,
+	type TargetDomain,
+	type TargetService,
+} from "./targets";
 
 const KEEP_PER_SERVICE = 20;
 
@@ -49,19 +55,11 @@ export const setPreviewSettings = async (
 	await db
 		.insert(abhashPreviewSettings)
 		.values({ serviceId, ...values })
-		.onConflictDoUpdate({ target: abhashPreviewSettings.serviceId, set: values });
+		.onConflictDoUpdate({
+			target: abhashPreviewSettings.serviceId,
+			set: values,
+		});
 	return getPreviewSettings(serviceId);
-};
-
-type Domain = { host: string; https: boolean; path: string | null };
-
-const pickDomain = (domains: Domain[]) =>
-	[...domains].sort((a, b) => Number(b.https) - Number(a.https))[0];
-
-export const buildPreviewUrl = (domain: Domain, settingsPath: string) => {
-	const base = `${domain.https ? "https" : "http"}://${domain.host}`;
-	const chosen = settingsPath && settingsPath !== "/" ? settingsPath : domain.path || "/";
-	return `${base}${chosen.startsWith("/") ? chosen : `/${chosen}`}`;
 };
 
 const loadDeployment = (deploymentId: string) =>
@@ -69,24 +67,105 @@ const loadDeployment = (deploymentId: string) =>
 		where: eq(deployments.deploymentId, deploymentId),
 		with: {
 			// Selecting whole application/compose rows exceeds Postgres's 100-argument limit for json_build_array.
-			application: { columns: { applicationId: true }, with: { domains: true } },
-			compose: { columns: { composeId: true }, with: { domains: true } },
-			previewDeployment: { columns: { previewDeploymentId: true }, with: { domain: true } },
+			application: {
+				columns: { applicationId: true, appName: true, serverId: true },
+				with: { domains: true, ports: true },
+			},
+			compose: {
+				columns: {
+					composeId: true,
+					appName: true,
+					serverId: true,
+					composeType: true,
+				},
+				with: { domains: true },
+			},
+			previewDeployment: {
+				columns: {
+					previewDeploymentId: true,
+					appName: true,
+					applicationId: true,
+				},
+				with: {
+					domain: true,
+					application: { columns: { serverId: true }, with: { ports: true } },
+				},
+			},
 		},
 	});
+
+type LoadedDeployment = NonNullable<Awaited<ReturnType<typeof loadDeployment>>>;
+
+const serviceOf = (
+	deployment: LoadedDeployment,
+): { service: TargetService; remote: boolean } | null => {
+	const domainHints = (domains: TargetDomain[]) =>
+		domains.flatMap((domain) =>
+			domain.port
+				? [{ port: domain.port, serviceName: domain.serviceName }]
+				: [],
+		);
+	const portHints = (ports: { targetPort: number; protocol: string }[]) =>
+		ports
+			.filter((port) => port.protocol === "tcp")
+			.map((port) => ({ port: port.targetPort }));
+
+	const preview = deployment.previewDeployment;
+	if (preview) {
+		const domains = preview.domain ? [preview.domain] : [];
+		return {
+			service: {
+				kind: "application",
+				appName: preview.appName,
+				domains,
+				hints: [
+					...domainHints(domains),
+					...portHints(preview.application?.ports ?? []),
+				],
+			},
+			remote: Boolean(preview.application?.serverId),
+		};
+	}
+	const { application, compose } = deployment;
+	if (application) {
+		return {
+			service: {
+				kind: "application",
+				appName: application.appName,
+				domains: application.domains,
+				hints: [
+					...domainHints(application.domains),
+					...portHints(application.ports),
+				],
+			},
+			remote: Boolean(application.serverId),
+		};
+	}
+	if (compose) {
+		return {
+			service: {
+				kind: compose.composeType === "stack" ? "stack" : "compose",
+				appName: compose.appName,
+				domains: compose.domains,
+				hints: domainHints(compose.domains),
+			},
+			remote: Boolean(compose.serverId),
+		};
+	}
+	return null;
+};
 
 type Scope =
 	| { previewDeploymentId: string }
 	| { applicationId: string }
 	| { composeId: string };
 
-const scopeOf = (
-	deployment: NonNullable<Awaited<ReturnType<typeof loadDeployment>>>,
-): Scope | null => {
+const scopeOf = (deployment: LoadedDeployment): Scope | null => {
 	if (deployment.previewDeploymentId) {
 		return { previewDeploymentId: deployment.previewDeploymentId };
 	}
-	if (deployment.applicationId) return { applicationId: deployment.applicationId };
+	if (deployment.applicationId)
+		return { applicationId: deployment.applicationId };
 	if (deployment.composeId) return { composeId: deployment.composeId };
 	return null;
 };
@@ -100,20 +179,6 @@ const scopeWhere = (scope: Scope) =>
 					isNull(abhashDeploymentPreview.previewDeploymentId),
 				)
 			: eq(abhashDeploymentPreview.composeId, scope.composeId);
-
-const waitForSite = async (url: string) => {
-	const deadline = Date.now() + 60_000;
-	while (Date.now() < deadline) {
-		try {
-			const response = await fetch(url, {
-				redirect: "manual",
-				signal: AbortSignal.timeout(5000),
-			});
-			if (response.status < 500) return;
-		} catch {}
-		await new Promise((resolve) => setTimeout(resolve, 3000));
-	}
-};
 
 const prune = async (scope: Scope) => {
 	const old = await db
@@ -140,7 +205,8 @@ const prune = async (scope: Scope) => {
 let lastSweep = 0;
 /** Deleted deployments take their rows with them; this removes their files. */
 const sweepOrphans = async () => {
-	if (Date.now() - lastSweep < 60 * 60 * 1000 || !existsSync(previewsDir())) return;
+	if (Date.now() - lastSweep < 60 * 60 * 1000 || !existsSync(previewsDir()))
+		return;
 	lastSweep = Date.now();
 	const dirs = await readdir(previewsDir());
 	if (dirs.length === 0) return;
@@ -159,20 +225,12 @@ const sweepOrphans = async () => {
 	}
 };
 
-const capture = async (deploymentId: string, force: boolean) => {
+const capture = async (deploymentId: string) => {
 	const deployment = await loadDeployment(deploymentId);
-	if (!deployment || deployment.status !== "done") return;
+	if (deployment?.status !== "done") return;
 	const scope = scopeOf(deployment);
-	if (!scope) return;
-
-	const serviceId = deployment.applicationId ?? deployment.composeId;
-	const settings = serviceId ? await getPreviewSettings(serviceId) : DEFAULT_SETTINGS;
-	if (!settings.enabled && !force) return;
-
-	const domains: Domain[] = deployment.previewDeployment?.domain
-		? [deployment.previewDeployment.domain]
-		: (deployment.application?.domains ?? deployment.compose?.domains ?? []);
-	const domain = pickDomain(domains);
+	const found = serviceOf(deployment);
+	if (!scope || !found) return;
 
 	const base = {
 		deploymentId,
@@ -180,31 +238,62 @@ const capture = async (deploymentId: string, force: boolean) => {
 		composeId: deployment.composeId,
 		previewDeploymentId: deployment.previewDeploymentId ?? null,
 	};
-	const save = async (values: Partial<typeof abhashDeploymentPreview.$inferInsert>) => {
+	const save = async (
+		values: Partial<typeof abhashDeploymentPreview.$inferInsert>,
+	) => {
 		await db
 			.insert(abhashDeploymentPreview)
 			.values({ ...base, ...values })
-			.onConflictDoUpdate({ target: abhashDeploymentPreview.deploymentId, set: values });
+			.onConflictDoUpdate({
+				target: abhashDeploymentPreview.deploymentId,
+				set: values,
+			});
 	};
+	const skip = (reason: string) => save({ status: "skipped", error: reason });
 
-	if (!domain) {
-		await save({ status: "skipped", error: "The service has no domain" });
-		return;
-	}
-	if (!previewToolsAvailable()) {
-		await save({ status: "skipped", error: "Preview tools are not installed" });
-		return;
+	const serviceId =
+		deployment.applicationId ??
+		deployment.composeId ??
+		deployment.previewDeployment?.applicationId;
+	const settings = serviceId
+		? await getPreviewSettings(serviceId)
+		: DEFAULT_SETTINGS;
+	if (!settings.enabled) return skip("Previews are off for this service");
+	if (!previewToolsAvailable()) return skip("Preview tools are not installed");
+
+	const { targets, containers } = await discoverTargets(found.service, {
+		path: settings.path,
+		remote: found.remote,
+	});
+	if (targets.length === 0) {
+		if (found.remote)
+			return skip("Previews of services on remote servers need a domain");
+		if (containers === 0) return skip("Nothing is running for this service");
+		return skip("No container of this service listens on a port");
 	}
 
-	const url = buildPreviewUrl(domain, settings.path);
-	await save({ status: "pending", url, error: null });
+	await save({
+		status: "pending",
+		url: targets[0]?.label ?? null,
+		source: targets[0]?.source ?? null,
+		error: null,
+	});
 	const started = Date.now();
 	try {
-		await waitForSite(url);
-		const shot = await takeScreenshots(url, settings.settleMs);
-		if (shot.summary.error || !shot.desktop || !shot.mobile) {
-			throw new Error(shot.summary.error ?? "No screenshot was taken");
+		const shot = await takePreview(targets, settings.settleMs);
+		if (shot.summary.unreachable) {
+			await save({
+				status: "skipped",
+				error: describeUnreachable(targets),
+				durationMs: Date.now() - started,
+			});
+			return;
 		}
+		if (shot.summary.error || !shot.desktop || !shot.mobile) {
+			throw new Error(shot.summary.error ?? "No preview was taken");
+		}
+		const chosen =
+			targets.find((target) => target.url === shot.summary.url) ?? targets[0];
 
 		const previous = await db.query.abhashDeploymentPreview.findFirst({
 			where: and(
@@ -216,12 +305,15 @@ const capture = async (deploymentId: string, force: boolean) => {
 			orderBy: desc(abhashDeploymentPreview.capturedAt),
 		});
 		const outDir = previewDir(deploymentId);
-		const previousDir = previous ? previewDir(previous.deploymentId) : undefined;
+		const previousDir = previous
+			? previewDir(previous.deploymentId)
+			: undefined;
 		const desktop = await encodeStill({
 			png: shot.desktop,
 			outDir,
 			name: "desktop",
-			previousThumb: previousDir && path.join(previousDir, "desktop-thumb.webp"),
+			previousThumb:
+				previousDir && path.join(previousDir, "desktop-thumb.webp"),
 		});
 		const mobile = await encodeStill({
 			png: shot.mobile,
@@ -233,6 +325,8 @@ const capture = async (deploymentId: string, force: boolean) => {
 		await save({
 			status: "done",
 			error: null,
+			url: chosen?.label ?? null,
+			source: chosen?.source ?? null,
 			title: shot.summary.title || null,
 			httpStatus: shot.summary.status ?? null,
 			desktopBytes: desktop.bytes,
@@ -247,7 +341,8 @@ const capture = async (deploymentId: string, force: boolean) => {
 	} catch (error) {
 		await save({
 			status: "failed",
-			error: error instanceof Error ? error.message.slice(0, 500) : "Capture failed",
+			error:
+				error instanceof Error ? error.message.slice(0, 500) : "Preview failed",
 			durationMs: Date.now() - started,
 		});
 	}
@@ -257,11 +352,11 @@ const capture = async (deploymentId: string, force: boolean) => {
 let queue: Promise<void> = Promise.resolve();
 const queued = new Set<string>();
 
-export const queuePreviewCapture = (deploymentId: string, options?: { force?: boolean }) => {
+export const queuePreviewCapture = (deploymentId: string) => {
 	if (queued.has(deploymentId)) return queue;
 	queued.add(deploymentId);
 	queue = queue
-		.then(() => capture(deploymentId, options?.force ?? false))
+		.then(() => capture(deploymentId))
 		.catch((error) => console.error("Preview capture failed", error))
 		.finally(() => queued.delete(deploymentId));
 	return queue;
@@ -316,4 +411,3 @@ export const previewsForDeployments = (deploymentIds: string[]) =>
 		: db.query.abhashDeploymentPreview.findMany({
 				where: inArray(abhashDeploymentPreview.deploymentId, deploymentIds),
 			});
-

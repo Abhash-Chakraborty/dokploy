@@ -15,11 +15,14 @@ import { deployments } from "./deployment";
 import { previewDeployments } from "./preview-deployments";
 
 export type PreviewStatus = "pending" | "done" | "failed" | "skipped";
+export type PreviewSourceKind = "domain" | "container" | "host-port";
 
 /**
- * Screenshots of a deployment's live site at desktop and phone size, taken
+ * Previews of a deployment's live site at desktop and phone size, taken
  * after it finishes. The files live under BASE_PATH/previews/<deploymentId>;
  * the diffs compare against the previous capture of the same service.
+ * `url` is what the preview was taken of: a domain URL, a published host
+ * address, or `service:port` for a container reached on its own network.
  */
 export const abhashDeploymentPreview = pgTable(
 	"abhash_deployment_preview",
@@ -42,6 +45,7 @@ export const abhashDeploymentPreview = pgTable(
 			{ onDelete: "cascade" },
 		),
 		url: text("url"),
+		source: text("source").$type<PreviewSourceKind>(),
 		status: text("status").$type<PreviewStatus>().notNull().default("pending"),
 		error: text("error"),
 		title: text("title"),
