@@ -217,7 +217,7 @@ export const AddInvitation = () => {
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
-					<DialogTitle>Add Invitation</DialogTitle>
+					<DialogTitle>Add invitation</DialogTitle>
 					<DialogDescription>
 						{mode === "credentials"
 							? "Create a user with initial credentials"
@@ -239,7 +239,7 @@ export const AddInvitation = () => {
 								render={({ field }) => {
 									return (
 										<FormItem>
-											<FormLabel>Invite Method</FormLabel>
+											<FormLabel>Invite method</FormLabel>
 											<Select
 												onValueChange={field.onChange}
 												value={field.value}
@@ -251,10 +251,10 @@ export const AddInvitation = () => {
 												</FormControl>
 												<SelectContent>
 													<SelectItem value="invitation">
-														Invitation Link
+														Invitation link
 													</SelectItem>
 													<SelectItem value="credentials">
-														Initial Credentials
+														Initial credentials
 													</SelectItem>
 												</SelectContent>
 											</Select>
@@ -329,7 +329,7 @@ export const AddInvitation = () => {
 									render={({ field }) => {
 										return (
 											<FormItem>
-												<FormLabel>Email Provider</FormLabel>
+												<FormLabel>Email provider</FormLabel>
 												<Select
 													onValueChange={field.onChange}
 													value={field.value}
@@ -405,7 +405,7 @@ export const AddInvitation = () => {
 									render={({ field }) => {
 										return (
 											<FormItem>
-												<FormLabel>Confirm Password</FormLabel>
+												<FormLabel>Confirm password</FormLabel>
 												<FormControl>
 													<Input
 														type="password"

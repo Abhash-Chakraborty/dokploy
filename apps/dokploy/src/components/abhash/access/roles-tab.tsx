@@ -1,4 +1,5 @@
 import { ManageCustomRoles } from "~/components/abhash/roles/manage-custom-roles";
+import { SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 
 const ORG_ROLES = [
@@ -36,43 +37,52 @@ const SCOPE_ROLES = [
 	},
 ];
 
+const RoleList = ({
+	title,
+	description,
+	roles,
+	variant,
+}: {
+	title: string;
+	description: string;
+	roles: { name: string; summary: string }[];
+	variant: "secondary" | "outline";
+}) => (
+	<div className="flex min-w-0 flex-col gap-3">
+		<SectionHeader title={title} description={description} />
+		<ul className="divide-y divide-border/70 border-y border-border/70">
+			{roles.map((r) => (
+				<li
+					key={r.name}
+					className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-4 py-3"
+				>
+					<Badge variant={variant} className="mt-0.5 w-fit">
+						{r.name}
+					</Badge>
+					<p className="text-[13px] leading-5 text-muted-foreground">
+						{r.summary}
+					</p>
+				</li>
+			))}
+		</ul>
+	</div>
+);
+
 export const RolesTab = ({ canEdit }: { canEdit: boolean }) => (
 	<div className="flex flex-col gap-8">
-		<div className="grid gap-6 lg:grid-cols-2">
-			<section className="flex flex-col gap-2">
-				<h3 className="text-sm font-medium">Organization roles</h3>
-				<p className="text-sm text-muted-foreground">
-					One per member. Decides organization-wide powers: servers, registries,
-					members, settings.
-				</p>
-				<ul className="divide-y divide-border/60">
-					{ORG_ROLES.map((r) => (
-						<li key={r.name} className="flex flex-col gap-1 px-4 py-3">
-							<Badge variant="secondary" className="w-fit">
-								{r.name}
-							</Badge>
-							<p className="text-sm text-muted-foreground">{r.summary}</p>
-						</li>
-					))}
-				</ul>
-			</section>
-			<section className="flex flex-col gap-2">
-				<h3 className="text-sm font-medium">Project roles</h3>
-				<p className="text-sm text-muted-foreground">
-					Granted to a member or team on all projects, a project, an environment
-					or a service.
-				</p>
-				<ul className="divide-y divide-border/60">
-					{SCOPE_ROLES.map((r) => (
-						<li key={r.name} className="flex flex-col gap-1 px-4 py-3">
-							<Badge variant="outline" className="w-fit">
-								{r.name}
-							</Badge>
-							<p className="text-sm text-muted-foreground">{r.summary}</p>
-						</li>
-					))}
-				</ul>
-			</section>
+		<div className="grid gap-8 lg:grid-cols-2">
+			<RoleList
+				title="Organization roles"
+				description="One per member. Decides organization-wide powers: servers, registries, members, settings."
+				roles={ORG_ROLES}
+				variant="secondary"
+			/>
+			<RoleList
+				title="Project roles"
+				description="Granted to a member or team on all projects, a project, an environment or a service."
+				roles={SCOPE_ROLES}
+				variant="outline"
+			/>
 		</div>
 		{canEdit && <ManageCustomRoles />}
 	</div>

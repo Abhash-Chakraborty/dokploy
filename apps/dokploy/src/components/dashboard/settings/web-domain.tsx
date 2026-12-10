@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { showCertificateConflictsHint } from "~/components/dashboard/settings/servers/actions/fix-certificate-conflicts";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { PageContainer, SectionHeader } from "~/components/shared/page-header";
+import { FormActions, FormGrid, Section } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Form,
@@ -108,7 +108,7 @@ export const WebDomain = () => {
 		})
 			.then(async (result) => {
 				await refetch();
-				toast.success("Domain Assigned");
+				toast.success("Domain assigned");
 				if (typeof result === "object") {
 					showCertificateConflictsHint(result.certificateConflicts);
 				}
@@ -119,36 +119,28 @@ export const WebDomain = () => {
 	};
 
 	return (
-		<PageContainer className="gap-4">
-			<SectionHeader
-				title="Server domain"
-				description="Add a domain to your server application."
-			/>
-			<div className="space-y-2">
-				{/* Warning for GitHub webhook URL changes */}
-				{hasChanged && (
-					<AlertBlock type="warning">
-						<div className="space-y-2">
-							<p className="font-medium">⚠️ Important: URL Change Impact</p>
-							<p>
-								If you change the Dokploy Server URL make sure to update your
-								Github Apps to keep the auto-deploy working and preview
-								deployments working.
-							</p>
-						</div>
-					</AlertBlock>
-				)}
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4 grid-cols-2"
-					>
+		<Section
+			title="Server domain"
+			description="The domain Dokploy itself is served on. Leave it empty to reach Dokploy by IP."
+		>
+			{hasChanged && (
+				<AlertBlock type="warning" className="max-w-[960px]">
+					Changing the server URL breaks auto-deploys and preview deployments
+					from GitHub until you update the URLs in your GitHub apps.
+				</AlertBlock>
+			)}
+			<Form {...form}>
+				<form
+					onSubmit={form.handleSubmit(onSubmit)}
+					className="flex flex-col gap-4"
+				>
+					<FormGrid>
 						<FormField
 							control={form.control}
 							name="domain"
 							render={({ field }) => {
 								return (
-									<FormItem className="col-span-2 md:col-span-1">
+									<FormItem>
 										<FormLabel>Domain</FormLabel>
 										<FormControl>
 											<Input
@@ -168,12 +160,12 @@ export const WebDomain = () => {
 							name="letsEncryptEmail"
 							render={({ field }) => {
 								return (
-									<FormItem className="col-span-2 md:col-span-1">
-										<FormLabel>Let's Encrypt Email</FormLabel>
+									<FormItem>
+										<FormLabel>Let's Encrypt email</FormLabel>
 										<FormControl>
 											<Input
 												className="w-full"
-												placeholder={"Dp4kz@example.com"}
+												placeholder={"admin@example.com"}
 												{...field}
 											/>
 										</FormControl>
@@ -182,35 +174,37 @@ export const WebDomain = () => {
 								);
 							}}
 						/>
-						<FormField
-							control={form.control}
-							name="https"
-							render={({ field }) => (
-								<FormItem className="flex flex-row items-center justify-between mt-4 w-full col-span-2 py-3 border-b border-border/60 last:border-b-0">
-									<div className="space-y-0.5">
-										<FormLabel>HTTPS</FormLabel>
-										<FormDescription>
-											Automatically provision SSL Certificate.
-										</FormDescription>
-										<FormMessage />
-									</div>
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-								</FormItem>
-							)}
-						/>
-						{https && (
+					</FormGrid>
+					<FormField
+						control={form.control}
+						name="https"
+						render={({ field }) => (
+							<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0 py-1">
+								<div className="flex min-w-0 flex-col gap-0.5">
+									<FormLabel>HTTPS</FormLabel>
+									<FormDescription>
+										Provision a TLS certificate for this domain automatically.
+									</FormDescription>
+									<FormMessage />
+								</div>
+								<FormControl>
+									<Switch
+										checked={field.value}
+										onCheckedChange={field.onChange}
+									/>
+								</FormControl>
+							</FormItem>
+						)}
+					/>
+					{https && (
+						<FormGrid>
 							<FormField
 								control={form.control}
 								name="certificateType"
 								render={({ field }) => {
 									return (
-										<FormItem className="col-span-2">
-											<FormLabel>Certificate Provider</FormLabel>
+										<FormItem>
+											<FormLabel>Certificate provider</FormLabel>
 											<Select
 												onValueChange={field.onChange}
 												value={field.value}
@@ -232,16 +226,16 @@ export const WebDomain = () => {
 									);
 								}}
 							/>
-						)}
+						</FormGrid>
+					)}
 
-						<div className="flex w-full justify-end col-span-2">
-							<Button isLoading={isPending} type="submit">
-								Save
-							</Button>
-						</div>
-					</form>
-				</Form>
-			</div>
-		</PageContainer>
+					<FormActions className="pt-0">
+						<Button isLoading={isPending} type="submit">
+							Save
+						</Button>
+					</FormActions>
+				</form>
+			</Form>
+		</Section>
 	);
 };

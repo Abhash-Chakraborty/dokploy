@@ -75,14 +75,14 @@ export const HandleAiProviders = () => {
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger asChild>
-				<Button variant="outline" className="cursor-pointer space-x-3">
+				<Button variant="outline">
 					<ServerIcon className="h-4 w-4" />
-					Custom Presets
+					Custom presets
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle>Custom AI Providers</DialogTitle>
+					<DialogTitle>Custom AI providers</DialogTitle>
 					<DialogDescription>
 						Define your own AI providers, like an internal LLM platform. When at
 						least one is defined, only these providers can be used in AI
@@ -127,13 +127,14 @@ export const HandleAiProviders = () => {
 									)}
 								/>
 								<Button
+									aria-label="Delete"
 									type="button"
 									variant="ghost"
 									size="icon"
-									className="group hover:bg-red-500/10"
+									className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 									onClick={() => remove(index)}
 								>
-									<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+									<Trash2 className="size-4" />
 								</Button>
 							</div>
 						))}
@@ -144,7 +145,7 @@ export const HandleAiProviders = () => {
 								onClick={() => append({ name: "", apiUrl: "" })}
 							>
 								<PlusIcon className="h-4 w-4" />
-								Add Provider
+								Add provider
 							</Button>
 							<Button type="submit" isLoading={isPending}>
 								Save

@@ -19,13 +19,13 @@ export const GPUSupportModal = () => {
 					className="w-full cursor-pointer"
 					onSelect={(e) => e.preventDefault()}
 				>
-					<span>GPU Setup</span>
+					<span>GPU setup</span>
 				</DropdownMenuItem>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-4xl">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Dokploy Server GPU Setup
+						Dokploy server GPU setup
 					</DialogTitle>
 				</DialogHeader>
 

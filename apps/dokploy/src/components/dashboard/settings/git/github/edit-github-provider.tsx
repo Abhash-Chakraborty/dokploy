@@ -91,17 +91,18 @@ export const EditGithubProvider = ({ githubId }: Props) => {
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
 				<Button
+					aria-label="Edit"
 					variant="ghost"
 					size="icon"
-					className="group hover:bg-blue-500/10 "
+					className="text-muted-foreground hover:text-foreground"
 				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+					<PenBoxIcon className="size-3.5" />
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl ">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Update Github <GithubIcon className="size-5" />
+						Update GitHub <GithubIcon className="size-5" />
 					</DialogTitle>
 				</DialogHeader>
 
@@ -121,10 +122,7 @@ export const EditGithubProvider = ({ githubId }: Props) => {
 										<FormItem>
 											<FormLabel>Name</FormLabel>
 											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
+												<Input placeholder="my-personal-account" {...field} />
 											</FormControl>
 											<FormMessage />
 										</FormItem>
@@ -135,7 +133,7 @@ export const EditGithubProvider = ({ githubId }: Props) => {
 									name="appName"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>App Name</FormLabel>
+											<FormLabel>App name</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="pp Name eg(my-personal)"
@@ -173,7 +171,7 @@ export const EditGithubProvider = ({ githubId }: Props) => {
 												});
 										}}
 									>
-										Test Connection
+										Test connection
 									</Button>
 									<Button type="submit" isLoading={form.formState.isSubmitting}>
 										Update

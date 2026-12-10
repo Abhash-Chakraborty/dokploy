@@ -64,7 +64,7 @@ export const ShowModalLogs = ({
 			<DialogTrigger asChild>{children}</DialogTrigger>
 			<DialogContent className="max-h-[85vh]  sm:max-w-7xl">
 				<DialogHeader>
-					<DialogTitle>View Logs</DialogTitle>
+					<DialogTitle>View logs</DialogTitle>
 					<DialogDescription>View the logs for {appName}</DialogDescription>
 				</DialogHeader>
 				<div className="flex flex-col gap-4 pt-2.5">

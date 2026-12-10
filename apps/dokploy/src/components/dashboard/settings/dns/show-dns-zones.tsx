@@ -1,14 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Globe, Loader2 } from "lucide-react";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
+import { EmptyState } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -33,12 +27,14 @@ const RecordCount = ({
 
 	if (isError) {
 		return (
-			<span className="text-xs text-muted-foreground">Records unavailable</span>
+			<span className="text-[13px] text-muted-foreground">
+				Records unavailable
+			</span>
 		);
 	}
 
 	return (
-		<span className="text-xs text-muted-foreground tabular-nums">
+		<span className="text-[13px] text-muted-foreground tabular-nums">
 			{data.length === 0
 				? "No records"
 				: `${data.length} record${data.length === 1 ? "" : "s"}`}
@@ -52,82 +48,60 @@ export const ShowDnsZones = ({ dnsProviderId }: Props) => {
 		api.dnsProvider.listZones.useQuery({ dnsProviderId });
 
 	return (
-		<div className="w-full">
-			<Card className=" border-none bg-transparent p-0 shadow-none">
-				<div className="w-full">
-					<div className="flex flex-wrap items-center justify-between gap-4 p-6">
-						<div className="flex flex-1 flex-row items-center gap-3">
-							<Button variant="ghost" size="icon" asChild>
-								<Link to="/dashboard/settings/dns">
-									<ArrowLeft className="size-4" />
-									<span className="sr-only">Back to DNS providers</span>
-								</Link>
-							</Button>
-							<CardHeader className="flex-1 p-0">
-								<CardTitle className="text-xl">
-									{provider?.name ?? "Domains"}
-								</CardTitle>
-								<CardDescription>
-									Domains this provider's credentials can manage. Open one to
-									see and edit its DNS records.
-								</CardDescription>
-							</CardHeader>
-						</div>
-					</div>
-
-					<CardContent className="flex min-h-[60vh] flex-col gap-4 border-t py-8">
-						{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-						{isPending ? (
-							<div className="flex flex-1 flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : data?.length === 0 ? (
-							<div className="flex min-h-[45vh] w-full flex-col items-center justify-center gap-4 py-10">
-								<div className="rounded-full bg-muted p-4">
-									<Globe className="size-10 text-muted-foreground" />
-								</div>
-								<div className="space-y-1 text-center">
-									<p className="text-sm font-medium">No domains found</p>
-									<p className="max-w-sm text-sm text-muted-foreground">
-										These credentials can't reach any zone. Check that the token
-										has access to at least one domain.
-									</p>
-								</div>
-							</div>
-						) : (
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-								{data?.map((zone) => (
-									<Link
-										key={zone.id}
-										to="/dashboard/settings/dns/$dnsProviderId/$zoneId"
-										params={{ dnsProviderId, zoneId: zone.id }}
-										className="group flex flex-col justify-between gap-6 rounded-xl p-4 outline-none transition-colors duration-150 ease-out hover:border-foreground/20 hover:bg-muted/40 focus-visible:border-ring bg-muted/40"
-									>
-										<div className="flex items-start gap-3">
-											<span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors duration-150 group-hover:text-foreground">
-												<Globe className="size-4" />
-											</span>
-											<span
-												className="min-w-0 flex-1 truncate pt-2 text-sm font-medium"
-												title={zone.name}
-											>
-												{zone.name}
-											</span>
-										</div>
-										<div className="flex min-h-4 items-center justify-end">
-											<RecordCount
-												dnsProviderId={dnsProviderId}
-												zoneId={zone.id}
-											/>
-										</div>
-									</Link>
-								))}
-							</div>
-						)}
-					</CardContent>
+		<PageContainer>
+			<PageHeader
+				title={
+					<span className="flex items-center gap-2">
+						<Link
+							to="/dashboard/settings/dns"
+							className="text-muted-foreground hover:text-foreground"
+							aria-label="Back to DNS providers"
+						>
+							<ArrowLeft className="size-5" />
+						</Link>
+						{provider?.name ?? "Domains"}
+					</span>
+				}
+				description="Domains this provider's credentials can manage. Open one to see and edit its DNS records."
+			/>
+			{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+			{isPending ? (
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading…
 				</div>
-			</Card>
-		</div>
+			) : data?.length === 0 ? (
+				<EmptyState
+					icon={Globe}
+					title="No domains found"
+					description="These credentials can't reach any zone. Check that the token has access to at least one domain."
+				/>
+			) : (
+				<ul className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+					{data?.map((zone) => (
+						<li key={zone.id}>
+							<Link
+								to="/dashboard/settings/dns/$dnsProviderId/$zoneId"
+								params={{ dnsProviderId, zoneId: zone.id }}
+								className="group flex min-h-12 items-center gap-3 rounded-md py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+							>
+								<span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors duration-150 group-hover:text-foreground">
+									<Globe className="size-4" />
+								</span>
+								<span
+									className="min-w-0 flex-1 truncate text-sm font-medium group-hover:underline group-hover:underline-offset-4"
+									title={zone.name}
+								>
+									{zone.name}
+								</span>
+								<span className="shrink-0 text-right">
+									<RecordCount dnsProviderId={dnsProviderId} zoneId={zone.id} />
+								</span>
+							</Link>
+						</li>
+					))}
+				</ul>
+			)}
+		</PageContainer>
 	);
 };

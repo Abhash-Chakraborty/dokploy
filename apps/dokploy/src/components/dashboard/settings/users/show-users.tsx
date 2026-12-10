@@ -55,9 +55,9 @@ export const ShowUsers = () => {
 			/>
 			<div className="space-y-2">
 				{isPending ? (
-					<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading…
 					</div>
 				) : (
 					<>
@@ -88,7 +88,7 @@ export const ShowUsers = () => {
 											<TableHead className="text-center">Role</TableHead>
 											<TableHead className="text-center">2FA</TableHead>
 
-											<TableHead className="text-center">Created At</TableHead>
+											<TableHead className="text-center">Created at</TableHead>
 											<TableHead className="text-right">Actions</TableHead>
 										</TableRow>
 									</TableHeader>
@@ -215,10 +215,10 @@ export const ShowUsers = () => {
 																			canSeeAllProjects={canManageRemoval}
 																		>
 																			<DropdownMenuItem
-																				className="w-full cursor-pointer text-red-500 hover:!text-red-600"
+																				className="w-full cursor-pointer text-destructive focus:text-destructive"
 																				onSelect={(e) => e.preventDefault()}
 																			>
-																				Delete User
+																				Delete user
 																			</DropdownMenuItem>
 																		</RemoveUserDialog>
 																	)}
@@ -232,10 +232,10 @@ export const ShowUsers = () => {
 																			canSeeAllProjects={canManageRemoval}
 																		>
 																			<DropdownMenuItem
-																				className="w-full cursor-pointer text-red-500 hover:!text-red-600"
+																				className="w-full cursor-pointer text-destructive focus:text-destructive"
 																				onSelect={(e) => e.preventDefault()}
 																			>
-																				Unlink User
+																				Unlink user
 																			</DropdownMenuItem>
 																		</RemoveUserDialog>
 																	)}

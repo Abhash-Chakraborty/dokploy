@@ -113,10 +113,7 @@ export const AddGitlabProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button
-					variant="default"
-					className="flex items-center space-x-1 bg-purple-700 text-white hover:bg-purple-600"
-				>
+				<Button variant="outline">
 					<GitlabIcon />
 					<span>GitLab</span>
 				</Button>
@@ -124,7 +121,7 @@ export const AddGitlabProvider = () => {
 			<DialogContent className="sm:max-w-2xl  ">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						GitLab Provider <GitlabIcon className="size-5" />
+						GitLab provider <GitlabIcon className="size-5" />
 					</DialogTitle>
 				</DialogHeader>
 
@@ -176,10 +173,7 @@ export const AddGitlabProvider = () => {
 										<FormItem>
 											<FormLabel>Name</FormLabel>
 											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
+												<Input placeholder="my-personal-account" {...field} />
 											</FormControl>
 											<FormMessage />
 										</FormItem>
@@ -191,7 +185,7 @@ export const AddGitlabProvider = () => {
 									name="gitlabUrl"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Gitlab URL</FormLabel>
+											<FormLabel>GitLab URL</FormLabel>
 											<FormControl>
 												<Input placeholder="https://gitlab.com/" {...field} />
 											</FormControl>
@@ -205,7 +199,7 @@ export const AddGitlabProvider = () => {
 									name="gitlabInternalUrl"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Internal URL (Optional)</FormLabel>
+											<FormLabel>Internal URL (optional)</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="http://gitlab:80"
@@ -232,7 +226,7 @@ export const AddGitlabProvider = () => {
 											<FormControl>
 												<Input
 													disabled
-													placeholder="Random Name eg(my-personal-account)"
+													placeholder="my-personal-account"
 													{...field}
 												/>
 											</FormControl>
@@ -260,11 +254,11 @@ export const AddGitlabProvider = () => {
 									name="applicationSecret"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Application Secret</FormLabel>
+											<FormLabel>Application secret</FormLabel>
 											<FormControl>
 												<Input
 													type="password"
-													placeholder="Application Secret"
+													placeholder="Application secret"
 													{...field}
 												/>
 											</FormControl>
@@ -293,7 +287,7 @@ export const AddGitlabProvider = () => {
 								/>
 
 								<Button isLoading={form.formState.isSubmitting}>
-									Configure GitLab App
+									Configure GitLab app
 								</Button>
 							</div>
 						</CardContent>

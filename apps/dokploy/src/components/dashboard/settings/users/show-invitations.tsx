@@ -2,7 +2,7 @@ import copy from "copy-to-clipboard";
 import { format, isPast } from "date-fns";
 import { Loader2, MoreHorizontal, Users } from "lucide-react";
 import { toast } from "sonner";
-import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -15,7 +15,6 @@ import {
 import {
 	Table,
 	TableBody,
-	TableCaption,
 	TableCell,
 	TableHead,
 	TableHeader,
@@ -34,39 +33,38 @@ export const ShowInvitations = () => {
 		api.organization.removeInvitation.useMutation();
 
 	return (
-		<PageContainer>
-			<PageHeader
+		<div className="flex w-full flex-col gap-4">
+			<SectionHeader
 				title="Invitations"
-				description="Create invitations to your organization."
+				description="Pending and past invitations to this organization."
 				actions={<AddInvitation />}
 			/>
-			<div className="space-y-2">
+			<div>
 				{isPending ? (
-					<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading…
 					</div>
 				) : (
 					<>
 						{data?.length === 0 ? (
-							<div className="flex flex-col items-center gap-3  min-h-[25vh] justify-center">
-								<Users className="size-8 self-center text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									Invite users to your organization
-								</span>
-								<AddInvitation />
-							</div>
+							<EmptyState
+								icon={Users}
+								title="No invitations yet"
+								description="Invite people by email to give them access to this organization."
+							/>
 						) : (
-							<div className="flex flex-col gap-4  min-h-[25vh]">
-								<Table>
-									<TableCaption>See all invitations</TableCaption>
+							<div>
+								<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
 									<TableHeader>
 										<TableRow>
-											<TableHead className="w-[100px]">Email</TableHead>
-											<TableHead className="text-center">Role</TableHead>
-											<TableHead className="text-center">Status</TableHead>
-											<TableHead className="text-center">Expires At</TableHead>
-											<TableHead className="text-right">Actions</TableHead>
+											<TableHead>Email</TableHead>
+											<TableHead>Role</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Expires</TableHead>
+											<TableHead className="w-12">
+												<span className="sr-only">Actions</span>
+											</TableHead>
 										</TableRow>
 									</TableHeader>
 									<TableBody>
@@ -74,10 +72,10 @@ export const ShowInvitations = () => {
 											const isExpired = isPast(new Date(invitation.expiresAt));
 											return (
 												<TableRow key={invitation.id}>
-													<TableCell className="w-[100px]">
+													<TableCell className="font-medium">
 														{invitation.email}
 													</TableCell>
-													<TableCell className="text-center">
+													<TableCell>
 														<Badge
 															variant={
 																invitation.role === "owner"
@@ -88,7 +86,7 @@ export const ShowInvitations = () => {
 															{invitation.role}
 														</Badge>
 													</TableCell>
-													<TableCell className="text-center">
+													<TableCell>
 														<Badge
 															variant={
 																invitation.status === "pending"
@@ -101,19 +99,19 @@ export const ShowInvitations = () => {
 															{invitation.status}
 														</Badge>
 													</TableCell>
-													<TableCell className="text-center">
+													<TableCell className="text-muted-foreground">
 														{format(new Date(invitation.expiresAt), "PPpp")}{" "}
 														{isExpired ? (
 															<span className="text-muted-foreground">
-																(Expired)
+																(expired)
 															</span>
 														) : null}
 													</TableCell>
 
-													<TableCell className="text-right flex justify-end">
+													<TableCell className="text-right">
 														<DropdownMenu>
 															<DropdownMenuTrigger asChild>
-																<Button variant="ghost" className="h-8 w-8 p-0">
+																<Button variant="ghost" size="icon">
 																	<span className="sr-only">Open menu</span>
 																	<MoreHorizontal className="h-4 w-4" />
 																</Button>
@@ -130,11 +128,11 @@ export const ShowInvitations = () => {
 																						`${origin}/invitation?token=${invitation.id}`,
 																					);
 																					toast.success(
-																						"Invitation Copied to clipboard",
+																						"Invitation link copied",
 																					);
 																				}}
 																			>
-																				Copy Invitation
+																				Copy invitation
 																			</DropdownMenuItem>
 																		)}
 
@@ -160,7 +158,7 @@ export const ShowInvitations = () => {
 																					}
 																				}}
 																			>
-																				Cancel Invitation
+																				Cancel invitation
 																			</DropdownMenuItem>
 																		)}
 																	</>
@@ -176,7 +174,7 @@ export const ShowInvitations = () => {
 																		});
 																	}}
 																>
-																	Remove Invitation
+																	Remove invitation
 																</DropdownMenuItem>
 															</DropdownMenuContent>
 														</DropdownMenu>
@@ -191,6 +189,6 @@ export const ShowInvitations = () => {
 					</>
 				)}
 			</div>
-		</PageContainer>
+		</div>
 	);
 };

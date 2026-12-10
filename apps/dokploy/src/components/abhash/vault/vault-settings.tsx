@@ -4,6 +4,8 @@ import {
 	DownloadCloud,
 	Eye,
 	History,
+	KeyRound,
+	Lock,
 	Plus,
 	RotateCw,
 	Trash2,
@@ -11,7 +13,14 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
+import {
+	EmptyState,
+	Section,
+	SectionHeader,
+	SettingRow,
+} from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -540,36 +549,44 @@ const CredentialEncryption = () => {
 	if (!status) return null;
 	const on = status.credentialsEncrypted;
 	return (
-		<div className="flex flex-wrap items-center gap-3 rounded-md p-4 text-sm bg-muted/40">
-			<div className="min-w-0 flex-1">
-				<p className="font-medium">
-					Encrypt stored credentials {on ? "" : "(off)"}
-				</p>
-				<p className="text-muted-foreground">
-					SSH keys, S3 and registry credentials, git and notification tokens and
-					database passwords. Reversible.
-				</p>
-			</div>
-			<Button
-				variant={on ? "outline" : "default"}
-				isLoading={setEncryption.isPending}
-				onClick={async () => {
-					await setEncryption
-						.mutateAsync({ enabled: !on })
-						.then(async (r) => {
-							toast.success(
-								r.jobId
-									? "Conversion started — follow it in Activity"
-									: `Converted ${r.changed} value(s)`,
-							);
-							await utils.vault.status.invalidate();
-						})
-						.catch(fail);
-				}}
-			>
-				{on ? "Turn off" : "Turn on"}
-			</Button>
-		</div>
+		<Section
+			title="Stored credentials"
+			description="How Dokploy keeps the credentials it already stores."
+		>
+			<SettingRow
+				label={
+					<span className="flex items-center gap-2">
+						Encrypt stored credentials
+						<Badge variant={on ? "green" : "outline"}>
+							{on ? "on" : "off"}
+						</Badge>
+					</span>
+				}
+				description="SSH keys, S3 and registry credentials, git and notification tokens and database passwords. Reversible."
+				control={
+					<Button
+						variant={on ? "outline" : "default"}
+						size="sm"
+						isLoading={setEncryption.isPending}
+						onClick={async () => {
+							await setEncryption
+								.mutateAsync({ enabled: !on })
+								.then(async (r) => {
+									toast.success(
+										r.jobId
+											? "Conversion started — follow it in Activity"
+											: `Converted ${r.changed} value(s)`,
+									);
+									await utils.vault.status.invalidate();
+								})
+								.catch(fail);
+						}}
+					>
+						{on ? "Turn off" : "Turn on"}
+					</Button>
+				}
+			/>
+		</Section>
 	);
 };
 
@@ -586,146 +603,150 @@ export const VaultSettings = ({ embedded = false }: { embedded?: boolean }) => {
 	const rotate = api.vault.rotateKey.useMutation();
 	const remove = api.vault.remove.useMutation();
 
-	return (
-		<section className="flex flex-col gap-4">
-			<PageHeader
-				// Inside the Secrets tabs the tab label is the heading already.
-				title={embedded ? "" : "Vault"}
-				description={
-					<>
-						Secrets used by name — <code>{"${{secret.NAME}}"}</code> — and read
-						by no one.
-					</>
-				}
-				actions={
-					status?.enabled ? (
-						<div className="flex flex-wrap gap-2">
-							{isOwner && <RecoveryKit />}
-							{isOwner && <RestoreKit />}
-							{isOwner && (
-								<Button
-									variant="ghost"
-									isLoading={rotate.isPending}
-									onClick={async () => {
-										await rotate
-											.mutateAsync()
-											.then((r) =>
-												toast.success(
-													`Rotated; ${r.rewrapped} value(s) rewrapped`,
-												),
-											)
-											.catch(fail);
-									}}
-								>
-									Rotate key
-								</Button>
-							)}
-							<CreateSecret canUseOrganization={!!isAdmin} />
-						</div>
-					) : undefined
-				}
-			/>
-
-			{!status?.enabled && (
-				<div className="space-y-3 rounded-md p-4 text-sm bg-muted/40">
-					<p className="font-medium">The vault is off</p>
-					<p className="text-muted-foreground">
-						Creates a master key on this server. Download the recovery kit
-						afterwards and keep it elsewhere.
-					</p>
-					{isOwner ? (
-						<Button
-							isLoading={setEnabled.isPending}
-							onClick={async () => {
-								await setEnabled
-									.mutateAsync({ enabled: true })
-									.then(async () => {
-										toast.success("Vault ready — download the recovery kit");
-										await utils.vault.invalidate();
-									})
-									.catch(fail);
-							}}
-						>
-							Turn on
-						</Button>
-					) : (
-						<p className="text-muted-foreground">
-							Ask the organization owner to turn it on.
-						</p>
-					)}
-				</div>
+	const description = (
+		<>
+			Secrets used by name — <code>{"${{secret.NAME}}"}</code> — and read by no
+			one.
+		</>
+	);
+	const actions = status?.enabled ? (
+		<>
+			{isOwner && <RecoveryKit />}
+			{isOwner && <RestoreKit />}
+			{isOwner && (
+				<Button
+					variant="ghost"
+					isLoading={rotate.isPending}
+					onClick={async () => {
+						await rotate
+							.mutateAsync()
+							.then((r) =>
+								toast.success(`Rotated; ${r.rewrapped} value(s) rewrapped`),
+							)
+							.catch(fail);
+					}}
+				>
+					Rotate key
+				</Button>
 			)}
+			<CreateSecret canUseOrganization={!!isAdmin} />
+		</>
+	) : undefined;
 
-			{isOwner && <CredentialEncryption />}
+	return (
+		<div className="flex flex-col gap-6">
+			{/* Inside the Secrets tabs the tab label is the heading already. */}
+			{embedded ? (
+				<SectionHeader description={description} actions={actions} />
+			) : (
+				<PageHeader title="Vault" description={description} actions={actions} />
+			)}
 
 			{status?.enabled && !status.keyReady && (
-				<div className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">
+				<AlertBlock type="error">
 					The master key is missing from this server. Restore it from your
 					recovery kit; until then, deploys that use a secret will fail.
-				</div>
+				</AlertBlock>
 			)}
 
-			{status?.enabled && (
-				<ul className="divide-y divide-border/60">
-					{secrets?.length === 0 && (
-						<li className="p-6 text-center text-sm text-muted-foreground">
-							No secrets yet.
-						</li>
-					)}
-					{secrets?.map((secret) => (
-						<li
-							key={secret.id}
-							className="flex flex-wrap items-center gap-2 px-4 py-3"
-						>
-							<div className="min-w-0 flex-1">
-								<div className="flex items-center gap-2">
-									<code className="font-medium">{secret.name}</code>
-									<Badge variant="outline">{secret.scopeLabel}</Badge>
-									<span className="text-xs text-muted-foreground">
-										v{secret.currentVersion}
-									</span>
-								</div>
-								<p className="truncate text-xs text-muted-foreground">
-									{secret.description || "No description"}
-									{secret.lastUsedAt
-										? ` · used ${formatDistanceToNow(new Date(secret.lastUsedAt), { addSuffix: true })}`
-										: " · never used"}
-								</p>
-							</div>
-							<div className="flex items-center">
-								<Versions secret={secret} />
-								<RotateValue secret={secret} />
-								{status.canReveal && <Reveal secret={secret} />}
-								{isAdmin && (
-									<DialogAction
-										title={`Delete ${secret.name}?`}
-										description="Deploys that still reference it will fail until the reference is removed."
-										type="destructive"
-										onClick={async () => {
-											await remove
-												.mutateAsync({ id: secret.id, force: true })
-												.then(async () => {
-													toast.success(`${secret.name} deleted`);
-													await utils.vault.list.invalidate();
-												})
-												.catch(fail);
-										}}
-									>
-										<Button
-											variant="ghost"
-											size="icon"
-											className="text-destructive hover:text-destructive"
-											aria-label={`Delete ${secret.name}`}
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								)}
-							</div>
-						</li>
-					))}
-				</ul>
+			{status && !status.enabled && (
+				<EmptyState
+					icon={Lock}
+					title="The vault is off"
+					description={
+						isOwner
+							? "Turning it on creates a master key on this server. Download the recovery kit afterwards and keep it elsewhere."
+							: "Ask the organization owner to turn it on."
+					}
+					action={
+						isOwner ? (
+							<Button
+								size="sm"
+								isLoading={setEnabled.isPending}
+								onClick={async () => {
+									await setEnabled
+										.mutateAsync({ enabled: true })
+										.then(async () => {
+											toast.success("Vault ready — download the recovery kit");
+											await utils.vault.invalidate();
+										})
+										.catch(fail);
+								}}
+							>
+								Turn on
+							</Button>
+						) : undefined
+					}
+				/>
 			)}
-		</section>
+
+			{status?.enabled &&
+				(secrets?.length === 0 ? (
+					<EmptyState
+						icon={KeyRound}
+						title="No secrets yet"
+						description="Add a secret, then reference it in any service as ${{secret.NAME}}."
+					/>
+				) : (
+					<ul className="divide-y divide-border/70 border-y border-border/70">
+						{secrets?.map((secret) => (
+							<li
+								key={secret.id}
+								className="flex min-h-14 items-center gap-3 py-2.5"
+							>
+								<div className="min-w-0 flex-1">
+									<div className="flex items-center gap-2">
+										<code className="truncate font-mono text-[13px] font-medium">
+											{secret.name}
+										</code>
+										<Badge variant="outline">{secret.scopeLabel}</Badge>
+										<span className="text-xs text-muted-foreground tabular-nums">
+											v{secret.currentVersion}
+										</span>
+									</div>
+									<p className="truncate text-[13px] text-muted-foreground">
+										{secret.description || "No description"}
+										{secret.lastUsedAt
+											? ` · used ${formatDistanceToNow(new Date(secret.lastUsedAt), { addSuffix: true })}`
+											: " · never used"}
+									</p>
+								</div>
+								<div className="flex shrink-0 items-center">
+									<Versions secret={secret} />
+									<RotateValue secret={secret} />
+									{status.canReveal && <Reveal secret={secret} />}
+									{isAdmin && (
+										<DialogAction
+											title={`Delete ${secret.name}?`}
+											description="Deploys that still reference it will fail until the reference is removed."
+											type="destructive"
+											onClick={async () => {
+												await remove
+													.mutateAsync({ id: secret.id, force: true })
+													.then(async () => {
+														toast.success(`${secret.name} deleted`);
+														await utils.vault.list.invalidate();
+													})
+													.catch(fail);
+											}}
+										>
+											<Button
+												variant="ghost"
+												size="icon"
+												className="text-muted-foreground hover:text-destructive"
+												aria-label={`Delete ${secret.name}`}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									)}
+								</div>
+							</li>
+						))}
+					</ul>
+				))}
+
+			{isOwner && <CredentialEncryption />}
+		</div>
 	);
 };

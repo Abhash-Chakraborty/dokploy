@@ -91,7 +91,7 @@ export const DockerTerminalModal = ({
 				onEscapeKeyDown={(event) => event.preventDefault()}
 			>
 				<DialogHeader>
-					<DialogTitle>Docker Terminal</DialogTitle>
+					<DialogTitle>Docker terminal</DialogTitle>
 					<DialogDescription>
 						Easy way to access to docker container
 					</DialogDescription>

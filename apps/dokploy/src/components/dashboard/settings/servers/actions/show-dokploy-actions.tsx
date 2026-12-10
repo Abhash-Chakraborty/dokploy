@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { UpdateServerIp } from "~/components/dashboard/settings/web-server/update-server-ip";
 import { Button } from "~/components/ui/button";
@@ -26,21 +27,22 @@ export const ShowDokployActions = () => {
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild disabled={isPending}>
 				<Button isLoading={isPending} variant="outline">
-					Server
+					Dokploy
+					<ChevronDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent className="w-56" align="start">
-				<DropdownMenuLabel>Actions</DropdownMenuLabel>
+			<DropdownMenuContent className="w-56" align="end">
+				<DropdownMenuLabel>Dokploy web server</DropdownMenuLabel>
 				<DropdownMenuSeparator />
 				<DropdownMenuGroup>
 					<DropdownMenuItem
 						onClick={async () => {
 							await reloadServer()
 								.then(async () => {
-									toast.success("Server Reloaded");
+									toast.success("Server reloaded");
 								})
 								.catch(() => {
-									toast.success("Server Reloaded");
+									toast.success("Server reloaded");
 								});
 						}}
 						className="cursor-pointer"
@@ -52,7 +54,7 @@ export const ShowDokployActions = () => {
 							className="cursor-pointer"
 							onSelect={(e) => e.preventDefault()}
 						>
-							View Logs
+							View logs
 						</DropdownMenuItem>
 					</ShowModalLogs>
 					<GPUSupportModal />
@@ -61,7 +63,7 @@ export const ShowDokployActions = () => {
 							className="cursor-pointer"
 							onSelect={(e) => e.preventDefault()}
 						>
-							Update Server IP
+							Update server IP
 						</DropdownMenuItem>
 					</UpdateServerIp>
 					<TogglePanelPort />
@@ -78,7 +80,7 @@ export const ShowDokployActions = () => {
 								});
 						}}
 					>
-						Clean all deployment queue
+						Clear the deployment queue
 					</DropdownMenuItem>
 				</DropdownMenuGroup>
 			</DropdownMenuContent>

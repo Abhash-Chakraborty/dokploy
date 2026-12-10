@@ -145,22 +145,23 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 			<DialogTrigger className="" asChild>
 				{sshKeyId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10 "
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
-					<Button className="cursor-pointer space-x-3">
+					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Add SSH Key
+						Add SSH key
 					</Button>
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
-					<DialogTitle>SSH Key</DialogTitle>
+					<DialogTitle>SSH key</DialogTitle>
 					<DialogDescription className="space-y-4">
 						<div>
 							In this section you can add one of your keys or generate a new
@@ -179,7 +180,7 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 									}
 									type="button"
 								>
-									Generate RSA SSH Key
+									Generate RSA SSH key
 								</Button>
 								<Button
 									variant={"secondary"}
@@ -245,7 +246,7 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<div className="space-y-0.5">
-										<FormLabel>Private Key</FormLabel>
+										<FormLabel>Private key</FormLabel>
 									</div>
 									<FormControl>
 										<Textarea
@@ -264,7 +265,7 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<div className="space-y-0.5">
-										<FormLabel>Public Key</FormLabel>
+										<FormLabel>Public key</FormLabel>
 									</div>
 									<FormControl>
 										<Input placeholder={"ssh-rsa AAAAB3NzaC1yc2E"} {...field} />
@@ -286,7 +287,7 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 										className="flex items-center gap-2"
 									>
 										<DownloadIcon className="h-4 w-4" />
-										Private Key
+										Private key
 									</Button>
 								)}
 								{form.watch("publicKey") && (
@@ -300,7 +301,7 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 										className="flex items-center gap-2"
 									>
 										<DownloadIcon className="h-4 w-4" />
-										Public Key
+										Public key
 									</Button>
 								)}
 							</div>

@@ -80,9 +80,7 @@ export const MembersTab = () => {
 
 	if (isLoading) {
 		return (
-			<p className="py-10 text-center text-sm text-muted-foreground">
-				Loading members…
-			</p>
+			<p className="py-3 text-sm text-muted-foreground">Loading members…</p>
 		);
 	}
 
@@ -90,13 +88,15 @@ export const MembersTab = () => {
 		<div className="overflow-x-auto">
 			<Table>
 				<TableHeader>
-					<TableRow>
-						<TableHead>Member</TableHead>
+					<TableRow className="hover:bg-transparent">
+						<TableHead className="pl-0">Member</TableHead>
 						<TableHead>Role</TableHead>
 						<TableHead className="hidden md:table-cell">Teams</TableHead>
 						<TableHead className="hidden lg:table-cell">Status</TableHead>
 						<TableHead className="hidden lg:table-cell">Joined</TableHead>
-						<TableHead className="w-10" />
+						<TableHead className="w-10 pr-0">
+							<span className="sr-only">Actions</span>
+						</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
@@ -118,7 +118,7 @@ export const MembersTab = () => {
 									key={m.memberId}
 									className={suspended ? "opacity-60" : ""}
 								>
-									<TableCell>
+									<TableCell className="pl-0">
 										<div className="flex items-center gap-3">
 											{agent ? (
 												<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -213,7 +213,7 @@ export const MembersTab = () => {
 									<TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
 										{format(new Date(m.createdAt), "PP")}
 									</TableCell>
-									<TableCell>
+									<TableCell className="pr-0 text-right">
 										{isOwner || isSelf || !isAdmin ? (
 											<MemberAccessSheet
 												userId={m.userId}

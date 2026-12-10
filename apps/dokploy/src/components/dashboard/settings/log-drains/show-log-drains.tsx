@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -424,45 +425,41 @@ export const ShowLogDrains = () => {
 			/>
 			<div>
 				{isPending ? (
-					<div className="flex min-h-[20vh] flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
-						<span>Loading…</span>
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
 						<Loader2 className="size-4 animate-spin" />
+						Loading…
 					</div>
 				) : !drains || drains.length === 0 ? (
-					<div className="flex min-h-[20vh] flex-col items-center justify-center gap-2 text-center py-10">
-						<Waypoints className="size-8 text-muted-foreground" />
-						<span className="text-base font-medium">No log drains yet</span>
-						<span className="max-w-md text-sm text-muted-foreground">
-							Add one to search logs from every server in one place, keep them
-							after a container is replaced, and alert on errors in Grafana or
-							Datadog.
-						</span>
-					</div>
+					<EmptyState
+						icon={Waypoints}
+						title="No log drains yet"
+						description="Add one to search logs from every server in one place, keep them after a container is replaced, and alert on errors in Grafana or Datadog."
+					/>
 				) : (
-					<ul className="flex flex-col gap-3">
+					<ul className="flex flex-col divide-y divide-border/70 border-y border-border/70">
 						{drains.map((drain) => (
 							<li
 								key={drain.logDrainId}
-								className="flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-center sm:justify-between bg-muted/40"
+								className="flex min-h-14 flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
 							>
-								<div className="flex min-w-0 flex-col gap-1">
+								<div className="flex min-w-0 flex-col gap-0.5">
 									<div className="flex flex-wrap items-center gap-2">
-										<span className="font-medium">{drain.name}</span>
+										<span className="text-sm font-medium">{drain.name}</span>
 										<Badge variant="secondary" className="text-[10px]">
 											{DRAIN_LABELS[drain.drainType] ?? drain.drainType}
 										</Badge>
 										<StatusBadge status={drain.status} />
 									</div>
-									<span className="truncate font-mono text-xs text-muted-foreground">
+									<span className="truncate font-mono text-[13px] text-muted-foreground">
 										{drain.config.endpoint}
 									</span>
 									{drain.statusMessage && (
-										<span className="text-xs text-red-500">
+										<span className="text-[13px] text-destructive">
 											{drain.statusMessage}
 										</span>
 									)}
 								</div>
-								<div className="flex shrink-0 flex-wrap gap-2">
+								<div className="flex shrink-0 flex-wrap items-center gap-2">
 									<Button
 										variant="outline"
 										size="sm"
@@ -540,11 +537,12 @@ export const ShowLogDrains = () => {
 										}
 									>
 										<Button
+											aria-label="Delete"
 											variant="ghost"
 											size="icon"
-											className="group hover:bg-red-500/10"
+											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 										>
-											<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+											<Trash2 className="size-4" />
 										</Button>
 									</DialogAction>
 								</div>

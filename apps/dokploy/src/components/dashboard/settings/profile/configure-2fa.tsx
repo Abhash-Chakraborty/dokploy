@@ -317,7 +317,7 @@ export const Configure2FA = () => {
 										<div className="flex-1">
 											<h4 className="font-medium flex items-center gap-2">
 												<RefreshCw className="size-4" />
-												Regenerate Backup Codes
+												Regenerate backup codes
 											</h4>
 											<p className="text-sm text-muted-foreground mt-1">
 												Generate new backup codes to replace your existing ones.
@@ -332,7 +332,7 @@ export const Configure2FA = () => {
 										isLoading={isRegenerating}
 									>
 										<RefreshCw className="size-4 mr-2" />
-										Regenerate Backup Codes
+										Regenerate backup codes
 									</Button>
 								</div>
 
@@ -412,7 +412,7 @@ export const Configure2FA = () => {
 
 							<div className="flex justify-end gap-4">
 								<Button variant="outline" onClick={handleCloseDialog}>
-									Back to Actions
+									Back to actions
 								</Button>
 								<Button onClick={() => setIsDialogOpen(false)}>Done</Button>
 							</div>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { dnsProviderIcons } from "~/components/icons/dns-provider-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import {
@@ -37,48 +38,45 @@ export const ShowDnsProviders = () => {
 			/>
 			<div className="flex flex-col gap-4">
 				{isPending ? (
-					<div className="flex flex-1 flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading…
 					</div>
 				) : data?.length === 0 ? (
-					<div className="flex min-h-[50vh] flex-col items-center justify-center gap-3">
-						<Globe className="size-8 text-muted-foreground" />
-						<span className="font-medium text-muted-foreground">
-							No DNS providers connected
-						</span>
-						<span className="max-w-sm text-center text-sm text-muted-foreground">
-							Add Cloudflare or Route53 credentials to manage domain records
-							without leaving Dokploy.
-						</span>
-					</div>
+					<EmptyState
+						icon={Globe}
+						title="No DNS providers yet"
+						description="Add Cloudflare or Route53 credentials to manage domain records without leaving Dokploy."
+					/>
 				) : (
-					<ul className="flex flex-col gap-2">
+					<ul className="flex flex-col divide-y divide-border/70 border-y border-border/70">
 						{data?.map((provider) => {
 							const ProviderIcon = dnsProviderIcons[provider.providerType];
 							return (
 								<li
 									key={provider.dnsProviderId}
-									className="group relative flex items-center gap-3 rounded-lg px-4 py-3 transition-colors duration-150 ease-out hover:border-foreground/20 hover:bg-muted/50 focus-within:border-ring bg-muted/40"
+									className="group relative flex min-h-14 items-center gap-3 py-2"
 								>
 									<Link
 										to="/dashboard/settings/dns/$dnsProviderId"
 										params={{ dnsProviderId: provider.dnsProviderId }}
 										aria-label={`View domains for ${provider.name}`}
-										className="absolute inset-0 rounded-lg outline-none"
+										className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
 									/>
-									<ProviderIcon className="size-7 shrink-0" />
+									<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+										<ProviderIcon className="size-4" />
+									</div>
 									<div className="flex min-w-0 flex-col gap-0.5">
-										<span className="truncate text-sm font-medium">
+										<span className="truncate text-sm font-medium group-hover:underline group-hover:underline-offset-4">
 											{provider.name}
 										</span>
-										<span className="text-xs text-muted-foreground">
+										<span className="text-[13px] text-muted-foreground">
 											{providerLabels[provider.providerType] ??
 												provider.providerType}
 										</span>
 									</div>
 
-									<div className="relative z-10 ml-auto flex flex-row items-center gap-1">
+									<div className="relative z-10 ml-auto flex shrink-0 items-center gap-1">
 										<Tooltip>
 											<TooltipTrigger asChild>
 												<Button
@@ -109,7 +107,7 @@ export const ShowDnsProviders = () => {
 										{permissions?.dnsProvider.delete && (
 											<Tooltip>
 												<DialogAction
-													title="Delete DNS Provider"
+													title="Delete DNS provider"
 													description="Domains that rely on this provider to manage their records will need to be updated manually. Are you sure?"
 													type="destructive"
 													onClick={async () => {
@@ -129,9 +127,10 @@ export const ShowDnsProviders = () => {
 												>
 													<TooltipTrigger asChild>
 														<Button
+															aria-label="Delete"
 															variant="ghost"
 															size="icon"
-															className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
+															className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 															isLoading={removingId === provider.dnsProviderId}
 														>
 															<Trash2 className="size-4" />

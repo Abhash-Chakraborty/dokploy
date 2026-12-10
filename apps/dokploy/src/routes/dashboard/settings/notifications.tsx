@@ -17,9 +17,5 @@ export const Route = createFileRoute("/dashboard/settings/notifications")({
 });
 
 function Page() {
-	return (
-		<div className="flex flex-col gap-4 w-full">
-			<ShowNotifications />
-		</div>
-	);
+	return <ShowNotifications />;
 }

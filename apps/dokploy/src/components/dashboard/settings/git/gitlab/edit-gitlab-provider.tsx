@@ -106,11 +106,12 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
 				<Button
+					aria-label="Edit"
 					variant="ghost"
 					size="icon"
-					className="group hover:bg-blue-500/10 "
+					className="text-muted-foreground hover:text-foreground"
 				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+					<PenBoxIcon className="size-3.5" />
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl ">
@@ -136,10 +137,7 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 										<FormItem>
 											<FormLabel>Name</FormLabel>
 											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
+												<Input placeholder="my-personal-account" {...field} />
 											</FormControl>
 											<FormMessage />
 										</FormItem>
@@ -150,7 +148,7 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 									name="gitlabUrl"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Gitlab Url</FormLabel>
+											<FormLabel>GitLab URL</FormLabel>
 											<FormControl>
 												<Input placeholder="https://gitlab.com" {...field} />
 											</FormControl>
@@ -164,7 +162,7 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 									name="gitlabInternalUrl"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Internal URL (Optional)</FormLabel>
+											<FormLabel>Internal URL (optional)</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="http://gitlab:80"
@@ -219,7 +217,7 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 												});
 										}}
 									>
-										Test Connection
+										Test connection
 									</Button>
 									<Button type="submit" isLoading={form.formState.isSubmitting}>
 										Update

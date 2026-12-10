@@ -1,6 +1,7 @@
 import copy from "copy-to-clipboard";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
+import { KeyValue, KeyValueList } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
@@ -20,7 +21,7 @@ export const WebServer = () => {
 		<PageContainer className="gap-4">
 			<PageHeader
 				title="Dokploy server"
-				description="Reload or clean the web server."
+				description="The machine Dokploy runs on: its address, version and upkeep."
 				actions={
 					<>
 						<ShowDokployActions />
@@ -29,37 +30,30 @@ export const WebServer = () => {
 					</>
 				}
 			/>
-			<dl className="divide-y divide-border border-y text-sm">
-				<div className="flex min-h-11 items-center justify-between gap-4 py-1.5">
-					<dt className="text-muted-foreground">Server IP</dt>
-					<dd className="flex items-center gap-1 font-mono text-[13px]">
-						{serverIp ?? "Not set"}
-						{serverIp && (
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-label="Copy server IP"
-								onClick={() => {
-									copy(serverIp);
-									toast.success("Copied to clipboard");
-								}}
-							>
-								<CopyIcon className="size-3.5" />
-							</Button>
-						)}
-					</dd>
-				</div>
-				<div className="flex min-h-11 items-center justify-between gap-4 py-1.5">
-					<dt className="text-muted-foreground">Version</dt>
-					<dd className="flex items-center gap-3">
-						<span className="font-mono text-[13px]">{dokployVersion}</span>
-						<UpdateServer />
-					</dd>
-				</div>
-				<div className="flex min-h-11 items-center py-1.5">
-					<ToggleDockerCleanup />
-				</div>
-			</dl>
+			<KeyValueList>
+				<KeyValue label="Server IP">
+					<span className="font-mono text-[13px]">{serverIp ?? "Not set"}</span>
+					{serverIp && (
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							className="-my-1"
+							aria-label="Copy server IP"
+							onClick={() => {
+								copy(serverIp);
+								toast.success("Copied to clipboard");
+							}}
+						>
+							<CopyIcon className="size-3.5" />
+						</Button>
+					)}
+				</KeyValue>
+				<KeyValue label="Version">
+					<span className="font-mono text-[13px]">{dokployVersion}</span>
+					<UpdateServer />
+				</KeyValue>
+			</KeyValueList>
+			<ToggleDockerCleanup />
 		</PageContainer>
 	);
 };

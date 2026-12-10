@@ -100,7 +100,7 @@ export const ChangeRole = ({ memberId, currentRole, userEmail }: Props) => {
 			</DialogTrigger>
 			<DialogContent className="max-h-[85vh] sm:max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Change User Role</DialogTitle>
+					<DialogTitle>Change user role</DialogTitle>
 					<DialogDescription>
 						Change the role for <strong>{userEmail}</strong>
 					</DialogDescription>
@@ -171,7 +171,7 @@ export const ChangeRole = ({ memberId, currentRole, userEmail }: Props) => {
 						form="hook-form-change-role"
 						type="submit"
 					>
-						Update Role
+						Update role
 					</Button>
 				</DialogFooter>
 			</DialogContent>

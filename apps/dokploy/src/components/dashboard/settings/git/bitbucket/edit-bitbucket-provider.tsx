@@ -113,11 +113,12 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
 				<Button
+					aria-label="Edit"
 					variant="ghost"
 					size="icon"
-					className="group hover:bg-blue-500/10 "
+					className="text-muted-foreground hover:text-foreground"
 				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+					<PenBoxIcon className="size-3.5" />
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl ">
@@ -149,10 +150,7 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 										<FormItem>
 											<FormLabel>Name</FormLabel>
 											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
+												<Input placeholder="my-personal-account" {...field} />
 											</FormControl>
 											<FormMessage />
 										</FormItem>
@@ -163,7 +161,7 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 									name="username"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Bitbucket Username</FormLabel>
+											<FormLabel>Bitbucket username</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="Your Bitbucket username"
@@ -180,7 +178,7 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 									name="email"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Email (Required for API Tokens)</FormLabel>
+											<FormLabel>Email (required for API tokens)</FormLabel>
 											<FormControl>
 												<Input
 													type="email"
@@ -198,7 +196,7 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 									name="workspaceName"
 									render={({ field }) => (
 										<FormItem>
-											<FormLabel>Workspace Name (Optional)</FormLabel>
+											<FormLabel>Workspace name (optional)</FormLabel>
 											<FormControl>
 												<Input
 													placeholder="For organization accounts"
@@ -219,11 +217,11 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 										name="apiToken"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>API Token (Recommended)</FormLabel>
+												<FormLabel>API token (recommended)</FormLabel>
 												<FormControl>
 													<Input
 														type="password"
-														placeholder="Enter your Bitbucket API Token"
+														placeholder="Enter your Bitbucket API token"
 														{...field}
 													/>
 												</FormControl>
@@ -238,12 +236,12 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 										render={({ field }) => (
 											<FormItem>
 												<FormLabel>
-													App Password (Legacy - will be deprecated June 2026)
+													App password (legacy - will be deprecated June 2026)
 												</FormLabel>
 												<FormControl>
 													<Input
 														type="password"
-														placeholder="Enter your Bitbucket App Password"
+														placeholder="Enter your Bitbucket app password"
 														{...field}
 													/>
 												</FormControl>
@@ -275,7 +273,7 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 												});
 										}}
 									>
-										Test Connection
+										Test connection
 									</Button>
 									<Button type="submit" isLoading={form.formState.isSubmitting}>
 										Update

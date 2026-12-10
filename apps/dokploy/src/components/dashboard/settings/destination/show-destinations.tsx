@@ -1,6 +1,7 @@
 import { FolderUp, Loader2, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import {
 	PageContainer,
 	PageHeader,
@@ -31,7 +32,7 @@ export const ShowDestinations = ({
 				/>
 			) : (
 				<PageHeader
-					title="S3 Destinations"
+					title="S3 destinations"
 					description="AWS S3, Cloudflare R2, Wasabi, DigitalOcean Spaces and more."
 					actions={
 						permissions?.destination.create ? <HandleDestinations /> : undefined
@@ -40,26 +41,27 @@ export const ShowDestinations = ({
 			)}
 
 			{isPending ? (
-				<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-					<span>Loading...</span>
-					<Loader2 className="animate-spin size-4" />
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading…
 				</div>
 			) : data?.length === 0 ? (
-				<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center py-10">
-					<FolderUp className="size-8 self-center text-muted-foreground" />
-					<span className="text-base text-muted-foreground">
-						To create a backup it is required to set at least 1 provider.
-					</span>
-					{permissions?.destination.create && <HandleDestinations />}
-				</div>
+				<EmptyState
+					icon={FolderUp}
+					title="No storage yet"
+					description="Backups need somewhere to go. Add an S3-compatible bucket first."
+					action={
+						permissions?.destination.create ? <HandleDestinations /> : undefined
+					}
+				/>
 			) : (
-				<div className="flex flex-col gap-2">
+				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
 					{data?.map((destination) => (
 						<div
 							key={destination.destinationId}
-							className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0"
+							className="flex min-h-14 items-center justify-between gap-4 py-2"
 						>
-							<div className="flex flex-col gap-1">
+							<div className="flex min-w-0 flex-col gap-0.5">
 								<span className="flex items-center gap-1.5 text-sm font-medium">
 									{destination.name}
 									{destination.encryptionEnabled && (
@@ -69,16 +71,15 @@ export const ShowDestinations = ({
 										/>
 									)}
 								</span>
-								<span className="text-xs text-muted-foreground">
-									Created at:{" "}
-									{new Date(destination.createdAt).toLocaleDateString()}
+								<span className="text-[13px] text-muted-foreground">
+									Created {new Date(destination.createdAt).toLocaleDateString()}
 								</span>
 							</div>
-							<div className="flex flex-row gap-1">
+							<div className="flex shrink-0 items-center gap-1">
 								<HandleDestinations destinationId={destination.destinationId} />
 								{permissions?.destination.delete && (
 									<DialogAction
-										title="Delete Destination"
+										title="Delete destination"
 										description={
 											destination.encryptionKey === null
 												? "Are you sure you want to delete this destination?"
@@ -90,7 +91,7 @@ export const ShowDestinations = ({
 												destinationId: destination.destinationId,
 											})
 												.then(() => {
-													toast.success("Destination deleted successfully");
+													toast.success("Destination deleted");
 													refetch();
 												})
 												.catch(() => {
@@ -99,12 +100,13 @@ export const ShowDestinations = ({
 										}}
 									>
 										<Button
+											aria-label="Delete"
 											variant="ghost"
 											size="icon"
-											className="group hover:bg-red-500/10"
+											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 											isLoading={isRemoving}
 										>
-											<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+											<Trash2 className="size-4" />
 										</Button>
 									</DialogAction>
 								)}

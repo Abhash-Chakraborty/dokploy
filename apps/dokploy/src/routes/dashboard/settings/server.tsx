@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { WebDomain } from "~/components/dashboard/settings/web-domain";
 import { WebServer } from "~/components/dashboard/settings/web-server";
+import { PageContainer } from "~/components/shared/page-header";
 import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/settings/server")({
@@ -20,10 +21,10 @@ export const Route = createFileRoute("/dashboard/settings/server")({
 
 function Page() {
 	return (
-		<div className="flex w-full flex-col gap-8">
+		<PageContainer>
 			<WebServer />
 			<WebDomain />
-			<p className="text-[13px] text-muted-foreground">
+			<p className="border-t border-border/70 pt-6 text-[13px] text-muted-foreground">
 				Backups of Dokploy itself are on the{" "}
 				<Link
 					to="/dashboard/backups"
@@ -42,6 +43,6 @@ function Page() {
 				</Link>
 				.
 			</p>
-		</div>
+		</PageContainer>
 	);
 }

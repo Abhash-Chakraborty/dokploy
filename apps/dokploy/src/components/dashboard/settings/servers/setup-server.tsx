@@ -139,7 +139,7 @@ export const SetupServer = ({
 											: "md:grid-cols-4",
 								)}
 							>
-								<TabsTrigger value="ssh-keys">SSH Keys</TabsTrigger>
+								<TabsTrigger value="ssh-keys">SSH keys</TabsTrigger>
 								<TabsTrigger value="deployments">Deployments</TabsTrigger>
 								<TabsTrigger value="validate">Validate</TabsTrigger>
 
@@ -148,7 +148,7 @@ export const SetupServer = ({
 										{isCloud && (
 											<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
 										)}
-										<TabsTrigger value="gpu-setup">GPU Setup</TabsTrigger>
+										<TabsTrigger value="gpu-setup">GPU setup</TabsTrigger>
 									</>
 								)}
 							</TabsList>
@@ -285,9 +285,7 @@ export const SetupServer = ({
 											<CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
 												<div className="flex flex-row gap-2 justify-between w-full max-sm:flex-col">
 													<div className="flex flex-col gap-1">
-														<CardTitle className="text-xl">
-															Setup Server
-														</CardTitle>
+														<CardTitle>Setup server</CardTitle>
 														<CardDescription>
 															To setup a server, please click on the button
 															below.
@@ -305,14 +303,14 @@ export const SetupServer = ({
 													<div className="flex flex-row gap-2">
 														<EditScript serverId={server?.serverId || ""} />
 														<DialogAction
-															title={"Setup Server?"}
+															title={"Set up server?"}
 															type="default"
 															description="This will setup the server and all associated data"
 															onClick={async () => {
 																setIsDeploying(true);
 															}}
 														>
-															<Button>Setup Server</Button>
+															<Button>Setup server</Button>
 														</DialogAction>
 													</div>
 												</div>

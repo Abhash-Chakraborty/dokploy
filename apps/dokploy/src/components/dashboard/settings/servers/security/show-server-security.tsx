@@ -35,7 +35,7 @@ export const ShowServerSecurity = ({ serverId, children }: Props) => {
 			>
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						<ShieldCheck className="size-5" /> Server Security
+						<ShieldCheck className="size-5" /> Server security
 					</DialogTitle>
 					<DialogDescription>
 						Harden this server and review what is exposed and who is connecting
@@ -46,7 +46,7 @@ export const ShowServerSecurity = ({ serverId, children }: Props) => {
 					<Tabs defaultValue="fail2ban" className="w-full">
 						<TabsList className="w-full md:grid md:grid-cols-5">
 							<TabsTrigger value="fail2ban">Fail2ban</TabsTrigger>
-							<TabsTrigger value="ports">Exposed Ports</TabsTrigger>
+							<TabsTrigger value="ports">Exposed ports</TabsTrigger>
 							<TabsTrigger value="ssh">SSH</TabsTrigger>
 							<TabsTrigger value="updates">Updates</TabsTrigger>
 							<TabsTrigger value="activity">Activity</TabsTrigger>

@@ -17,9 +17,5 @@ export const Route = createFileRoute("/dashboard/settings/certificates")({
 });
 
 function Page() {
-	return (
-		<div className="flex flex-col gap-4 w-full">
-			<ShowCertificates />
-		</div>
-	);
+	return <ShowCertificates />;
 }

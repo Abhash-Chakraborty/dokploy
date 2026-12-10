@@ -22,9 +22,5 @@ export const Route = createFileRoute("/dashboard/settings/ssh-keys")({
 });
 
 function Page() {
-	return (
-		<div className="flex flex-col gap-4 w-full">
-			<ShowDestinations />
-		</div>
-	);
+	return <ShowDestinations />;
 }

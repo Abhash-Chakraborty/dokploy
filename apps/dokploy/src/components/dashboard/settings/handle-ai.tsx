@@ -187,14 +187,15 @@ export const HandleAi = ({ aiId }: Props) => {
 			<DialogTrigger className="" asChild>
 				{aiId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10 "
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
-					<Button className="cursor-pointer space-x-3">
+					<Button>
 						<PlusIcon className="h-4 w-4" />
 						Add AI
 					</Button>
@@ -300,7 +301,7 @@ export const HandleAi = ({ aiId }: Props) => {
 								name="apiKey"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>API Key</FormLabel>
+										<FormLabel>API key</FormLabel>
 										<FormControl>
 											<Input
 												type="password"
@@ -462,7 +463,7 @@ export const HandleAi = ({ aiId }: Props) => {
 								<FormItem className="flex flex-row items-center justify-between py-3 border-b border-border/60 last:border-b-0">
 									<div className="space-y-0.5">
 										<FormLabel className="text-base">
-											Enable AI Features
+											Enable AI features
 										</FormLabel>
 										<FormDescription>
 											Turn on/off AI functionality
@@ -534,7 +535,7 @@ function TestConnectionButton({
 			) : (
 				<Plug className="mr-2 h-4 w-4" />
 			)}
-			Test Connection
+			Test connection
 		</Button>
 	);
 }

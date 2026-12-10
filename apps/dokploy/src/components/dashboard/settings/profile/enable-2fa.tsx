@@ -463,7 +463,7 @@ export const Enable2FA = () => {
 							</div>
 
 							<div className="flex flex-col gap-2">
-								<FormLabel>Verification Code</FormLabel>
+								<FormLabel>Verification code</FormLabel>
 								<InputOTP
 									maxLength={6}
 									value={otpValue}

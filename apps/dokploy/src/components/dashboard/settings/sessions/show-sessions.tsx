@@ -13,15 +13,9 @@ import { ArrowUpDown, Loader2, LogOut, Smartphone } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState, Section } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import {
 	Select,
@@ -184,7 +178,7 @@ export const ShowSessions = () => {
 			{
 				accessorKey: "ipAddress",
 				header: ({ column }) => (
-					<SortableHeader column={column} title="IP Address" />
+					<SortableHeader column={column} title="IP address" />
 				),
 				cell: ({ row }) => (
 					<span className="font-mono text-sm">
@@ -231,7 +225,7 @@ export const ShowSessions = () => {
 			{
 				accessorKey: "createdAt",
 				header: ({ column }) => (
-					<SortableHeader column={column} title="Active Since" />
+					<SortableHeader column={column} title="Active since" />
 				),
 				cell: ({ row }) => (
 					<span className="text-sm text-muted-foreground whitespace-nowrap">
@@ -253,23 +247,24 @@ export const ShowSessions = () => {
 			{
 				id: "actions",
 				enableSorting: false,
-				header: () => <div className="text-right">Actions</div>,
+				header: () => <span className="sr-only">Actions</span>,
 				cell: ({ row }) =>
 					!row.original.isCurrent && (
 						<div className="flex justify-end">
 							<DialogAction
-								title="Revoke Session"
+								title="Revoke session"
 								description={`Force logout for ${row.original.firstName} ${row.original.lastName} (${row.original.email})?`}
 								type="destructive"
 								onClick={async () => handleRevoke(row.original.id)}
 							>
 								<Button
+									aria-label="Revoke session"
 									variant="ghost"
 									size="icon"
-									className="h-8 w-8"
+									className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 									disabled={isRevoking}
 								>
-									<LogOut className="h-4 w-4 text-red-500" />
+									<LogOut className="h-4 w-4" />
 								</Button>
 							</DialogAction>
 						</div>
@@ -294,173 +289,158 @@ export const ShowSessions = () => {
 	});
 
 	return (
-		<div className="w-full">
-			<Card className="w-full">
-				<div className="w-full">
-					<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-						<div className="flex flex-col gap-1.5">
-							<CardTitle className="text-xl flex flex-row gap-2">
-								Sessions
-							</CardTitle>
-							<CardDescription>
-								{isOwner
-									? "Manage active sessions across your organization. Revoke sessions to force logout."
-									: "Manage your active sessions. Revoke sessions to force logout."}
-							</CardDescription>
-						</div>
-						<DialogAction
-							title="Sign out other devices"
-							description="This signs you out everywhere except this device. Other members are not affected."
-							type="destructive"
-							onClick={revokeOtherSessions}
-						>
-							<Button variant="outline" isLoading={isRevokingOthers}>
-								<LogOut className="size-4" />
-								Sign out other devices
-							</Button>
-						</DialogAction>
-					</CardHeader>
-					<CardContent className="space-y-4 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : !sessions || sessions.length === 0 ? (
-							<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center">
-								<Smartphone className="size-8 self-center text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									No sessions found
-								</span>
-							</div>
-						) : (
-							<>
-								<div className="flex flex-wrap items-center gap-2">
-									<Input
-										placeholder="Search by IP, device..."
-										value={globalFilter}
-										onChange={(e) => setGlobalFilter(e.target.value)}
-										className="max-w-xs"
-									/>
-									<Select
-										value={statusFilter}
-										onValueChange={(v) =>
-											setStatusFilter(v as "all" | "active" | "expired")
-										}
-									>
-										<SelectTrigger className="w-[150px]">
-											<SelectValue placeholder="Status" />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="all">All statuses</SelectItem>
-											<SelectItem value="active">Active</SelectItem>
-											<SelectItem value="expired">Expired</SelectItem>
-										</SelectContent>
-									</Select>
-									{isOwner && (
-										<Select value={userFilter} onValueChange={setUserFilter}>
-											<SelectTrigger className="w-[200px]">
-												<SelectValue placeholder="User" />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="all">All users</SelectItem>
-												{members?.map((m) => (
-													<SelectItem key={m.user.id} value={m.user.id}>
-														{m.user.firstName} {m.user.lastName} ({m.user.email}
-														)
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									)}
-								</div>
-								<div className="overflow-x-auto">
-									<Table>
-										<TableHeader>
-											{table.getHeaderGroups().map((headerGroup) => (
-												<TableRow key={headerGroup.id}>
-													{headerGroup.headers.map((header) => (
-														<TableHead
-															key={header.id}
-															className={
-																(header.column.columnDef.meta as any)?.className
-															}
-														>
-															{header.isPlaceholder
-																? null
-																: flexRender(
-																		header.column.columnDef.header,
-																		header.getContext(),
-																	)}
-														</TableHead>
-													))}
-												</TableRow>
-											))}
-										</TableHeader>
-										<TableBody>
-											{table.getRowModel().rows?.length ? (
-												table.getRowModel().rows.map((row) => (
-													<TableRow key={row.id}>
-														{row.getVisibleCells().map((cell) => (
-															<TableCell
-																key={cell.id}
-																className={
-																	(cell.column.columnDef.meta as any)?.className
-																}
-															>
-																{flexRender(
-																	cell.column.columnDef.cell,
-																	cell.getContext(),
-																)}
-															</TableCell>
-														))}
-													</TableRow>
-												))
-											) : (
-												<TableRow>
-													<TableCell
-														colSpan={columns.length}
-														className="h-24 text-center text-muted-foreground"
-													>
-														No sessions match your filters.
-													</TableCell>
-												</TableRow>
-											)}
-										</TableBody>
-									</Table>
-								</div>
-								{table.getPageCount() > 1 && (
-									<div className="flex items-center justify-end gap-4">
-										<span className="text-sm text-muted-foreground">
-											Page {table.getState().pagination.pageIndex + 1} of{" "}
-											{table.getPageCount()}
-										</span>
-										<div className="flex gap-2">
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.previousPage()}
-												disabled={!table.getCanPreviousPage()}
-											>
-												Previous
-											</Button>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.nextPage()}
-												disabled={!table.getCanNextPage()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-							</>
-						)}
-					</CardContent>
+		<Section
+			title="Sessions"
+			description={
+				isOwner
+					? "Signed-in devices across your organization. Revoke a session to sign it out."
+					: "Your signed-in devices. Revoke a session to sign it out."
+			}
+			actions={
+				<DialogAction
+					title="Sign out other devices"
+					description="This signs you out everywhere except this device. Other members are not affected."
+					type="destructive"
+					onClick={revokeOtherSessions}
+				>
+					<Button variant="outline" isLoading={isRevokingOthers}>
+						<LogOut className="size-4" />
+						Sign out other devices
+					</Button>
+				</DialogAction>
+			}
+		>
+			{isPending ? (
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading…
 				</div>
-			</Card>
-		</div>
+			) : !sessions || sessions.length === 0 ? (
+				<EmptyState icon={Smartphone} title="No sessions found" />
+			) : (
+				<>
+					<div className="flex flex-wrap items-center gap-2">
+						<Input
+							placeholder="Search by IP or device"
+							value={globalFilter}
+							onChange={(e) => setGlobalFilter(e.target.value)}
+							className="max-w-xs"
+						/>
+						<Select
+							value={statusFilter}
+							onValueChange={(v) =>
+								setStatusFilter(v as "all" | "active" | "expired")
+							}
+						>
+							<SelectTrigger className="w-[150px]">
+								<SelectValue placeholder="Status" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All statuses</SelectItem>
+								<SelectItem value="active">Active</SelectItem>
+								<SelectItem value="expired">Expired</SelectItem>
+							</SelectContent>
+						</Select>
+						{isOwner && (
+							<Select value={userFilter} onValueChange={setUserFilter}>
+								<SelectTrigger className="w-[200px]">
+									<SelectValue placeholder="User" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All users</SelectItem>
+									{members?.map((m) => (
+										<SelectItem key={m.user.id} value={m.user.id}>
+											{m.user.firstName} {m.user.lastName} ({m.user.email})
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						)}
+					</div>
+					<div className="overflow-x-auto">
+						<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
+							<TableHeader>
+								{table.getHeaderGroups().map((headerGroup) => (
+									<TableRow key={headerGroup.id}>
+										{headerGroup.headers.map((header) => (
+											<TableHead
+												key={header.id}
+												className={
+													(header.column.columnDef.meta as any)?.className
+												}
+											>
+												{header.isPlaceholder
+													? null
+													: flexRender(
+															header.column.columnDef.header,
+															header.getContext(),
+														)}
+											</TableHead>
+										))}
+									</TableRow>
+								))}
+							</TableHeader>
+							<TableBody>
+								{table.getRowModel().rows?.length ? (
+									table.getRowModel().rows.map((row) => (
+										<TableRow key={row.id}>
+											{row.getVisibleCells().map((cell) => (
+												<TableCell
+													key={cell.id}
+													className={
+														(cell.column.columnDef.meta as any)?.className
+													}
+												>
+													{flexRender(
+														cell.column.columnDef.cell,
+														cell.getContext(),
+													)}
+												</TableCell>
+											))}
+										</TableRow>
+									))
+								) : (
+									<TableRow>
+										<TableCell
+											colSpan={columns.length}
+											className="h-16 text-muted-foreground"
+										>
+											No sessions match your filters.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
+					</div>
+					{table.getPageCount() > 1 && (
+						<div className="flex items-center gap-4">
+							<span className="text-sm text-muted-foreground tabular-nums">
+								Page {table.getState().pagination.pageIndex + 1} of{" "}
+								{table.getPageCount()}
+							</span>
+							<div className="flex gap-2">
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() => table.previousPage()}
+									disabled={!table.getCanPreviousPage()}
+								>
+									Previous
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() => table.nextPage()}
+									disabled={!table.getCanNextPage()}
+								>
+									Next
+								</Button>
+							</div>
+						</div>
+					)}
+				</>
+			)}
+		</Section>
 	);
 };
 

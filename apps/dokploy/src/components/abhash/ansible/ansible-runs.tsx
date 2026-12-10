@@ -2,7 +2,8 @@ import { Play, Plus, ScrollText, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { PageHeader } from "~/components/shared/page-header";
+import { EmptyState, Section, SettingRow } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -43,8 +44,7 @@ const EditProject = ({ project }: { project: Project }) => {
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger asChild>
 				<Button variant="outline" size="sm">
-					<ScrollText className="size-4" />
-					{project.name}
+					Edit files
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-3xl">
@@ -74,6 +74,8 @@ const EditProject = ({ project }: { project: Project }) => {
 					/>
 					<Button
 						variant="outline"
+						size="icon"
+						aria-label="Add file"
 						onClick={() => {
 							if (!newFile) return;
 							setFiles({
@@ -198,15 +200,19 @@ const EditTemplate = ({
 							</SelectContent>
 						</Select>
 					</div>
-					<div className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0">
-						<div>
-							<p className="text-sm font-medium">Every server</p>
-							<p className="text-xs text-muted-foreground">
-								Otherwise pick them below.
-							</p>
-						</div>
-						<Switch checked={all} onCheckedChange={setAll} />
-					</div>
+					<SettingRow
+						htmlFor="ansible-all-servers"
+						label="Every server"
+						description="Otherwise pick them below."
+						className="py-1"
+						control={
+							<Switch
+								id="ansible-all-servers"
+								checked={all}
+								onCheckedChange={setAll}
+							/>
+						}
+					/>
 					{!all && (
 						<div className="flex max-h-40 flex-col gap-1 overflow-auto rounded-md p-2 bg-muted/40">
 							{servers?.map((server) => (
@@ -230,10 +236,18 @@ const EditTemplate = ({
 							))}
 						</div>
 					)}
-					<div className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0">
-						<p className="text-sm font-medium">Run with sudo (become)</p>
-						<Switch checked={become} onCheckedChange={setBecome} />
-					</div>
+					<SettingRow
+						htmlFor="ansible-become"
+						label="Run with sudo (become)"
+						className="py-1"
+						control={
+							<Switch
+								id="ansible-become"
+								checked={become}
+								onCheckedChange={setBecome}
+							/>
+						}
+					/>
 					<div className="flex flex-col gap-1.5">
 						<Label>Schedule (cron, optional)</Label>
 						<Input
@@ -301,90 +315,127 @@ export const AnsibleRuns = () => {
 	};
 
 	return (
-		<section className="flex flex-col gap-4">
+		<PageContainer>
 			<PageHeader
 				title="Ansible"
 				description="Playbooks run in a throwaway container, with host keys pinned."
 				actions={
-					<div className="flex flex-wrap gap-2">
-						{projects?.map((project) => (
-							<EditProject key={project.id} project={project} />
-						))}
-						{projects && projects.length > 0 && (
-							<EditTemplate projects={projects} />
-						)}
-					</div>
+					projects && projects.length > 0 ? (
+						<EditTemplate projects={projects} />
+					) : undefined
 				}
 			/>
 
-			<ul className="divide-y divide-border/60">
-				{templates?.length === 0 && (
-					<li className="p-6 text-center text-sm text-muted-foreground">
-						No runs yet.
-					</li>
-				)}
-				{templates?.map((template) => (
-					<li
-						key={template.id}
-						className="flex flex-wrap items-center gap-2 px-4 py-3"
-					>
-						<div className="min-w-0 flex-1">
-							<div className="flex items-center gap-2">
-								<span className="font-medium">{template.name}</span>
-								<code className="text-xs text-muted-foreground">
-									{template.playbook}
-								</code>
-								{template.cronExpression && (
-									<Badge variant="outline">{template.cronExpression}</Badge>
-								)}
-							</div>
-							<p className="text-xs text-muted-foreground">
-								{template.targets.all
-									? "Every server"
-									: `${template.targets.serverIds.length} server(s)`}
-								{template.become ? " · sudo" : ""}
-							</p>
-						</div>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => start(template.id, true)}
-						>
-							Check
-						</Button>
-						<Button size="sm" onClick={() => start(template.id, false)}>
-							<Play className="size-4" />
-							Apply
-						</Button>
-						{projects && (
-							<EditTemplate projects={projects} template={template} />
-						)}
-						<DialogAction
-							title={`Delete ${template.name}?`}
-							description="The playbook itself stays in its project."
-							type="destructive"
-							onClick={async () => {
-								await remove
-									.mutateAsync({ id: template.id })
-									.then(async () => {
-										toast.success("Deleted");
-										await utils.ansible.invalidate();
-									})
-									.catch(fail);
-							}}
-						>
-							<Button
-								variant="ghost"
-								size="icon"
-								className="text-destructive hover:text-destructive"
-								aria-label={`Delete ${template.name}`}
+			<Section
+				title="Runs"
+				description="Check reports what a run would change; apply makes the change."
+			>
+				{templates?.length === 0 ? (
+					<EmptyState
+						icon={Play}
+						title="No runs yet"
+						description="A run pairs a playbook with the servers it targets, optionally on a schedule."
+					/>
+				) : (
+					<ul className="divide-y divide-border/70 border-y border-border/70">
+						{templates?.map((template) => (
+							<li
+								key={template.id}
+								className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_auto]"
 							>
-								<Trash2 className="size-4" />
-							</Button>
-						</DialogAction>
-					</li>
-				))}
-			</ul>
-		</section>
+								<div className="min-w-0">
+									<div className="flex items-center gap-2">
+										<span className="truncate font-medium">
+											{template.name}
+										</span>
+										<code className="truncate font-mono text-xs text-muted-foreground">
+											{template.playbook}
+										</code>
+										{template.cronExpression && (
+											<Badge variant="outline" className="font-mono">
+												{template.cronExpression}
+											</Badge>
+										)}
+									</div>
+									<p className="text-[13px] text-muted-foreground">
+										{template.targets.all
+											? "Every server"
+											: `${template.targets.serverIds.length} server(s)`}
+										{template.become ? " · sudo" : ""}
+									</p>
+								</div>
+								<div className="flex flex-wrap items-center gap-2 md:justify-end">
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => start(template.id, true)}
+									>
+										Check
+									</Button>
+									<Button size="sm" onClick={() => start(template.id, false)}>
+										<Play className="size-4" />
+										Apply
+									</Button>
+									{projects && (
+										<EditTemplate projects={projects} template={template} />
+									)}
+									<DialogAction
+										title={`Delete ${template.name}?`}
+										description="The playbook itself stays in its project."
+										type="destructive"
+										onClick={async () => {
+											await remove
+												.mutateAsync({ id: template.id })
+												.then(async () => {
+													toast.success("Deleted");
+													await utils.ansible.invalidate();
+												})
+												.catch(fail);
+										}}
+									>
+										<Button
+											variant="danger"
+											size="icon-sm"
+											aria-label={`Delete ${template.name}`}
+										>
+											<Trash2 className="size-4" />
+										</Button>
+									</DialogAction>
+								</div>
+							</li>
+						))}
+					</ul>
+				)}
+			</Section>
+
+			{projects && projects.length > 0 && (
+				<Section
+					title="Projects"
+					description="Playbooks and the files they use."
+				>
+					<ul className="divide-y divide-border/70 border-y border-border/70">
+						{projects.map((project) => (
+							<li
+								key={project.id}
+								className="flex min-h-12 items-center gap-3 py-2.5"
+							>
+								<ScrollText
+									className="size-4 shrink-0 text-muted-foreground"
+									aria-hidden
+								/>
+								<div className="min-w-0 flex-1">
+									<p className="truncate font-medium">{project.name}</p>
+									<p className="truncate text-[13px] text-muted-foreground">
+										{project.description ||
+											`${Object.keys(project.files).length} files`}
+									</p>
+								</div>
+								<EditProject project={project} />
+							</li>
+						))}
+					</ul>
+				</Section>
+			)}
+		</PageContainer>
 	);
 };

@@ -212,16 +212,17 @@ export const HandleRegistry = ({ registryId }: Props) => {
 			<DialogTrigger asChild>
 				{registryId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10 "
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
-					<Button className="cursor-pointer space-x-3">
+					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Add Registry
+						Add registry
 					</Button>
 				)}
 			</DialogTrigger>
@@ -254,9 +255,9 @@ export const HandleRegistry = ({ registryId }: Props) => {
 								name="registryName"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Registry Name</FormLabel>
+										<FormLabel>Registry name</FormLabel>
 										<FormControl>
-											<Input placeholder="Registry Name" {...field} />
+											<Input placeholder="Registry name" {...field} />
 										</FormControl>
 
 										<FormMessage />
@@ -321,9 +322,9 @@ export const HandleRegistry = ({ registryId }: Props) => {
 								name="imagePrefix"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Image Prefix</FormLabel>
+										<FormLabel>Image prefix</FormLabel>
 										<FormControl>
-											<Input {...field} placeholder="Image Prefix" />
+											<Input {...field} placeholder="Image prefix" />
 										</FormControl>
 
 										<FormMessage />
@@ -409,7 +410,7 @@ export const HandleRegistry = ({ registryId }: Props) => {
 												<SelectContent>
 													{deployServers && deployServers.length > 0 && (
 														<SelectGroup>
-															<SelectLabel>Deploy Servers</SelectLabel>
+															<SelectLabel>Deploy servers</SelectLabel>
 															{deployServers.map((server) => (
 																<SelectItem
 																	key={server.serverId}
@@ -422,7 +423,7 @@ export const HandleRegistry = ({ registryId }: Props) => {
 													)}
 													{buildServers && buildServers.length > 0 && (
 														<SelectGroup>
-															<SelectLabel>Build Servers</SelectLabel>
+															<SelectLabel>Build servers</SelectLabel>
 															{buildServers.map((server) => (
 																<SelectItem
 																	key={server.serverId}
@@ -523,7 +524,7 @@ export const HandleRegistry = ({ registryId }: Props) => {
 											});
 									}}
 								>
-									Test Registry
+									Test registry
 								</Button>
 								<Button isLoading={form.formState.isSubmitting} type="submit">
 									{registryId ? "Update" : "Create"}

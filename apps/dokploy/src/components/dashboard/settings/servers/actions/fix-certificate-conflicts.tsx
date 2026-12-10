@@ -101,7 +101,7 @@ export const FixCertificateConflicts = ({
 				onSelect={(e) => e.preventDefault()}
 				className="cursor-pointer"
 			>
-				<span>Fix Certificate Conflicts</span>
+				<span>Fix certificate conflicts</span>
 			</DropdownMenuItem>
 		</DialogAction>
 	);

@@ -15,9 +15,5 @@ export const Route = createFileRoute("/dashboard/settings/ai")({
 });
 
 function Page() {
-	return (
-		<div className="flex flex-col gap-4 w-full">
-			<AiForm />
-		</div>
-	);
+	return <AiForm />;
 }

@@ -14,9 +14,5 @@ export const Route = createFileRoute("/dashboard/settings/log-drains")({
 });
 
 function Page() {
-	return (
-		<div className="flex flex-col gap-4 w-full">
-			<ShowLogDrains />
-		</div>
-	);
+	return <ShowLogDrains />;
 }

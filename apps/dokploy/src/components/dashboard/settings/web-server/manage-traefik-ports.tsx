@@ -126,8 +126,8 @@ export const ManageTraefikPorts = ({ children, serverId }: Props) => {
 			<Dialog open={open} onOpenChange={setOpen}>
 				<DialogContent className="sm:max-w-3xl">
 					<DialogHeader>
-						<DialogTitle className="flex items-center gap-2 text-xl">
-							Additional Port Mappings
+						<DialogTitle className="flex items-center gap-2">
+							Additional port mappings
 						</DialogTitle>
 						<DialogDescription className="text-base w-full">
 							<div className="flex items-center justify-between">
@@ -144,7 +144,7 @@ export const ManageTraefikPorts = ({ children, serverId }: Props) => {
 									className="gap-2"
 								>
 									<Plus className="h-4 w-4" />
-									Add Mapping
+									Add mapping
 								</Button>
 							</div>
 						</DialogDescription>
@@ -175,7 +175,7 @@ export const ManageTraefikPorts = ({ children, serverId }: Props) => {
 															render={({ field }) => (
 																<FormItem>
 																	<FormLabel className="text-sm font-medium text-muted-foreground">
-																		Target Port
+																		Target port
 																	</FormLabel>
 																	<FormControl>
 																		<Input
@@ -204,7 +204,7 @@ export const ManageTraefikPorts = ({ children, serverId }: Props) => {
 															render={({ field }) => (
 																<FormItem>
 																	<FormLabel className="text-sm font-medium text-muted-foreground">
-																		Published Port
+																		Published port
 																	</FormLabel>
 																	<FormControl>
 																		<Input

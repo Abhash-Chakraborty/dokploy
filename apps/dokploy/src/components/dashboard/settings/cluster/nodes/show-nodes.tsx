@@ -2,8 +2,7 @@ import { Loader2, LockIcon, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -16,7 +15,6 @@ import {
 import {
 	Table,
 	TableBody,
-	TableCaption,
 	TableCell,
 	TableHead,
 	TableHeader,
@@ -41,35 +39,36 @@ export const ShowNodes = ({ serverId }: Props) => {
 
 	const haveAtLeastOneRegistry = !!(registry && registry?.length > 0);
 	return (
-		<PageContainer>
-			<PageHeader
-				title="Cluster"
-				description="Add nodes to your cluster."
+		<div className="flex w-full flex-col gap-4">
+			<SectionHeader
+				title="Nodes"
+				description="The managers and workers in this Swarm cluster."
 				actions={
 					haveAtLeastOneRegistry && permissions?.server.create ? (
 						<AddNode serverId={serverId} />
 					) : undefined
 				}
 			/>
-			<div className="space-y-2 min-h-[35vh]">
+			<div>
 				{isPending ? (
-					<div className="flex items-center justify-center w-full h-[40vh]">
-						<Loader2 className="size-8 animate-spin text-muted-foreground" />
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading…
 					</div>
 				) : haveAtLeastOneRegistry ? (
-					<div className="grid md:grid-cols-1 gap-4">
-						<Table>
-							<TableCaption>A list of your managers / workers.</TableCaption>
+					<div>
+						<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
 							<TableHeader>
 								<TableRow>
-									<TableHead className="text-left">Hostname</TableHead>
-									<TableHead className="text-right">Status</TableHead>
-									<TableHead className="text-right">Role</TableHead>
-									<TableHead className="text-right">Availability</TableHead>
-									<TableHead className="text-right">Engine Version</TableHead>
-									<TableHead className="text-right">Created</TableHead>
-
-									<TableHead className="text-right">Actions</TableHead>
+									<TableHead>Hostname</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Role</TableHead>
+									<TableHead>Availability</TableHead>
+									<TableHead>Engine version</TableHead>
+									<TableHead>Created</TableHead>
+									<TableHead className="w-12">
+										<span className="sr-only">Actions</span>
+									</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -77,34 +76,28 @@ export const ShowNodes = ({ serverId }: Props) => {
 									const isManager = node.Spec.Role === "manager";
 									return (
 										<TableRow key={node.ID}>
-											<TableCell className="text-left">
+											<TableCell className="font-medium">
 												{node.Description.Hostname}
 											</TableCell>
-											<TableCell className="text-right">
-												{node.Status.State}
-											</TableCell>
-											<TableCell className="text-right">
+											<TableCell>{node.Status.State}</TableCell>
+											<TableCell>
 												<Badge variant={isManager ? "default" : "secondary"}>
 													{node?.Spec?.Role}
 												</Badge>
 											</TableCell>
-											<TableCell className="text-right">
-												{node.Spec.Availability}
-											</TableCell>
-
-											<TableCell className="text-right">
+											<TableCell>{node.Spec.Availability}</TableCell>
+											<TableCell className="font-mono text-[13px]">
 												{node?.Description.Engine.EngineVersion}
 											</TableCell>
-
-											<TableCell className="text-right">
+											<TableCell>
 												<DateTooltip date={node.CreatedAt} className="text-sm">
 													Created{" "}
 												</DateTooltip>
 											</TableCell>
-											<TableCell className="text-right flex justify-end">
+											<TableCell className="text-right">
 												<DropdownMenu>
 													<DropdownMenuTrigger asChild>
-														<Button variant="ghost" className="h-8 w-8 p-0">
+														<Button variant="ghost" size="icon">
 															<span className="sr-only">Open menu</span>
 															<MoreHorizontal className="h-4 w-4" />
 														</Button>
@@ -115,7 +108,7 @@ export const ShowNodes = ({ serverId }: Props) => {
 														{!node?.ManagerStatus?.Leader &&
 															permissions?.server.delete && (
 																<DialogAction
-																	title="Delete Node"
+																	title="Delete node"
 																	description="Are you sure you want to delete this node from the cluster?"
 																	type="destructive"
 																	onClick={async () => {
@@ -125,9 +118,7 @@ export const ShowNodes = ({ serverId }: Props) => {
 																		})
 																			.then(() => {
 																				refetch();
-																				toast.success(
-																					"Node deleted successfully",
-																				);
+																				toast.success("Node deleted");
 																			})
 																			.catch(() => {
 																				toast.error("Error deleting node");
@@ -151,27 +142,13 @@ export const ShowNodes = ({ serverId }: Props) => {
 						</Table>
 					</div>
 				) : (
-					<div className="flex flex-col items-center gap-3">
-						<LockIcon className="size-8 text-muted-foreground" />
-						<div className="flex flex-row gap-2">
-							<span className="text-base text-muted-foreground ">
-								To add nodes to your cluster, you need to configure at least one
-								registry.
-							</span>
-							<InfoTooltip
-								content={<>Nodes need a registry to pull images from.</>}
-							/>
-						</div>
-
-						<ul className="list-disc list-inside text-sm text-muted-foreground p-4 rounded-lg flex flex-col gap-1.5 mt-2.5 bg-muted/40">
-							<li>
-								<strong>Docker Registry:</strong> Use custom registries like
-								Docker Hub, DigitalOcean Registry, etc.
-							</li>
-						</ul>
-					</div>
+					<EmptyState
+						icon={LockIcon}
+						title="Add a registry first"
+						description="Nodes pull images from a Docker registry, such as Docker Hub or DigitalOcean's. Add one under Docker registries, then add nodes here."
+					/>
 				)}
 			</div>
-		</PageContainer>
+		</div>
 	);
 };

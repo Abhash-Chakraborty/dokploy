@@ -13,13 +13,5 @@ export const Route = createFileRoute("/dashboard/settings/agents")({
 		await context.trpc.agents.list.prefetch();
 	},
 	head: ({ matches }) => pageTitle(matches, "Agents"),
-	component: Page,
+	component: AgentsSettings,
 });
-
-function Page() {
-	return (
-		<div className="flex w-full flex-col gap-4">
-			<AgentsSettings />
-		</div>
-	);
-}

@@ -61,15 +61,15 @@ export const AddGithubProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button variant="secondary" className="flex items-center space-x-1">
-					<GithubIcon className="text-current fill-current" />
-					<span>Github</span>
+				<Button variant="outline">
+					<GithubIcon className="fill-current text-current" />
+					<span>GitHub</span>
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl ">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						Github Provider <GithubIcon className="size-5" />
+						GitHub provider <GithubIcon className="size-5" />
 					</DialogTitle>
 				</DialogHeader>
 
@@ -161,7 +161,7 @@ export const AddGithubProvider = () => {
 										type="submit"
 										className="self-end"
 									>
-										Create GitHub App
+										Create GitHub app
 									</Button>
 								</div>
 							</form>

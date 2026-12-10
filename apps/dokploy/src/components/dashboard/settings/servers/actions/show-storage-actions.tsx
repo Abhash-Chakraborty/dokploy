@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -68,11 +69,12 @@ export const ShowStorageActions = ({ serverId }: Props) => {
 					}
 					variant="outline"
 				>
-					Space
+					Clean up
+					<ChevronDown className="size-3.5 text-muted-foreground" />
 				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent className="w-64" align="start">
-				<DropdownMenuLabel>Actions</DropdownMenuLabel>
+			<DropdownMenuContent className="w-64" align="end">
+				<DropdownMenuLabel>Disk space</DropdownMenuLabel>
 				<DropdownMenuSeparator />
 				<ReclaimSpaceDialog serverId={serverId}>
 					<DropdownMenuItem
@@ -151,7 +153,7 @@ export const ShowStorageActions = ({ serverId }: Props) => {
 								});
 						}}
 					>
-						<span>Clean Patch Caches</span>
+						<span>Clean patch caches</span>
 					</DropdownMenuItem>
 
 					<DropdownMenuItem
@@ -168,7 +170,7 @@ export const ShowStorageActions = ({ serverId }: Props) => {
 								});
 						}}
 					>
-						<span>Clean Docker Builder & System</span>
+						<span>Clean Docker builder and system</span>
 					</DropdownMenuItem>
 					{!serverId && (
 						<DropdownMenuItem
@@ -183,7 +185,7 @@ export const ShowStorageActions = ({ serverId }: Props) => {
 									});
 							}}
 						>
-							<span>Clean Monitoring</span>
+							<span>Clean monitoring</span>
 						</DropdownMenuItem>
 					)}
 
@@ -194,7 +196,7 @@ export const ShowStorageActions = ({ serverId }: Props) => {
 								serverId: serverId,
 							})
 								.then(async () => {
-									toast.success("Cleaning in progress... Please wait");
+									toast.success("Cleaning in progress");
 								})
 								.catch(() => {
 									toast.error("Error cleaning all");

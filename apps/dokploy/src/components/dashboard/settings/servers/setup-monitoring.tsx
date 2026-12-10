@@ -238,9 +238,7 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 	return (
 		<>
 			<CardHeader className="">
-				<CardTitle className="text-xl flex flex-row gap-2">
-					Monitoring
-				</CardTitle>
+				<CardTitle className="flex flex-row gap-2">Monitoring</CardTitle>
 				<CardDescription>
 					Monitor your servers and containers in realtime with notifications
 					when they reach their thresholds.
@@ -262,7 +260,7 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.server.refreshRate"
 								render={({ field }) => (
 									<FormItem className="flex flex-col justify-center max-sm:items-center">
-										<FormLabel>Server Refresh Rate</FormLabel>
+										<FormLabel>Server refresh rate</FormLabel>
 										<FormControl>
 											<NumberInput placeholder="10" {...field} />
 										</FormControl>
@@ -279,7 +277,7 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.containers.refreshRate"
 								render={({ field }) => (
 									<FormItem className="flex flex-col justify-center max-sm:items-center">
-										<FormLabel>Container Refresh Rate</FormLabel>
+										<FormLabel>Container refresh rate</FormLabel>
 										<FormControl>
 											<NumberInput placeholder="10" {...field} />
 										</FormControl>
@@ -296,7 +294,7 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.server.cronJob"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Cron Job</FormLabel>
+										<FormLabel>Cron job</FormLabel>
 										<FormControl>
 											<Input {...field} placeholder="0 0 * * *" />
 										</FormControl>
@@ -313,7 +311,7 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.server.retentionDays"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Server Retention Days</FormLabel>
+										<FormLabel>Server retention days</FormLabel>
 										<FormControl>
 											<NumberInput {...field} />
 										</FormControl>
@@ -345,13 +343,13 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.containers.services.include"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Include Services</FormLabel>
+										<FormLabel>Include services</FormLabel>
 										<FormControl>
 											<div className="flex flex-col gap-4">
 												<div className="flex gap-2">
 													<Popover>
 														<PopoverTrigger asChild>
-															<Button variant="outline">Add Service</Button>
+															<Button variant="outline">Add service</Button>
 														</PopoverTrigger>
 														<PopoverContent
 															className="w-[calc(100vw-4rem)] sm:w-[300px] p-0"
@@ -434,13 +432,13 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.containers.services.exclude"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Exclude Services</FormLabel>
+										<FormLabel>Exclude services</FormLabel>
 										<FormControl>
 											<div className="flex flex-col gap-4">
 												<div className="flex gap-2">
 													<Popover>
 														<PopoverTrigger asChild>
-															<Button variant="outline">Add Service</Button>
+															<Button variant="outline">Add service</Button>
 														</PopoverTrigger>
 														<PopoverContent
 															className="w-[calc(100vw-4rem)] sm:w-[300px] p-0"
@@ -560,7 +558,7 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.server.token"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Metrics Token</FormLabel>
+										<FormLabel>Metrics token</FormLabel>
 										<FormControl>
 											<div className="flex gap-2">
 												<div className="relative flex-1">
@@ -615,7 +613,7 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								name="metricsConfig.server.urlCallback"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Metrics Callback URL</FormLabel>
+										<FormLabel>Metrics callback URL</FormLabel>
 										<FormControl>
 											<Input
 												placeholder="https://your-callback-url.com"

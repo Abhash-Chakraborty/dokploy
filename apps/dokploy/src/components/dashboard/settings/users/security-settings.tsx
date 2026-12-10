@@ -1,13 +1,5 @@
-import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Label } from "~/components/ui/label";
+import { Section, SettingRow } from "~/components/shared/layout";
 import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
 
@@ -35,41 +27,23 @@ export const SecuritySettings = () => {
 	};
 
 	return (
-		<div className="w-full">
-			<Card className="h-full w-full">
-				<div>
-					<CardHeader>
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<ShieldCheck className="size-6 text-muted-foreground self-center" />
-							Security
-						</CardTitle>
-						<CardDescription>
-							Security settings for this organization.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="py-6 border-t">
-						<div className="flex items-start justify-between gap-6">
-							<div className="flex flex-col gap-1">
-								<Label htmlFor="sensitive-action-verification">
-									Require identity verification for sensitive actions
-								</Label>
-								<p className="text-sm text-muted-foreground">
-									Members must confirm their identity (password, passkey or
-									signing in again) before deleting resources or changing
-									access. Verification lasts 5 minutes. API keys are not
-									affected.
-								</p>
-							</div>
-							<Switch
-								id="sensitive-action-verification"
-								checked={!!organization?.requireSensitiveActionVerification}
-								onCheckedChange={handleToggle}
-								disabled={isPending || !organization}
-							/>
-						</div>
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+		<Section
+			title="Security"
+			description="Security settings for this organization."
+		>
+			<SettingRow
+				htmlFor="sensitive-action-verification"
+				label="Require identity verification for sensitive actions"
+				description="Members must confirm their identity (password, passkey or signing in again) before deleting resources or changing access. Verification lasts 5 minutes. API keys are not affected."
+				control={
+					<Switch
+						id="sensitive-action-verification"
+						checked={!!organization?.requireSensitiveActionVerification}
+						onCheckedChange={handleToggle}
+						disabled={isPending || !organization}
+					/>
+				}
+			/>
+		</Section>
 	);
 };

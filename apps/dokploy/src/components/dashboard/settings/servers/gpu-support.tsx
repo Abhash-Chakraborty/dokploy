@@ -88,8 +88,8 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 							<div className="flex flex-col gap-1">
 								<div className="flex items-center gap-2">
 									<Cpu className="size-5" />
-									<CardTitle className="flex items-center gap-2 text-xl">
-										GPU Configuration
+									<CardTitle className="flex items-center gap-2">
+										GPU configuration
 										<InfoTooltip
 											content={
 												<div>
@@ -114,7 +114,7 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 							</div>
 							<div className="flex items-center gap-2">
 								<DialogAction
-									title="Enable GPU Support?"
+									title="Enable GPU support?"
 									description="This will enable GPU support for Docker Swarm on this server. Make sure you have the required hardware and drivers installed."
 									onClick={handleEnableGPU}
 								>
@@ -152,7 +152,9 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 							<div className="grid gap-4">
 								{/* Prerequisites Section */}
 								<div className="rounded-lg p-4 bg-muted/40">
-									<h3 className="text-lg font-semibold mb-1">Prerequisites</h3>
+									<h3 className="mb-1 text-base font-semibold">
+										Prerequisites
+									</h3>
 									<p className="text-sm text-muted-foreground mb-4">
 										Shows all software checks and available hardware
 									</p>
@@ -204,8 +206,8 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 
 								{/* Configuration Status */}
 								<div className="rounded-lg p-4 bg-muted/40">
-									<h3 className="text-lg font-semibold mb-1">
-										Docker Swarm GPU Status
+									<h3 className="mb-1 text-base font-semibold">
+										Docker Swarm GPU status
 									</h3>
 									<p className="text-sm text-muted-foreground mb-4">
 										Shows the configuration state that changes with the Enable
@@ -213,7 +215,7 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 									</p>
 									<div className="grid gap-2.5">
 										<StatusRow
-											label="Runtime Configuration"
+											label="Runtime configuration"
 											isEnabled={gpuStatus?.runtimeConfigured}
 											description={
 												gpuStatus?.runtimeConfigured
@@ -222,7 +224,7 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 											}
 										/>
 										<StatusRow
-											label="Swarm GPU Support"
+											label="Swarm GPU support"
 											isEnabled={gpuStatus?.swarmEnabled}
 											description={
 												gpuStatus?.swarmEnabled

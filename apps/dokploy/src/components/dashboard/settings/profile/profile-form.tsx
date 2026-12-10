@@ -9,6 +9,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
+import { FormActions, FormGrid } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Avatar, AvatarFallback } from "~/components/ui/avatar";
 import { Button } from "~/components/ui/button";
@@ -156,33 +157,33 @@ export const ProfileForm = () => {
 	return (
 		<PageContainer>
 			<PageHeader
-				title="Account"
-				description="Change the details of your profile here."
+				title="Profile"
+				description="Your name, email, password and avatar."
 				actions={
 					!data?.user.twoFactorEnabled ? <Enable2FA /> : <Configure2FA />
 				}
 			/>
-			<div className="space-y-2">
+			<div className="flex flex-col gap-4">
 				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
 				{isPending ? (
-					<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[35vh]">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
+					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+						<Loader2 className="size-4 animate-spin" />
+						Loading…
 					</div>
 				) : (
 					<>
 						<Form {...form}>
 							<form
 								onSubmit={form.handleSubmit(onSubmit)}
-								className="grid gap-4"
+								className="flex flex-col gap-4"
 							>
-								<div className="space-y-4">
+								<FormGrid>
 									<FormField
 										control={form.control}
 										name="firstName"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>First Name</FormLabel>
+												<FormLabel>First name</FormLabel>
 												<FormControl>
 													<Input placeholder="John" {...field} />
 												</FormControl>
@@ -195,7 +196,7 @@ export const ProfileForm = () => {
 										name="lastName"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>Last Name</FormLabel>
+												<FormLabel>Last name</FormLabel>
 												<FormControl>
 													<Input placeholder="Doe" {...field} />
 												</FormControl>
@@ -207,7 +208,7 @@ export const ProfileForm = () => {
 										control={form.control}
 										name="email"
 										render={({ field }) => (
-											<FormItem>
+											<FormItem className="lg:col-span-2 lg:max-w-[472px]">
 												<FormLabel>Email</FormLabel>
 												<FormControl>
 													<Input placeholder="Email" {...field} />
@@ -221,11 +222,11 @@ export const ProfileForm = () => {
 										name="currentPassword"
 										render={({ field }) => (
 											<FormItem>
-												<FormLabel>Current Password</FormLabel>
+												<FormLabel>Current password</FormLabel>
 												<FormControl>
 													<Input
 														type="password"
-														placeholder="Current Password"
+														placeholder="Current password"
 														{...field}
 														value={field.value || ""}
 													/>
@@ -257,7 +258,7 @@ export const ProfileForm = () => {
 										control={form.control}
 										name="image"
 										render={({ field }) => (
-											<FormItem>
+											<FormItem className="lg:col-span-2">
 												<FormLabel>Avatar</FormLabel>
 												<FormControl>
 													<RadioGroup
@@ -266,7 +267,7 @@ export const ProfileForm = () => {
 														}}
 														defaultValue={getAvatarType(field.value)}
 														value={getAvatarType(field.value)}
-														className="flex flex-row flex-wrap gap-2 max-xl:justify-center"
+														className="flex flex-row flex-wrap gap-2"
 													>
 														<FormItem key="no-avatar">
 															<FormLabel className="[&:has([data-state=checked])>.default-avatar]:border-primary [&:has([data-state=checked])>.default-avatar]:border-1 [&:has([data-state=checked])>.default-avatar]:p-px cursor-pointer">
@@ -415,15 +416,12 @@ export const ProfileForm = () => {
 											control={form.control}
 											name="allowImpersonation"
 											render={({ field }) => (
-												<FormItem className="flex flex-row items-center justify-between mt-4 py-3 border-b border-border/60 last:border-b-0">
-													<div className="space-y-0.5">
-														<FormLabel>Allow Impersonation</FormLabel>
+												<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-1 lg:col-span-2">
+													<div className="flex min-w-0 flex-col gap-0.5">
+														<FormLabel>Allow impersonation</FormLabel>
 														<FormDescription>
-															Enable this option to allow Dokploy Cloud
-															administrators to temporarily access your account
-															for troubleshooting and support purposes. This
-															helps them quickly identify and resolve any issues
-															you may encounter.
+															Let Dokploy Cloud support sign in as you for a
+															short time to troubleshoot a problem.
 														</FormDescription>
 													</div>
 													<FormControl>
@@ -436,13 +434,13 @@ export const ProfileForm = () => {
 											)}
 										/>
 									)}
-								</div>
+								</FormGrid>
 
-								<div className="flex items-center justify-end gap-2">
+								<FormActions className="pt-0">
 									<Button type="submit" isLoading={isUpdating}>
 										Save
 									</Button>
-								</div>
+								</FormActions>
 							</form>
 						</Form>
 					</>

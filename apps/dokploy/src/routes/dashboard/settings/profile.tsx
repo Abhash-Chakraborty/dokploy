@@ -4,6 +4,7 @@ import { LinkingAccount } from "~/components/dashboard/settings/linking-account/
 import { TransferOwnership } from "~/components/dashboard/settings/ownership/transfer-ownership";
 import { DeleteAccount } from "~/components/dashboard/settings/profile/delete-account";
 import { ProfileForm } from "~/components/dashboard/settings/profile/profile-form";
+import { PageContainer } from "~/components/shared/page-header";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -24,14 +25,12 @@ function Page() {
 	const { data: user } = api.user.get.useQuery();
 
 	return (
-		<div className="w-full">
-			<div className="flex h-full flex-col gap-4">
-				<ProfileForm />
-				{isCloud && <LinkingAccount />}
-				{user?.isInstanceOwner && <TransferOwnership />}
-				{permissions?.api.read && <ShowApiKeys />}
-				<DeleteAccount />
-			</div>
-		</div>
+		<PageContainer className="gap-8">
+			<ProfileForm />
+			{isCloud && <LinkingAccount />}
+			{user?.isInstanceOwner && <TransferOwnership />}
+			{permissions?.api.read && <ShowApiKeys />}
+			<DeleteAccount />
+		</PageContainer>
 	);
 }

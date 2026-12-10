@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ShowServers } from "~/components/dashboard/settings/logs-and-metrics/show-servers";
 import { ShowTelemetryProviders } from "~/components/dashboard/settings/logs-and-metrics/show-telemetry-providers";
+import { PageContainer } from "~/components/shared/page-header";
 import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/settings/logs-and-metrics")({
@@ -19,9 +20,9 @@ export const Route = createFileRoute("/dashboard/settings/logs-and-metrics")({
 
 function Page() {
 	return (
-		<div className="flex flex-col gap-4 w-full">
+		<PageContainer>
 			<ShowTelemetryProviders />
 			<ShowServers />
-		</div>
+		</PageContainer>
 	);
 }

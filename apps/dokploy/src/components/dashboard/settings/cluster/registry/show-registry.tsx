@@ -1,6 +1,7 @@
 import { Loader2, Package, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
@@ -15,47 +16,46 @@ export const ShowRegistry = () => {
 	return (
 		<PageContainer>
 			<PageHeader
-				title="Docker Registry"
-				description="Manage your Docker Registry configurations."
+				title="Docker registries"
+				description="Registries Dokploy pulls private images from and pushes builds to."
 				actions={permissions?.registry.create ? <HandleRegistry /> : undefined}
 			/>
 
 			{isPending ? (
-				<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-					<span>Loading...</span>
-					<Loader2 className="animate-spin size-4" />
+				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+					<Loader2 className="size-4 animate-spin" />
+					Loading…
 				</div>
 			) : data?.length === 0 ? (
-				<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center py-10">
-					<Package className="size-8 self-center text-muted-foreground" />
-					<span className="text-base text-muted-foreground text-center">
-						You don't have any registry configurations
-					</span>
-					{permissions?.registry.create && <HandleRegistry />}
-				</div>
+				<EmptyState
+					icon={Package}
+					title="No registries yet"
+					description="Add a registry to pull private images and push the images Dokploy builds."
+					action={permissions?.registry.create ? <HandleRegistry /> : undefined}
+				/>
 			) : (
-				<div className="flex flex-col gap-2">
-					{data?.map((registry, index) => (
+				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+					{data?.map((registry) => (
 						<div
 							key={registry.registryId}
-							className="flex items-center justify-between py-3 border-b border-border/60 last:border-b-0"
+							className="flex min-h-14 items-center justify-between gap-4 py-2"
 						>
-							<div className="flex gap-2 flex-col">
-								<span className="text-sm font-medium">
-									{index + 1}. {registry.registryName}
+							<div className="flex min-w-0 flex-col gap-0.5">
+								<span className="truncate text-sm font-medium">
+									{registry.registryName}
 								</span>
 								{registry.registryUrl && (
-									<span className="text-xs text-muted-foreground">
+									<span className="truncate font-mono text-[13px] text-muted-foreground">
 										{registry.registryUrl}
 									</span>
 								)}
 							</div>
 
-							<div className="flex flex-row gap-1">
+							<div className="flex shrink-0 items-center gap-1">
 								<HandleRegistry registryId={registry.registryId} />
 								{permissions?.registry.delete && (
 									<DialogAction
-										title="Delete Registry"
+										title="Delete registry"
 										description="Are you sure you want to delete this registry configuration?"
 										type="destructive"
 										onClick={async () => {
@@ -72,12 +72,13 @@ export const ShowRegistry = () => {
 										}}
 									>
 										<Button
+											aria-label="Delete"
 											variant="ghost"
 											size="icon"
-											className="group hover:bg-red-500/10"
+											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 											isLoading={isRemoving}
 										>
-											<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+											<Trash2 className="size-4" />
 										</Button>
 									</DialogAction>
 								)}

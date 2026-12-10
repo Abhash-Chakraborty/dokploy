@@ -884,16 +884,17 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 			<DialogTrigger className="" asChild>
 				{notificationId ? (
 					<Button
+						aria-label="Edit"
 						variant="ghost"
 						size="icon"
-						className="group hover:bg-blue-500/10 "
+						className="text-muted-foreground hover:text-foreground"
 					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						<PenBoxIcon className="size-3.5" />
 					</Button>
 				) : (
-					<Button className="cursor-pointer space-x-3">
+					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Add Notification
+						Add notification
 					</Button>
 				)}
 			</DialogTrigger>
@@ -968,7 +969,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 						/>
 
 						<div className="flex flex-col gap-4">
-							<FormLabel className="text-lg font-semibold leading-none tracking-tight">
+							<FormLabel className="text-base font-semibold leading-none tracking-tight">
 								Fill the next fields.
 							</FormLabel>
 							<div className="flex flex-col gap-2">
@@ -1031,7 +1032,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="botToken"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>Bot Token</FormLabel>
+													<FormLabel>Bot token</FormLabel>
 													<FormControl>
 														<Input
 															placeholder="6660491268:AAFMGmajZOVewpMNZCgJr5H7cpXpoZPgvXw"
@@ -1063,7 +1064,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="messageThreadId"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>Message Thread ID</FormLabel>
+													<FormLabel>Message thread ID</FormLabel>
 													<FormControl>
 														<Input placeholder="11" {...field} />
 													</FormControl>
@@ -1131,7 +1132,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 												name="smtpServer"
 												render={({ field }) => (
 													<FormItem className="w-full">
-														<FormLabel>SMTP Server</FormLabel>
+														<FormLabel>SMTP server</FormLabel>
 														<FormControl>
 															<Input placeholder="smtp.gmail.com" {...field} />
 														</FormControl>
@@ -1145,7 +1146,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 												name="smtpPort"
 												render={({ field }) => (
 													<FormItem className="w-full">
-														<FormLabel>SMTP Port</FormLabel>
+														<FormLabel>SMTP port</FormLabel>
 														<FormControl>
 															<Input
 																placeholder="587"
@@ -1213,7 +1214,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="fromAddress"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>From Address</FormLabel>
+													<FormLabel>From address</FormLabel>
 													<FormControl>
 														<Input placeholder="from@example.com" {...field} />
 													</FormControl>
@@ -1222,7 +1223,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											)}
 										/>
 										<div className="flex flex-col gap-2 pt-2">
-											<FormLabel>To Addresses</FormLabel>
+											<FormLabel>To addresses</FormLabel>
 
 											{fields.map((field, index) => (
 												<div
@@ -1284,7 +1285,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="apiKey"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>API Key</FormLabel>
+													<FormLabel>API key</FormLabel>
 													<FormControl>
 														<Input
 															type="password"
@@ -1302,7 +1303,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="fromAddress"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>From Address</FormLabel>
+													<FormLabel>From address</FormLabel>
 													<FormControl>
 														<Input placeholder="from@example.com" {...field} />
 													</FormControl>
@@ -1312,7 +1313,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 										/>
 
 										<div className="flex flex-col gap-2 pt-2">
-											<FormLabel>To Addresses</FormLabel>
+											<FormLabel>To addresses</FormLabel>
 
 											{fields.map((field, index) => (
 												<div
@@ -1390,7 +1391,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="appToken"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>App Token</FormLabel>
+													<FormLabel>App token</FormLabel>
 													<FormControl>
 														<Input
 															placeholder="AzxcvbnmKjhgfdsa..."
@@ -1488,7 +1489,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="accessToken"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>Access Token</FormLabel>
+													<FormLabel>Access token</FormLabel>
 													<FormControl>
 														<Input
 															placeholder="AzxcvbnmKjhgfdsa..."
@@ -1656,7 +1657,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 															variant="ghost"
 															size="sm"
 															onClick={() => removeHeader(index)}
-															className="text-red-500 hover:text-red-700 hover:bg-red-50"
+															className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 														>
 															<Trash2 className="h-4 w-4" />
 														</Button>
@@ -1731,7 +1732,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="userKey"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>User Key</FormLabel>
+													<FormLabel>User key</FormLabel>
 													<FormControl>
 														<Input placeholder="ub3de9kl2q..." {...field} />
 													</FormControl>
@@ -1744,7 +1745,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 											name="apiToken"
 											render={({ field }) => (
 												<FormItem>
-													<FormLabel>API Token</FormLabel>
+													<FormLabel>API token</FormLabel>
 													<FormControl>
 														<Input placeholder="a3d9k2q7m4..." {...field} />
 													</FormControl>
@@ -1868,7 +1869,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 							</div>
 						</div>
 						<div className="flex flex-col gap-4">
-							<FormLabel className="text-lg font-semibold leading-none tracking-tight">
+							<FormLabel className="text-base font-semibold leading-none tracking-tight">
 								Select the actions.
 							</FormLabel>
 
@@ -1879,7 +1880,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="">
-												<FormLabel>App Deploy</FormLabel>
+												<FormLabel>App deploy</FormLabel>
 												<FormDescription>
 													Trigger the action when an app is deployed.
 												</FormDescription>
@@ -1899,7 +1900,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>App Build Error</FormLabel>
+												<FormLabel>App build error</FormLabel>
 												<FormDescription>
 													Trigger the action when the build fails.
 												</FormDescription>
@@ -1920,7 +1921,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Database Backup</FormLabel>
+												<FormLabel>Database backup</FormLabel>
 												<FormDescription>
 													Trigger the action when a database backup is created.
 												</FormDescription>
@@ -1941,7 +1942,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Dokploy Backup</FormLabel>
+												<FormLabel>Dokploy backup</FormLabel>
 												<FormDescription>
 													Trigger the action when a Dokploy backup is created.
 												</FormDescription>
@@ -1962,7 +1963,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Volume Backup</FormLabel>
+												<FormLabel>Volume backup</FormLabel>
 												<FormDescription>
 													Trigger the action when a volume backup is created.
 												</FormDescription>
@@ -1983,7 +1984,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Docker Cleanup</FormLabel>
+												<FormLabel>Docker cleanup</FormLabel>
 												<FormDescription>
 													Trigger the action when Docker cleanup is performed.
 												</FormDescription>
@@ -2005,7 +2006,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 										render={({ field }) => (
 											<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 												<div className="space-y-0.5">
-													<FormLabel>Dokploy Restart</FormLabel>
+													<FormLabel>Dokploy restart</FormLabel>
 													<FormDescription>
 														Trigger the action when Dokploy is restarted.
 													</FormDescription>
@@ -2028,7 +2029,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 										render={({ field }) => (
 											<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 												<div className="space-y-0.5">
-													<FormLabel>Server Threshold</FormLabel>
+													<FormLabel>Server threshold</FormLabel>
 													<FormDescription>
 														Trigger the action when the server threshold is
 														reached.
@@ -2051,7 +2052,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>Container Crash Loop</FormLabel>
+												<FormLabel>Container crash loop</FormLabel>
 												<FormDescription>
 													Trigger the action when a container keeps restarting
 													or a service keeps failing to start, on any server.
@@ -2073,7 +2074,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
-												<FormLabel>New Login</FormLabel>
+												<FormLabel>New login</FormLabel>
 												<FormDescription>
 													Get alerted whenever someone signs in to your account
 													(includes IP and device).
@@ -2216,7 +2217,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 								}
 							}}
 						>
-							Test Notification
+							Test notification
 						</Button>
 						<Button
 							isLoading={form.formState.isSubmitting}

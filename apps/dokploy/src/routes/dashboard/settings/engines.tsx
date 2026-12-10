@@ -13,13 +13,5 @@ export const Route = createFileRoute("/dashboard/settings/engines")({
 		await context.trpc.engines.catalog.prefetch();
 	},
 	head: ({ matches }) => pageTitle(matches, "Databases and services"),
-	component: Page,
+	component: EnginesPage,
 });
-
-function Page() {
-	return (
-		<div className="flex w-full flex-col gap-4">
-			<EnginesPage />
-		</div>
-	);
-}
