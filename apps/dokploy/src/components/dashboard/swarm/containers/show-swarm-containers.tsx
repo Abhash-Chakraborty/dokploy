@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Info, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { StatStripSkeleton } from "~/components/dashboard/analytics/observe-ui";
 import { SectionHeader } from "~/components/shared/layout";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -199,7 +198,6 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 	if (isLoading) {
 		return (
 			<div className="flex flex-col gap-4">
-				<StatStripSkeleton count={3} />
 				<ListSkeleton rowHeight={53} columns={5} />
 			</div>
 		);

@@ -169,14 +169,14 @@ export const HandleProject = ({ projectId }: Props) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Create project
+						New project
 					</Button>
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:m:max-w-lg ">
 				<DialogHeader>
 					<DialogTitle>
-						{projectId ? "Edit project" : "Create project"}
+						{projectId ? "Edit project" : "New project"}
 					</DialogTitle>
 					<DialogDescription>
 						A project groups the services, databases and environments that

@@ -15,16 +15,16 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import {
-	Stat,
-	StatStrip,
-	StatStripSkeleton,
-} from "~/components/dashboard/analytics/observe-ui";
 import { DB_ENGINE_ICONS } from "~/components/icons/data-tools-icons";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState } from "~/components/shared/layout";
-import { StatusPill, useLiveServices } from "~/components/shared/live-status";
+import {
+	SERVICE_STATUS,
+	StatusPill,
+	serviceStatus,
+	useLiveServices,
+} from "~/components/shared/live-status";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
@@ -65,16 +65,6 @@ const TYPE_LABELS = {
 	compose: "Compose",
 	libsql: "Libsql",
 } satisfies Record<OverviewServiceType, string>;
-
-const STATUS_OPTIONS = ["running", "idle", "done", "error"];
-
-// "done" is the steady live state (green); "running" only holds mid-deploy (yellow) — relabeled to match what users expect.
-const STATUS_LABELS: Record<string, string> = {
-	running: "Deploying",
-	idle: "Idle",
-	done: "Running",
-	error: "Error",
-};
 
 const SORT_OPTIONS: { value: OverviewSortBy; label: string }[] = [
 	{ value: "lastDeploy-desc", label: "Recently deployed" },
@@ -226,7 +216,10 @@ export const ShowOverviewServices = () => {
 				(selectedProjectId === "all" ||
 					service.projectId === selectedProjectId) &&
 				(selectedType === "all" || service.type === selectedType) &&
-				(selectedStatus === "all" || service.status === selectedStatus) &&
+				(selectedStatus === "all" ||
+					serviceStatus(
+						liveState(service.appName, service.serverId, service.status),
+					) === selectedStatus) &&
 				(selectedServerId === "all" ||
 					(selectedServerId === "dokploy-server" && !service.serverId) ||
 					service.serverId === selectedServerId),
@@ -240,22 +233,32 @@ export const ShowOverviewServices = () => {
 		selectedStatus,
 		selectedServerId,
 		sortBy,
+		liveState,
 	]);
 
 	const summary = useMemo(() => {
 		const byStatus: Record<string, number> = {};
 		const projects = new Set<string>();
 		for (const service of services ?? []) {
-			const status = service.status ?? "idle";
+			const status = serviceStatus(
+				liveState(service.appName, service.serverId, service.status),
+			);
 			byStatus[status] = (byStatus[status] ?? 0) + 1;
 			projects.add(service.projectId);
 		}
-		return {
-			total: services?.length ?? 0,
-			projects: projects.size,
-			byStatus,
-		};
-	}, [services]);
+		const total = services?.length ?? 0;
+		const servers =
+			availableServers.length + (hasServicesWithoutServer ? 1 : 0);
+		return [
+			`${total} ${total === 1 ? "service" : "services"} in ${projects.size} ${projects.size === 1 ? "project" : "projects"}`,
+			`${byStatus.running ?? 0} running`,
+			byStatus.deploying ? `${byStatus.deploying} deploying` : null,
+			byStatus.failed ? `${byStatus.failed} failed` : null,
+			servers > 1 ? `on ${servers} servers` : null,
+		]
+			.filter(Boolean)
+			.join(" · ");
+	}, [services, liveState, availableServers, hasServicesWithoutServer]);
 
 	// pageIndex is clamped against the filtered count each render instead of reset via an effect.
 	const [pageSize, setPageSize] = useState(50);
@@ -291,31 +294,8 @@ export const ShowOverviewServices = () => {
 
 	return (
 		<div className="flex w-full flex-col gap-4">
-			{isLoading ? (
-				<StatStripSkeleton />
-			) : (
-				<StatStrip>
-					<Stat
-						label="Services"
-						value={summary.total}
-						caption={`${summary.projects} ${summary.projects === 1 ? "project" : "projects"}`}
-					/>
-					<Stat
-						label="Running"
-						value={summary.byStatus.done ?? 0}
-						caption={`${summary.byStatus.running ?? 0} deploying · ${summary.byStatus.idle ?? 0} idle`}
-					/>
-					<Stat label="Error" value={summary.byStatus.error ?? 0} />
-					<Stat
-						label="Servers"
-						value={availableServers.length + (hasServicesWithoutServer ? 1 : 0)}
-						caption={
-							hasServicesWithoutServer
-								? "Including the Dokploy server"
-								: undefined
-						}
-					/>
-				</StatStrip>
+			{!isLoading && (
+				<p className="text-[13px] text-muted-foreground">{summary}</p>
 			)}
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-wrap items-center gap-2">
@@ -364,9 +344,9 @@ export const ShowOverviewServices = () => {
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value="all">All statuses</SelectItem>
-							{STATUS_OPTIONS.map((status) => (
-								<SelectItem key={status} value={status}>
-									{STATUS_LABELS[status] ?? status}
+							{SERVICE_STATUS.map((entry) => (
+								<SelectItem key={entry.status} value={entry.status}>
+									{entry.label}
 								</SelectItem>
 							))}
 						</SelectContent>

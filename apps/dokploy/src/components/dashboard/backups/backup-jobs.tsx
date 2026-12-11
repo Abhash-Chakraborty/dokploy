@@ -137,7 +137,6 @@ export const BackupJobs = () => {
 				title="No backups yet"
 				description="A backup copies a database, a volume or Dokploy itself to your storage on a schedule."
 				hints={[
-					"Add an S3 destination under Storage.",
 					"Choose New backup and pick a database, a volume or Dokploy itself.",
 					"Test a restore once from the database's Backups tab to prove it works.",
 				]}

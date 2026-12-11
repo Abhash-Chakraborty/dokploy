@@ -20,7 +20,11 @@ import {
 	SPAN,
 	type TileSpan,
 } from "~/components/shared/layout";
-import { useLiveServices } from "~/components/shared/live-status";
+import {
+	type ServiceStatus,
+	serviceStatus,
+	useLiveServices,
+} from "~/components/shared/live-status";
 import { PageHeader } from "~/components/shared/page-header";
 import {
 	TileSkeleton,
@@ -306,20 +310,22 @@ export const ShowProjects = () => {
 							const services = project.environments.flatMap((env) =>
 								extractServices(env as never),
 							);
-							const tally = {
-								running: 0,
-								restarting: 0,
-								failed: 0,
-								stopped: 0,
+							const tally: Record<ServiceStatus, number> = {
+								never: 0,
 								deploying: 0,
+								running: 0,
+								stopped: 0,
+								failed: 0,
 							};
 							for (const service of services) {
 								tally[
-									liveState(
-										service.appName,
-										service.serverId,
-										service.status,
-									).tone
+									serviceStatus(
+										liveState(
+											service.appName,
+											service.serverId,
+											service.status,
+										),
+									)
 								] += 1;
 							}
 							const environment =
@@ -434,25 +440,16 @@ const ServiceTally = ({
 	tally,
 	total,
 }: {
-	tally: Record<
-		"running" | "restarting" | "failed" | "stopped" | "deploying",
-		number
-	>;
+	tally: Record<ServiceStatus, number>;
 	total: number;
 }) => {
 	if (total === 0) return <span className="text-muted-foreground">Empty</span>;
 	const parts = [
 		{
 			key: "failed",
-			label: "down",
+			label: "failed",
 			dot: "bg-status-failed",
 			text: "text-status-failed",
-		},
-		{
-			key: "restarting",
-			label: "restarting",
-			dot: "bg-status-restarting",
-			text: "text-status-restarting",
 		},
 		{
 			key: "deploying",
@@ -465,6 +462,12 @@ const ServiceTally = ({
 			key: "stopped",
 			label: "stopped",
 			dot: "bg-status-stopped",
+			text: "text-muted-foreground",
+		},
+		{
+			key: "never",
+			label: "never deployed",
+			dot: "bg-status-stopped/50",
 			text: "text-muted-foreground",
 		},
 	] as const;

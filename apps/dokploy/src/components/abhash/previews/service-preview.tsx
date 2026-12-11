@@ -37,9 +37,9 @@ const POLL_MS = 5000;
 const toneDot = {
 	running: "bg-status-running",
 	deploying: "bg-status-deploying animate-pulse motion-reduce:animate-none",
-	restarting: "bg-status-restarting",
 	failed: "bg-status-failed",
 	stopped: "bg-status-stopped",
+	never: "bg-status-stopped/50",
 } as const;
 
 export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
