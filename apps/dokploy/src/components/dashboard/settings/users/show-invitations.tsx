@@ -2,6 +2,7 @@ import copy from "copy-to-clipboard";
 import { format, isPast } from "date-fns";
 import { MoreHorizontal, Users } from "lucide-react";
 import { toast } from "sonner";
+import { useScopeNames } from "~/components/abhash/access/grants-editor";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
@@ -32,6 +33,27 @@ export const ShowInvitations = () => {
 
 	const { mutateAsync: removeInvitation } =
 		api.organization.removeInvitation.useMutation();
+	const carriesAccess = !!data?.some((invitation) => invitation.access);
+	const { data: me } = api.user.get.useQuery();
+	const { data: scopes } = api.access.scopes.useQuery(undefined, {
+		enabled: carriesAccess && (me?.role === "owner" || me?.role === "admin"),
+	});
+	const { data: bindingRoles } = api.access.roles.useQuery(undefined, {
+		enabled: carriesAccess,
+	});
+	const scopeName = useScopeNames(scopes);
+
+	const describeAccess = (access: {
+		role: string;
+		scopes: { type: "project" | "environment"; id: string }[];
+	}) => {
+		const role =
+			bindingRoles?.find((r) => r.role === access.role)?.label ?? access.role;
+		const where = scopes
+			? access.scopes.map((scope) => scopeName(scope.type, scope.id)).join(", ")
+			: `${access.scopes.length} ${access.scopes.length === 1 ? "place" : "places"}`;
+		return `${role} on ${where}`;
+	};
 
 	return (
 		<div className="flex w-full flex-col gap-4">
@@ -70,8 +92,15 @@ export const ShowInvitations = () => {
 											const isExpired = isPast(new Date(invitation.expiresAt));
 											return (
 												<TableRow key={invitation.id}>
-													<TableCell className="font-medium">
-														{invitation.email}
+													<TableCell className="max-w-72">
+														<p className="truncate font-medium">
+															{invitation.email}
+														</p>
+														{invitation.access && (
+															<p className="truncate text-xs text-muted-foreground">
+																{describeAccess(invitation.access)}
+															</p>
+														)}
 													</TableCell>
 													<TableCell>
 														<Badge

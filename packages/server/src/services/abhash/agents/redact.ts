@@ -94,6 +94,9 @@ const redactValue = (value: unknown, key: string, depth: number): unknown => {
 	return value;
 };
 
+/** The same masking for a person whose role may not read variables at a scope. */
+export const redactSecrets = <T>(data: T): T => redactValue(data, "", 0) as T;
+
 /**
  * Applied to every response that leaves for an API key or agent. People keep
  * seeing values; the agent surface never has them, which is what makes an

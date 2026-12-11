@@ -26,6 +26,7 @@ import {
 	abhashAuthBefore,
 } from "../services/abhash/auth-guard";
 import { resolveOrganizationDefaultRole } from "../services/abhash/entitlements";
+import { applyInviteGrants } from "../services/abhash/invite-grants";
 import { abhashScimGroups } from "../services/abhash/scim/groups-plugin";
 import { ssoTrustedOrigins } from "../services/abhash/sso/providers";
 import {
@@ -871,6 +872,16 @@ const createBetterAuth = () =>
 								message: "An agent cannot own an organization",
 							});
 						}
+					},
+					afterAcceptInvitation: async ({ invitation, member }) => {
+						await applyInviteGrants({
+							invitationId: invitation.id,
+							organizationId: member.organizationId,
+							userId: member.userId,
+							inviterId: invitation.inviterId,
+						}).catch((error) =>
+							console.error("Applying invitation access failed", error),
+						);
 					},
 					beforeRemoveMember: async ({ member, organization }) => {
 						await transferGitProvidersToOrganizationOwner(

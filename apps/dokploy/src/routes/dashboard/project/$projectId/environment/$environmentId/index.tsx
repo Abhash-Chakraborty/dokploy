@@ -15,6 +15,7 @@ import {
 	SearchX,
 	ServerIcon,
 	Trash2,
+	Users,
 	Variable,
 	X,
 } from "lucide-react";
@@ -30,6 +31,7 @@ import { AdvancedEnvironmentSelector } from "~/components/dashboard/project/adva
 import { DuplicateProject } from "~/components/dashboard/project/duplicate-project";
 import { EnvironmentVariables } from "~/components/dashboard/project/environment-variables";
 import { ProjectEnvironment } from "~/components/dashboard/projects/project-environment";
+import { ProjectAccessDialog } from "~/components/dashboard/settings/users/project-assignments/project-access-dialog";
 import {
 	LibsqlIcon,
 	MariadbIcon,
@@ -876,6 +878,18 @@ function EnvironmentPage() {
 								projectId={projectId}
 								currentEnvironmentId={environmentId}
 							/>
+							{permissions?.member.read && (
+								<ProjectAccessDialog
+									projectId={projectId}
+									projectName={currentEnvironment.project.name}
+									trigger={
+										<Button variant="outline">
+											<Users className="size-4 text-muted-foreground" />
+											People
+										</Button>
+									}
+								/>
+							)}
 							{(permissions?.projectEnvVars.read ||
 								permissions?.environmentEnvVars.read) && (
 								<DropdownMenu>

@@ -476,6 +476,8 @@ export const libsqlRouter = createTRPCRouter({
 		.mutation(async ({ input, ctx }) => {
 			await checkServicePermissionAndAccess(ctx, input.libsqlId, {
 				deployment: ["create"],
+				// Rebuilding deletes the data volumes.
+				volume: ["delete"],
 			});
 
 			await rebuildDatabase(input.libsqlId, "libsql");

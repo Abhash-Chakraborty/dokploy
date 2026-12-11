@@ -513,6 +513,8 @@ export const redisRouter = createTRPCRouter({
 		.mutation(async ({ input, ctx }) => {
 			await checkServicePermissionAndAccess(ctx, input.redisId, {
 				deployment: ["create"],
+				// Rebuilding deletes the data volumes.
+				volume: ["delete"],
 			});
 
 			await rebuildDatabase(input.redisId, "redis");

@@ -532,6 +532,8 @@ export const postgresRouter = createTRPCRouter({
 		.mutation(async ({ input, ctx }) => {
 			await checkServicePermissionAndAccess(ctx, input.postgresId, {
 				deployment: ["create"],
+				// Rebuilding deletes the data volumes.
+				volume: ["delete"],
 			});
 
 			await rebuildDatabase(input.postgresId, "postgres");

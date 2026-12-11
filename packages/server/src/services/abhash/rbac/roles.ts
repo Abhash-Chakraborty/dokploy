@@ -62,6 +62,27 @@ export const viewerRole = pick({
 	tag: ["read"],
 });
 
+/**
+ * Ships what is in scope: deploy, redeploy, start, stop, restart, cancel and
+ * read logs. Nothing that creates, deletes or reconfigures, and no
+ * environment variables or credentials.
+ */
+export const deployerRole = pick({
+	project: [],
+	environment: ["read"],
+	service: ["read"],
+	deployment: ["read", "create", "cancel"],
+	domain: ["read"],
+	volume: ["read"],
+	backup: ["read"],
+	volumeBackup: ["read"],
+	schedule: ["read"],
+	logs: ["read"],
+	monitoring: ["read"],
+	server: ["read"],
+	tag: ["read"],
+});
+
 /** Builds and ships what is in scope; cannot delete the project or shell into hosts. */
 export const developerRole = pick({
 	environment: ["create", "read"],
@@ -113,6 +134,7 @@ export const scopeAdminRole = pick({
 
 export const BINDING_ROLES = {
 	viewer: { role: viewerRole, label: "Viewer" },
+	deployer: { role: deployerRole, label: "Deployer" },
 	developer: { role: developerRole, label: "Developer" },
 	"project-admin": { role: scopeAdminRole, label: "Project admin" },
 } as const;
