@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
 	member: {} as Record<string, unknown>,
 	bindings: [] as unknown[],
 	flags: {} as Record<string, boolean>,
+	customRoles: {} as Record<string, Record<string, string[]>>,
 }));
 
 vi.mock("@dokploy/server/db", () => {
@@ -25,7 +26,14 @@ vi.mock("@dokploy/server/db", () => {
 				},
 				organizationRole: {
 					findFirst: vi.fn(async () => undefined),
-					findMany: vi.fn(async () => []),
+					// Every custom role in the organization; the name filter is not
+					// worth parsing here, so tests define at most one.
+					findMany: vi.fn(async () =>
+						Object.entries(state.customRoles).map(([role, permission]) => ({
+							role,
+							permission: JSON.stringify(permission),
+						})),
+					),
 				},
 				projects: {
 					findFirst: vi.fn(async () => ({ organizationId: "org-1" })),
@@ -85,6 +93,7 @@ beforeEach(() => {
 	state.member = memberRow("member");
 	state.bindings = [];
 	state.flags = { "rbac.v2": true, "rbac.v2.flags": true };
+	state.customRoles = {};
 });
 
 describe("resolver across scopes", () => {
@@ -204,5 +213,41 @@ describe("permission flags (the bug)", () => {
 		const flags = await permission.resolvePermissions(ctx());
 		expect(flags.docker.read).toBe(true);
 		expect(flags.member.create).toBe(false);
+	});
+});
+
+describe("a custom role named like a built-in", () => {
+	// Organizations made custom roles called "deployer" before the built-in
+	// Deployer existed. Theirs must keep meaning what it meant.
+	const theirs = {
+		service: ["read"],
+		deployment: ["read", "create"],
+		environment: ["read"],
+		logs: ["read"],
+	};
+
+	it("is what a member with that organization role gets, as under legacy", async () => {
+		state.customRoles = { deployer: theirs };
+		state.member = memberRow("deployer", { accessedProjects: ["p1"] });
+		state.bindings = [binding("@org", "project", "p1", { inherit: false })];
+		const check = (perm: Record<string, string[]>) =>
+			outcome(() => permission.checkPermission(ctx(), perm as never));
+		// The built-in Deployer has server:read; their role does not.
+		expect(await check({ server: ["read"] })).toBe("deny");
+		expect(await check({ deployment: ["create"] })).toBe("allow");
+		state.flags = {};
+		expect(await check({ server: ["read"] })).toBe("deny");
+	});
+
+	it("wins over the built-in in a grant too", async () => {
+		state.customRoles = { deployer: { service: ["read"] } };
+		state.bindings = [binding("deployer", "project", "p1")];
+		expect(await deploy("s1")).toBe("deny");
+	});
+
+	it("a deleted custom organization role grants nothing, not the built-in", async () => {
+		state.member = memberRow("deployer");
+		state.bindings = [binding("@org", "project", "p1")];
+		expect(await deploy("s1")).toBe("deny");
 	});
 });

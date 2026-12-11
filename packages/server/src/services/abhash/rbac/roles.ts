@@ -148,22 +148,31 @@ const ORG_ROLES: Record<string, Role> = {
 export const isBuiltinRoleName = (name: string) =>
 	name in ORG_ROLES || name in BINDING_ROLES || name === ORG_ROLE;
 
-/** Resolves a role name (built-in or the organization's custom role). */
+/**
+ * Resolves a role name. The organization's own custom role wins over a
+ * built-in binding role of the same name: it may predate the built-in (a
+ * custom "deployer" existed before Deployer shipped), and the legacy engine
+ * resolves a member's role that way. With `orgRole`, the name is a member's
+ * organization role, which is never a built-in binding role.
+ */
 export const loadRole = async (
 	name: string,
 	organizationId: string,
+	opts: { orgRole?: boolean } = {},
 ): Promise<Role | null> => {
 	if (ORG_ROLES[name]) return ORG_ROLES[name];
-	if (name in BINDING_ROLES) {
-		return BINDING_ROLES[name as keyof typeof BINDING_ROLES].role;
-	}
 	const rows = await db.query.organizationRole.findMany({
 		where: and(
 			eq(organizationRole.organizationId, organizationId),
 			eq(organizationRole.role, name),
 		),
 	});
-	if (rows.length === 0) return null;
+	if (rows.length === 0) {
+		if (!opts.orgRole && name in BINDING_ROLES) {
+			return BINDING_ROLES[name as keyof typeof BINDING_ROLES].role;
+		}
+		return null;
+	}
 	const merged: Record<string, Set<string>> = {};
 	for (const row of rows) {
 		for (const [resource, actions] of Object.entries(

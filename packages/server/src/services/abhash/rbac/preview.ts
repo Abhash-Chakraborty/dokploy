@@ -108,7 +108,8 @@ export const mirroredBindings = (row: MemberRow): Binding[] =>
 		})),
 	);
 
-type RoleLookup = (name: string) => Role | null;
+/** `orgRole`: the name is a member's organization role (see loadRole). */
+type RoleLookup = (name: string, orgRole?: boolean) => Role | null;
 
 /**
  * What changes for one member. Pure, so it can be tested without a database:
@@ -124,12 +125,13 @@ export const memberChanges = (input: {
 }): ScopeChange[] => {
 	const { mode, row, roleOf, chainOf } = input;
 	if (isPrivileged(row)) return [];
-	const resolve = (name: string) => roleOf(name === ORG_ROLE ? row.role : name);
+	const resolve = (name: string) =>
+		name === ORG_ROLE ? roleOf(row.role, true) : roleOf(name);
 	const rolesOf = (bindings: Binding[]) =>
 		[...new Set(bindings.map((b) => b.role))]
 			.map(resolve)
 			.filter((r): r is Role => r !== null);
-	const orgRole = resolve(row.role);
+	const orgRole = resolve(ORG_ROLE);
 	const orgRoles = orgRole ? [orgRole] : [];
 	const overrides = legacyOverrides(row);
 
@@ -237,14 +239,19 @@ export const previewAccessChange = async (
 			.where(eq(abhashTeam.organizationId, organizationId)),
 	]);
 
-	const roleNames = new Set<string>(bindingRows.map((b) => b.role));
-	for (const r of rows) roleNames.add(r.role);
-	roleNames.delete(ORG_ROLE);
 	const roles = new Map<string, Role | null>();
-	for (const name of roleNames) {
-		roles.set(name, await loadRole(name, organizationId));
+	for (const name of new Set(bindingRows.map((b) => b.role))) {
+		if (name !== ORG_ROLE)
+			roles.set(name, await loadRole(name, organizationId));
 	}
-	const roleOf: RoleLookup = (name) => roles.get(name) ?? null;
+	for (const name of new Set(rows.map((r) => r.role))) {
+		roles.set(
+			`org:${name}`,
+			await loadRole(name, organizationId, { orgRole: true }),
+		);
+	}
+	const roleOf: RoleLookup = (name, orgRole) =>
+		roles.get(orgRole ? `org:${name}` : name) ?? null;
 
 	const chains = new Map<string, ScopeRef[]>();
 	const scopeRefs = new Map<string, ScopeRef>();

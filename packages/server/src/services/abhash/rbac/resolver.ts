@@ -109,9 +109,12 @@ const rolesFor = async (
 	row: Pick<MemberFields, "role">,
 	organizationId: string,
 ): Promise<Role[]> => {
+	// ORG_ROLE stands for the member's organization role, resolved as one.
 	const roles = await Promise.all(
-		[...new Set(names.map((n) => (n === ORG_ROLE ? row.role : n)))].map((n) =>
-			loadRole(n, organizationId),
+		[...new Set(names)].map((n) =>
+			n === ORG_ROLE
+				? loadRole(row.role, organizationId, { orgRole: true })
+				: loadRole(n, organizationId),
 		),
 	);
 	return roles.filter((r): r is Role => r !== null);
@@ -166,7 +169,7 @@ const checkPrivileged = async (
 		enterpriseOnlyResources.has(r),
 	);
 	if (allEnterprise) return;
-	const [role] = await rolesFor([row.role], row, organizationId);
+	const [role] = await rolesFor([ORG_ROLE], row, organizationId);
 	if (!role || missing(permissions, [role], {})) throw denied();
 };
 
@@ -201,9 +204,9 @@ export const checkPermission = async (
 	if (isPrivileged(row)) return checkPrivileged(row, orgId, permissions);
 
 	const bindings = await bindingsFor(row.userId, orgId);
-	const orgRoles = await rolesFor([row.role], row, orgId);
+	const orgRoles = await rolesFor([ORG_ROLE], row, orgId);
 	const allRoles = await rolesFor(
-		[row.role, ...bindings.map((b) => b.role)],
+		[ORG_ROLE, ...bindings.map((b) => b.role)],
 		row,
 		orgId,
 	);
@@ -338,7 +341,7 @@ export const resolvePermissions = async (ctx: RbacCtx) => {
 	const bindings = privileged ? [] : await bindingsFor(row.userId, orgId);
 	return flagsFrom({
 		privileged,
-		orgRoles: await rolesFor([row.role], row, orgId),
+		orgRoles: await rolesFor([ORG_ROLE], row, orgId),
 		bindingRoles: await rolesFor(
 			bindings.map((b) => b.role),
 			row,
