@@ -15,13 +15,14 @@ interface Props {
 	serverId?: string;
 	/** Optional title override (e.g. the server name in a list). */
 	label?: string;
+	description?: string;
 }
 
 /**
  * Control to set the number of concurrent builds, either for a remote server
  * (`serverId` provided) or the local web server (omitted). Not shown in cloud.
  */
-export const BuildsConcurrency = ({ serverId, label }: Props) => {
+export const BuildsConcurrency = ({ serverId, label, description }: Props) => {
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 
 	const serverQuery = api.server.one.useQuery(
@@ -79,9 +80,10 @@ export const BuildsConcurrency = ({ serverId, label }: Props) => {
 			className="py-2"
 			label={label ?? serverQuery.data?.name ?? "Dokploy server"}
 			description={
-				serverId
+				description ??
+				(serverId
 					? (serverQuery.data?.ipAddress ?? "Remote server")
-					: "This machine"
+					: "This machine")
 			}
 			control={
 				<>
@@ -92,7 +94,7 @@ export const BuildsConcurrency = ({ serverId, label }: Props) => {
 						value={value}
 						onChange={(e) => setValue(e.target.value)}
 						aria-label="Concurrent builds"
-						className="w-20 tabular-nums"
+						className="w-28"
 					/>
 					<Button
 						type="button"

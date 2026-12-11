@@ -1,5 +1,12 @@
 import copy from "copy-to-clipboard";
-import { Clipboard, EyeIcon, EyeOffIcon, RefreshCcw } from "lucide-react";
+import {
+	Clipboard,
+	EyeIcon,
+	EyeOffIcon,
+	Minus,
+	Plus,
+	RefreshCcw,
+} from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 
@@ -91,7 +98,58 @@ function Input({
 		/>
 	);
 
-	const inputElement = !isPassword ? (
+	const isNumber = type === "number";
+
+	// stepUp/stepDown honour min, max and step. The input event afterwards is
+	// what React and react-hook-form listen to.
+	const step = (direction: 1 | -1) => {
+		const input = inputRef.current;
+		if (!input || input.disabled || input.readOnly) return;
+		try {
+			if (direction === 1) input.stepUp();
+			else input.stepDown();
+		} catch {
+			return;
+		}
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		input.focus();
+	};
+
+	const stepButton = (direction: 1 | -1) => (
+		<button
+			type="button"
+			tabIndex={-1}
+			onClick={() => step(direction)}
+			disabled={props.disabled || props.readOnly}
+			aria-label={direction === 1 ? "Increase" : "Decrease"}
+			className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground active:scale-95 disabled:pointer-events-none disabled:opacity-40"
+		>
+			{direction === 1 ? (
+				<Plus className="size-3.5" />
+			) : (
+				<Minus className="size-3.5" />
+			)}
+		</button>
+	);
+
+	const inputElement = isNumber ? (
+		<div
+			className={cn(
+				"flex h-8 min-w-24 items-center gap-0.5 rounded-lg bg-input px-1 focus-within:ring-2 focus-within:ring-ring/30",
+				className,
+			)}
+		>
+			{stepButton(-1)}
+			<input
+				type="number"
+				data-slot="input"
+				className="h-full w-full min-w-0 bg-transparent text-center text-[13px] tabular-nums outline-none [appearance:textfield] placeholder:text-muted-foreground/80 disabled:cursor-not-allowed disabled:opacity-60 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+				ref={setRefs}
+				{...props}
+			/>
+			{stepButton(1)}
+		</div>
+	) : !isPassword ? (
 		bareInput
 	) : (
 		<div className="relative w-full">
