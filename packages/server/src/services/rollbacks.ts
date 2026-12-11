@@ -18,6 +18,7 @@ import {
 import { execAsync, execAsyncRemote } from "../utils/process/execAsync";
 import { getRemoteDocker } from "../utils/servers/remote-docker";
 import { withResolvedVaultRefs } from "../utils/vault";
+import { withDefaultRegistry } from "./abhash/builds/default-registry";
 import {
 	type RuntimePortSource,
 	withRuntimePort,
@@ -64,7 +65,9 @@ export const createRollback = async (
 			gitlab,
 			gitea,
 			...rest
-		} = await findApplicationById(deployment.applicationId);
+		} = await withDefaultRegistry(
+			await findApplicationById(deployment.applicationId),
+		);
 
 		const registry = rest.registryId
 			? await findRegistryByIdWithCredentials(rest.registryId)

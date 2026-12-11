@@ -31,6 +31,7 @@ import { createTraefikConfig } from "@dokploy/server/utils/traefik/application";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
+import { withDefaultRegistry } from "./abhash/builds/default-registry";
 import {
 	buildNoteCommand,
 	buildServerFor,
@@ -208,7 +209,7 @@ export const deployApplication = async ({
 	noCache?: boolean;
 }) => {
 	const application = withoutCache(
-		await findApplicationById(applicationId),
+		await withDefaultRegistry(await findApplicationById(applicationId)),
 		noCache,
 	);
 	const serverId = buildServerFor(application, buildTarget);
@@ -342,7 +343,7 @@ export const rebuildApplication = async ({
 	noCache?: boolean;
 }) => {
 	const application = withoutCache(
-		await findApplicationById(applicationId),
+		await withDefaultRegistry(await findApplicationById(applicationId)),
 		noCache,
 	);
 	const serverId = buildServerFor(application, buildTarget);

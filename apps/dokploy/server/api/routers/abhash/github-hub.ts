@@ -251,6 +251,21 @@ export const abhashGithubHubRouter = createTRPCRouter({
 			return { accounts, deployed };
 		}),
 
+	// GitHub account type per connection, so Settings can tell an
+	// organization's connection that nobody else can use yet.
+	accountTypes: protectedProcedure.query(async ({ ctx }) => {
+		const providers = await providersFor(ctx);
+		const entries = await Promise.all(
+			providers.map(async (p) => {
+				const account = await installationAccount(p).catch(() => null);
+				return account ? ([p.githubId, account.type] as const) : null;
+			}),
+		);
+		return Object.fromEntries(
+			entries.filter((e): e is NonNullable<typeof e> => e !== null),
+		) as Record<string, string>;
+	}),
+
 	detect: protectedProcedure.input(repoInput).query(async ({ ctx, input }) => {
 		const provider = await providerFor(ctx, input.githubId);
 		return detectRepository(provider, input.owner, input.repo, input.branch);

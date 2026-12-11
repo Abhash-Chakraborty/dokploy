@@ -840,7 +840,7 @@ function ConnectProviders({ compact = false }: { compact?: boolean }) {
 							<li className="flex gap-2">
 								<span className="text-muted-foreground">1</span>
 								Create the app under your organization (or your personal
-								account).
+								account), and share it with your team.
 							</li>
 							<li className="flex gap-2">
 								<span className="text-muted-foreground">2</span>

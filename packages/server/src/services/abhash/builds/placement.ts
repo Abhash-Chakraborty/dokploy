@@ -89,6 +89,7 @@ export type Placeable = {
 	sourceType: string;
 	registryId?: string | null;
 	buildRegistryId?: string | null;
+	defaultRegistryId?: string | null;
 	organizationId: string;
 };
 
@@ -109,7 +110,11 @@ export const chooseBuildTarget = async (
 	if (!app.buildPlacement || app.sourceType === "drop")
 		return { target: legacy };
 
-	const hasRegistry = !!(app.registryId || app.buildRegistryId);
+	const hasRegistry = !!(
+		app.registryId ||
+		app.buildRegistryId ||
+		app.defaultRegistryId
+	);
 	const across = (target: string, note?: string): BuildChoice =>
 		target === deployTarget || hasRegistry
 			? { target, note }

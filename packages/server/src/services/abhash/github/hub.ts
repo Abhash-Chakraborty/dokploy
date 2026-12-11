@@ -96,8 +96,9 @@ export type HubRepo = {
 export const installationRepos = async (p: Provider): Promise<HubRepo[]> => {
 	const hit = repoCache.get(p.githubId);
 	if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
-	const repos = (await installationClient(p).paginate(
-		installationClient(p).rest.apps.listReposAccessibleToInstallation,
+	const client = installationClient(p);
+	const repos = (await client.paginate(
+		client.rest.apps.listReposAccessibleToInstallation,
 		{ per_page: 100 },
 	)) as unknown as {
 		name: string;
@@ -421,7 +422,8 @@ export const deployedByRepo = async (
 /**
  * One GitHub App can be installed on several organizations. Each extra
  * installation gets its own provider row (webhooks find their provider by
- * installation id), sharing the app's credentials.
+ * installation id), sharing the app's credentials. An installation on a
+ * GitHub organization is shared with the team from the start.
  */
 export const addInstallation = async (
 	sourceGithubId: string,
@@ -461,6 +463,7 @@ export const addInstallation = async (
 		},
 		organizationId,
 		userId,
+		{ sharedWithOrganization: account?.type === "Organization" },
 	);
 	if (!created) return null;
 	await db
