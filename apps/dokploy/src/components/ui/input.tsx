@@ -75,19 +75,27 @@ function Input({
 		toast.success("Value is copied to clipboard");
 	};
 
-	const inputElement = (
+	// Only the password field needs a wrapper (for its buttons). A plain input
+	// renders bare, so width and flex classes on it apply in toolbars.
+	const bareInput = (
+		<input
+			type={inputType}
+			data-slot="input"
+			className={cn(
+				"h-8 w-full min-w-0 rounded-lg border border-transparent bg-input px-2.5 py-1 text-[13px] transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-[13px] file:font-medium file:text-foreground placeholder:text-muted-foreground/80 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 read-only:bg-transparent read-only:px-0 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+				isPassword && (shouldShowGenerator ? "pr-16" : "pr-10"),
+				className,
+			)}
+			ref={setRefs}
+			{...props}
+		/>
+	);
+
+	const inputElement = !isPassword ? (
+		bareInput
+	) : (
 		<div className="relative w-full">
-			<input
-				type={inputType}
-				data-slot="input"
-				className={cn(
-					"h-8 w-full min-w-0 rounded-lg border border-transparent bg-input px-2.5 py-1 text-[13px] transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-[13px] file:font-medium file:text-foreground placeholder:text-muted-foreground/80 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 read-only:bg-transparent read-only:px-0 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
-					isPassword && (shouldShowGenerator ? "pr-16" : "pr-10"),
-					className,
-				)}
-				ref={setRefs}
-				{...props}
-			/>
+			{bareInput}
 			{isPassword && (
 				<div className="absolute inset-y-0 right-0 flex items-center gap-1 pr-3 text-muted-foreground">
 					{shouldShowGenerator && (

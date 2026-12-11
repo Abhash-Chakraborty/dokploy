@@ -1,13 +1,8 @@
 <div align="center">
-  <a href="https://dokploy.com">
-    <img src=".github/sponsors/logo.png" alt="Dokploy - Open Source Alternative to Vercel, Heroku and Netlify." width="100%"  />
+  <a href="https://github.com/Abhash-Chakraborty/dokploy">
+    <img src=".github/sponsors/logo.png" alt="Dokploy" width="100%"  />
   </a>
-  </br>
-  </br>
-  <p>Join us on Discord for help, feedback, and discussions!</p>
-  <a href="https://discord.gg/2tBnJ3jDJc">
-    <img src="https://discordapp.com/api/guilds/1234073262418563112/widget.png?style=banner2" alt="Discord Shield"/>
-  </a>
+  <p>Found a bug or want a feature? <a href="https://github.com/Abhash-Chakraborty/dokploy/issues">Open an issue on this repository</a>.</p>
 </div>
 <br />
 
@@ -15,6 +10,11 @@
 This repository is Abhash's personal fork of Dokploy. It tracks the upstream [Dokploy](https://github.com/dokploy/dokploy) project while carrying a small set of self-hosted personal customizations.
 
 Dokploy is a free, self-hostable Platform as a Service (PaaS) that simplifies the deployment and management of applications, databases, and servers, for your team and for your AI agents.
+
+## Guides
+
+- [CI/CD](docs/ci-cd.md): connect GitHub, deploy in two clicks, run GitHub Actions on your own servers, caching and secrets.
+- [API and agents](docs/api.md): Swagger, the OpenAPI document, API keys and the MCP tools.
 
 ## ✨ Features
 
@@ -52,21 +52,13 @@ Dokploy includes multiple features to make your life easier.
 
 ## 🚀 Getting Started
 
-To get started, run the following command on a VPS:
-
-Want to skip the installation process? [Try the Dokploy Cloud](https://app.dokploy.com).
-
-Official Dokploy installer:
-
-```bash
-curl -sSL https://dokploy.com/install.sh | bash
-```
-
-Abhash fork installer, as root on a fresh Linux server:
+Run this as root on a fresh Linux server:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Abhash-Chakraborty/dokploy/main/install.sh | sudo bash
 ```
+
+Existing installs update from Settings > Dokploy server.
 
 For detailed documentation, visit [docs.dokploy.com](https://docs.dokploy.com).
 

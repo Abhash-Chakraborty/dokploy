@@ -322,7 +322,7 @@ export const ShowSessions = () => {
 							placeholder="Search by IP or device"
 							value={globalFilter}
 							onChange={(e) => setGlobalFilter(e.target.value)}
-							className="max-w-xs"
+							className="min-w-48 max-w-xs flex-1"
 						/>
 						<Select
 							value={statusFilter}

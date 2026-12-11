@@ -1,6 +1,6 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -36,7 +36,11 @@ const Schema = z.object({
 
 type Schema = z.infer<typeof Schema>;
 
-export const AddBitbucketProvider = () => {
+export const AddBitbucketProvider = ({
+	trigger,
+}: {
+	trigger?: ReactNode;
+} = {}) => {
 	const utils = api.useUtils();
 	const [isOpen, setIsOpen] = useState(false);
 	const { mutateAsync, error, isError } = api.bitbucket.create.useMutation();
@@ -81,10 +85,12 @@ export const AddBitbucketProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button variant="outline">
-					<BitbucketIcon />
-					<span>Bitbucket</span>
-				</Button>
+				{trigger ?? (
+					<Button variant="outline">
+						<BitbucketIcon />
+						<span>Bitbucket</span>
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl ">
 				<DialogHeader>

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DocsLinks } from "~/components/abhash/docs-links";
 import {
 	Bento,
 	EmptyState,
@@ -58,7 +59,11 @@ const errorText = (error: unknown) =>
 
 export const CiRunnersPage = () => (
 	<PageContainer>
-		<PageHeader title="CI runners" description={DESCRIPTION} />
+		<PageHeader
+			title="CI runners"
+			description={DESCRIPTION}
+			actions={<DocsLinks guide="ci-cd" />}
+		/>
 		<Bento>
 			<RunnerSettings />
 			<Setup />

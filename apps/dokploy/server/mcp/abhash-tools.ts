@@ -54,12 +54,18 @@ export const ABHASH_TOOLS: McpTool[] = [
 					type: "string",
 					description: "Application to deploy.",
 				},
+				noCache: {
+					type: "boolean",
+					description:
+						"Build without the build cache. Slower; use when a cached layer is stale.",
+				},
 			},
 			required: ["applicationId"],
 		},
 		run: async (caller, args) =>
 			caller.application.deploy({
 				applicationId: str(args.applicationId, "applicationId"),
+				...(args.noCache === true ? { noCache: true } : {}),
 			}),
 	},
 	{

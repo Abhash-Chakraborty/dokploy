@@ -11,8 +11,18 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { GithubIcon } from "~/components/icons/data-tools-icons";
+import { AddBitbucketProvider } from "~/components/dashboard/settings/git/bitbucket/add-bitbucket-provider";
+import { AddGiteaProvider } from "~/components/dashboard/settings/git/gitea/add-gitea-provider";
+import { AddGithubProvider } from "~/components/dashboard/settings/git/github/add-github-provider";
+import { AddGitlabProvider } from "~/components/dashboard/settings/git/gitlab/add-gitlab-provider";
+import {
+	BitbucketIcon,
+	GiteaIcon,
+	GithubIcon,
+	GitlabIcon,
+} from "~/components/icons/data-tools-icons";
 import { EmptyState } from "~/components/shared/layout";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -96,27 +106,7 @@ export function GithubHub() {
 			</div>
 		);
 
-	if (!data || data.accounts.length === 0)
-		return (
-			<EmptyState
-				icon={GitBranch}
-				title="Connect GitHub to deploy from it"
-				description="Create a GitHub App for this Dokploy and install it on your account or organization. Every repository you give it shows up here."
-				action={
-					<Button asChild>
-						<Link to="/dashboard/settings/git-providers">
-							<GithubIcon className="size-4" />
-							Connect GitHub
-						</Link>
-					</Button>
-				}
-				hints={[
-					"Pick the repositories the app may read, or all of them.",
-					"Install the same app on another organization to add it here too.",
-					"Pushes to a deployed branch redeploy on their own.",
-				]}
-			/>
-		);
+	if (!data || data.accounts.length === 0) return <ConnectProviders />;
 
 	const installable = data.accounts.find((a) => a.appUrl);
 
@@ -148,7 +138,7 @@ export function GithubHub() {
 							rel="noreferrer"
 						>
 							<Plus className="size-4" />
-							Add an organization
+							Install on another organization
 						</a>
 					</Button>
 				)}
@@ -255,6 +245,7 @@ export function GithubHub() {
 			)}
 
 			<DeploySheet repo={selected} onClose={() => setSelected(null)} />
+			<ConnectProviders compact />
 		</div>
 	);
 }
@@ -506,6 +497,150 @@ function Field({
 		<div className="flex flex-col gap-2">
 			<Label>{label}</Label>
 			{children}
+		</div>
+	);
+}
+
+const OTHERS = [
+	{
+		name: "GitLab",
+		icon: GitlabIcon,
+		note: "gitlab.com or your own instance.",
+		Dialog: AddGitlabProvider,
+	},
+	{
+		name: "Bitbucket",
+		icon: BitbucketIcon,
+		note: "Bitbucket Cloud workspaces.",
+		Dialog: AddBitbucketProvider,
+	},
+	{
+		name: "Gitea",
+		icon: GiteaIcon,
+		note: "Gitea or Forgejo, self-hosted.",
+		Dialog: AddGiteaProvider,
+	},
+];
+
+function ConnectProviders({ compact = false }: { compact?: boolean }) {
+	return (
+		<div className="flex flex-col gap-3">
+			{compact && (
+				<h2 className="font-medium text-muted-foreground text-sm">
+					Connect another provider
+				</h2>
+			)}
+			<div
+				className={cn(
+					"grid grid-cols-1 gap-3 md:grid-cols-2",
+					compact ? "xl:grid-cols-4" : "xl:grid-cols-3",
+				)}
+			>
+				{!compact && (
+					<div className="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-primary/40 bg-primary/5 p-5 md:col-span-2 xl:row-span-3">
+						<div className="flex items-center gap-3">
+							<span className="flex size-10 items-center justify-center rounded-xl bg-foreground text-background">
+								<GithubIcon className="size-5 fill-current" />
+							</span>
+							<div>
+								<div className="flex items-center gap-2 font-medium">
+									GitHub
+									<Badge className="rounded-full">Recommended</Badge>
+								</div>
+								<p className="text-muted-foreground text-sm">
+									Push to deploy, preview deployments, CI runners and commit
+									statuses.
+								</p>
+							</div>
+						</div>
+						<ol className="flex flex-col gap-2 text-sm">
+							<li className="flex gap-2">
+								<span className="text-muted-foreground">1</span>
+								Create the app under your organization (or your personal
+								account).
+							</li>
+							<li className="flex gap-2">
+								<span className="text-muted-foreground">2</span>
+								Pick the repositories it may read, or all of them.
+							</li>
+							<li className="flex gap-2">
+								<span className="text-muted-foreground">3</span>
+								Every repository shows up here, ready to deploy.
+							</li>
+						</ol>
+						<div className="mt-auto flex flex-wrap gap-2">
+							<AddGithubProvider
+								defaultOrganization
+								trigger={
+									<Button>
+										<GithubIcon className="size-4 fill-current" />
+										Connect an organization
+									</Button>
+								}
+							/>
+							<AddGithubProvider
+								trigger={<Button variant="ghost">Personal account</Button>}
+							/>
+						</div>
+					</div>
+				)}
+				{OTHERS.map(({ name, icon: Icon, note, Dialog }) => (
+					<div
+						key={name}
+						className="flex items-center gap-3 rounded-2xl border bg-card p-4"
+					>
+						<div className="flex min-w-0 flex-1 items-center gap-3">
+							<span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+								<Icon className="size-4" />
+							</span>
+							<div className="min-w-0">
+								<div className="font-medium text-sm">{name}</div>
+								<p className="truncate text-muted-foreground text-xs">{note}</p>
+							</div>
+						</div>
+						<Dialog
+							trigger={
+								<Button variant="outline" size="sm">
+									<Plus className="size-4" />
+									Connect
+								</Button>
+							}
+						/>
+					</div>
+				))}
+				{compact && (
+					<div className="flex items-center gap-3 rounded-2xl border bg-card p-4">
+						<span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+							<GithubIcon className="size-4 fill-current" />
+						</span>
+						<div className="min-w-0 flex-1">
+							<div className="font-medium text-sm">GitHub</div>
+							<p className="truncate text-muted-foreground text-xs">
+								Another app or organization.
+							</p>
+						</div>
+						<AddGithubProvider
+							defaultOrganization
+							trigger={
+								<Button variant="outline" size="sm">
+									<Plus className="size-4" />
+									Connect
+								</Button>
+							}
+						/>
+					</div>
+				)}
+			</div>
+			{!compact && (
+				<p className="text-muted-foreground text-xs">
+					Repositories from GitLab, Bitbucket and Gitea deploy from a service's
+					Source tab once connected. All connections live in{" "}
+					<Link to="/dashboard/settings/git-providers" className="underline">
+						Settings, Git providers
+					</Link>
+					.
+				</p>
+			)}
 		</div>
 	);
 }

@@ -230,8 +230,8 @@ const MENU: Menu = {
 		},
 		{
 			isSingle: true,
-			title: "GitHub",
-			url: "/dashboard/github",
+			title: "Repositories",
+			url: "/dashboard/repositories",
 			icon: GitBranch,
 			isEnabled: ({ permissions }) => !!permissions?.gitProviders.read,
 		},

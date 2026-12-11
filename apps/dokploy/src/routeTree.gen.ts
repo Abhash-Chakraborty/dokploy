@@ -30,6 +30,7 @@ import { Route as DashboardMonitoringRouteImport } from './routes/dashboard/moni
 import { Route as DashboardNetworksRouteImport } from './routes/dashboard/networks'
 import { Route as DashboardOverviewRouteImport } from './routes/dashboard/overview'
 import { Route as DashboardProjectsRouteImport } from './routes/dashboard/projects'
+import { Route as DashboardRepositoriesRouteImport } from './routes/dashboard/repositories'
 import { Route as DashboardRequestsRouteImport } from './routes/dashboard/requests'
 import { Route as DashboardSchedulesRouteImport } from './routes/dashboard/schedules'
 import { Route as DashboardServersRouteImport } from './routes/dashboard/servers'
@@ -193,6 +194,11 @@ const DashboardOverviewRoute = DashboardOverviewRouteImport.update({
 const DashboardProjectsRoute = DashboardProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardRepositoriesRoute = DashboardRepositoriesRouteImport.update({
+  id: '/repositories',
+  path: '/repositories',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardRequestsRoute = DashboardRequestsRouteImport.update({
@@ -567,6 +573,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
   '/dashboard/servers': typeof DashboardServersRoute
@@ -648,6 +655,7 @@ export interface FileRoutesByTo {
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
   '/dashboard/servers': typeof DashboardServersRoute
@@ -730,6 +738,7 @@ export interface FileRoutesById {
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
   '/dashboard/servers': typeof DashboardServersRoute
@@ -813,6 +822,7 @@ export interface FileRouteTypes {
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
     | '/dashboard/servers'
@@ -894,6 +904,7 @@ export interface FileRouteTypes {
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
     | '/dashboard/servers'
@@ -975,6 +986,7 @@ export interface FileRouteTypes {
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
     | '/dashboard/servers'
@@ -1194,6 +1206,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/dashboard/projects'
       preLoaderRoute: typeof DashboardProjectsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/repositories': {
+      id: '/dashboard/repositories'
+      path: '/repositories'
+      fullPath: '/dashboard/repositories'
+      preLoaderRoute: typeof DashboardRepositoriesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/requests': {
@@ -1618,6 +1637,7 @@ interface DashboardRouteRouteChildren {
   DashboardNetworksRoute: typeof DashboardNetworksRoute
   DashboardOverviewRoute: typeof DashboardOverviewRoute
   DashboardProjectsRoute: typeof DashboardProjectsRoute
+  DashboardRepositoriesRoute: typeof DashboardRepositoriesRoute
   DashboardRequestsRoute: typeof DashboardRequestsRoute
   DashboardSchedulesRoute: typeof DashboardSchedulesRoute
   DashboardServersRoute: typeof DashboardServersRoute
@@ -1691,6 +1711,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardNetworksRoute: DashboardNetworksRoute,
   DashboardOverviewRoute: DashboardOverviewRoute,
   DashboardProjectsRoute: DashboardProjectsRoute,
+  DashboardRepositoriesRoute: DashboardRepositoriesRoute,
   DashboardRequestsRoute: DashboardRequestsRoute,
   DashboardSchedulesRoute: DashboardSchedulesRoute,
   DashboardServersRoute: DashboardServersRoute,

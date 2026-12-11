@@ -27,6 +27,10 @@ vi.mock("drizzle-orm", () => ({
 	and: mocks.and,
 }));
 
+vi.mock("@dokploy/server/services/abhash/ci/service", () => ({
+	handleWorkflowJob: vi.fn(),
+}));
+
 vi.mock("@/server/db/schema", () => ({
 	applications: {
 		sourceType: "application.sourceType",
