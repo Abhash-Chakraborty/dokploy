@@ -8,6 +8,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+	RECORD_GRID,
+	RecordGridSkeleton,
+} from "~/components/dashboard/shared/service-skeletons";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
@@ -91,14 +95,11 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 					</CardAction>
 				)}
 			</CardHeader>
-			<CardContent>
+			<CardContent className="@container">
 				{isLoadingSchedules ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading scheduled tasks...
-					</div>
+					<RecordGridSkeleton height={132} />
 				) : schedules && schedules.length > 0 ? (
-					<div className="flex flex-col divide-y divide-border/70">
+					<div className={RECORD_GRID}>
 						{schedules.map((schedule) => {
 							const serverId =
 								schedule.serverId ||
@@ -107,13 +108,13 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 							return (
 								<div
 									key={schedule.scheduleId}
-									className="flex w-full flex-col flex-wrap justify-between gap-x-4 gap-y-2 py-3 first:pt-0 sm:flex-row sm:flex-nowrap sm:items-center"
+									className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-border/70 p-4"
 								>
-									<div className="flex items-start gap-3 w-full sm:w-auto">
+									<div className="flex min-w-0 items-start gap-3">
 										<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
 											<Clock className="size-4 text-muted-foreground" />
 										</div>
-										<div className="space-y-1.5 w-full sm:w-auto">
+										<div className="min-w-0 flex-1 space-y-1.5">
 											<div className="flex items-center gap-2 flex-wrap">
 												<h3 className="text-sm font-medium leading-none wrap-anywhere line-clamp-3">
 													{schedule.name}
@@ -162,7 +163,7 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 											)}
 										</div>
 									</div>
-									<div className="flex items-center gap-0.5 md:gap-1.5">
+									<div className="-mx-2 -mb-2 flex items-center gap-0.5 border-t border-border/60 px-1 pt-1">
 										<ShowDeploymentsModal
 											id={schedule.scheduleId}
 											type="schedule"

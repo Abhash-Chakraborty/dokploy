@@ -4,8 +4,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { MeshIcon } from "~/components/icons/abhash/mesh-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section, SettingRow } from "~/components/shared/layout";
+import {
+	Bento,
+	EmptyState,
+	KeyValue,
+	KeyValueList,
+	SettingRow,
+	Tile,
+} from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -270,28 +278,33 @@ const DetectedMesh = () => {
 	const found = data?.filter((row) => row.kind) ?? [];
 
 	return (
-		<Section
-			title="Already on a mesh?"
-			description="Check what each server is running, without changing anything."
-			actions={
-				<Button
-					variant="outline"
-					size="sm"
-					isLoading={isFetching}
-					onClick={() => (open ? refetch() : setOpen(true))}
-				>
-					<Search className="size-4" />
-					{open ? "Scan again" : "Scan servers"}
-				</Button>
-			}
-		>
-			{open && !isFetching && data && (
-				<>
-					<p className="text-[13px] text-muted-foreground">
-						{found.length === 0
+		<>
+			<Tile
+				span={5}
+				title="Already on a mesh?"
+				description="Check what each server is running, without changing anything."
+				actions={
+					<Button
+						variant="outline"
+						size="sm"
+						isLoading={isFetching}
+						onClick={() => (open ? refetch() : setOpen(true))}
+					>
+						<Search className="size-4" />
+						{open ? "Scan again" : "Scan servers"}
+					</Button>
+				}
+			>
+				<p className="text-[13px] text-muted-foreground">
+					{open && !isFetching && data
+						? found.length === 0
 							? "No mesh client found on any server."
-							: `Found a client on ${found.length} of ${data.length} servers. Add the matching provider above to manage them here.`}
-					</p>
+							: `Found a client on ${found.length} of ${data.length} servers. Add the matching provider to manage them here.`
+						: "A server joined by hand leaves no trace in Dokploy. The scan asks the mesh client on each server."}
+				</p>
+			</Tile>
+			{open && !isFetching && data && (
+				<Tile span={12} title="Scan results">
 					<Table>
 						<TableHeader>
 							<TableRow className="hover:bg-transparent">
@@ -340,9 +353,9 @@ const DetectedMesh = () => {
 							))}
 						</TableBody>
 					</Table>
-				</>
+				</Tile>
 			)}
-		</Section>
+		</>
 	);
 };
 
@@ -359,293 +372,344 @@ export const MeshSettings = () => {
 	const [preview, setPreview] = useState<string | null>(null);
 
 	const active = data?.providers.find((provider) => provider.active);
+	const joined = data?.servers.filter((row) => row.mesh) ?? [];
+	const connected = joined.filter(
+		(row) => row.mesh?.status === "connected",
+	).length;
 
 	return (
 		<PageContainer>
 			<PageHeader
 				title="Secure network"
 				description="One private network for your servers. One provider at a time."
-				actions={
-					<>
-						{active && (
-							<Button
-								variant="ghost"
-								isLoading={sync.isPending}
-								onClick={async () => {
-									await sync
-										.mutateAsync()
-										.then(async (result) => {
-											toast.success(`${result.matched} peers matched`);
-											await utils.mesh.list.invalidate();
-										})
-										.catch(fail);
-								}}
-							>
-								<RefreshCw className="size-4" />
-								Sync
-							</Button>
-						)}
-						<EditProvider />
-					</>
-				}
+				actions={<EditProvider />}
 			/>
 
-			<Section
-				title="Providers"
-				description="Dokploy manages only the provider marked active."
-			>
-				{data && data.providers.length === 0 ? (
-					<EmptyState
-						icon={Network}
-						title="No provider yet"
-						description="Add NetBird, Tailscale or Headscale to join your servers to one private network."
-					/>
-				) : (
-					<ul className="flex flex-col divide-y divide-border/70 border-y border-border/70">
-						{data?.providers.map((provider) => (
-							<li
-								key={provider.id}
-								className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-2 py-3 lg:grid-cols-[minmax(0,1fr)_auto]"
-							>
-								<div className="flex min-w-0 items-center gap-3">
-									<MeshIcon kind={provider.kind} className="size-5 shrink-0" />
-									<div className="min-w-0">
-										<div className="flex items-center gap-2">
-											<span className="truncate font-medium">
-												{provider.name}
-											</span>
-											{provider.active ? (
-												<Badge variant="green">active</Badge>
-											) : (
-												<Badge variant="outline">inactive</Badge>
-											)}
+			{!data ? (
+				<Bento>
+					<TileSkeleton span={7} lines={4} />
+					<TileSkeleton span={5} lines={4} />
+				</Bento>
+			) : (
+				<Bento>
+					<Tile
+						span={7}
+						title="Providers"
+						description="Dokploy manages only the provider marked active."
+					>
+						{data.providers.length === 0 ? (
+							<EmptyState
+								icon={Network}
+								title="No provider yet"
+								description="Add NetBird, Tailscale or Headscale to join your servers to one private network."
+								className="border-0 px-0 py-1"
+							/>
+						) : (
+							<ul className="flex flex-col divide-y divide-border/70">
+								{data.providers.map((provider) => (
+									<li
+										key={provider.id}
+										className="flex min-w-0 flex-col gap-3 py-3 first:pt-0 last:pb-0"
+									>
+										<div className="flex min-w-0 items-center gap-3">
+											<MeshIcon
+												kind={provider.kind}
+												className="size-5 shrink-0"
+											/>
+											<div className="min-w-0">
+												<div className="flex items-center gap-2">
+													<span className="truncate font-medium">
+														{provider.name}
+													</span>
+													{provider.active ? (
+														<Badge variant="green">active</Badge>
+													) : (
+														<Badge variant="outline">inactive</Badge>
+													)}
+												</div>
+												<p className="truncate text-[13px] text-muted-foreground">
+													{KIND_LABEL[provider.kind]}
+													{provider.kind === "tailscale"
+														? ""
+														: ` · ${provider.baseUrl}`}
+													{provider.lastSyncAt
+														? ` · synced ${formatDistanceToNow(new Date(provider.lastSyncAt), { addSuffix: true })}`
+														: ""}
+												</p>
+											</div>
 										</div>
-										<p className="truncate text-[13px] text-muted-foreground">
-											{KIND_LABEL[provider.kind]}
-											{provider.kind === "tailscale"
-												? ""
-												: ` · ${provider.baseUrl}`}
-											{provider.lastSyncAt
-												? ` · synced ${formatDistanceToNow(new Date(provider.lastSyncAt), { addSuffix: true })}`
-												: ""}
-										</p>
-									</div>
-								</div>
-								<div className="flex flex-wrap items-center gap-2 lg:justify-end">
-									<Button
-										variant="outline"
-										size="sm"
-										isLoading={test.isPending}
-										onClick={async () => {
-											await test
-												.mutateAsync({ id: provider.id })
-												.then((result) => toast.success(result.detail))
-												.catch(fail);
-										}}
-									>
-										Test
-									</Button>
-									<Button
-										variant="outline"
-										size="sm"
-										isLoading={plan.isPending}
-										onClick={async () => {
-											await plan
-												.mutateAsync({ id: provider.id })
-												.then((result) =>
-													setPreview(
-														[
-															result.plan.create.length
-																? `Would create:\n  ${result.plan.create.join("\n  ")}`
-																: "Nothing to create.",
-															result.plan.remove.length
-																? `Would remove:\n  ${result.plan.remove.join("\n  ")}`
-																: "",
-															result.plan.keep.length
-																? `Already there:\n  ${result.plan.keep.join("\n  ")}`
-																: "",
-															...(result.plan.notes ?? []),
-															result.snippet
-																? `Paste this into your Headscale policy:\n${result.snippet}`
-																: "",
-														]
-															.filter(Boolean)
-															.join("\n\n"),
-													),
-												)
-												.catch(fail);
-										}}
-									>
-										Preview changes
-									</Button>
-									{!provider.active && (
-										<Button
-											size="sm"
-											onClick={async () => {
-												await setActive
-													.mutateAsync({ id: provider.id })
-													.then(async () => {
-														toast.success(
-															`${provider.name} is now the active mesh`,
-														);
-														await utils.mesh.list.invalidate();
-													})
-													.catch(fail);
-											}}
-										>
-											Use this one
-										</Button>
-									)}
-									{provider.active && (
-										<Button
-											variant="ghost"
-											size="sm"
-											onClick={async () => {
-												await setActive
-													.mutateAsync({ id: null })
-													.then(async () => {
-														toast.success("No mesh is active now");
-														await utils.mesh.list.invalidate();
-													})
-													.catch(fail);
-											}}
-										>
-											Turn off
-										</Button>
-									)}
-									<EditProvider provider={provider} />
-									<DialogAction
-										title={`Delete ${provider.name}?`}
-										description="Servers stay in the mesh; Dokploy just stops managing it."
-										type="destructive"
-										onClick={async () => {
-											await remove
-												.mutateAsync({ id: provider.id })
-												.then(async () => {
-													toast.success("Deleted");
-													await utils.mesh.list.invalidate();
-												})
-												.catch(fail);
-										}}
-									>
-										<Button
-											variant="danger"
-											size="icon-sm"
-											aria-label={`Delete ${provider.name}`}
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								</div>
-							</li>
-						))}
-					</ul>
-				)}
-
-				{preview && (
-					<pre className="overflow-auto rounded-md bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap">
-						{preview}
-					</pre>
-				)}
-			</Section>
-
-			{!active && <DetectedMesh />}
-
-			{active && (
-				<Section
-					title="Servers"
-					description={`Join a server to put it on ${active.name}. Dokploy then reaches it over the mesh.`}
-				>
-					<Table>
-						<TableHeader>
-							<TableRow className="hover:bg-transparent">
-								<TableHead className="pl-0">Server</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Address</TableHead>
-								<TableHead className="w-full">Client</TableHead>
-								<TableHead className="pr-0">
-									<span className="sr-only">Actions</span>
-								</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{data?.servers.map((row) => (
-								<TableRow key={row.serverId}>
-									<TableCell className="pl-0 font-medium">{row.name}</TableCell>
-									<TableCell>
-										<div className="flex items-center gap-2">
-											{row.mesh ? (
-												<Badge
-													variant={
-														row.mesh.status === "connected" ? "green" : "yellow"
-													}
-												>
-													{row.mesh.status}
-												</Badge>
-											) : (
-												<Badge variant="outline">not in the mesh</Badge>
-											)}
-											{row.mesh?.adopted && (
-												<Badge variant="secondary">adopted</Badge>
-											)}
-										</div>
-									</TableCell>
-									<TableCell className="font-mono text-xs text-muted-foreground">
-										{row.mesh?.meshIp
-											? `${row.mesh.meshIp} · ${row.mesh.meshHostname}`
-											: row.ipAddress}
-									</TableCell>
-									<TableCell className="text-muted-foreground">
-										{row.mesh?.clientVersion ?? "—"}
-									</TableCell>
-									<TableCell className="pr-0 text-right">
-										{row.mesh ? (
+										<div className="flex flex-wrap items-center gap-2">
 											<Button
 												variant="outline"
 												size="sm"
+												isLoading={test.isPending}
 												onClick={async () => {
-													await leave
-														.mutateAsync({ serverId: row.serverId })
-														.then((result) =>
-															toast.success(
-																result.approvalId
-																	? "Waiting for approval"
-																	: "Leaving — follow it in Activity",
-															),
-														)
+													await test
+														.mutateAsync({ id: provider.id })
+														.then((result) => toast.success(result.detail))
 														.catch(fail);
 												}}
 											>
-												Leave
+												Test
 											</Button>
-										) : (
 											<Button
+												variant="outline"
 												size="sm"
+												isLoading={plan.isPending}
 												onClick={async () => {
-													await join
-														.mutateAsync({
-															serverId: row.serverId,
-															useForSsh: true,
-														})
+													await plan
+														.mutateAsync({ id: provider.id })
 														.then((result) =>
-															toast.success(
-																result.approvalId
-																	? "Waiting for approval"
-																	: "Joining — follow it in Activity",
+															setPreview(
+																[
+																	result.plan.create.length
+																		? `Would create:\n  ${result.plan.create.join("\n  ")}`
+																		: "Nothing to create.",
+																	result.plan.remove.length
+																		? `Would remove:\n  ${result.plan.remove.join("\n  ")}`
+																		: "",
+																	result.plan.keep.length
+																		? `Already there:\n  ${result.plan.keep.join("\n  ")}`
+																		: "",
+																	...(result.plan.notes ?? []),
+																	result.snippet
+																		? `Paste this into your Headscale policy:\n${result.snippet}`
+																		: "",
+																]
+																	.filter(Boolean)
+																	.join("\n\n"),
 															),
 														)
 														.catch(fail);
 												}}
 											>
-												Join
+												Preview changes
 											</Button>
-										)}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</Section>
+											{!provider.active && (
+												<Button
+													size="sm"
+													onClick={async () => {
+														await setActive
+															.mutateAsync({ id: provider.id })
+															.then(async () => {
+																toast.success(
+																	`${provider.name} is now the active mesh`,
+																);
+																await utils.mesh.list.invalidate();
+															})
+															.catch(fail);
+													}}
+												>
+													Use this one
+												</Button>
+											)}
+											{provider.active && (
+												<Button
+													variant="ghost"
+													size="sm"
+													onClick={async () => {
+														await setActive
+															.mutateAsync({ id: null })
+															.then(async () => {
+																toast.success("No mesh is active now");
+																await utils.mesh.list.invalidate();
+															})
+															.catch(fail);
+													}}
+												>
+													Turn off
+												</Button>
+											)}
+											<EditProvider provider={provider} />
+											<DialogAction
+												title={`Delete ${provider.name}?`}
+												description="Servers stay in the mesh; Dokploy just stops managing it."
+												type="destructive"
+												onClick={async () => {
+													await remove
+														.mutateAsync({ id: provider.id })
+														.then(async () => {
+															toast.success("Deleted");
+															await utils.mesh.list.invalidate();
+														})
+														.catch(fail);
+												}}
+											>
+												<Button
+													variant="danger"
+													size="icon-sm"
+													aria-label={`Delete ${provider.name}`}
+												>
+													<Trash2 className="size-4" />
+												</Button>
+											</DialogAction>
+										</div>
+									</li>
+								))}
+							</ul>
+						)}
+					</Tile>
+
+					{active ? (
+						<Tile
+							span={5}
+							title="Network status"
+							description={KIND_LABEL[active.kind]}
+							actions={
+								<Button
+									variant="outline"
+									size="sm"
+									isLoading={sync.isPending}
+									onClick={async () => {
+										await sync
+											.mutateAsync()
+											.then(async (result) => {
+												toast.success(`${result.matched} peers matched`);
+												await utils.mesh.list.invalidate();
+											})
+											.catch(fail);
+									}}
+								>
+									<RefreshCw className="size-4" />
+									Sync
+								</Button>
+							}
+						>
+							<KeyValueList>
+								<KeyValue label="Active provider">
+									<span className="truncate">{active.name}</span>
+								</KeyValue>
+								<KeyValue label="Servers joined">
+									<span className="tabular-nums">
+										{joined.length} of {data.servers.length}
+									</span>
+								</KeyValue>
+								<KeyValue label="Connected">
+									<span className="tabular-nums">{connected}</span>
+								</KeyValue>
+								<KeyValue label="Last sync">
+									{active.lastSyncAt
+										? formatDistanceToNow(new Date(active.lastSyncAt), {
+												addSuffix: true,
+											})
+										: "Never"}
+								</KeyValue>
+							</KeyValueList>
+						</Tile>
+					) : (
+						<DetectedMesh />
+					)}
+
+					{preview && (
+						<Tile span={12} title="Planned changes">
+							<pre className="overflow-auto rounded-md bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap">
+								{preview}
+							</pre>
+						</Tile>
+					)}
+
+					{active && (
+						<Tile
+							span={12}
+							title="Servers"
+							description={`Join a server to put it on ${active.name}. Dokploy then reaches it over the mesh.`}
+						>
+							<Table>
+								<TableHeader>
+									<TableRow className="hover:bg-transparent">
+										<TableHead className="pl-0">Server</TableHead>
+										<TableHead>Status</TableHead>
+										<TableHead>Address</TableHead>
+										<TableHead className="w-full">Client</TableHead>
+										<TableHead className="pr-0">
+											<span className="sr-only">Actions</span>
+										</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{data.servers.map((row) => (
+										<TableRow key={row.serverId}>
+											<TableCell className="pl-0 font-medium">
+												{row.name}
+											</TableCell>
+											<TableCell>
+												<div className="flex items-center gap-2">
+													{row.mesh ? (
+														<Badge
+															variant={
+																row.mesh.status === "connected"
+																	? "green"
+																	: "yellow"
+															}
+														>
+															{row.mesh.status}
+														</Badge>
+													) : (
+														<Badge variant="outline">not in the mesh</Badge>
+													)}
+													{row.mesh?.adopted && (
+														<Badge variant="secondary">adopted</Badge>
+													)}
+												</div>
+											</TableCell>
+											<TableCell className="font-mono text-xs text-muted-foreground">
+												{row.mesh?.meshIp
+													? `${row.mesh.meshIp} · ${row.mesh.meshHostname}`
+													: row.ipAddress}
+											</TableCell>
+											<TableCell className="text-muted-foreground">
+												{row.mesh?.clientVersion ?? "—"}
+											</TableCell>
+											<TableCell className="pr-0 text-right">
+												{row.mesh ? (
+													<Button
+														variant="outline"
+														size="sm"
+														onClick={async () => {
+															await leave
+																.mutateAsync({ serverId: row.serverId })
+																.then((result) =>
+																	toast.success(
+																		result.approvalId
+																			? "Waiting for approval"
+																			: "Leaving — follow it in Activity",
+																	),
+																)
+																.catch(fail);
+														}}
+													>
+														Leave
+													</Button>
+												) : (
+													<Button
+														size="sm"
+														onClick={async () => {
+															await join
+																.mutateAsync({
+																	serverId: row.serverId,
+																	useForSsh: true,
+																})
+																.then((result) =>
+																	toast.success(
+																		result.approvalId
+																			? "Waiting for approval"
+																			: "Joining — follow it in Activity",
+																	),
+																)
+																.catch(fail);
+														}}
+													>
+														Join
+													</Button>
+												)}
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</Tile>
+					)}
+				</Bento>
 			)}
 		</PageContainer>
 	);

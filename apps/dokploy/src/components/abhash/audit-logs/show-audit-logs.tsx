@@ -1,8 +1,9 @@
 import { formatDistanceToNow } from "date-fns";
 import { Download, RefreshCw, ScrollText, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -13,6 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -105,7 +107,9 @@ export const ShowAbhashAuditLogs = () => {
 		[page, search, action, resourceType],
 	);
 
-	const logs = api.auditLog.list.useQuery(queryInput);
+	const logs = api.auditLog.list.useQuery(queryInput, {
+		placeholderData: (previous) => previous,
+	});
 	const summary = api.auditLog.summary.useQuery();
 
 	const exportCsv = () => {
@@ -169,35 +173,58 @@ export const ShowAbhashAuditLogs = () => {
 				}
 			/>
 
-			<dl className="flex flex-wrap gap-x-12 gap-y-4">
-				<div className="flex flex-col gap-0.5">
-					<dt className="text-[13px] text-muted-foreground">Total events</dt>
-					<dd className="text-xl font-semibold tabular-nums">
-						{summary.data?.total ?? 0}
-					</dd>
-				</div>
-				<div className="flex flex-col gap-0.5">
-					<dt className="text-[13px] text-muted-foreground">Last 24 hours</dt>
-					<dd className="text-xl font-semibold tabular-nums">
-						{summary.data?.last24Hours ?? 0}
-					</dd>
-				</div>
-				<div className="flex flex-col gap-0.5">
-					<dt className="text-[13px] text-muted-foreground">Top action</dt>
-					<dd className="flex h-7 items-center">
-						{summary.data?.actions[0]?.action ? (
-							<Badge
-								variant={actionVariant(summary.data.actions[0].action)}
-								className="h-auto px-1.5 py-0.5 capitalize"
-							>
-								{summary.data.actions[0].action}
-							</Badge>
+			<Bento>
+				<StatTile
+					label="Total events"
+					value={
+						summary.data ? (
+							summary.data.total
 						) : (
-							<span className="text-sm text-muted-foreground">None</span>
-						)}
-					</dd>
-				</div>
-			</dl>
+							<Skeleton className="my-1 h-6 w-12" />
+						)
+					}
+				/>
+				<StatTile
+					label="Last 24 hours"
+					value={
+						summary.data ? (
+							summary.data.last24Hours
+						) : (
+							<Skeleton className="my-1 h-6 w-12" />
+						)
+					}
+				/>
+				<StatTile
+					label="Top action"
+					value={
+						!summary.data ? (
+							<Skeleton className="my-1 h-6 w-20" />
+						) : summary.data.actions[0]?.action ? (
+							<span className="capitalize">
+								{summary.data.actions[0].action}
+							</span>
+						) : (
+							<span className="text-muted-foreground">None</span>
+						)
+					}
+					hint={
+						summary.data?.actions[0]
+							? `${summary.data.actions[0].count} times`
+							: undefined
+					}
+				/>
+				<StatTile
+					label="Matching filters"
+					value={
+						logs.data ? logs.data.total : <Skeleton className="my-1 h-6 w-12" />
+					}
+					hint={
+						search || action !== "all" || resourceType !== "all"
+							? "Filtered"
+							: "All events"
+					}
+				/>
+			</Bento>
 
 			<div className="flex flex-col gap-3">
 				<div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_180px_220px]">
@@ -253,9 +280,7 @@ export const ShowAbhashAuditLogs = () => {
 				</div>
 
 				{logs.isLoading ? (
-					<p className="py-3 text-sm text-muted-foreground">
-						Loading audit trail...
-					</p>
+					<ListSkeleton rowHeight={56} columns={4} />
 				) : rows.length === 0 ? (
 					<EmptyState
 						icon={ScrollText}

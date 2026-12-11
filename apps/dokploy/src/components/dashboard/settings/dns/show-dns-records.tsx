@@ -15,7 +15,6 @@ import {
 	Cloud,
 	CloudOff,
 	ListTree,
-	Loader2,
 	PenBoxIcon,
 	PlusIcon,
 	Search,
@@ -28,6 +27,7 @@ import { DialogAction } from "~/components/shared/dialog-action";
 import { FocusShortcutInput } from "~/components/shared/focus-shortcut-input";
 import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	Select,
@@ -358,10 +358,7 @@ export const ShowDnsRecords = ({ dnsProviderId, zoneId, embedded }: Props) => {
 				<div className="flex flex-col-reverse gap-4 lg:flex-row lg:items-start">
 					<div className="flex min-w-0 flex-1 flex-col gap-4">
 						{isPending ? (
-							<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-								<Loader2 className="size-4 animate-spin" />
-								Loading…
-							</div>
+							<ListSkeleton rowHeight={44} />
 						) : data?.length === 0 ? (
 							<EmptyState
 								icon={ListTree}

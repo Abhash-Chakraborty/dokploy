@@ -9,9 +9,15 @@ import {
 	useReactTable,
 	type VisibilityState,
 } from "@tanstack/react-table";
-import { ChevronDown, Container as ContainerIcon, Loader2 } from "lucide-react";
+import { ChevronDown, Container as ContainerIcon } from "lucide-react";
 import * as React from "react";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	DropdownMenu,
@@ -42,6 +48,15 @@ export const ShowContainers = ({ serverId }: Props) => {
 	const { data, isPending } = api.docker.getContainers.useQuery({
 		serverId,
 	});
+
+	const stateCount = React.useMemo(() => {
+		const counts: Record<string, number> = {};
+		for (const container of data ?? []) {
+			const state = String(container.state ?? "").toLowerCase();
+			counts[state] = (counts[state] ?? 0) + 1;
+		}
+		return counts;
+	}, [data]);
 
 	const [sorting, setSorting] = React.useState<SortingState>([]);
 	const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
@@ -76,6 +91,22 @@ export const ShowContainers = ({ serverId }: Props) => {
 				title="Containers"
 				description="Containers running on the selected server."
 			/>
+			{isPending ? (
+				<StatStripSkeleton />
+			) : data && data.length > 0 ? (
+				<StatStrip>
+					<Stat label="Containers" value={data.length} />
+					<Stat label="Running" value={stateCount.running ?? 0} />
+					<Stat label="Exited" value={stateCount.exited ?? 0} />
+					<Stat
+						label="Other"
+						value={
+							data.length - (stateCount.running ?? 0) - (stateCount.exited ?? 0)
+						}
+						caption="Created, paused or restarting"
+					/>
+				</StatStrip>
+			) : null}
 			<div className="flex items-center gap-2 max-sm:flex-wrap">
 				<Input
 					placeholder="Filter by name"
@@ -114,10 +145,7 @@ export const ShowContainers = ({ serverId }: Props) => {
 				</DropdownMenu>
 			</div>
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading containers
-				</div>
+				<ListSkeleton rowHeight={53} columns={5} />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={ContainerIcon}

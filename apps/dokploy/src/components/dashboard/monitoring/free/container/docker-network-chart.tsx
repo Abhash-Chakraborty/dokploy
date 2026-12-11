@@ -2,10 +2,12 @@ import { formatMb, toMb } from "@dokploy/server/monitoring/units";
 import { format } from "date-fns";
 import { Area, AreaChart, CartesianGrid, YAxis } from "recharts";
 import {
+	compactMb,
+	PLOT_CLASS,
+} from "~/components/dashboard/analytics/observe-ui";
+import {
 	type ChartConfig,
 	ChartContainer,
-	ChartLegend,
-	ChartLegendContent,
 	ChartTooltip,
 	ChartTooltipContent,
 } from "~/components/ui/chart";
@@ -35,7 +37,7 @@ export const DockerNetworkChart = ({ accumulativeData }: Props) => {
 	}));
 
 	return (
-		<ChartContainer config={chartConfig} className="h-44 w-full">
+		<ChartContainer config={chartConfig} className={PLOT_CLASS}>
 			<AreaChart
 				data={transformedData}
 				margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
@@ -63,7 +65,12 @@ export const DockerNetworkChart = ({ accumulativeData }: Props) => {
 					</linearGradient>
 				</defs>
 				<CartesianGrid vertical={false} />
-				<YAxis tickLine={false} axisLine={false} />
+				<YAxis
+					tickLine={false}
+					axisLine={false}
+					width={64}
+					tickFormatter={(value) => compactMb(Number(value))}
+				/>
 				<ChartTooltip
 					cursor={false}
 					content={
@@ -95,7 +102,6 @@ export const DockerNetworkChart = ({ accumulativeData }: Props) => {
 					fill="url(#fillNetOut)"
 					strokeWidth={2}
 				/>
-				<ChartLegend content={<ChartLegendContent />} />
 			</AreaChart>
 		</ChartContainer>
 	);

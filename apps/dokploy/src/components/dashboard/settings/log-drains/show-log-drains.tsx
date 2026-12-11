@@ -1,20 +1,13 @@
 import type { LogDrainConfig } from "@dokploy/server/db/schema";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import {
-	CircleCheck,
-	Loader2,
-	Play,
-	Square,
-	Trash2,
-	Waypoints,
-} from "lucide-react";
+import { CircleCheck, Play, Square, Trash2, Waypoints } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -45,6 +38,7 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../record-tile";
 
 const DRAIN_LABELS: Record<string, string> = {
 	loki: "Grafana Loki",
@@ -425,29 +419,51 @@ export const ShowLogDrains = () => {
 			/>
 			<div>
 				{isPending ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading…
-					</div>
+					<RecordGridSkeleton tileHeight={140} />
 				) : !drains || drains.length === 0 ? (
 					<EmptyState
 						icon={Waypoints}
 						title="No log drains yet"
 						description="Add one to search logs from every server in one place, keep them after a container is replaced, and alert on errors in Grafana or Datadog."
+						action={<AddLogDrain onDone={() => refetch()} />}
 					/>
 				) : (
-					<ul className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+					<Bento>
 						{drains.map((drain) => (
-							<li
+							<RecordTile
 								key={drain.logDrainId}
-								className="flex min-h-14 flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+								icon={Waypoints}
+								title={drain.name}
+								meta={DRAIN_LABELS[drain.drainType] ?? drain.drainType}
+								actions={
+									<DialogAction
+										title="Delete log drain"
+										description="This stops the shipper on that host and removes the drain."
+										type="destructive"
+										onClick={() =>
+											act(
+												() =>
+													remove.mutateAsync({
+														logDrainId: drain.logDrainId,
+													}),
+												"Log drain deleted",
+												"Could not delete the drain",
+											)
+										}
+									>
+										<Button
+											aria-label="Delete"
+											variant="ghost"
+											size="icon"
+											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+										>
+											<Trash2 className="size-4" />
+										</Button>
+									</DialogAction>
+								}
 							>
-								<div className="flex min-w-0 flex-col gap-0.5">
-									<div className="flex flex-wrap items-center gap-2">
-										<span className="text-sm font-medium">{drain.name}</span>
-										<Badge variant="secondary" className="text-[10px]">
-											{DRAIN_LABELS[drain.drainType] ?? drain.drainType}
-										</Badge>
+								<div className="flex min-w-0 flex-col gap-1">
+									<div>
 										<StatusBadge status={drain.status} />
 									</div>
 									<span className="truncate font-mono text-[13px] text-muted-foreground">
@@ -459,7 +475,7 @@ export const ShowLogDrains = () => {
 										</span>
 									)}
 								</div>
-								<div className="flex shrink-0 flex-wrap items-center gap-2">
+								<div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
 									<Button
 										variant="outline"
 										size="sm"
@@ -521,34 +537,10 @@ export const ShowLogDrains = () => {
 											Start
 										</Button>
 									)}
-									<DialogAction
-										title="Delete log drain"
-										description="This stops the shipper on that host and removes the drain."
-										type="destructive"
-										onClick={() =>
-											act(
-												() =>
-													remove.mutateAsync({
-														logDrainId: drain.logDrainId,
-													}),
-												"Log drain deleted",
-												"Could not delete the drain",
-											)
-										}
-									>
-										<Button
-											aria-label="Delete"
-											variant="ghost"
-											size="icon"
-											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
 								</div>
-							</li>
+							</RecordTile>
 						))}
-					</ul>
+					</Bento>
 				)}
 			</div>
 		</PageContainer>

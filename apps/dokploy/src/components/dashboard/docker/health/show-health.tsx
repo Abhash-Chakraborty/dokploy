@@ -2,7 +2,8 @@ import { Download, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { SectionHeader } from "~/components/shared/layout";
+import { Bento, SectionHeader } from "~/components/shared/layout";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -220,10 +221,14 @@ export const ShowHealth = ({ serverId }: Props) => {
 				/>
 
 				{isFetching && !health && (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Checking server health…
-					</div>
+					<Bento>
+						<TileSkeleton span={4} lines={2} />
+						<TileSkeleton span={4} lines={2} />
+						<TileSkeleton span={4} lines={2} />
+						<TileSkeleton span={4} lines={2} />
+						<TileSkeleton span={4} lines={2} />
+						<TileSkeleton span={4} lines={2} />
+					</Bento>
 				)}
 
 				{health?.error && (
@@ -233,10 +238,10 @@ export const ShowHealth = ({ serverId }: Props) => {
 				)}
 
 				{health && !health.error && (
-					<div
-						className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity ${isFetching ? "opacity-50" : ""}`}
+					<Bento
+						className={`transition-opacity ${isFetching ? "opacity-50" : ""}`}
 					>
-						<Card className="gap-1 rounded-lg border border-border p-4">
+						<Card span={4} className="gap-1">
 							<div className="text-[13px] text-muted-foreground">
 								Containers &amp; services
 							</div>
@@ -248,7 +253,7 @@ export const ShowHealth = ({ serverId }: Props) => {
 							</div>
 						</Card>
 
-						<Card className="gap-1 rounded-lg border border-border p-4">
+						<Card span={4} className="gap-1">
 							<div className="text-[13px] text-muted-foreground">
 								Host resources
 							</div>
@@ -262,7 +267,7 @@ export const ShowHealth = ({ serverId }: Props) => {
 							</div>
 						</Card>
 
-						<Card className="gap-1 rounded-lg border border-border p-4">
+						<Card span={4} className="gap-1">
 							<div className="text-[13px] text-muted-foreground">Disk (/)</div>
 							<div className="text-sm tabular-nums">
 								{bytesToGb(health.disk.usedBytes)} /{" "}
@@ -271,7 +276,7 @@ export const ShowHealth = ({ serverId }: Props) => {
 							<Progress value={diskUsedPct} className="mt-1 h-1.5" />
 						</Card>
 
-						<Card className="gap-1 rounded-lg border border-border p-4">
+						<Card span={4} className="gap-1">
 							<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
 								<span>Inotify</span>
 								<Badge
@@ -293,7 +298,7 @@ export const ShowHealth = ({ serverId }: Props) => {
 							</div>
 						</Card>
 
-						<Card className="gap-1 rounded-lg border border-border p-4">
+						<Card span={health.reservation ? 4 : 8} className="gap-1">
 							<div className="text-[13px] text-muted-foreground">
 								Docker networks
 							</div>
@@ -311,7 +316,7 @@ export const ShowHealth = ({ serverId }: Props) => {
 						</Card>
 
 						{health.reservation && (
-							<Card className="gap-1 rounded-lg border border-border p-4">
+							<Card span={4} className="gap-1">
 								<div className="text-[13px] text-muted-foreground">
 									Memory/CPU reservation
 								</div>
@@ -329,7 +334,7 @@ export const ShowHealth = ({ serverId }: Props) => {
 								</div>
 							</Card>
 						)}
-					</div>
+					</Bento>
 				)}
 
 				{health &&

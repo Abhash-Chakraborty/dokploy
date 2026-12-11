@@ -2,9 +2,10 @@
 
 import { Link } from "@tanstack/react-router";
 import type { inferRouterOutputs } from "@trpc/server";
-import { ListTodo, Loader2, XCircle } from "lucide-react";
+import { ListTodo, XCircle } from "lucide-react";
 import type { AppRouter } from "@/server/api/root";
 import { EmptyState } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	Table,
@@ -71,10 +72,7 @@ export function ShowQueueTable(props: { embedded?: boolean }) {
 	return (
 		<div>
 			{isLoading ? (
-				<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading queue…
-				</div>
+				<ListSkeleton rowHeight={49} columns={4} />
 			) : !queueList?.length ? (
 				<EmptyState
 					icon={ListTodo}

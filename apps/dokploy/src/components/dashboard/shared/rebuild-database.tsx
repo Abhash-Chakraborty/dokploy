@@ -60,7 +60,8 @@ export const RebuildDatabase = ({ id, type }: Props) => {
 	};
 
 	return (
-		<Card>
+		// LibSQL has no cluster settings, so this takes their place beside Resources.
+		<Card span={type === "libsql" ? 6 : undefined}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2 text-destructive">
 					<AlertTriangle className="size-4" />

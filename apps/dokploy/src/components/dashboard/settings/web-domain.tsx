@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { showCertificateConflictsHint } from "~/components/dashboard/settings/servers/actions/fix-certificate-conflicts";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { FormActions, FormGrid, Section } from "~/components/shared/layout";
+import { FormActions, FormGrid, Tile } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Form,
@@ -119,12 +119,13 @@ export const WebDomain = () => {
 	};
 
 	return (
-		<Section
+		<Tile
+			span={7}
 			title="Server domain"
 			description="The domain Dokploy itself is served on. Leave it empty to reach Dokploy by IP."
 		>
 			{hasChanged && (
-				<AlertBlock type="warning" className="max-w-[960px]">
+				<AlertBlock type="warning">
 					Changing the server URL breaks auto-deploys and preview deployments
 					from GitHub until you update the URLs in your GitHub apps.
 				</AlertBlock>
@@ -179,7 +180,7 @@ export const WebDomain = () => {
 						control={form.control}
 						name="https"
 						render={({ field }) => (
-							<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0 py-1">
+							<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-1">
 								<div className="flex min-w-0 flex-col gap-0.5">
 									<FormLabel>HTTPS</FormLabel>
 									<FormDescription>
@@ -236,6 +237,6 @@ export const WebDomain = () => {
 					</FormActions>
 				</form>
 			</Form>
-		</Section>
+		</Tile>
 	);
 };

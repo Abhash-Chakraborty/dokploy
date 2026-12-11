@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
+import type { TileSpan } from "~/components/shared/layout";
 import {
 	FormActions,
 	KeyValue,
@@ -48,8 +49,9 @@ type DockerProvider = z.infer<typeof DockerProviderSchema>;
 
 interface Props {
 	mongoId: string;
+	span?: TileSpan;
 }
-export const ShowExternalMongoCredentials = ({ mongoId }: Props) => {
+export const ShowExternalMongoCredentials = ({ mongoId, span }: Props) => {
 	const { data: ip } = api.settings.getIp.useQuery();
 	const { data, refetch } = api.mongo.one.useQuery({ mongoId });
 	const { mutateAsync, isPending } = api.mongo.saveExternalPort.useMutation();
@@ -101,7 +103,7 @@ export const ShowExternalMongoCredentials = ({ mongoId }: Props) => {
 	]);
 
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>External credentials</CardTitle>
 				<CardDescription>

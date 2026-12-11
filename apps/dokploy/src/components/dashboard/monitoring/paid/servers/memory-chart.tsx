@@ -1,11 +1,9 @@
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
+	ChartFrame,
+	PLOT_CLASS,
+	Reading,
+} from "~/components/dashboard/analytics/observe-ui";
 import {
 	type ChartConfig,
 	ChartContainer,
@@ -28,102 +26,94 @@ export function MemoryChart({ data }: MemoryChartProps) {
 	const latestData = data[data.length - 1] || {};
 
 	return (
-		<Card className="rounded-lg border border-border">
-			<CardHeader className="gap-0.5 border-b border-border px-4 py-3">
-				<CardTitle>Memory</CardTitle>
-				<CardDescription className="tabular-nums">
-					Memory Usage: {latestData.memUsedGB} GB of {latestData.memTotal} GB (
-					{latestData.memUsed}%)
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="px-2 pt-4 pb-4 sm:px-4">
-				<ChartContainer
-					config={chartConfig}
-					className="aspect-auto h-[250px] w-full"
-				>
-					<AreaChart data={data}>
-						<defs>
-							<linearGradient id="fillMemory" x1="0" y1="0" x2="0" y2="1">
-								<stop
-									offset="5%"
-									stopColor="hsl(var(--chart-2))"
-									stopOpacity={0.8}
-								/>
-								<stop
-									offset="95%"
-									stopColor="hsl(var(--chart-2))"
-									stopOpacity={0.1}
-								/>
-							</linearGradient>
-						</defs>
-						<CartesianGrid vertical={false} />
-						<XAxis
-							dataKey="timestamp"
-							tickLine={false}
-							axisLine={false}
-							tickMargin={8}
-							minTickGap={32}
-							tickFormatter={(value) => formatTimestamp(value)}
-						/>
-						<YAxis
-							yAxisId="left"
-							orientation="left"
-							tickFormatter={(value) => `${value}%`}
-							domain={[0, 100]}
-						/>
-						<YAxis
-							yAxisId="right"
-							orientation="right"
-							tickFormatter={(value) => `${value.toFixed(1)} GB`}
-							domain={[
-								0,
-								Math.ceil(Number.parseFloat(latestData.memTotal || "0")),
-							]}
-						/>
-						<ChartTooltip
-							cursor={false}
-							content={({ active, payload, label }) => {
-								if (active && payload && payload.length) {
-									const data = payload?.[0]?.payload;
-									return (
-										<div className="rounded-lg p-2 bg-muted/40">
-											<div className="grid grid-cols-2 gap-2">
-												<div className="flex flex-col">
-													<span className="text-[0.70rem] uppercase text-muted-foreground">
-														Time
-													</span>
-													<span className="font-bold">
-														{formatTimestamp(label)}
-													</span>
-												</div>
-												<div className="flex flex-col">
-													<span className="text-[0.70rem] uppercase text-muted-foreground">
-														Memory
-													</span>
-													<span className="font-bold">
-														{data.memUsed}% ({data.memUsedGB} GB)
-													</span>
-												</div>
+		<ChartFrame
+			title="Memory"
+			description={`of ${latestData.memTotal ?? 0} GB (${latestData.memUsed ?? 0}%)`}
+			reading={<Reading value={latestData.memUsedGB ?? 0} unit="GB" />}
+		>
+			<ChartContainer config={chartConfig} className={PLOT_CLASS}>
+				<AreaChart data={data}>
+					<defs>
+						<linearGradient id="fillMemory" x1="0" y1="0" x2="0" y2="1">
+							<stop
+								offset="5%"
+								stopColor="hsl(var(--chart-2))"
+								stopOpacity={0.8}
+							/>
+							<stop
+								offset="95%"
+								stopColor="hsl(var(--chart-2))"
+								stopOpacity={0.1}
+							/>
+						</linearGradient>
+					</defs>
+					<CartesianGrid vertical={false} />
+					<XAxis
+						dataKey="timestamp"
+						tickLine={false}
+						axisLine={false}
+						tickMargin={8}
+						minTickGap={32}
+						tickFormatter={(value) => formatTimestamp(value)}
+					/>
+					<YAxis
+						yAxisId="left"
+						orientation="left"
+						tickFormatter={(value) => `${value}%`}
+						domain={[0, 100]}
+					/>
+					<YAxis
+						yAxisId="right"
+						orientation="right"
+						tickFormatter={(value) => `${value.toFixed(1)} GB`}
+						domain={[
+							0,
+							Math.ceil(Number.parseFloat(latestData.memTotal || "0")),
+						]}
+					/>
+					<ChartTooltip
+						cursor={false}
+						content={({ active, payload, label }) => {
+							if (active && payload && payload.length) {
+								const data = payload?.[0]?.payload;
+								return (
+									<div className="rounded-lg p-2 bg-muted/40">
+										<div className="grid grid-cols-2 gap-2">
+											<div className="flex flex-col">
+												<span className="text-[0.70rem] uppercase text-muted-foreground">
+													Time
+												</span>
+												<span className="font-bold">
+													{formatTimestamp(label)}
+												</span>
+											</div>
+											<div className="flex flex-col">
+												<span className="text-[0.70rem] uppercase text-muted-foreground">
+													Memory
+												</span>
+												<span className="font-bold">
+													{data.memUsed}% ({data.memUsedGB} GB)
+												</span>
 											</div>
 										</div>
-									);
-								}
-								return null;
-							}}
-						/>
-						<Area
-							yAxisId="left"
-							dataKey="memUsed"
-							type="monotone"
-							isAnimationActive={false}
-							fill="url(#fillMemory)"
-							stroke="hsl(var(--chart-2))"
-							strokeWidth={2}
-							name="Memory"
-						/>
-					</AreaChart>
-				</ChartContainer>
-			</CardContent>
-		</Card>
+									</div>
+								);
+							}
+							return null;
+						}}
+					/>
+					<Area
+						yAxisId="left"
+						dataKey="memUsed"
+						type="monotone"
+						isAnimationActive={false}
+						fill="url(#fillMemory)"
+						stroke="hsl(var(--chart-2))"
+						strokeWidth={2}
+						name="Memory"
+					/>
+				</AreaChart>
+			</ChartContainer>
+		</ChartFrame>
 	);
 }

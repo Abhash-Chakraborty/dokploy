@@ -59,7 +59,8 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 
 	return (
 		<>
-			<Card>
+			{/* The preview beside it is only shown to people who can read deployments. */}
+			<Card span={permissions?.deployment.read ? 4 : 12}>
 				<CardHeader>
 					<CardTitle>Deploy</CardTitle>
 					<CardDescription>
@@ -268,7 +269,7 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 						</Button>
 					</DockerTerminalModal>
 					{canUpdateService && (
-						<div className="flex items-center gap-4 sm:ml-2 sm:border-l sm:border-border sm:pl-4">
+						<div className="flex w-full items-center gap-5 border-t border-border/60 pt-3">
 							<label
 								htmlFor="autodeploy-switch"
 								className="flex items-center gap-2 text-[13px] font-medium"

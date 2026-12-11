@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { DrawerLogs } from "~/components/shared/drawer-logs";
+import type { TileSpan } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -23,9 +24,10 @@ import { DockerTerminalModal } from "../../settings/web-server/docker-terminal-m
 
 interface Props {
 	mongoId: string;
+	span?: TileSpan;
 }
 
-export const ShowGeneralMongo = ({ mongoId }: Props) => {
+export const ShowGeneralMongo = ({ mongoId, span }: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canDeploy = permissions?.deployment.create ?? false;
 	const { data, refetch } = api.mongo.one.useQuery(
@@ -73,7 +75,7 @@ export const ShowGeneralMongo = ({ mongoId }: Props) => {
 	);
 	return (
 		<>
-			<Card>
+			<Card span={span}>
 				<CardHeader>
 					<CardTitle>Deploy</CardTitle>
 					<CardDescription>

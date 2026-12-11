@@ -1,10 +1,9 @@
 import { format } from "date-fns";
 import { Area, AreaChart, CartesianGrid, YAxis } from "recharts";
+import { PLOT_CLASS } from "~/components/dashboard/analytics/observe-ui";
 import {
 	type ChartConfig,
 	ChartContainer,
-	ChartLegend,
-	ChartLegendContent,
 	ChartTooltip,
 	ChartTooltipContent,
 } from "~/components/ui/chart";
@@ -35,7 +34,7 @@ export const DockerMemoryChart = ({
 	}));
 
 	return (
-		<ChartContainer config={chartConfig} className="h-44 w-full">
+		<ChartContainer config={chartConfig} className={PLOT_CLASS}>
 			<AreaChart
 				data={transformedData}
 				margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
@@ -56,7 +55,8 @@ export const DockerMemoryChart = ({
 				</defs>
 				<CartesianGrid vertical={false} />
 				<YAxis
-					tickFormatter={(value) => `${value} GB`}
+					tickFormatter={(value) => `${Math.round(value * 10) / 10} GB`}
+					width={64}
 					domain={[0, +memoryLimitGB.toFixed(2)]}
 					tickLine={false}
 					axisLine={false}
@@ -81,7 +81,6 @@ export const DockerMemoryChart = ({
 					fill="url(#fillMemory)"
 					strokeWidth={2}
 				/>
-				<ChartLegend content={<ChartLegendContent />} />
 			</AreaChart>
 		</ChartContainer>
 	);

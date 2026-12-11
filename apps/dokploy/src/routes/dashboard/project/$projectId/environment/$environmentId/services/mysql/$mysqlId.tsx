@@ -12,7 +12,7 @@ import { UpdateMysql } from "~/components/dashboard/mysql/update-mysql";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { MysqlIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -189,10 +189,18 @@ function MySql() {
 									</div>
 									<Suspense fallback={null}>
 										<TabsContent value="general">
-											<div className="flex flex-col gap-4 pt-2.5">
-												<ShowGeneralMysql mysqlId={mysqlId} />
-												<ShowInternalMysqlCredentials mysqlId={mysqlId} />
-												<ShowExternalMysqlCredentials mysqlId={mysqlId} />
+											<div className="pt-2.5">
+												<Bento>
+													<ShowGeneralMysql mysqlId={mysqlId} span={7} />
+													<ShowExternalMysqlCredentials
+														mysqlId={mysqlId}
+														span={5}
+													/>
+													<ShowInternalMysqlCredentials
+														mysqlId={mysqlId}
+														span={12}
+													/>
+												</Bento>
 											</div>
 										</TabsContent>
 										{permissions?.envVars.read && (

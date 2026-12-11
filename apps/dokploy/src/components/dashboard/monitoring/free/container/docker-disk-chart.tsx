@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { Area, AreaChart, CartesianGrid, YAxis } from "recharts";
+import { PLOT_CLASS } from "~/components/dashboard/analytics/observe-ui";
 import {
 	type ChartConfig,
 	ChartContainer,
@@ -29,7 +30,7 @@ export const DockerDiskChart = ({ accumulativeData, diskTotal }: Props) => {
 	}));
 
 	return (
-		<ChartContainer config={chartConfig} className="h-44 w-full">
+		<ChartContainer config={chartConfig} className={PLOT_CLASS}>
 			<AreaChart
 				data={transformedData}
 				margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
@@ -53,7 +54,8 @@ export const DockerDiskChart = ({ accumulativeData, diskTotal }: Props) => {
 					domain={[0, diskTotal]}
 					tickLine={false}
 					axisLine={false}
-					tickFormatter={(value) => `${value} GB`}
+					tickFormatter={(value) => `${Math.round(value)} GB`}
+					width={64}
 				/>
 				<ChartTooltip
 					cursor={false}

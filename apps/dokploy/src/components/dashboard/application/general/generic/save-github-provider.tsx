@@ -168,7 +168,7 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 					onSubmit={form.handleSubmit(onSubmit)}
 					className="grid w-full gap-4"
 				>
-					<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
+					<div className="grid gap-4 md:grid-cols-2">
 						<FormField
 							control={form.control}
 							name="githubId"

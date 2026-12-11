@@ -1,15 +1,16 @@
-import { Copy, Loader2, Server } from "lucide-react";
+import { Copy, Server } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { telemetryProviderIcons } from "~/components/icons/telemetry-provider-icons";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section } from "~/components/shared/layout";
+import { Bento, EmptyState, Section } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../record-tile";
 
 type Status = "running" | "not-running" | "stopped" | "unknown";
 
@@ -154,18 +155,21 @@ export const ShowServers = () => {
 			description="Pick the providers each server ships to, then deploy its Vector agent. cAdvisor runs next to the agent on 127.0.0.1:4510 when metrics are shipped. Services deployed before this was set up need a redeploy before their logs and container metrics ship."
 		>
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Checking servers…
-				</div>
+				<RecordGridSkeleton tileHeight={168} />
 			) : !hasProviders && !visibleTargets?.length ? (
 				<EmptyState
 					icon={Server}
 					title="Nothing to ship to yet"
 					description="Add a provider above first, then deploy the agent on your servers here."
 				/>
+			) : visibleTargets?.length === 0 ? (
+				<EmptyState
+					icon={Server}
+					title="No servers yet"
+					description="Add a server to ship its logs and metrics."
+				/>
 			) : (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<Bento>
 					{visibleTargets?.map((target) => {
 						const key = keyOf(target.serverId);
 						const saved = target.telemetryProviderIds;
@@ -178,17 +182,17 @@ export const ShowServers = () => {
 						);
 
 						return (
-							<div key={key} className="flex flex-col gap-3 py-4">
-								<div className="flex items-start justify-between gap-4">
-									<div className="flex min-w-0 flex-col gap-0.5">
-										<span className="text-sm font-medium">{target.name}</span>
-										{target.ipAddress && (
-											<span className="font-mono text-[13px] text-muted-foreground">
-												{target.ipAddress}
-											</span>
-										)}
-									</div>
-									<div className="flex items-center gap-2">
+							<RecordTile
+								key={key}
+								icon={Server}
+								title={target.name}
+								meta={
+									target.ipAddress ? (
+										<span className="font-mono">{target.ipAddress}</span>
+									) : undefined
+								}
+								actions={
+									<>
 										{statusBadge(target.status as Status)}
 										{agentDeployed && (
 											<DialogAction
@@ -202,9 +206,9 @@ export const ShowServers = () => {
 												</Button>
 											</DialogAction>
 										)}
-									</div>
-								</div>
-
+									</>
+								}
+							>
 								<div className="flex flex-col gap-2">
 									{hasProviders && (
 										<span className="text-[13px] text-muted-foreground">
@@ -287,7 +291,7 @@ export const ShowServers = () => {
 								)}
 
 								{hasProviders && (
-									<div className="flex flex-wrap items-center gap-3">
+									<div className="mt-auto flex flex-wrap items-center gap-3 pt-1">
 										<Button
 											size="sm"
 											isLoading={isBusy}
@@ -306,18 +310,10 @@ export const ShowServers = () => {
 										)}
 									</div>
 								)}
-							</div>
+							</RecordTile>
 						);
 					})}
-
-					{visibleTargets?.length === 0 && (
-						<EmptyState
-							icon={Server}
-							title="No servers yet"
-							description="Add a server to ship its logs and metrics."
-						/>
-					)}
-				</div>
+				</Bento>
 			)}
 		</Section>
 	);

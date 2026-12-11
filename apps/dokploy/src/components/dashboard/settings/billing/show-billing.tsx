@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { Bento, Tile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -29,6 +30,7 @@ import {
 import { NumberInput } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Progress } from "~/components/ui/progress";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { cn } from "~/lib/utils";
@@ -164,6 +166,10 @@ export const ShowBilling = () => {
 	const maxServers = admin?.user.serversQuantity ?? 1;
 	const percentage = ((servers ?? 0) / maxServers) * 100;
 	const safePercentage = Math.min(percentage, 100);
+	const showPlan = !isEnterpriseCloud && !!billingStatus?.plan;
+	const showServersPlan =
+		!!admin?.user.stripeSubscriptionId || !!isEnterpriseCloud;
+	const planSpan = showPlan && showServersPlan ? 6 : 12;
 
 	return (
 		<PageContainer>
@@ -248,13 +254,30 @@ export const ShowBilling = () => {
 			</nav>
 
 			<div className="flex w-full flex-col gap-6">
-				{!isEnterpriseCloud && billingStatus && billingStatus.plan && (
-					<div className="flex flex-wrap items-center justify-between gap-4 max-w-2xl py-3 border-b border-border/60 last:border-b-0">
-						<div className="flex items-center gap-3">
-							<CreditCard className="h-5 w-5 text-primary shrink-0" />
-							<div className="flex flex-col">
+				{(showPlan || showServersPlan) && (
+					<Bento>
+						{showPlan && billingStatus && (
+							<Tile
+								span={planSpan}
+								title="Current plan"
+								description="You're subscribed and billed automatically."
+								actions={
+									admin?.user.stripeCustomerId && (
+										<Button
+											size="sm"
+											variant="secondary"
+											onClick={async () => {
+												const session = await createCustomerPortalSession();
+												window.open(session.url);
+											}}
+										>
+											Manage subscription
+										</Button>
+									)
+								}
+							>
 								<div className="flex items-center gap-2">
-									<span className="text-sm font-medium">Current plan</span>
+									<CreditCard className="h-5 w-5 text-primary shrink-0" />
 									<Badge className="capitalize" variant="secondary">
 										{billingStatus.plan}
 									</Badge>
@@ -262,31 +285,29 @@ export const ShowBilling = () => {
 										{billingStatus.isAnnual ? "Annual" : "Monthly"}
 									</Badge>
 								</div>
-								<span className="text-sm text-muted-foreground">
-									You're subscribed and billed automatically.
-								</span>
-							</div>
-						</div>
-						{admin?.user.stripeCustomerId && (
-							<div className="flex flex-wrap items-center gap-2">
-								<Button
-									size="sm"
-									variant="secondary"
-									onClick={async () => {
-										const session = await createCustomerPortalSession();
-										window.open(session.url);
-									}}
-								>
-									Manage subscription
-								</Button>
-							</div>
+							</Tile>
 						)}
-					</div>
+						{showServersPlan && (
+							<Tile
+								span={planSpan}
+								title="Servers plan"
+								description={`You have ${servers} server on your plan of ${admin?.user.serversQuantity} servers`}
+							>
+								<Progress value={safePercentage} />
+								{admin && admin.user.serversQuantity! <= (servers ?? 0) && (
+									<AlertBlock type="warning">
+										You have reached the maximum number of servers on your plan.
+										Upgrade it to add more.
+									</AlertBlock>
+								)}
+							</Tile>
+						)}
+					</Bento>
 				)}
 				{!isEnterpriseCloud &&
 					billingStatus?.hasPaymentIssue &&
 					admin?.user.stripeCustomerId && (
-						<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-destructive/40 bg-destructive/5 p-4 max-w-2xl">
+						<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
 							<div className="flex items-center gap-3">
 								<AlertTriangle className="h-5 w-5 text-destructive shrink-0" />
 								<div className="flex flex-col">
@@ -308,26 +329,8 @@ export const ShowBilling = () => {
 							</Button>
 						</div>
 					)}
-				{(admin?.user.stripeSubscriptionId || isEnterpriseCloud) && (
-					<div className="space-y-2 flex flex-col">
-						<h3 className="text-base font-semibold">Servers plan</h3>
-						<p className="text-sm text-muted-foreground">
-							You have {servers} server on your plan of{" "}
-							{admin?.user.serversQuantity} servers
-						</p>
-						<div>
-							<Progress value={safePercentage} className="max-w-lg" />
-						</div>
-						{admin && admin.user.serversQuantity! <= (servers ?? 0) && (
-							<AlertBlock type="warning" className="max-w-2xl">
-								You have reached the maximum number of servers on your plan.
-								Upgrade it to add more.
-							</AlertBlock>
-						)}
-					</div>
-				)}
 				{isEnterpriseCloud && (
-					<div className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 max-w-2xl">
+					<div className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
 						<ShieldCheck className="h-6 w-6 text-primary shrink-0 mt-0.5" />
 						<div className="flex flex-col gap-1">
 							<h3 className="text-base font-semibold text-foreground">
@@ -786,10 +789,11 @@ export const ShowBilling = () => {
 					</Button>
 				</div>
 				{isPending ? (
-					<span className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading…
-					</span>
+					<div aria-busy className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+						<Skeleton className="h-80 rounded-2xl" />
+						<Skeleton className="h-80 rounded-2xl" />
+						<Skeleton className="h-80 rounded-2xl" />
+					</div>
 				) : useNewPricing ? (
 					<>
 						<Tabs

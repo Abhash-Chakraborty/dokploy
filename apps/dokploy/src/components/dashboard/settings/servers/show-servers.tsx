@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense } from "react";
 import { toast } from "sonner";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -107,6 +109,26 @@ export const ShowServers = () => {
 	const dockerDrift = (probe?.drift.dockerVersions.length ?? 0) > 1;
 	const traefikDrift = (probe?.drift.traefikVersions.length ?? 0) > 1;
 	const unreachable = (probe?.servers ?? []).filter((row) => !row.reachable);
+	const reachableCount = (probe?.servers.length ?? 0) - unreachable.length;
+	const containersRunning = (probe?.servers ?? []).reduce(
+		(sum, row) => sum + (row.containersRunning ?? 0),
+		0,
+	);
+	const containersTotal = (probe?.servers ?? []).reduce(
+		(sum, row) => sum + (row.containersTotal ?? 0),
+		0,
+	);
+	const versionsLabel = (versions: string[] | undefined) =>
+		!versions || versions.length === 0
+			? "—"
+			: versions.length === 1
+				? versions[0]
+				: `${versions.length} versions`;
+	const probed = (value: ReactNode) =>
+		isProbing ? <Skeleton className="my-1.5 h-5 w-14" /> : value;
+	const buildServers = servers.filter(
+		(server) => server.serverType === "build",
+	).length;
 
 	const summary = [
 		`${servers.length + (isCloud ? 0 : 1)} server${servers.length + (isCloud ? 0 : 1) === 1 ? "" : "s"}`,
@@ -381,7 +403,13 @@ export const ShowServers = () => {
 			{success && isCloud && <WelcomeSubscription />}
 			<PageHeader
 				title="Servers"
-				description={isPending ? "Loading…" : summary}
+				description={
+					isPending ? (
+						<span className="t-skeleton inline-block h-3.5 w-40 rounded-md bg-muted align-middle" />
+					) : (
+						summary
+					)
+				}
 				actions={
 					<>
 						<Button
@@ -411,121 +439,184 @@ export const ShowServers = () => {
 					Reset onboarding
 				</button>
 			)}
+			<Bento>
+				<StatTile
+					label="Servers"
+					value={
+						isPending ? (
+							<Skeleton className="my-1.5 h-5 w-10" />
+						) : (
+							servers.length + (isCloud ? 0 : 1)
+						)
+					}
+					hint={
+						isPending
+							? undefined
+							: buildServers > 0
+								? `${buildServers} build server${buildServers === 1 ? "" : "s"}`
+								: isCloud
+									? "Remote servers"
+									: "Dokploy host and remote servers"
+					}
+				/>
+				<StatTile
+					label="Reachable"
+					value={probed(
+						<>
+							{reachableCount}
+							<span className="text-muted-foreground">
+								{" / "}
+								{probe?.servers.length ?? 0}
+							</span>
+						</>,
+					)}
+					hint={
+						unreachable.length > 0
+							? `${unreachable.length} unreachable`
+							: isProbing
+								? "Probing over SSH"
+								: "Answered the last probe"
+					}
+				/>
+				<StatTile
+					label="Containers running"
+					value={probed(containersRunning)}
+					hint={isProbing ? undefined : `of ${containersTotal} on all servers`}
+				/>
+				<StatTile
+					label="Docker"
+					value={probed(
+						<span className="font-mono text-xl">
+							{versionsLabel(probe?.drift.dockerVersions)}
+						</span>,
+					)}
+					hint={
+						isProbing
+							? undefined
+							: `Traefik ${versionsLabel(probe?.drift.traefikVersions)}`
+					}
+				/>
+			</Bento>
 			<TooltipProvider delayDuration={200}>
-				<div className="w-full overflow-x-auto">
-					<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
-						<TableHeader>
-							<TableRow>
-								<TableHead>Server</TableHead>
-								<TableHead>Docker</TableHead>
-								<TableHead>Swarm</TableHead>
-								<TableHead>Traefik</TableHead>
-								<TableHead className="text-right">Containers</TableHead>
-								<TableHead className="text-right">Disk</TableHead>
-								<TableHead className="text-right">Memory</TableHead>
-								<TableHead className="w-0" />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{!isCloud && (
+				{isPending ? (
+					<ListSkeleton rowHeight={57} columns={7} />
+				) : (
+					<div className="w-full overflow-x-auto">
+						<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
+							<TableHeader>
 								<TableRow>
-									{nameCell(
-										"Dokploy host",
-										hostRow,
-										[
-											"this machine",
-											capacity(hostRow),
-											hostRow?.uptime ? `up ${hostRow.uptime}` : null,
-										]
-											.filter(Boolean)
-											.join(" · "),
-									)}
-									{liveCells(hostRow)}
-									<TableCell>
-										<div className="flex justify-end gap-0.5">
-											{accessButton("local", "Dokploy host")}
-											<Slot />
-											<Slot />
-											<Slot>
-												{permissions?.server.terminal && (
-													<RowAction label="Terminal">
-														<Button
-															variant="ghost"
-															size="icon"
-															className={iconButton}
-															asChild
-														>
-															<Link to="/dashboard/terminals">
-																<Terminal className="size-4" />
-															</Link>
-														</Button>
-													</RowAction>
-												)}
-											</Slot>
-											<Slot />
-											<Slot />
-											<Slot />
-										</div>
-									</TableCell>
+									<TableHead>Server</TableHead>
+									<TableHead>Docker</TableHead>
+									<TableHead>Swarm</TableHead>
+									<TableHead>Traefik</TableHead>
+									<TableHead className="text-right">Containers</TableHead>
+									<TableHead className="text-right">Disk</TableHead>
+									<TableHead className="text-right">Memory</TableHead>
+									<TableHead className="w-0" />
 								</TableRow>
-							)}
-							{servers.map((server) => {
-								const row = live.get(server.serverId);
-								return (
-									<TableRow key={server.serverId}>
+							</TableHeader>
+							<TableBody>
+								{!isCloud && (
+									<TableRow>
 										{nameCell(
-											server.name,
-											row,
-											<>
-												<button
-													type="button"
-													className="font-mono hover:text-foreground"
-													title="Copy address"
-													onClick={() => {
-														copy(server.ipAddress);
-														toast.success("Address copied");
-													}}
-												>
-													{server.username}@{server.ipAddress}:{server.port}
-												</button>
-												{capacity(row) ? ` · ${capacity(row)}` : ""}
-												{!server.sshKeyId ? " · no SSH key" : ""}
-											</>,
-											<>
-												{server.serverType === "build" && (
-													<Badge variant="secondary" className="text-[10px]">
-														build
-													</Badge>
-												)}
-												{isCloud && server.serverStatus !== "active" && (
-													<Badge
-														variant="destructive"
-														className="text-[10px]"
-														title="Deactivated for an unpaid invoice. Pay it to reactivate the server."
-													>
-														{server.serverStatus}
-													</Badge>
-												)}
-											</>,
+											"Dokploy host",
+											hostRow,
+											[
+												"this machine",
+												capacity(hostRow),
+												hostRow?.uptime ? `up ${hostRow.uptime}` : null,
+											]
+												.filter(Boolean)
+												.join(" · "),
 										)}
-										{liveCells(row)}
+										{liveCells(hostRow)}
 										<TableCell>
 											<div className="flex justify-end gap-0.5">
-												{serverActions(server)}
+												{accessButton("local", "Dokploy host")}
+												<Slot />
+												<Slot />
+												<Slot>
+													{permissions?.server.terminal && (
+														<RowAction label="Terminal">
+															<Button
+																variant="ghost"
+																size="icon"
+																className={iconButton}
+																asChild
+															>
+																<Link to="/dashboard/terminals">
+																	<Terminal className="size-4" />
+																</Link>
+															</Button>
+														</RowAction>
+													)}
+												</Slot>
+												<Slot />
+												<Slot />
+												<Slot />
 											</div>
 										</TableCell>
 									</TableRow>
-								);
-							})}
-						</TableBody>
-					</Table>
-				</div>
+								)}
+								{servers.map((server) => {
+									const row = live.get(server.serverId);
+									return (
+										<TableRow key={server.serverId}>
+											{nameCell(
+												server.name,
+												row,
+												<>
+													<button
+														type="button"
+														className="font-mono hover:text-foreground"
+														title="Copy address"
+														onClick={() => {
+															copy(server.ipAddress);
+															toast.success("Address copied");
+														}}
+													>
+														{server.username}@{server.ipAddress}:{server.port}
+													</button>
+													{capacity(row) ? ` · ${capacity(row)}` : ""}
+													{!server.sshKeyId ? " · no SSH key" : ""}
+												</>,
+												<>
+													{server.serverType === "build" && (
+														<Badge variant="secondary" className="text-[10px]">
+															build
+														</Badge>
+													)}
+													{isCloud && server.serverStatus !== "active" && (
+														<Badge
+															variant="destructive"
+															className="text-[10px]"
+															title="Deactivated for an unpaid invoice. Pay it to reactivate the server."
+														>
+															{server.serverStatus}
+														</Badge>
+													)}
+												</>,
+											)}
+											{liveCells(row)}
+											<TableCell>
+												<div className="flex justify-end gap-0.5">
+													{serverActions(server)}
+												</div>
+											</TableCell>
+										</TableRow>
+									);
+								})}
+							</TableBody>
+						</Table>
+					</div>
+				)}
 			</TooltipProvider>
 			{!isPending && servers.length === 0 && (
 				<EmptyState
 					icon={ServerIcon}
 					title="No remote servers yet"
 					description="Add a server to deploy applications to it instead of the Dokploy host."
+					action={permissions?.server.create ? <HandleServers /> : undefined}
 				/>
 			)}
 		</PageContainer>

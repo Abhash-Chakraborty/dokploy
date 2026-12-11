@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { EyeIcon, Globe, Loader2, Trash2 } from "lucide-react";
+import { EyeIcon, Globe, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { dnsProviderIcons } from "~/components/icons/dns-provider-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	Tooltip,
@@ -38,10 +39,7 @@ export const ShowDnsProviders = () => {
 			/>
 			<div className="flex flex-col gap-4">
 				{isPending ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading…
-					</div>
+					<ListSkeleton rowHeight={56} />
 				) : data?.length === 0 ? (
 					<EmptyState
 						icon={Globe}

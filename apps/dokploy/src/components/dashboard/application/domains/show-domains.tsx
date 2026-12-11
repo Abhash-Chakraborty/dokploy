@@ -26,8 +26,13 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+	RECORD_GRID,
+	RecordGridSkeleton,
+} from "~/components/dashboard/shared/service-skeletons";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -296,12 +301,13 @@ export const ShowDomains = ({ id, type }: Props) => {
 					</CardAction>
 				)}
 			</CardHeader>
-			<CardContent className="flex w-full flex-col gap-4">
+			<CardContent className="@container flex w-full flex-col gap-4">
 				{isLoadingDomains ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading domains...
-					</div>
+					viewMode === "table" ? (
+						<ListSkeleton rowHeight={53} columns={5} />
+					) : (
+						<RecordGridSkeleton height={116} />
+					)
 				) : data?.length === 0 ? (
 					<EmptyState
 						icon={GlobeIcon}
@@ -434,7 +440,7 @@ export const ShowDomains = ({ id, type }: Props) => {
 						)}
 					</div>
 				) : (
-					<div className="grid w-full grid-cols-1 gap-3 xl:grid-cols-2">
+					<div className={RECORD_GRID}>
 						{data?.map((item) => {
 							const validationState = validationStates[item.host];
 							return (
@@ -442,7 +448,7 @@ export const ShowDomains = ({ id, type }: Props) => {
 									key={item.domainId}
 									variant="tile"
 									className={cn(
-										"relative h-fit w-full overflow-hidden",
+										"relative w-full overflow-hidden",
 										!item.enabled && "opacity-60",
 									)}
 								>

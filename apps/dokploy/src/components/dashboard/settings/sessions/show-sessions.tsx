@@ -9,11 +9,12 @@ import {
 	useReactTable,
 } from "@tanstack/react-table";
 import { format } from "date-fns";
-import { ArrowUpDown, Loader2, LogOut, Smartphone } from "lucide-react";
+import { ArrowUpDown, LogOut, Smartphone } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, Section } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -311,10 +312,7 @@ export const ShowSessions = () => {
 			}
 		>
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<ListSkeleton rowHeight={64} />
 			) : !sessions || sessions.length === 0 ? (
 				<EmptyState icon={Smartphone} title="No sessions found" />
 			) : (

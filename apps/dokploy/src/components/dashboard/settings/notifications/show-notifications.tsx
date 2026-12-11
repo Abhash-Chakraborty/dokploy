@@ -1,4 +1,4 @@
-import { Bell, Loader2, Mail, PenBoxIcon, Trash2 } from "lucide-react";
+import { Bell, Mail, PenBoxIcon, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -13,10 +13,11 @@ import {
 	TelegramIcon,
 } from "~/components/icons/notification-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../record-tile";
 import { HandleNotifications } from "./handle-notifications";
 
 const NOTIFICATION_ICONS: Record<string, ReactNode> = {
@@ -50,10 +51,7 @@ export const ShowNotifications = () => {
 			/>
 
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<RecordGridSkeleton />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={Bell}
@@ -66,64 +64,62 @@ export const ShowNotifications = () => {
 					}
 				/>
 			) : (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<Bento>
 					{data?.map((notification) => (
-						<div
+						<RecordTile
 							key={notification.notificationId}
-							className="flex min-h-14 items-center justify-between gap-4 py-2"
-						>
-							<div className="flex min-w-0 items-center gap-3">
+							media={
 								<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted [&_svg]:size-4">
 									{NOTIFICATION_ICONS[notification.notificationType] ?? (
 										<Bell className="size-4 text-muted-foreground" />
 									)}
 								</div>
-								<div className="flex min-w-0 flex-col gap-0.5">
-									<span className="truncate text-sm font-medium">
-										{notification.name}
-									</span>
-									<span className="text-[13px] capitalize text-muted-foreground">
-										{notification.notificationType}
-									</span>
-								</div>
-							</div>
-							<div className="flex shrink-0 items-center gap-1">
-								<HandleNotifications
-									notificationId={notification.notificationId}
-								/>
-								{permissions?.notification.delete && (
-									<DialogAction
-										title="Delete notification"
-										description="Are you sure you want to delete this notification?"
-										type="destructive"
-										onClick={async () => {
-											await mutateAsync({
-												notificationId: notification.notificationId,
-											})
-												.then(() => {
-													toast.success("Notification deleted");
-													refetch();
+							}
+							title={notification.name}
+							meta={
+								<span className="capitalize">
+									{notification.notificationType}
+								</span>
+							}
+							actions={
+								<>
+									<HandleNotifications
+										notificationId={notification.notificationId}
+									/>
+									{permissions?.notification.delete && (
+										<DialogAction
+											title="Delete notification"
+											description="Are you sure you want to delete this notification?"
+											type="destructive"
+											onClick={async () => {
+												await mutateAsync({
+													notificationId: notification.notificationId,
 												})
-												.catch(() => {
-													toast.error("Error deleting notification");
-												});
-										}}
-									>
-										<Button
-											aria-label="Delete"
-											variant="ghost"
-											size="icon"
-											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-											isLoading={isRemoving}
+													.then(() => {
+														toast.success("Notification deleted");
+														refetch();
+													})
+													.catch(() => {
+														toast.error("Error deleting notification");
+													});
+											}}
 										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								)}
-							</div>
-						</div>
+											<Button
+												aria-label="Delete"
+												variant="ghost"
+												size="icon"
+												className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+												isLoading={isRemoving}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									)}
+								</>
+							}
+						/>
 					))}
-				</div>
+				</Bento>
 			)}
 		</PageContainer>
 	);

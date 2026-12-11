@@ -3,7 +3,6 @@ import {
 	ChevronDown,
 	ChevronRight,
 	Link,
-	Loader2,
 	Server,
 	ShieldCheck,
 	Trash2,
@@ -12,10 +11,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../record-tile";
 import { HandleCertificate } from "./handle-certificate";
 import {
 	extractLeafCommonName,
@@ -50,10 +50,7 @@ export const ShowCertificates = () => {
 			/>
 
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<RecordGridSkeleton tileHeight={118} />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={ShieldCheck}
@@ -64,7 +61,7 @@ export const ShowCertificates = () => {
 					}
 				/>
 			) : (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<Bento>
 					{data?.map((certificate) => {
 						const expiration = getExpirationStatus(certificate.certificateData);
 						const chainInfo = getCertificateChainInfo(
@@ -93,21 +90,58 @@ export const ShowCertificates = () => {
 						};
 
 						return (
-							<div
+							<RecordTile
 								key={certificate.certificateId}
-								className="flex min-h-14 items-start justify-between gap-4 py-2.5"
+								icon={ShieldCheck}
+								title={certificate.name}
+								meta={commonName ? `CN: ${commonName}` : undefined}
+								actions={
+									<>
+										{permissions?.certificate.update && (
+											<HandleCertificate
+												certificateId={certificate.certificateId}
+											/>
+										)}
+										{permissions?.certificate.delete && (
+											<DialogAction
+												title="Delete certificate"
+												description="Are you sure you want to delete this certificate?"
+												type="destructive"
+												onClick={async () => {
+													await mutateAsync({
+														certificateId: certificate.certificateId,
+													})
+														.then(() => {
+															toast.success("Certificate deleted");
+															refetch();
+														})
+														.catch(() => {
+															toast.error("Error deleting certificate");
+														});
+												}}
+											>
+												<Button
+													aria-label="Delete"
+													variant="ghost"
+													size="icon"
+													className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+													isLoading={isRemoving}
+												>
+													<Trash2 className="size-4" />
+												</Button>
+											</DialogAction>
+										)}
+									</>
+								}
 							>
-								<div className="flex min-w-0 flex-col gap-1">
-									<span className="truncate text-sm font-medium">
-										{certificate.name}
-									</span>
-									<span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-										{commonName && <span>CN: {commonName}</span>}
-										{commonName && <span aria-hidden>·</span>}
-										<Server className="size-3" />
-										{certificate.server
-											? `${certificate.server.name} (${certificate.server.ipAddress})`
-											: "Dokploy (local)"}
+								<div className="flex min-w-0 flex-col gap-1.5">
+									<span className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
+										<Server className="size-3 shrink-0" />
+										<span className="truncate">
+											{certificate.server
+												? `${certificate.server.name} (${certificate.server.ipAddress})`
+												: "Dokploy (local)"}
+										</span>
 									</span>
 									{chainInfo.isChain && (
 										<div className="flex flex-col gap-1.5 mt-1">
@@ -164,47 +198,10 @@ export const ShowCertificates = () => {
 										)}
 									</div>
 								</div>
-
-								<div className="flex shrink-0 items-center gap-1">
-									{permissions?.certificate.update && (
-										<HandleCertificate
-											certificateId={certificate.certificateId}
-										/>
-									)}
-									{permissions?.certificate.delete && (
-										<DialogAction
-											title="Delete certificate"
-											description="Are you sure you want to delete this certificate?"
-											type="destructive"
-											onClick={async () => {
-												await mutateAsync({
-													certificateId: certificate.certificateId,
-												})
-													.then(() => {
-														toast.success("Certificate deleted");
-														refetch();
-													})
-													.catch(() => {
-														toast.error("Error deleting certificate");
-													});
-											}}
-										>
-											<Button
-												aria-label="Delete"
-												variant="ghost"
-												size="icon"
-												className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-												isLoading={isRemoving}
-											>
-												<Trash2 className="size-4" />
-											</Button>
-										</DialogAction>
-									)}
-								</div>
-							</div>
+							</RecordTile>
 						);
 					})}
-				</div>
+				</Bento>
 			)}
 		</PageContainer>
 	);

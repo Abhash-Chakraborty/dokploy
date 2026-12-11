@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-	FormActions,
-	FormGrid,
-	Section,
-	SettingRow,
-} from "~/components/shared/layout";
+import { Bento, FormGrid, SPAN, Tile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { useShowAfter } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { Skeleton } from "~/components/ui/skeleton";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Defaults = RouterOutputs["platformDefaults"]["get"];
@@ -32,6 +29,9 @@ const REFRESH: [keyof Defaults["refresh"], string, string][] = [
 	["listsSeconds", "Lists", "Deployments, backups and the home page."],
 	["logsSeconds", "Live views", "Container pickers and request logs."],
 ];
+
+const DESCRIPTION =
+	"Values Dokploy uses when you don't pick one. Changing them affects new things only, never what is already running.";
 
 const Field = ({
 	id,
@@ -88,7 +88,8 @@ export const PlatformDefaultsForm = () => {
 	if (!draft) {
 		return (
 			<PageContainer>
-				<PageHeader title="Defaults" description="Loading…" />
+				<PageHeader title="Defaults" description={DESCRIPTION} />
+				<DefaultsSkeleton />
 			</PageContainer>
 		);
 	}
@@ -98,89 +99,111 @@ export const PlatformDefaultsForm = () => {
 
 	return (
 		<PageContainer>
-			<PageHeader
-				title="Defaults"
-				description="Values Dokploy uses when you don't pick one. Changing them affects new things only, never what is already running."
-			/>
+			<PageHeader title="Defaults" description={DESCRIPTION} />
 
-			<Section
-				title="New databases"
-				description="The image a new database starts from when the image field is left empty."
-			>
-				<FormGrid>
-					{DATABASES.map(([key, label]) => (
-						<Field key={key} id={`db-${key}`} label={label}>
+			<Bento>
+				<Tile
+					span={7}
+					title="New databases"
+					description="The image a new database starts from when the image field is left empty."
+				>
+					<FormGrid>
+						{DATABASES.map(([key, label]) => (
+							<Field key={key} id={`db-${key}`} label={label}>
+								<Input
+									id={`db-${key}`}
+									className="font-mono text-xs"
+									value={draft.databaseImages[key]}
+									onChange={(event) =>
+										setDraft({
+											...draft,
+											databaseImages: {
+												...draft.databaseImages,
+												[key]: event.target.value,
+											},
+										})
+									}
+								/>
+							</Field>
+						))}
+					</FormGrid>
+				</Tile>
+
+				<Tile
+					span={5}
+					title="Host images"
+					description="Images Dokploy runs on your servers for its own jobs."
+				>
+					<div className="flex flex-col gap-4">
+						<Field
+							id="helper-image"
+							label="Helper"
+							hint="Reads volumes and folders for backups."
+						>
 							<Input
-								id={`db-${key}`}
+								id="helper-image"
 								className="font-mono text-xs"
-								value={draft.databaseImages[key]}
+								value={draft.helperImage}
+								onChange={(event) =>
+									setDraft({ ...draft, helperImage: event.target.value })
+								}
+							/>
+						</Field>
+						<Field
+							id="traefik-image"
+							label="Traefik"
+							hint="Only for a server that has no Traefik yet. A recreate keeps the running version."
+						>
+							<Input
+								id="traefik-image"
+								className="font-mono text-xs"
+								placeholder="Dokploy's tested version"
+								value={draft.traefikImage ?? ""}
 								onChange={(event) =>
 									setDraft({
 										...draft,
-										databaseImages: {
-											...draft.databaseImages,
-											[key]: event.target.value,
-										},
+										traefikImage: event.target.value || undefined,
 									})
 								}
 							/>
 						</Field>
-					))}
-				</FormGrid>
-			</Section>
+					</div>
+				</Tile>
 
-			<Section
-				title="Host images"
-				description="Images Dokploy runs on your servers for its own jobs."
-			>
-				<FormGrid>
-					<Field
-						id="helper-image"
-						label="Helper"
-						hint="Reads volumes and folders for backups."
-					>
-						<Input
-							id="helper-image"
-							className="font-mono text-xs"
-							value={draft.helperImage}
-							onChange={(event) =>
-								setDraft({ ...draft, helperImage: event.target.value })
-							}
-						/>
-					</Field>
-					<Field
-						id="traefik-image"
-						label="Traefik"
-						hint="Only for a server that has no Traefik yet. A recreate keeps the running version."
-					>
-						<Input
-							id="traefik-image"
-							className="font-mono text-xs"
-							placeholder="Dokploy's tested version"
-							value={draft.traefikImage ?? ""}
-							onChange={(event) =>
-								setDraft({
-									...draft,
-									traefikImage: event.target.value || undefined,
-								})
-							}
-						/>
-					</Field>
-				</FormGrid>
-			</Section>
-
-			<Section
-				title="Refresh rates"
-				description="How often open pages ask the server for fresh data. Lower is snappier; higher is lighter on a small server."
-			>
-				<div className="flex flex-col divide-y divide-border/60">
-					{REFRESH.map(([key, label, hint]) => (
-						<SettingRow
-							key={key}
-							htmlFor={`refresh-${key}`}
-							label={label}
-							description={hint}
-							control={
+				<Tile
+					span={12}
+					footer={
+						<>
+							<Button
+								disabled={!dirty}
+								isLoading={save.isPending}
+								onClick={async () => {
+									try {
+										await save.mutateAsync(draft);
+										await utils.platformDefaults.get.invalidate();
+										toast.success("Defaults saved");
+									} catch (error) {
+										toast.error(
+											error instanceof Error ? error.message : "Could not save",
+										);
+									}
+								}}
+							>
+								Save
+							</Button>
+							{dirty && (
+								<Button variant="ghost" onClick={() => setDraft(data ?? null)}>
+									Discard
+								</Button>
+							)}
+						</>
+					}
+					title="Refresh rates"
+					description="How often open pages ask the server for fresh data. Lower is snappier; higher is lighter on a small server."
+				>
+					<FormGrid className="@5xl/bento:grid-cols-4">
+						{REFRESH.map(([key, label, hint]) => (
+							<Field key={key} id={`refresh-${key}`} label={label} hint={hint}>
 								<Seconds
 									id={`refresh-${key}`}
 									min={1}
@@ -192,14 +215,13 @@ export const PlatformDefaultsForm = () => {
 										})
 									}
 								/>
-							}
-						/>
-					))}
-					<SettingRow
-						htmlFor="probe-timeout"
-						label="Server probe timeout"
-						description="How long the Servers page waits for a server before calling it unreachable."
-						control={
+							</Field>
+						))}
+						<Field
+							id="probe-timeout"
+							label="Server probe timeout"
+							hint="How long the Servers page waits for a server before calling it unreachable."
+						>
 							<Seconds
 								id="probe-timeout"
 								min={3}
@@ -211,34 +233,43 @@ export const PlatformDefaultsForm = () => {
 									})
 								}
 							/>
-						}
-					/>
-				</div>
-				<FormActions>
-					<Button
-						disabled={!dirty}
-						isLoading={save.isPending}
-						onClick={async () => {
-							try {
-								await save.mutateAsync(draft);
-								await utils.platformDefaults.get.invalidate();
-								toast.success("Defaults saved");
-							} catch (error) {
-								toast.error(
-									error instanceof Error ? error.message : "Could not save",
-								);
-							}
-						}}
-					>
-						Save
-					</Button>
-					{dirty && (
-						<Button variant="ghost" onClick={() => setDraft(data ?? null)}>
-							Discard
-						</Button>
-					)}
-				</FormActions>
-			</Section>
+						</Field>
+					</FormGrid>
+				</Tile>
+			</Bento>
 		</PageContainer>
 	);
 };
+
+function DefaultsSkeleton() {
+	const show = useShowAfter();
+	if (!show) return <div aria-busy className="min-h-96" />;
+	const tile = (span: string, fields: number, key: string) => (
+		<div
+			key={key}
+			aria-hidden
+			className={`flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 p-4 sm:p-5 ${span}`}
+		>
+			<Skeleton className="h-4 w-32" />
+			<Skeleton className="h-3 w-64 max-w-full opacity-70" />
+			<div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-4">
+				{Array.from({ length: fields }, (_, field) => (
+					<div key={field} className="flex flex-col gap-2">
+						<Skeleton className="h-3.5 w-24" />
+						<Skeleton className="h-9 w-full" />
+					</div>
+				))}
+			</div>
+		</div>
+	);
+	return (
+		<Bento>
+			<span className="sr-only" role="status">
+				Loading defaults
+			</span>
+			{tile(SPAN[7], 6, "databases")}
+			{tile(SPAN[5], 2, "host")}
+			{tile(SPAN[12], 4, "refresh")}
+		</Bento>
+	);
+}

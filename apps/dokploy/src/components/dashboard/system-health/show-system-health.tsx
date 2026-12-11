@@ -13,11 +13,17 @@ import { toast } from "sonner";
 import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section } from "~/components/shared/layout";
+import {
+	Bento,
+	EmptyState,
+	Tile,
+	type TileSpan,
+} from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Progress } from "~/components/ui/progress";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -73,13 +79,48 @@ const VerdictBadge = ({
 	return <Badge variant={variant}>{label}</Badge>;
 };
 
-/** A section that reports honestly when its query is loading or failed. */
+const CheckListSkeleton = ({ rows }: { rows: number }) => (
+	<ul aria-hidden className="flex flex-col">
+		{Array.from({ length: rows }, (_, row) => (
+			<li
+				key={row}
+				className="flex min-h-12 items-start gap-4 border-b border-border/70 py-3 last:border-b-0"
+			>
+				<Skeleton className="h-5 w-14 rounded-full" />
+				<div className="flex flex-1 flex-col gap-1.5 pt-0.5">
+					<Skeleton className="h-3.5 w-32" />
+					<Skeleton className="h-3 w-48 opacity-70" />
+				</div>
+			</li>
+		))}
+	</ul>
+);
+
+const TableSkeleton = ({ rows }: { rows: number }) => (
+	<div aria-hidden className="overflow-hidden rounded-lg border border-border">
+		<div className="h-10 border-b border-border bg-muted/30" />
+		{Array.from({ length: rows }, (_, row) => (
+			<div
+				key={row}
+				className="flex h-[49px] items-center gap-6 border-b border-border/60 px-3 last:border-b-0"
+			>
+				<Skeleton className="h-3.5 w-32" />
+				<Skeleton className="ml-auto h-3.5 w-16" />
+				<Skeleton className="h-3.5 w-16" />
+			</div>
+		))}
+	</div>
+);
+
+/** A tile that reports honestly when its query is loading or failed. */
 const HealthSection = ({
 	title,
 	description,
 	isLoading,
 	error,
 	unavailableNote,
+	span = 12,
+	skeleton,
 	children,
 }: {
 	title: string;
@@ -87,24 +128,26 @@ const HealthSection = ({
 	isLoading: boolean;
 	error?: { message: string } | null;
 	unavailableNote?: string;
+	span?: TileSpan;
+	skeleton?: React.ReactNode;
 	children: React.ReactNode;
 }) => (
-	<Section title={title} description={description}>
+	<Tile span={span} title={title} description={description}>
 		{isLoading ? (
-			<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-				<Loader2 className="size-4 animate-spin" />
-				Checking
+			<div role="status" aria-label={`Checking ${title.toLowerCase()}`}>
+				{skeleton ?? <CheckListSkeleton rows={2} />}
 			</div>
 		) : error ? (
 			<EmptyState
 				icon={AlertTriangle}
 				title="Unavailable"
 				description={unavailableNote ?? error.message}
+				className="border-0 p-0"
 			/>
 		) : (
 			children
 		)}
-	</Section>
+	</Tile>
 );
 
 const StatusRow = ({
@@ -314,257 +357,272 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 				}
 			/>
 
-			<StatStrip>
-				<Stat
-					label="Overall"
-					value={
-						<span className="flex items-center gap-2">
-							{overall === "pass" ? (
-								<CheckCircle2 className="size-5 shrink-0 text-emerald-500" />
-							) : overall === "fail" ? (
-								<XCircle className="size-5 shrink-0 text-destructive" />
-							) : overall === "warn" ? (
-								<AlertTriangle className="size-5 shrink-0 text-amber-500" />
-							) : (
-								<HeartPulse className="size-5 shrink-0 text-muted-foreground" />
-							)}
-							<span className="truncate">
-								{overall === "pass"
-									? "Healthy"
-									: overall === "fail"
-										? "Attention"
-										: overall === "warn"
-											? "Degraded"
-											: "Checking"}
+			<Bento>
+				<StatStrip>
+					<Stat
+						label="Overall"
+						value={
+							<span className="flex items-center gap-2">
+								{overall === "pass" ? (
+									<CheckCircle2 className="size-5 shrink-0 text-emerald-500" />
+								) : overall === "fail" ? (
+									<XCircle className="size-5 shrink-0 text-destructive" />
+								) : overall === "warn" ? (
+									<AlertTriangle className="size-5 shrink-0 text-amber-500" />
+								) : (
+									<HeartPulse className="size-5 shrink-0 text-muted-foreground" />
+								)}
+								<span className="truncate">
+									{overall === "pass"
+										? "Healthy"
+										: overall === "fail"
+											? "Attention"
+											: overall === "warn"
+												? "Degraded"
+												: "Checking"}
+								</span>
 							</span>
-						</span>
-					}
-					caption={
-						overall === "pass"
-							? "All checks passing"
-							: overall === "fail"
-								? `${failing} ${failing === 1 ? "check needs" : "checks need"} attention`
-								: overall === "warn"
-									? `${unreachableServers} ${unreachableServers === 1 ? "server is" : "servers are"} unreachable`
-									: "Running checks…"
-					}
-				/>
-				<Stat label="Passing" value={passing} caption="Checks" />
-				<Stat
-					label="Failing"
-					value={
-						<span className={failing > 0 ? "text-destructive" : undefined}>
-							{failing}
-						</span>
-					}
-					caption="Checks"
-				/>
-				<Stat
-					label="Dokploy"
-					value={version.data ?? "—"}
-					caption="Running version"
-				/>
-			</StatStrip>
+						}
+						caption={
+							overall === "pass"
+								? "All checks passing"
+								: overall === "fail"
+									? `${failing} ${failing === 1 ? "check needs" : "checks need"} attention`
+									: overall === "warn"
+										? `${unreachableServers} ${unreachableServers === 1 ? "server is" : "servers are"} unreachable`
+										: "Running checks…"
+						}
+					/>
+					<Stat label="Passing" value={passing} caption="Checks" />
+					<Stat
+						label="Failing"
+						value={
+							<span className={failing > 0 ? "text-destructive" : undefined}>
+								{failing}
+							</span>
+						}
+						caption="Checks"
+					/>
+					<Stat
+						label="Dokploy"
+						value={version.data ?? "—"}
+						caption="Running version"
+					/>
+				</StatStrip>
 
-			<HealthSection
-				title="Core services"
-				description="Postgres and Traefik, probed inside their running containers."
-				isLoading={infrastructure.isLoading}
-				error={infrastructure.error}
-				unavailableNote="Infrastructure health is restricted to organization admins."
-			>
-				<ul className="flex max-w-4xl flex-col">
-					{infraEntries.map(([name, value]) => (
-						<StatusRow
-							key={name}
-							label={name === "postgres" ? "Postgres" : "Traefik"}
-							verdict={value.status === "healthy" ? "pass" : "fail"}
-							detail={"message" in value ? value.message : undefined}
+				<HealthSection
+					title="Core services"
+					description="Postgres and Traefik, probed inside their running containers."
+					isLoading={infrastructure.isLoading}
+					error={infrastructure.error}
+					unavailableNote="Infrastructure health is restricted to organization admins."
+					span={4}
+				>
+					<ul className="flex flex-col">
+						{infraEntries.map(([name, value]) => (
+							<StatusRow
+								key={name}
+								label={name === "postgres" ? "Postgres" : "Traefik"}
+								verdict={value.status === "healthy" ? "pass" : "fail"}
+								detail={"message" in value ? value.message : undefined}
+							/>
+						))}
+					</ul>
+				</HealthSection>
+
+				<HealthSection
+					title="Host capabilities"
+					description="What the panel can reach on this host."
+					isLoading={capabilities.isLoading}
+					error={capabilities.error}
+					span={8}
+					skeleton={<CheckListSkeleton rows={3} />}
+				>
+					<ul className="grid gap-x-6 xl:grid-cols-2 xl:[&>li:nth-last-child(2):nth-child(odd)]:border-b-0">
+						{capabilityEntries.map(([name, value]) => (
+							<StatusRow
+								key={name}
+								label={
+									{
+										docker: "Docker daemon",
+										swarm: "Swarm",
+										traefik: "Traefik container",
+										traefikDashboard: "Traefik dashboard port",
+										traefikConfig: "Traefik config directory",
+									}[name] ?? name
+								}
+								verdict={value.available ? "pass" : "fail"}
+								detail={value.detail || undefined}
+								action={remediationFor(value.remediation)}
+							/>
+						))}
+					</ul>
+				</HealthSection>
+
+				<HealthSection
+					title="Fleet"
+					description="Reachability and headroom for every server in this organization."
+					isLoading={fleet.isLoading}
+					error={fleet.error}
+					skeleton={<TableSkeleton rows={2} />}
+				>
+					{(fleet.data?.servers ?? []).length === 0 ? (
+						<EmptyState
+							icon={ServerIcon}
+							title="No servers registered"
+							className="border-0 p-0"
 						/>
-					))}
-				</ul>
-			</HealthSection>
-
-			<HealthSection
-				title="Host capabilities"
-				description="What the panel can reach on this host."
-				isLoading={capabilities.isLoading}
-				error={capabilities.error}
-			>
-				<ul className="flex max-w-4xl flex-col">
-					{capabilityEntries.map(([name, value]) => (
-						<StatusRow
-							key={name}
-							label={
-								{
-									docker: "Docker daemon",
-									swarm: "Swarm",
-									traefik: "Traefik container",
-									traefikDashboard: "Traefik dashboard port",
-									traefikConfig: "Traefik config directory",
-								}[name] ?? name
-							}
-							verdict={value.available ? "pass" : "fail"}
-							detail={value.detail || undefined}
-							action={remediationFor(value.remediation)}
-						/>
-					))}
-				</ul>
-			</HealthSection>
-
-			<HealthSection
-				title="Fleet"
-				description="Reachability and headroom for every server in this organization."
-				isLoading={fleet.isLoading}
-				error={fleet.error}
-			>
-				{(fleet.data?.servers ?? []).length === 0 ? (
-					<EmptyState icon={ServerIcon} title="No servers registered" />
-				) : (
-					<div className="flex flex-col gap-4">
-						{fleet.data?.drift?.dockerVersions &&
-						fleet.data.drift.dockerVersions.length > 1 ? (
-							<div className="flex flex-col gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-								<div className="flex items-center gap-2.5">
-									<AlertTriangle className="size-4 shrink-0 text-amber-500" />
-									<span className="text-sm">
-										Docker version drift across servers:{" "}
-										{fleet.data.drift.dockerVersions.join(", ")}
-									</span>
-								</div>
-								{isAdmin ? (
-									<ResolveDockerDrift
-										servers={fleet.data.servers}
-										onUpgraded={() => utils.server.fleetOverview.invalidate()}
-									>
-										<Button
-											variant="outline"
-											size="sm"
-											className="shrink-0 gap-1.5"
+					) : (
+						<div className="flex flex-col gap-4">
+							{fleet.data?.drift?.dockerVersions &&
+							fleet.data.drift.dockerVersions.length > 1 ? (
+								<div className="flex flex-col gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+									<div className="flex items-center gap-2.5">
+										<AlertTriangle className="size-4 shrink-0 text-amber-500" />
+										<span className="text-sm">
+											Docker version drift across servers:{" "}
+											{fleet.data.drift.dockerVersions.join(", ")}
+										</span>
+									</div>
+									{isAdmin ? (
+										<ResolveDockerDrift
+											servers={fleet.data.servers}
+											onUpgraded={() => utils.server.fleetOverview.invalidate()}
 										>
-											<Wrench className="size-3.5" />
-											Resolve drift
-										</Button>
-									</ResolveDockerDrift>
-								) : null}
+											<Button
+												variant="outline"
+												size="sm"
+												className="shrink-0 gap-1.5"
+											>
+												<Wrench className="size-3.5" />
+												Resolve drift
+											</Button>
+										</ResolveDockerDrift>
+									) : null}
+								</div>
+							) : null}
+							<div className="overflow-hidden rounded-lg border border-border">
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Server</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Docker</TableHead>
+											<TableHead className="text-right">Containers</TableHead>
+											<TableHead className="text-right">Disk</TableHead>
+											<TableHead className="text-right">Memory</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{(fleet.data?.servers ?? []).map((row) => (
+											<TableRow key={row.serverId ?? "dokploy-host"}>
+												<TableCell>
+													<div className="flex items-center gap-2">
+														<ServerIcon className="size-4 text-muted-foreground" />
+														<span className="font-medium">{row.name}</span>
+													</div>
+												</TableCell>
+												<TableCell>
+													{row.reachable ? (
+														<VerdictBadge
+															verdict="pass"
+															labels={{ pass: "Reachable" }}
+														/>
+													) : (
+														<div className="flex flex-col gap-1">
+															<VerdictBadge
+																verdict="fail"
+																labels={{ fail: "Unreachable" }}
+															/>
+															{row.error ? (
+																<span className="text-xs text-muted-foreground">
+																	{row.error}
+																</span>
+															) : null}
+														</div>
+													)}
+												</TableCell>
+												<TableCell className="tabular-nums">
+													{row.dockerVersion ?? "—"}
+												</TableCell>
+												<TableCell className="text-right tabular-nums">
+													{row.containersRunning ?? "—"}
+													{row.containersTotal !== undefined
+														? ` / ${row.containersTotal}`
+														: ""}
+												</TableCell>
+												<TableCell
+													className={`text-right font-medium tabular-nums ${VERDICT_STYLES[percentVerdict(row.diskUsedPercent)]}`}
+												>
+													{row.diskUsedPercent === undefined
+														? "—"
+														: `${row.diskUsedPercent.toFixed(0)}%`}
+												</TableCell>
+												<TableCell
+													className={`text-right font-medium tabular-nums ${VERDICT_STYLES[percentVerdict(row.memUsedPercent)]}`}
+												>
+													{row.memUsedPercent === undefined
+														? "—"
+														: `${row.memUsedPercent.toFixed(0)}%`}
+												</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
 							</div>
-						) : null}
+						</div>
+					)}
+				</HealthSection>
+
+				<HealthSection
+					title="Docker disk usage"
+					description="Space held by images, containers, volumes and build cache."
+					isLoading={diskUsage.isLoading}
+					error={diskUsage.error}
+					skeleton={<TableSkeleton rows={4} />}
+				>
+					{(diskUsage.data ?? []).length === 0 ? (
+						<EmptyState
+							icon={HardDrive}
+							title="No disk usage reported"
+							className="border-0 p-0"
+						/>
+					) : (
 						<div className="overflow-hidden rounded-lg border border-border">
 							<Table>
 								<TableHeader>
 									<TableRow>
-										<TableHead>Server</TableHead>
-										<TableHead>Status</TableHead>
-										<TableHead>Docker</TableHead>
-										<TableHead className="text-right">Containers</TableHead>
-										<TableHead className="text-right">Disk</TableHead>
-										<TableHead className="text-right">Memory</TableHead>
+										<TableHead>Type</TableHead>
+										<TableHead className="text-right">Total</TableHead>
+										<TableHead className="text-right">Active</TableHead>
+										<TableHead className="text-right">Size</TableHead>
+										<TableHead className="text-right">Reclaimable</TableHead>
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{(fleet.data?.servers ?? []).map((row) => (
-										<TableRow key={row.serverId ?? "dokploy-host"}>
-											<TableCell>
-												<div className="flex items-center gap-2">
-													<ServerIcon className="size-4 text-muted-foreground" />
-													<span className="font-medium">{row.name}</span>
-												</div>
-											</TableCell>
-											<TableCell>
-												{row.reachable ? (
-													<VerdictBadge
-														verdict="pass"
-														labels={{ pass: "Reachable" }}
-													/>
-												) : (
-													<div className="flex flex-col gap-1">
-														<VerdictBadge
-															verdict="fail"
-															labels={{ fail: "Unreachable" }}
-														/>
-														{row.error ? (
-															<span className="text-xs text-muted-foreground">
-																{row.error}
-															</span>
-														) : null}
-													</div>
-												)}
-											</TableCell>
-											<TableCell className="tabular-nums">
-												{row.dockerVersion ?? "—"}
+									{(diskUsage.data ?? []).map((item) => (
+										<TableRow key={item.type}>
+											<TableCell className="font-medium">{item.type}</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{item.totalCount}
 											</TableCell>
 											<TableCell className="text-right tabular-nums">
-												{row.containersRunning ?? "—"}
-												{row.containersTotal !== undefined
-													? ` / ${row.containersTotal}`
-													: ""}
+												{item.active}
 											</TableCell>
-											<TableCell
-												className={`text-right font-medium tabular-nums ${VERDICT_STYLES[percentVerdict(row.diskUsedPercent)]}`}
-											>
-												{row.diskUsedPercent === undefined
-													? "—"
-													: `${row.diskUsedPercent.toFixed(0)}%`}
+											<TableCell className="text-right tabular-nums">
+												{item.size}
 											</TableCell>
-											<TableCell
-												className={`text-right font-medium tabular-nums ${VERDICT_STYLES[percentVerdict(row.memUsedPercent)]}`}
-											>
-												{row.memUsedPercent === undefined
-													? "—"
-													: `${row.memUsedPercent.toFixed(0)}%`}
+											<TableCell className="text-right text-muted-foreground tabular-nums">
+												{item.reclaimable}
 											</TableCell>
 										</TableRow>
 									))}
 								</TableBody>
 							</Table>
 						</div>
-					</div>
-				)}
-			</HealthSection>
-
-			<HealthSection
-				title="Docker disk usage"
-				description="Space held by images, containers, volumes and build cache."
-				isLoading={diskUsage.isLoading}
-				error={diskUsage.error}
-			>
-				{(diskUsage.data ?? []).length === 0 ? (
-					<EmptyState icon={HardDrive} title="No disk usage reported" />
-				) : (
-					<div className="overflow-hidden rounded-lg border border-border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Type</TableHead>
-									<TableHead className="text-right">Total</TableHead>
-									<TableHead className="text-right">Active</TableHead>
-									<TableHead className="text-right">Size</TableHead>
-									<TableHead className="text-right">Reclaimable</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{(diskUsage.data ?? []).map((item) => (
-									<TableRow key={item.type}>
-										<TableCell className="font-medium">{item.type}</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{item.totalCount}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{item.active}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{item.size}
-										</TableCell>
-										<TableCell className="text-right text-muted-foreground tabular-nums">
-											{item.reclaimable}
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					</div>
-				)}
-			</HealthSection>
+					)}
+				</HealthSection>
+			</Bento>
 		</>
 	);
 };

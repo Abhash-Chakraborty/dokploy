@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Info, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Info, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { StatStripSkeleton } from "~/components/dashboard/analytics/observe-ui";
 import { SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
@@ -196,9 +198,9 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 
 	if (isLoading) {
 		return (
-			<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-				<Loader2 className="size-4 animate-spin" />
-				Loading containers
+			<div className="flex flex-col gap-4">
+				<StatStripSkeleton count={3} />
+				<ListSkeleton rowHeight={53} columns={5} />
 			</div>
 		);
 	}

@@ -11,14 +11,20 @@ import {
 	useReactTable,
 } from "@tanstack/react-table";
 import type { inferRouterOutputs } from "@trpc/server";
-import { ArrowUpDown, Eye, Layers, Loader2, Trash2 } from "lucide-react";
+import { ArrowUpDown, Eye, Layers, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -40,6 +46,7 @@ import {
 	DialogTrigger,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -132,10 +139,10 @@ const ShowImageConfig = ({
 				{error ? (
 					<AlertBlock type="error">{error.message}</AlertBlock>
 				) : isLoading ? (
-					<div className="flex flex-row gap-2 items-center justify-center py-10 text-sm text-muted-foreground">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
-					</div>
+					<Skeleton
+						aria-label="Loading image config"
+						className="h-[60vh] max-h-[80vh] w-full rounded-lg"
+					/>
 				) : (
 					<div className="text-wrap rounded-lg p-4 overflow-y-auto text-sm max-h-[80vh] bg-muted/40">
 						<code>
@@ -326,10 +333,10 @@ export const ShowImages = ({ serverId }: Props) => {
 					description="Docker images on the selected server."
 				/>
 				{isLoading ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading
-					</div>
+					<>
+						<StatStripSkeleton count={3} />
+						<ListSkeleton rowHeight={53} columns={5} />
+					</>
 				) : !images?.length ? (
 					<EmptyState
 						icon={Layers}
@@ -340,6 +347,29 @@ export const ShowImages = ({ serverId }: Props) => {
 					/>
 				) : (
 					<>
+						<StatStrip>
+							<Stat label="Images" value={rows.length} />
+							<Stat
+								label="Repositories"
+								value={
+									new Set(
+										rows
+											.map((image) => image.Repository)
+											.filter((repository) => repository !== "<none>"),
+									).size
+								}
+							/>
+							<Stat
+								label="Dangling"
+								value={
+									rows.filter(
+										(image) =>
+											image.Repository === "<none>" || image.Tag === "<none>",
+									).length
+								}
+								caption="Untagged images"
+							/>
+						</StatStrip>
 						<div className="flex flex-wrap items-center gap-2">
 							<Input
 								placeholder="Search by repository, tag or id..."

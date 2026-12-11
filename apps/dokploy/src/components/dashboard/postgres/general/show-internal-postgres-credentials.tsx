@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import type { TileSpan } from "~/components/shared/layout";
 import { KeyValue, KeyValueList } from "~/components/shared/layout";
 import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import { UpdateDatabasePassword } from "~/components/shared/update-database-password";
@@ -13,22 +14,26 @@ import { api } from "~/utils/api";
 
 interface Props {
 	postgresId: string;
+	span?: TileSpan;
 }
-export const ShowInternalPostgresCredentials = ({ postgresId }: Props) => {
+export const ShowInternalPostgresCredentials = ({
+	postgresId,
+	span,
+}: Props) => {
 	const { data } = api.postgres.one.useQuery({ postgresId });
 	const utils = api.useUtils();
 	const { mutateAsync: changePassword } =
 		api.postgres.changePassword.useMutation();
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>Internal credentials</CardTitle>
 				<CardDescription>
 					For services on the same Docker network.
 				</CardDescription>
 			</CardHeader>
-			<CardContent>
-				<KeyValueList>
+			<CardContent className="@container">
+				<KeyValueList className="@3xl:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,10rem)_minmax(0,1fr)] @3xl:gap-x-8">
 					<KeyValue label="User">
 						<CredentialValue value={data?.databaseUser} />
 					</KeyValue>

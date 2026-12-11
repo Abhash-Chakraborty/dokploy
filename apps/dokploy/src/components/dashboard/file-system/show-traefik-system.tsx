@@ -1,19 +1,20 @@
-import {
-	Folder,
-	FolderOpen,
-	Loader2,
-	MousePointerClick,
-	Workflow,
-} from "lucide-react";
+import { Folder, FolderOpen, MousePointerClick, Workflow } from "lucide-react";
 import React from "react";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CapabilityNotice } from "~/components/shared/capability-notice";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Tree } from "~/components/ui/file-tree";
+import { Skeleton } from "~/components/ui/skeleton";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { ShowTraefikFile } from "./show-traefik-file";
+
+// Between the two breakpoints the tree keeps a third so the editor stays beside it.
+const TREE_SPAN = "@3xl/bento:col-span-2 @5xl/bento:col-span-4";
+const EDITOR_SPAN = "@3xl/bento:col-span-4 @5xl/bento:col-span-8";
 
 interface Props {
 	serverId?: string;
@@ -56,70 +57,82 @@ export const ShowTraefikSystem = ({ serverId, headerActions }: Props) => {
 				description="Files and directories in /etc/dokploy/traefik."
 				actions={headerActions}
 			/>
-			<div>
-				<div className="flex w-full flex-col gap-4 lg:flex-row lg:gap-6">
-					{isError && (
-						<AlertBlock type="error" className="w-full">
-							{error?.message}
-						</AlertBlock>
-					)}
-					{isLoading && (
-						<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-							<Loader2 className="size-4 animate-spin" />
-							Loading files
-						</div>
-					)}
-					{directories?.length === 0 &&
-						(traefikConfig && !traefikConfig.available ? (
-							<CapabilityNotice
-								title="Traefik isn't managed here"
-								detail={traefikConfig.detail}
-								icon={FolderOpen}
-								action={{
-									label: "Open server settings",
-									href: "/dashboard/settings/server",
-								}}
-							/>
+			{isError && (
+				<AlertBlock type="error" className="w-full">
+					{error?.message}
+				</AlertBlock>
+			)}
+			{isLoading && (
+				<Bento>
+					<div
+						className={cn(
+							TREE_SPAN,
+							"min-w-0 rounded-xl border border-border px-3 lg:h-[660px]",
+						)}
+					>
+						<ListSkeleton rowHeight={36} columns={1} />
+					</div>
+					<div
+						aria-hidden
+						className={cn(EDITOR_SPAN, "flex min-w-0 flex-col gap-2")}
+					>
+						<Skeleton className="h-4 w-28" />
+						<Skeleton className="h-3.5 w-64 opacity-70" />
+						<Skeleton className="mt-1 h-140 w-full rounded-lg" />
+					</div>
+				</Bento>
+			)}
+			{directories?.length === 0 &&
+				(traefikConfig && !traefikConfig.available ? (
+					<CapabilityNotice
+						title="Traefik isn't managed here"
+						detail={traefikConfig.detail}
+						icon={FolderOpen}
+						action={{
+							label: "Open server settings",
+							href: "/dashboard/settings/server",
+						}}
+					/>
+				) : (
+					<EmptyState
+						icon={FolderOpen}
+						title="No configuration files found"
+						description={
+							<>
+								There are no directories or files in{" "}
+								<code className="rounded bg-muted px-1.5 py-0.5 text-xs">
+									/etc/dokploy/traefik
+								</code>{" "}
+								on this server yet.
+							</>
+						}
+						className="w-full"
+					/>
+				))}
+			{directories && directories?.length > 0 && (
+				<Bento>
+					<div className={cn(TREE_SPAN, "min-w-0")}>
+						<Tree
+							data={directories}
+							className="w-full rounded-xl border border-border lg:h-[660px]"
+							onSelectChange={(item) => setFile(item?.id || null)}
+							folderIcon={Folder}
+							itemIcon={Workflow}
+						/>
+					</div>
+					<div className={cn(EDITOR_SPAN, "min-w-0")}>
+						{file ? (
+							<ShowTraefikFile path={file} serverId={serverId} />
 						) : (
 							<EmptyState
-								icon={FolderOpen}
-								title="No configuration files found"
-								description={
-									<>
-										There are no directories or files in{" "}
-										<code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-											/etc/dokploy/traefik
-										</code>{" "}
-										on this server yet.
-									</>
-								}
-								className="w-full"
+								icon={MousePointerClick}
+								title="Select a file to edit"
+								description="Choose a file from the tree to view and edit its contents."
 							/>
-						))}
-					{directories && directories?.length > 0 && (
-						<>
-							<Tree
-								data={directories}
-								className="w-full rounded-lg border border-border lg:h-[660px] lg:max-w-[19rem]"
-								onSelectChange={(item) => setFile(item?.id || null)}
-								folderIcon={Folder}
-								itemIcon={Workflow}
-							/>
-							<div className="min-w-0 w-full">
-								{file ? (
-									<ShowTraefikFile path={file} serverId={serverId} />
-								) : (
-									<EmptyState
-										icon={MousePointerClick}
-										title="Select a file to edit"
-										description="Choose a file from the tree to view and edit its contents."
-									/>
-								)}
-							</div>
-						</>
-					)}
-				</div>
-			</div>
+						)}
+					</div>
+				</Bento>
+			)}
 		</PageContainer>
 	);
 };

@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { Bot, Loader2, MoreHorizontal, Users } from "lucide-react";
+import { Bot, MoreHorizontal, Users } from "lucide-react";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { RoleBadge } from "~/components/shared/user-picker";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -55,10 +56,7 @@ export const ShowUsers = () => {
 			/>
 			<div className="space-y-2">
 				{isPending ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading…
-					</div>
+					<ListSkeleton rowHeight={56} />
 				) : (
 					<>
 						{data?.length === 0 ? (

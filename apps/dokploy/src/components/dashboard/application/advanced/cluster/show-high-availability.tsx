@@ -1,6 +1,7 @@
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { LinesSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -19,13 +20,6 @@ import { api } from "~/utils/api";
 interface Props {
 	applicationId: string;
 }
-
-const Loading = ({ label }: { label: string }) => (
-	<div className="flex items-center gap-2 text-sm text-muted-foreground">
-		<Loader2 className="size-4 animate-spin" />
-		{label}
-	</div>
-);
 
 export const ShowHighAvailability = ({ applicationId }: Props) => {
 	const utils = api.useUtils();
@@ -95,7 +89,7 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 	const health = replicas.data?.health;
 
 	return (
-		<Card>
+		<Card span={6}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					High availability
@@ -132,7 +126,7 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
-				<div className="flex max-w-3xl items-start justify-between gap-6">
+				<div className="flex items-start justify-between gap-6">
 					<div className="flex flex-col gap-0.5">
 						<Label htmlFor="ha-workers-only">
 							Run replicas only on worker nodes
@@ -166,10 +160,10 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 						))}
 					</ul>
 				) : (
-					<Loading label="Checking requirements..." />
+					<LinesSkeleton lines={3} />
 				)}
 				{data?.enabled && (
-					<div className="flex max-w-3xl flex-col gap-3">
+					<div className="flex flex-col gap-3">
 						{health && replicas.data ? (
 							<>
 								<div className="flex items-center gap-2">
@@ -213,7 +207,7 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 								)}
 							</>
 						) : (
-							<Loading label="Loading replicas..." />
+							<LinesSkeleton lines={2} />
 						)}
 						<span className="text-xs text-muted-foreground">
 							Protects against an application or worker node going down. Traefik

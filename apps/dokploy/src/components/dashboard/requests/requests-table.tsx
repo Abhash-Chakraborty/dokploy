@@ -17,13 +17,13 @@ import {
 	Download,
 	Globe,
 	InfoIcon,
-	Loader2,
 	Server,
 	TrendingUpIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -281,13 +281,10 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 										<TableRow>
 											<TableCell
 												colSpan={columns.length}
-												className="h-24 text-center"
+												className={isLoading ? "px-2 py-0" : "h-24 text-center"}
 											>
 												{isLoading ? (
-													<div className="flex h-32 w-full items-center justify-center gap-2 text-muted-foreground">
-														<Loader2 className="size-4 animate-spin" />
-														<span>Loading requests...</span>
-													</div>
+													<ListSkeleton rowHeight={49} columns={5} />
 												) : isError ? (
 													<div className="flex w-full items-center justify-center py-6">
 														<AlertBlock type="error" className="w-full">

@@ -2,8 +2,8 @@ import { Plus, RefreshCw, ShieldHalf, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section } from "~/components/shared/layout";
-import { Badge } from "~/components/ui/badge";
+import { Bento, EmptyState, Section, Tile } from "~/components/shared/layout";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -192,36 +192,22 @@ export const ForwardAuthSettings = () => {
 				</>
 			}
 		>
-			{gates?.length === 0 && (
-				<EmptyState
-					icon={ShieldHalf}
-					title="No sign-in gates yet"
-					description="Add an Authentik outpost or another forward-auth service, then pick it on a domain."
-				/>
-			)}
-			{gates && gates.length > 0 && (
-				<ul className="divide-y divide-border/70 border-y border-border/70">
-					{gates.map((g) => (
-						<li key={g.id} className="flex items-start gap-3 py-3">
-							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-								<div className="flex flex-wrap items-center gap-2">
-									<span className="font-medium">{g.name}</span>
-									<Badge variant="outline" className="capitalize">
-										{g.kind}
-									</Badge>
-									<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-										{g.middleware}
-									</code>
-								</div>
-								<p className="truncate text-[13px] text-muted-foreground">
-									{g.address}
-								</p>
-								<p className="text-[13px] text-muted-foreground">
-									{g.domains.length
-										? `Protects ${g.domains.join(", ")}`
-										: "Not used by any domain yet"}
-								</p>
-							</div>
+			<Bento>
+				{!gates && <TileSkeleton span={4} lines={2} />}
+				{gates?.length === 0 && (
+					<EmptyState
+						icon={ShieldHalf}
+						title="No sign-in gates yet"
+						description="Add an Authentik outpost or another forward-auth service, then pick it on a domain."
+					/>
+				)}
+				{gates?.map((g) => (
+					<Tile
+						key={g.id}
+						span={4}
+						title={<span className="block truncate">{g.name}</span>}
+						description={<span className="capitalize">{g.kind}</span>}
+						actions={
 							<DialogAction
 								title={`Delete ${g.name}?`}
 								description="Only possible once no domain uses it."
@@ -244,10 +230,22 @@ export const ForwardAuthSettings = () => {
 									<Trash2 className="size-4" />
 								</Button>
 							</DialogAction>
-						</li>
-					))}
-				</ul>
-			)}
+						}
+					>
+						<code className="w-fit max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+							{g.middleware}
+						</code>
+						<p className="truncate text-[13px] text-muted-foreground">
+							{g.address}
+						</p>
+						<p className="text-[13px] text-muted-foreground">
+							{g.domains.length
+								? `Protects ${g.domains.join(", ")}`
+								: "Not used by any domain yet"}
+						</p>
+					</Tile>
+				))}
+			</Bento>
 		</Section>
 	);
 };

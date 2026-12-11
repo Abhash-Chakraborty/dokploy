@@ -1,6 +1,7 @@
-import { Download, ExternalLink, FileText, Loader2 } from "lucide-react";
+import { Download, ExternalLink, FileText } from "lucide-react";
 import type Stripe from "stripe";
 import { EmptyState } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -59,10 +60,7 @@ export const ShowInvoices = () => {
 	return (
 		<div className="space-y-4">
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading invoices…
-				</div>
+				<ListSkeleton rowHeight={49} columns={5} />
 			) : invoices && invoices.length > 0 ? (
 				<div>
 					<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">

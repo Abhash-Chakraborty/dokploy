@@ -1,8 +1,13 @@
 import { formatMb } from "@dokploy/server/monitoring/units";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ChartFrame } from "~/components/dashboard/analytics/observe-ui";
-import { SectionHeader } from "~/components/shared/layout";
+import {
+	ChartFrame,
+	ChartSkeleton,
+	Reading,
+	SeriesLegend,
+} from "~/components/dashboard/analytics/observe-ui";
+import { Bento, SectionHeader } from "~/components/shared/layout";
 import { Progress } from "~/components/ui/progress";
 import { api } from "~/utils/api";
 import { DockerBlockChart } from "./docker-block-chart";
@@ -121,13 +126,21 @@ export const convertMemoryToBytes = (
 	}
 };
 
+// Docker reports sizes like "5.95GiB"; the header shows the number large and the unit small.
+const splitUnit = (raw: unknown) => {
+	const match = String(raw ?? "").match(/^\s*([\d.]+)\s*(.*)$/);
+	return match
+		? { value: match[1], unit: match[2] || undefined }
+		: { value: String(raw ?? "0"), unit: undefined };
+};
+
 export const ContainerFreeMonitoring = ({
 	appName,
 	appType = "application",
 	hideHeader = false,
 	serviceId,
 }: Props) => {
-	const { data } = api.application.readAppMonitoring.useQuery(
+	const { data, isLoading } = api.application.readAppMonitoring.useQuery(
 		{ appName, serviceId },
 		{
 			refetchOnWindowFocus: false,
@@ -217,6 +230,22 @@ export const ContainerFreeMonitoring = ({
 		return () => ws.close();
 	}, [appName, serviceId]);
 
+	const showSkeleton = isLoading && accumulativeData.cpu.length === 0;
+	const isHost = appName === "dokploy";
+	// Six host charts fit three across on very wide screens; a service's four
+	// stay in pairs so no row is left with one chart.
+	const wide = isHost ? "@[92rem]/bento:col-span-4" : undefined;
+	const cpuPercent =
+		Number.parseFloat(String(currentData.cpu.value ?? "0")) || 0;
+	const memoryUsed = splitUnit(currentData.memory.value.used);
+	// Docker sends memory as strings such as "5.95GiB" although the type says number.
+	const memoryUsedBytes = convertMemoryToBytes(
+		String(currentData.memory.value.used),
+	);
+	const memoryTotalBytes = convertMemoryToBytes(
+		String(currentData.memory.value.total),
+	);
+
 	return (
 		<div className="flex flex-col gap-4">
 			{!hideHeader && (
@@ -226,75 +255,112 @@ export const ContainerFreeMonitoring = ({
 				/>
 			)}
 
-			<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-				<ChartFrame
-					title="CPU"
-					description={`Used ${String(currentData.cpu.value ?? "0%")}`}
-				>
-					<Progress
-						value={Number.parseInt(
-							String(currentData.cpu.value ?? "0%").replace("%", ""),
-							10,
-						)}
-						className="h-1.5"
-					/>
-					<DockerCpuChart accumulativeData={accumulativeData.cpu} />
-				</ChartFrame>
-				<ChartFrame
-					title="Memory"
-					description={`Used ${currentData.memory.value.used} of ${currentData.memory.value.total}`}
-				>
-					<Progress
-						value={
-							// @ts-expect-error
-							(convertMemoryToBytes(currentData.memory.value.used) /
-								// @ts-expect-error
-								convertMemoryToBytes(currentData.memory.value.total)) *
-							100
-						}
-						className="h-1.5"
-					/>
-					<DockerMemoryChart
-						accumulativeData={accumulativeData.memory}
-						memoryLimitGB={
-							// @ts-expect-error
-							convertMemoryToBytes(currentData.memory.value.total) / 1024 ** 3
-						}
-					/>
-				</ChartFrame>
-				{appName === "dokploy" && (
+			{showSkeleton ? (
+				<Bento>
+					<ChartSkeleton meter />
+					<ChartSkeleton meter />
+					{isHost && <ChartSkeleton meter />}
+					{isHost && <ChartSkeleton />}
+					<ChartSkeleton />
+					<ChartSkeleton />
+				</Bento>
+			) : (
+				<Bento>
 					<ChartFrame
-						title="Disk space"
-						description={`Used ${currentData.disk.value.diskUsage} GB of ${currentData.disk.value.diskTotal} GB`}
+						title="CPU"
+						reading={<Reading value={cpuPercent.toFixed(1)} unit="%" />}
+						className={wide}
+					>
+						<Progress value={cpuPercent} className="h-1.5" />
+						<DockerCpuChart accumulativeData={accumulativeData.cpu} />
+					</ChartFrame>
+					<ChartFrame
+						title="Memory"
+						description={`of ${String(currentData.memory.value.total || 0)}`}
+						reading={
+							<Reading value={memoryUsed.value} unit={memoryUsed.unit} />
+						}
+						className={wide}
 					>
 						<Progress
-							value={currentData.disk.value.diskUsedPercentage}
+							value={
+								memoryTotalBytes
+									? (memoryUsedBytes / memoryTotalBytes) * 100
+									: 0
+							}
 							className="h-1.5"
 						/>
-						<DockerDiskChart
-							accumulativeData={accumulativeData.disk}
-							diskTotal={currentData.disk.value.diskTotal}
+						<DockerMemoryChart
+							accumulativeData={accumulativeData.memory}
+							memoryLimitGB={memoryTotalBytes / 1024 ** 3}
 						/>
 					</ChartFrame>
-				)}
-				{appName === "dokploy" && (
-					<ChartFrame title="Docker disk usage">
-						<DockerDiskUsageChart />
+					{isHost && (
+						<ChartFrame
+							title="Disk space"
+							description={`of ${currentData.disk.value.diskTotal} GB`}
+							reading={
+								<Reading value={currentData.disk.value.diskUsage} unit="GB" />
+							}
+							className={wide}
+						>
+							<Progress
+								value={currentData.disk.value.diskUsedPercentage}
+								className="h-1.5"
+							/>
+							<DockerDiskChart
+								accumulativeData={accumulativeData.disk}
+								diskTotal={currentData.disk.value.diskTotal}
+							/>
+						</ChartFrame>
+					)}
+					{isHost && <DockerDiskUsageChart className={wide} />}
+					<ChartFrame
+						title="Block I/O"
+						description={
+							<SeriesLegend
+								items={[
+									{
+										label: "Read",
+										value: formatMb(currentData.block.value.readMb),
+										color: "hsl(var(--chart-1))",
+									},
+									{
+										label: "Write",
+										value: formatMb(currentData.block.value.writeMb),
+										color: "hsl(var(--chart-2))",
+									},
+								]}
+							/>
+						}
+						className={wide}
+					>
+						<DockerBlockChart accumulativeData={accumulativeData.block} />
 					</ChartFrame>
-				)}
-				<ChartFrame
-					title="Block I/O"
-					description={`Read ${formatMb(currentData.block.value.readMb)} · write ${formatMb(currentData.block.value.writeMb)}`}
-				>
-					<DockerBlockChart accumulativeData={accumulativeData.block} />
-				</ChartFrame>
-				<ChartFrame
-					title="Network I/O"
-					description={`In ${formatMb(currentData.network.value.inputMb)} · out ${formatMb(currentData.network.value.outputMb)}`}
-				>
-					<DockerNetworkChart accumulativeData={accumulativeData.network} />
-				</ChartFrame>
-			</div>
+					<ChartFrame
+						title="Network I/O"
+						description={
+							<SeriesLegend
+								items={[
+									{
+										label: "In",
+										value: formatMb(currentData.network.value.inputMb),
+										color: "hsl(var(--chart-1))",
+									},
+									{
+										label: "Out",
+										value: formatMb(currentData.network.value.outputMb),
+										color: "hsl(var(--chart-2))",
+									},
+								]}
+							/>
+						}
+						className={wide}
+					>
+						<DockerNetworkChart accumulativeData={accumulativeData.network} />
+					</ChartFrame>
+				</Bento>
+			)}
 		</div>
 	);
 };

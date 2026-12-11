@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { FormActions, Section } from "~/components/shared/layout";
+import { FormActions, Tile, type TileSpan } from "~/components/shared/layout";
 import { ViewAllDialog } from "~/components/shared/view-all-dialog";
 import {
 	AlertDialog,
@@ -56,7 +56,7 @@ type Recipient = RouterOutputs["ownershipTransfer"]["recipients"][number];
 const nameOf = (recipient: Recipient) =>
 	[recipient.firstName, recipient.lastName].filter(Boolean).join(" ");
 
-export const TransferOwnership = () => {
+export const TransferOwnership = ({ span = 6 }: { span?: TileSpan }) => {
 	const utils = api.useUtils();
 	const { data: status } = api.ownershipTransfer.status.useQuery();
 	const { data: hasPassword } = api.user.hasPassword.useQuery();
@@ -125,7 +125,8 @@ export const TransferOwnership = () => {
 
 	return (
 		<>
-			<Section
+			<Tile
+				span={span}
 				title="Instance ownership"
 				description="Transfer ownership of this Dokploy instance and every organization you own to another user. You stay in those organizations as a member."
 			>
@@ -197,7 +198,7 @@ export const TransferOwnership = () => {
 					<Form {...form}>
 						<form
 							onSubmit={form.handleSubmit(onSubmit)}
-							className="flex max-w-[472px] flex-col gap-4"
+							className="flex flex-col gap-4"
 						>
 							<FormField
 								control={form.control}
@@ -295,7 +296,7 @@ export const TransferOwnership = () => {
 						</form>
 					</Form>
 				)}
-			</Section>
+			</Tile>
 
 			<AlertDialog
 				open={confirmOpen}

@@ -3,6 +3,7 @@ import { ArrowLeft, Globe, Loader2 } from "lucide-react";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -66,10 +67,7 @@ export const ShowDnsZones = ({ dnsProviderId }: Props) => {
 			/>
 			{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<ListSkeleton rowHeight={56} />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={Globe}

@@ -12,7 +12,7 @@ import { UpdateMariadb } from "~/components/dashboard/mariadb/update-mariadb";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { MariadbIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -185,10 +185,18 @@ function Mariadb() {
 								</div>
 								<Suspense fallback={null}>
 									<TabsContent value="general">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowGeneralMariadb mariadbId={mariadbId} />
-											<ShowInternalMariadbCredentials mariadbId={mariadbId} />
-											<ShowExternalMariadbCredentials mariadbId={mariadbId} />
+										<div className="pt-2.5">
+											<Bento>
+												<ShowGeneralMariadb mariadbId={mariadbId} span={7} />
+												<ShowExternalMariadbCredentials
+													mariadbId={mariadbId}
+													span={5}
+												/>
+												<ShowInternalMariadbCredentials
+													mariadbId={mariadbId}
+													span={12}
+												/>
+											</Bento>
 										</div>
 									</TabsContent>
 									{permissions?.envVars.read && (

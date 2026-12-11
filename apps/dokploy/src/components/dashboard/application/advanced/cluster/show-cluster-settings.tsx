@@ -150,7 +150,7 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 	};
 
 	return (
-		<Card>
+		<Card span={6}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					Cluster settings
@@ -167,7 +167,7 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full max-w-3xl gap-4"
+						className="grid w-full gap-4"
 					>
 						<div className="flex flex-col gap-4">
 							<FormField

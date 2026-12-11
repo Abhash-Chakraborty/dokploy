@@ -1,7 +1,5 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { WebDomain } from "~/components/dashboard/settings/web-domain";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { WebServer } from "~/components/dashboard/settings/web-server";
-import { PageContainer } from "~/components/shared/page-header";
 import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/settings/server")({
@@ -20,29 +18,5 @@ export const Route = createFileRoute("/dashboard/settings/server")({
 });
 
 function Page() {
-	return (
-		<PageContainer>
-			<WebServer />
-			<WebDomain />
-			<p className="border-t border-border/70 pt-6 text-[13px] text-muted-foreground">
-				Backups of Dokploy itself are on the{" "}
-				<Link
-					to="/dashboard/backups"
-					hash="dokploy-backups"
-					className="text-foreground underline underline-offset-4"
-				>
-					Backups
-				</Link>{" "}
-				page, next to every other backup. Host checks (Docker, Swarm, Traefik)
-				are on{" "}
-				<Link
-					to="/dashboard/system-health"
-					className="text-foreground underline underline-offset-4"
-				>
-					System health
-				</Link>
-				.
-			</p>
-		</PageContainer>
-	);
+	return <WebServer />;
 }

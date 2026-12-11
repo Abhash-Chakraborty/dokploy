@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import { stringify } from "yaml";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, Tile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -27,14 +28,6 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
 import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
 
@@ -202,74 +195,51 @@ export const MiddlewaresPage = () => {
 				}
 			/>
 
-			{isPending ? (
-				<p className="text-sm text-muted-foreground">Loading…</p>
-			) : !rows?.length ? (
-				<EmptyState
-					icon={Layers}
-					title="No middlewares yet"
-					description="Add a rate limit, an IP allowlist or a password in front of your services, for every project or only some."
-				/>
-			) : (
-				<Table>
-					<TableHeader>
-						<TableRow className="hover:bg-transparent">
-							<TableHead className="pl-0">Middleware</TableHead>
-							<TableHead>Type</TableHead>
-							<TableHead>Applies to</TableHead>
-							<TableHead className="w-20">On</TableHead>
-							<TableHead className="w-24 pr-0">
-								<span className="sr-only">Actions</span>
-							</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{rows.map((row) => (
-							<TableRow
-								key={row.id}
-								className={row.enabled ? "" : "opacity-60"}
-							>
-								<TableCell className="max-w-0 pl-0">
-									<div className="truncate text-sm font-medium">{row.name}</div>
-									<div
-										className="truncate font-mono text-[11px] text-muted-foreground"
+			<Bento>
+				{isPending ? (
+					[0, 1, 2].map((tile) => (
+						<TileSkeleton key={tile} span={4} lines={2} />
+					))
+				) : !rows?.length ? (
+					<EmptyState
+						icon={Layers}
+						title="No middlewares yet"
+						description="Add a rate limit, an IP allowlist or a password in front of your services, for every project or only some."
+					/>
+				) : (
+					rows.map((row) => (
+						<Tile
+							key={row.id}
+							span={4}
+							className={row.enabled ? undefined : "opacity-60"}
+							title={<span className="block truncate">{row.name}</span>}
+							description={KINDS[row.kind]?.label ?? row.kind}
+							actions={
+								<Switch
+									checked={row.enabled}
+									aria-label={`${row.name} on`}
+									onCheckedChange={async (enabled) => {
+										await setEnabled
+											.mutateAsync({ id: row.id, enabled })
+											.then(async (report) => {
+												await refresh();
+												showReport(
+													report,
+													enabled ? "Turned on" : "Turned off",
+												);
+											})
+											.catch((error: Error) => toast.error(error.message));
+									}}
+								/>
+							}
+							footer={
+								<>
+									<code
+										className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
 										title="Name to use in labels or custom Traefik files"
 									>
 										{row.ref}
-									</div>
-								</TableCell>
-								<TableCell className="text-sm">
-									{KINDS[row.kind]?.label ?? row.kind}
-								</TableCell>
-								<TableCell>
-									<div className="flex flex-wrap items-center gap-1">
-										<span className="text-sm">
-											{scopeLabel(row, projectNames)}
-										</span>
-										{row.applyToDashboard && (
-											<Badge variant="outline">Dokploy dashboard</Badge>
-										)}
-									</div>
-								</TableCell>
-								<TableCell>
-									<Switch
-										checked={row.enabled}
-										aria-label={`${row.name} on`}
-										onCheckedChange={async (enabled) => {
-											await setEnabled
-												.mutateAsync({ id: row.id, enabled })
-												.then(async (report) => {
-													await refresh();
-													showReport(
-														report,
-														enabled ? "Turned on" : "Turned off",
-													);
-												})
-												.catch((error: Error) => toast.error(error.message));
-										}}
-									/>
-								</TableCell>
-								<TableCell className="pr-0 text-right">
+									</code>
 									<Button
 										variant="ghost"
 										size="icon-sm"
@@ -302,12 +272,22 @@ export const MiddlewaresPage = () => {
 											<Trash2 className="text-destructive" />
 										</Button>
 									</DialogAction>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			)}
+								</>
+							}
+						>
+							<div className="flex flex-col gap-1 text-[13px]">
+								<span className="text-muted-foreground">Applies to</span>
+								<div className="flex flex-wrap items-center gap-1">
+									<span>{scopeLabel(row, projectNames)}</span>
+									{row.applyToDashboard && (
+										<Badge variant="outline">Dokploy dashboard</Badge>
+									)}
+								</div>
+							</div>
+						</Tile>
+					))
+				)}
+			</Bento>
 
 			{editing && (
 				<MiddlewareDialog

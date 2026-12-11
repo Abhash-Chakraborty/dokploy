@@ -14,6 +14,7 @@ interface Props {
 }
 
 export const ShowGeneralCompose = ({ composeId }: Props) => {
+	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data } = api.compose.one.useQuery(
 		{ composeId },
 		{
@@ -23,7 +24,8 @@ export const ShowGeneralCompose = ({ composeId }: Props) => {
 
 	return (
 		<>
-			<Card>
+			{/* The preview beside it is only shown to people who can read deployments. */}
+			<Card span={permissions?.deployment.read ? 4 : 12}>
 				<CardHeader>
 					<CardTitle>Deploy</CardTitle>
 					<CardDescription>

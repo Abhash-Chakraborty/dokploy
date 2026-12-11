@@ -4,6 +4,7 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { EditorSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
 import { FormActions } from "~/components/shared/layout";
@@ -160,6 +161,8 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 		};
 	}, [form, onSubmit, isPending]);
 
+	if (!data) return <EditorSkeleton title="Environment variables" />;
+
 	return (
 		<Card>
 			<CardHeader>
@@ -236,7 +239,7 @@ PORT=3000
 								control={form.control}
 								name="createEnvFile"
 								render={({ field }) => (
-									<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0">
+									<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0">
 										<div className="space-y-0.5">
 											<FormLabel>Create .env file</FormLabel>
 											<FormDescription>

@@ -106,7 +106,7 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 	return (
 		<Form {...form}>
 			<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-				<div className="grid max-w-[960px] grid-cols-2 items-start gap-4 lg:grid-cols-4">
+				<div className="grid grid-cols-2 items-start gap-4 lg:grid-cols-4">
 					<FormField
 						control={form.control}
 						name="repositoryURL"

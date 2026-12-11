@@ -1,16 +1,12 @@
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
+	ChartFrame,
+	PLOT_CLASS,
+	SeriesLegend,
+} from "~/components/dashboard/analytics/observe-ui";
 import {
 	type ChartConfig,
 	ChartContainer,
-	ChartLegend,
-	ChartLegendContent,
 	ChartTooltip,
 } from "~/components/ui/chart";
 import { formatTimestamp } from "~/lib/utils";
@@ -65,124 +61,124 @@ export const ContainerNetworkChart = ({ data }: Props) => {
 	};
 
 	return (
-		<Card className="rounded-lg border border-border">
-			<CardHeader className="gap-0.5 border-b border-border px-4 py-3">
-				<CardTitle>Network I/O</CardTitle>
-				<CardDescription className="tabular-nums">
-					Input: {latestData.input}
-					{latestData.inputUnit} / Output: {latestData.output}
-					{latestData.outputUnit}
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="px-2 pt-4 pb-4 sm:px-4">
-				<ChartContainer
-					config={chartConfig}
-					className="aspect-auto h-[250px] w-full"
-				>
-					<AreaChart data={formattedData}>
-						<defs>
-							<linearGradient id="fillInput" x1="0" y1="0" x2="0" y2="1">
-								<stop
-									offset="5%"
-									stopColor="hsl(var(--chart-3))"
-									stopOpacity={0.8}
-								/>
-								<stop
-									offset="95%"
-									stopColor="hsl(var(--chart-3))"
-									stopOpacity={0.1}
-								/>
-							</linearGradient>
-							<linearGradient id="fillOutput" x1="0" y1="0" x2="0" y2="1">
-								<stop
-									offset="5%"
-									stopColor="hsl(var(--chart-4))"
-									stopOpacity={0.8}
-								/>
-								<stop
-									offset="95%"
-									stopColor="hsl(var(--chart-4))"
-									stopOpacity={0.1}
-								/>
-							</linearGradient>
-						</defs>
-						<CartesianGrid vertical={false} />
-						<XAxis
-							dataKey="timestamp"
-							tickLine={false}
-							axisLine={false}
-							tickMargin={8}
-							minTickGap={32}
-							tickFormatter={(value) => formatTimestamp(value)}
-						/>
-						<YAxis />
-						<ChartTooltip
-							cursor={false}
-							content={({ active, payload, label }) => {
-								if (active && payload && payload.length) {
-									const data = payload?.[0]?.payload;
-									return (
-										<div className="rounded-lg p-2 bg-muted/40">
-											<div className="grid grid-cols-2 gap-2">
-												<div className="flex flex-col">
-													<span className="text-[0.70rem] uppercase text-muted-foreground">
-														Time
-													</span>
-													<span className="font-bold">
-														{formatTimestamp(label)}
-													</span>
-												</div>
-												<div className="flex flex-col">
-													<span className="text-[0.70rem] uppercase text-muted-foreground">
-														Input
-													</span>
-													<span className="font-bold">
-														{data.input}
-														{data.inputUnit}
-													</span>
-												</div>
-												<div className="flex flex-col">
-													<span className="text-[0.70rem] uppercase text-muted-foreground">
-														Output
-													</span>
-													<span className="font-bold">
-														{data.output}
-														{data.outputUnit}
-													</span>
-												</div>
+		<ChartFrame
+			title="Network I/O"
+			description={
+				<SeriesLegend
+					items={[
+						{
+							label: "In",
+							value: `${latestData.input} ${latestData.inputUnit}`,
+							color: "hsl(var(--chart-3))",
+						},
+						{
+							label: "Out",
+							value: `${latestData.output} ${latestData.outputUnit}`,
+							color: "hsl(var(--chart-4))",
+						},
+					]}
+				/>
+			}
+		>
+			<ChartContainer config={chartConfig} className={PLOT_CLASS}>
+				<AreaChart data={formattedData}>
+					<defs>
+						<linearGradient id="fillInput" x1="0" y1="0" x2="0" y2="1">
+							<stop
+								offset="5%"
+								stopColor="hsl(var(--chart-3))"
+								stopOpacity={0.8}
+							/>
+							<stop
+								offset="95%"
+								stopColor="hsl(var(--chart-3))"
+								stopOpacity={0.1}
+							/>
+						</linearGradient>
+						<linearGradient id="fillOutput" x1="0" y1="0" x2="0" y2="1">
+							<stop
+								offset="5%"
+								stopColor="hsl(var(--chart-4))"
+								stopOpacity={0.8}
+							/>
+							<stop
+								offset="95%"
+								stopColor="hsl(var(--chart-4))"
+								stopOpacity={0.1}
+							/>
+						</linearGradient>
+					</defs>
+					<CartesianGrid vertical={false} />
+					<XAxis
+						dataKey="timestamp"
+						tickLine={false}
+						axisLine={false}
+						tickMargin={8}
+						minTickGap={32}
+						tickFormatter={(value) => formatTimestamp(value)}
+					/>
+					<YAxis />
+					<ChartTooltip
+						cursor={false}
+						content={({ active, payload, label }) => {
+							if (active && payload && payload.length) {
+								const data = payload?.[0]?.payload;
+								return (
+									<div className="rounded-lg p-2 bg-muted/40">
+										<div className="grid grid-cols-2 gap-2">
+											<div className="flex flex-col">
+												<span className="text-[0.70rem] uppercase text-muted-foreground">
+													Time
+												</span>
+												<span className="font-bold">
+													{formatTimestamp(label)}
+												</span>
+											</div>
+											<div className="flex flex-col">
+												<span className="text-[0.70rem] uppercase text-muted-foreground">
+													Input
+												</span>
+												<span className="font-bold">
+													{data.input}
+													{data.inputUnit}
+												</span>
+											</div>
+											<div className="flex flex-col">
+												<span className="text-[0.70rem] uppercase text-muted-foreground">
+													Output
+												</span>
+												<span className="font-bold">
+													{data.output}
+													{data.outputUnit}
+												</span>
 											</div>
 										</div>
-									);
-								}
-								return null;
-							}}
-						/>
-						<Area
-							name="Input"
-							dataKey="input"
-							type="monotone"
-							isAnimationActive={false}
-							fill="url(#fillInput)"
-							stroke="hsl(var(--chart-3))"
-							strokeWidth={2}
-						/>
-						<Area
-							name="Output"
-							dataKey="output"
-							type="monotone"
-							isAnimationActive={false}
-							fill="url(#fillOutput)"
-							stroke="hsl(var(--chart-4))"
-							strokeWidth={2}
-						/>
-						<ChartLegend
-							content={<ChartLegendContent />}
-							verticalAlign="bottom"
-							align="center"
-						/>
-					</AreaChart>
-				</ChartContainer>
-			</CardContent>
-		</Card>
+									</div>
+								);
+							}
+							return null;
+						}}
+					/>
+					<Area
+						name="Input"
+						dataKey="input"
+						type="monotone"
+						isAnimationActive={false}
+						fill="url(#fillInput)"
+						stroke="hsl(var(--chart-3))"
+						strokeWidth={2}
+					/>
+					<Area
+						name="Output"
+						dataKey="output"
+						type="monotone"
+						isAnimationActive={false}
+						fill="url(#fillOutput)"
+						stroke="hsl(var(--chart-4))"
+						strokeWidth={2}
+					/>
+				</AreaChart>
+			</ChartContainer>
+		</ChartFrame>
 	);
 };

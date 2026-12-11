@@ -1,4 +1,3 @@
-import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { badgeStateColor } from "~/components/dashboard/application/logs/show";
@@ -15,6 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/utils/api";
 import { ContainerFreeMonitoring } from "./show-free-container-monitoring";
 
@@ -82,10 +82,10 @@ export const ComposeFreeMonitoring = ({
 							className="w-full sm:max-w-md"
 						>
 							{isPending ? (
-								<div className="flex items-center gap-2 text-sm text-muted-foreground">
-									<span>Loading...</span>
-									<Loader2 className="animate-spin size-4" />
-								</div>
+								<Skeleton
+									aria-label="Loading containers"
+									className="h-4 w-48"
+								/>
 							) : (
 								<SelectValue placeholder="Select a container" />
 							)}

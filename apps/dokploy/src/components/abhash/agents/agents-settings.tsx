@@ -3,8 +3,14 @@ import { Bot, Check, Copy, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section, SettingRow } from "~/components/shared/layout";
+import {
+	Bento,
+	EmptyState,
+	SettingRow,
+	Tile,
+} from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -317,15 +323,16 @@ const Approvals = () => {
 	const decide = api.agents.approvals.decide.useMutation();
 	if (!approvals?.length) return null;
 	return (
-		<Section
+		<Tile
+			span={12}
 			title="Waiting for you"
 			description="Agent actions that need a person to approve them."
 		>
-			<ul className="divide-y divide-border/70 border-y border-border/70">
+			<ul className="divide-y divide-border/70">
 				{approvals.map((approval) => (
 					<li
 						key={approval.id}
-						className="flex min-h-14 items-center gap-2 py-3"
+						className="flex min-h-14 items-center gap-2 py-3 first:pt-0 last:pb-0"
 					>
 						<div className="min-w-0 flex-1">
 							<p className="truncate text-sm font-medium">{approval.summary}</p>
@@ -370,7 +377,7 @@ const Approvals = () => {
 					</li>
 				))}
 			</ul>
-		</Section>
+		</Tile>
 	);
 };
 
@@ -389,50 +396,54 @@ export const AgentsSettings = () => {
 				actions={<AgentDialog />}
 			/>
 
-			<Approvals />
+			<Bento>
+				<Approvals />
 
-			{agents?.length === 0 ? (
-				<EmptyState
-					icon={Bot}
-					title="No agents yet"
-					description="Create an agent to give a script or an AI tool its own keys, with limits you set."
-				/>
-			) : (
-				<ul className="divide-y divide-border/70">
-					{agents?.map((agent) => (
-						<li key={agent.id} className="flex flex-col gap-3 py-4 first:pt-0">
-							<div className="flex flex-wrap items-center gap-3">
-								<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-									<Bot className="size-4" />
-								</span>
-								<div className="flex min-w-0 flex-1 flex-col">
-									<span className="flex items-center gap-2">
-										<span className="truncate font-medium">{agent.name}</span>
-										<Badge variant="secondary">
-											{agent.role === "admin" ? "Admin" : "Member"}
-										</Badge>
-										{!agent.enabled && <Badge variant="orange">paused</Badge>}
-									</span>
-									<span className="truncate text-[13px] text-muted-foreground">
-										{agent.description || "No description"}
-									</span>
-								</div>
-								<div className="flex items-center gap-1">
-									<NewKey agent={agent} />
-									<Button
-										variant="ghost"
-										size="sm"
-										onClick={async () => {
-											await update
-												.mutateAsync({ id: agent.id, enabled: !agent.enabled })
-												.then(async () => {
-													await utils.agents.list.invalidate();
-												})
-												.catch(fail);
-										}}
-									>
-										{agent.enabled ? "Pause" : "Resume"}
-									</Button>
+				{!agents &&
+					[0, 1, 2].map((tile) => (
+						<TileSkeleton key={tile} span={4} lines={3} />
+					))}
+
+				{agents?.length === 0 && (
+					<EmptyState
+						icon={Bot}
+						title="No agents yet"
+						description="Create an agent to give a script or an AI tool its own keys, with limits you set."
+					/>
+				)}
+
+				{agents?.map((agent) => (
+					<Tile
+						key={agent.id}
+						span={4}
+						title={
+							<span className="flex min-w-0 items-center gap-2">
+								<span className="truncate">{agent.name}</span>
+								<Badge variant="secondary">
+									{agent.role === "admin" ? "Admin" : "Member"}
+								</Badge>
+								{!agent.enabled && <Badge variant="orange">paused</Badge>}
+							</span>
+						}
+						description={agent.description || "No description"}
+						footer={
+							<>
+								<NewKey agent={agent} />
+								<Button
+									variant="ghost"
+									size="sm"
+									onClick={async () => {
+										await update
+											.mutateAsync({ id: agent.id, enabled: !agent.enabled })
+											.then(async () => {
+												await utils.agents.list.invalidate();
+											})
+											.catch(fail);
+									}}
+								>
+									{agent.enabled ? "Pause" : "Resume"}
+								</Button>
+								<div className="ml-auto flex items-center gap-1">
 									<AgentDialog agent={agent} />
 									<DialogAction
 										title={`Delete ${agent.name}?`}
@@ -458,51 +469,57 @@ export const AgentsSettings = () => {
 										</Button>
 									</DialogAction>
 								</div>
-							</div>
-							{agent.keys.length > 0 && (
-								<ul className="ml-11 flex flex-col divide-y divide-border/50 text-xs text-muted-foreground">
-									{agent.keys.map((key) => (
-										<li
-											key={key.id}
-											className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-1.5 sm:grid-cols-[6rem_minmax(0,1fr)_7rem_10rem_auto]"
-										>
-											<code className="truncate font-mono">{key.start}…</code>
-											<span className="truncate text-foreground">
-												{key.name}
+							</>
+						}
+					>
+						{agent.keys.length === 0 ? (
+							<p className="text-[13px] text-muted-foreground">No keys yet.</p>
+						) : (
+							<ul className="flex flex-col divide-y divide-border/50 text-xs text-muted-foreground">
+								{agent.keys.map((key) => (
+									<li
+										key={key.id}
+										className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-1.5 first:pt-0"
+									>
+										<div className="flex min-w-0 flex-col gap-0.5">
+											<span className="flex min-w-0 items-center gap-2">
+												<code className="shrink-0 font-mono">{key.start}…</code>
+												<span className="truncate text-foreground">
+													{key.name}
+												</span>
 											</span>
-											<span className="hidden sm:block">
+											<span className="truncate">
 												{key.rateLimitEnabled
 													? `${key.rateLimitMax}/min`
 													: "no rate limit"}
-											</span>
-											<span className="hidden truncate sm:block">
+												{" · "}
 												{key.lastRequest
 													? `used ${formatDistanceToNow(new Date(key.lastRequest), { addSuffix: true })}`
 													: "never used"}
 											</span>
-											<Button
-												variant="danger"
-												size="xs"
-												onClick={async () => {
-													await revoke
-														.mutateAsync({ agentId: agent.id, keyId: key.id })
-														.then(async () => {
-															toast.success("Key revoked");
-															await utils.agents.list.invalidate();
-														})
-														.catch(fail);
-												}}
-											>
-												Revoke
-											</Button>
-										</li>
-									))}
-								</ul>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
+										</div>
+										<Button
+											variant="danger"
+											size="xs"
+											onClick={async () => {
+												await revoke
+													.mutateAsync({ agentId: agent.id, keyId: key.id })
+													.then(async () => {
+														toast.success("Key revoked");
+														await utils.agents.list.invalidate();
+													})
+													.catch(fail);
+											}}
+										>
+											Revoke
+										</Button>
+									</li>
+								))}
+							</ul>
+						)}
+					</Tile>
+				))}
+			</Bento>
 		</PageContainer>
 	);
 };

@@ -13,7 +13,8 @@ import { toast } from "sonner";
 import { HandleSchedules } from "~/components/dashboard/application/schedules/handle-schedules";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -92,28 +93,6 @@ const LastRunBadge = ({ schedule }: { schedule: ScheduleRow }) => {
 	);
 };
 
-const Stat = ({
-	label,
-	value,
-	tone,
-}: {
-	label: string;
-	value: number;
-	tone?: "failed";
-}) => (
-	<div className="flex min-w-0 flex-col gap-1 border-t border-border/70 pt-3">
-		<span className="text-[13px] text-muted-foreground">{label}</span>
-		<span
-			className={cn(
-				"text-2xl font-semibold tracking-tight tabular-nums",
-				tone === "failed" && "text-destructive",
-			)}
-		>
-			{value}
-		</span>
-	</div>
-);
-
 export const ShowAllSchedules = () => {
 	const utils = api.useUtils();
 	const {
@@ -150,6 +129,7 @@ export const ShowAllSchedules = () => {
 		return {
 			total: all.length,
 			enabled: all.filter((schedule) => schedule.enabled).length,
+			neverRan: all.filter((schedule) => !schedule.lastRun).length,
 			failing: all.filter((schedule) => schedule.lastRun?.status === "error")
 				.length,
 		};
@@ -228,15 +208,29 @@ export const ShowAllSchedules = () => {
 
 	return (
 		<div className="flex w-full flex-col gap-6">
-			<div className="grid grid-cols-3 gap-x-6">
-				<Stat label="Schedules" value={stats.total} />
-				<Stat label="Enabled" value={stats.enabled} />
-				<Stat
-					label="Failing last run"
-					value={stats.failing}
-					tone={stats.failing > 0 ? "failed" : undefined}
-				/>
-			</div>
+			{stats.total > 0 && (
+				<Bento>
+					<StatTile label="Schedules" value={stats.total} />
+					<StatTile
+						label="Enabled"
+						value={stats.enabled}
+						hint={
+							stats.total - stats.enabled > 0
+								? `${stats.total - stats.enabled} paused`
+								: "None paused"
+						}
+					/>
+					<StatTile
+						label="Failing last run"
+						value={
+							<span className={cn(stats.failing > 0 && "text-status-failed")}>
+								{stats.failing}
+							</span>
+						}
+					/>
+					<StatTile label="Never ran" value={stats.neverRan} />
+				</Bento>
+			)}
 
 			<div className="flex flex-col gap-3">
 				<div className="flex flex-wrap items-center gap-2">
@@ -268,10 +262,7 @@ export const ShowAllSchedules = () => {
 				</div>
 				<div>
 					{isLoading ? (
-						<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-							<Loader2 className="size-4 animate-spin" />
-							Loading schedules…
-						</div>
+						<ListSkeleton rowHeight={57} columns={4} />
 					) : rows.length === 0 ? (
 						(schedules?.length ?? 0) === 0 ? (
 							<EmptyState

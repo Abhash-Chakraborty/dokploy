@@ -15,7 +15,7 @@ export const SummaryCards = ({
 	unscheduledCount,
 	runningContainerCount,
 }: SummaryCardsProps) => (
-	<StatStrip className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3">
+	<StatStrip>
 		<Stat
 			label="Swarm nodes"
 			value={nodeCount}

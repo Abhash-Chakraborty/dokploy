@@ -1,8 +1,9 @@
-import { Loader2, Trash2, Vault } from "lucide-react";
+import { Trash2, Vault } from "lucide-react";
 import { toast } from "sonner";
 import { vaultProviderIcons } from "~/components/icons/vault-provider-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
@@ -47,10 +48,7 @@ export const ShowVaultProviders = ({
 				}
 			/>
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<ListSkeleton rowHeight={56} />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={Vault}

@@ -92,7 +92,7 @@ export const AddCommandCompose = ({ composeId }: Props) => {
 	};
 
 	return (
-		<Card>
+		<Card span={6}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					Run command
@@ -114,7 +114,7 @@ export const AddCommandCompose = ({ composeId }: Props) => {
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full max-w-3xl gap-4"
+						className="grid w-full gap-4"
 					>
 						<div className="flex flex-col gap-4">
 							{data?.composeType === "docker-compose" && (
@@ -122,7 +122,7 @@ export const AddCommandCompose = ({ composeId }: Props) => {
 									control={form.control}
 									name="pullImages"
 									render={({ field }) => (
-										<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0 py-3 border-b border-border/60 last:border-b-0">
+										<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-3 border-b border-border/60 last:border-b-0">
 											<div className="space-y-0.5">
 												<FormLabel>Pull latest images on deploy</FormLabel>
 												<FormDescription>

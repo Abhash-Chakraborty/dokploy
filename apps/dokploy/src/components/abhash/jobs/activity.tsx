@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Progress } from "~/components/ui/progress";
@@ -197,7 +198,7 @@ export const ActivityButton = () => {
 		refetchInterval: open ? 10_000 : false,
 	});
 	const enabled = !!engine?.enabled;
-	const { data } = api.abhashJobs.list.useQuery(
+	const { data, isPending: isListPending } = api.abhashJobs.list.useQuery(
 		{ limit: 50 },
 		{
 			enabled,
@@ -265,6 +266,7 @@ export const ActivityButton = () => {
 						{enabled && !selected && (
 							<>
 								<div className="min-h-0 flex-1 divide-y overflow-auto divide-border/60">
+									{isListPending && <ListSkeleton rowHeight={57} columns={1} />}
 									{data?.jobs.length === 0 && (
 										<p className="py-4 text-[13px] text-muted-foreground">
 											No jobs yet. Deploys, backups and drills show up here

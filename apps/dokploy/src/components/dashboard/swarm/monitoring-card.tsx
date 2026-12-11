@@ -1,7 +1,12 @@
-import { Loader2, Settings } from "lucide-react";
-import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
+import { Settings } from "lucide-react";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { SectionHeader } from "~/components/shared/layout";
+import { Bento, SectionHeader } from "~/components/shared/layout";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -53,15 +58,17 @@ export default function SwarmMonitorCard({ serverId }: Props) {
 			/>
 
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading
-				</div>
+				<Bento>
+					<StatStripSkeleton count={3} />
+					<TileSkeleton span={4} lines={5} />
+					<TileSkeleton span={4} lines={5} />
+					<TileSkeleton span={4} lines={5} />
+				</Bento>
 			) : !nodes ? (
 				<AlertBlock type="error">Failed to load swarm nodes.</AlertBlock>
 			) : (
-				<>
-					<StatStrip className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3">
+				<Bento>
+					<StatStrip>
 						<Stat label="Total nodes" value={totalNodes} />
 						<Stat
 							label="Active nodes"
@@ -115,12 +122,10 @@ export default function SwarmMonitorCard({ serverId }: Props) {
 						/>
 					</StatStrip>
 
-					<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-						{nodes.map((node) => (
-							<NodeCard key={node.ID} node={node} serverId={serverId} />
-						))}
-					</div>
-				</>
+					{nodes.map((node) => (
+						<NodeCard key={node.ID} node={node} serverId={serverId} />
+					))}
+				</Bento>
 			)}
 		</section>
 	);

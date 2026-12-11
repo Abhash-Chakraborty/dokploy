@@ -6,9 +6,11 @@ import {
 	DeploymentThumb,
 	useDeploymentPreviews,
 } from "~/components/abhash/previews/deployment-previews";
-import { EmptyState } from "~/components/shared/layout";
+import { previewSrc } from "~/components/abhash/previews/format";
+import { Bento, EmptyState, Tile } from "~/components/shared/layout";
 import { StatusPill, useLiveServices } from "~/components/shared/live-status";
-import { PageHeader, SectionHeader } from "~/components/shared/page-header";
+import { PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { extractServices } from "~/lib/services";
 import { cn } from "~/lib/utils";
@@ -78,10 +80,8 @@ function Stat({
 	detail?: ReactNode;
 	to?: LinkProps["to"];
 }) {
-	// A rule above each figure instead of dividers between them: side dividers
-	// either touch the next column's text or indent the first column.
 	const className =
-		"flex min-w-0 flex-col gap-1 border-t border-border/70 pt-3";
+		"t-tile-enter col-span-1 flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-card/40 px-4 py-3.5 @3xl/bento:col-span-3";
 	const body = (
 		<>
 			<span className="text-[13px] text-muted-foreground">{label}</span>
@@ -102,7 +102,7 @@ function Stat({
 				to={to}
 				className={cn(
 					className,
-					"transition-colors hover:border-foreground/40",
+					"transition-colors duration-100 hover:border-foreground/30 hover:bg-muted/30",
 				)}
 			>
 				{body}
@@ -218,8 +218,50 @@ export const ShowHome = () => {
 		["failed", "restarting"].includes(item.state.tone),
 	);
 
+	const healthRows = [
+		{
+			key: "running",
+			label: "Running",
+			count: tally.running,
+			dot: "bg-status-running",
+		},
+		{
+			key: "deploying",
+			label: "Deploying",
+			count: tally.deploying,
+			dot: "bg-status-deploying",
+		},
+		{
+			key: "restarting",
+			label: "Restarting",
+			count: tally.restarting,
+			dot: "bg-status-restarting",
+		},
+		{
+			key: "failed",
+			label: "Failed",
+			count: tally.failed,
+			dot: "bg-status-failed",
+		},
+		{
+			key: "stopped",
+			label: "Stopped",
+			count: tally.stopped,
+			dot: "bg-status-stopped",
+		},
+	];
+	const healthTotal = Math.max(1, attention.length);
+	const latestPreviews = recentDeployments
+		.map((d) => ({
+			d,
+			row: previews.get(d.deploymentId),
+			info: getServiceInfo(d),
+		}))
+		.filter((x) => x.row?.status === "done" && x.info)
+		.slice(0, 4);
+
 	return (
-		<div className="flex w-full flex-col gap-8">
+		<div className="flex w-full flex-col gap-6">
 			<PageHeader
 				title="Overview"
 				description={
@@ -234,7 +276,7 @@ export const ShowHome = () => {
 				}
 			/>
 
-			<div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
+			<Bento>
 				<Stat
 					label="Projects"
 					value={totals.projects}
@@ -250,135 +292,214 @@ export const ShowHome = () => {
 					label="Deploys this week"
 					value={deployStats.value}
 					detail={deployStats.delta}
+					to="/dashboard/deployments"
 				/>
 				<Stat
-					label="Health"
+					label="Running"
 					value={
 						<span className="flex items-baseline gap-2">
 							{tally.running}
 							<span className="text-[13px] font-normal text-muted-foreground">
-								running
+								of {attention.length}
 							</span>
 						</span>
 					}
 					detail={
-						<span className="flex flex-wrap gap-x-3">
-							{tally.failed + tally.restarting > 0 && (
-								<span className="text-status-failed">
-									{tally.failed + tally.restarting} down
-								</span>
-							)}
-							<span>{tally.stopped} stopped</span>
-						</span>
+						tally.failed + tally.restarting > 0 ? (
+							<span className="text-status-failed">
+								{tally.failed + tally.restarting} down
+							</span>
+						) : (
+							`${tally.stopped} stopped`
+						)
 					}
 				/>
-			</div>
 
-			{unhealthy.length > 0 && (
-				<section className="flex flex-col gap-3">
-					<SectionHeader title="Needs attention" />
-					<ul>
-						{unhealthy.map((item) => (
-							<li key={item.id}>
-								<Link
-									to={item.href}
-									className="flex items-center gap-4 border-b border-border/60 py-2.5 text-[13px] transition-colors hover:bg-muted/40"
-								>
-									<span className="min-w-0 flex-1 truncate">
-										<span className="font-medium">{item.name}</span>
-										<span className="ml-2 text-muted-foreground">
-											{item.project} · {item.environment}
-										</span>
-									</span>
-									<StatusPill state={item.state} />
-								</Link>
-							</li>
-						))}
-					</ul>
-				</section>
-			)}
-
-			<section className="flex flex-col gap-3">
-				<SectionHeader
+				<Tile
+					span={8}
 					title="Recent deployments"
 					actions={
 						canReadDeployments ? (
-							<Button asChild variant="secondary">
-								<Link to="/dashboard/deployments">All deployments</Link>
+							<Button asChild variant="ghost" size="sm">
+								<Link to="/dashboard/deployments">View all</Link>
 							</Button>
 						) : undefined
 					}
-				/>
-				{!canReadDeployments ? (
-					<EmptyState
-						icon={Lock}
-						title="You can't view deployments"
-						description="Ask an admin for permission to read deployments."
-					/>
-				) : recentDeployments.length === 0 ? (
-					<EmptyState
-						icon={Rocket}
-						title="No deployments yet"
-						description="Deploy a service from its project and it shows up here."
-					/>
-				) : (
-					<ul>
-						{recentDeployments.map((d) => {
-							const info = getServiceInfo(d);
-							if (!info) return null;
-							const status = (d.status ?? "idle") as DeploymentStatus;
-							return (
-								<li
-									key={d.deploymentId}
-									className="flex items-center border-b border-border/60 text-[13px] transition-colors hover:bg-muted/40"
-								>
-									<DeploymentThumb
-										deploymentId={d.deploymentId}
-										rows={previews}
-										className="my-1 mr-4"
-									/>
-									<Link
-										{...info.link}
-										className="flex min-w-0 flex-1 items-center gap-4 py-2.5"
+					bodyClassName="px-0 pb-1 sm:px-0"
+				>
+					{!canReadDeployments ? (
+						<EmptyState
+							icon={Lock}
+							title="You can't view deployments"
+							description="Ask an admin for permission to read deployments."
+							className="mx-4 mb-3 sm:mx-5"
+						/>
+					) : !deployments ? (
+						<ListSkeleton rowHeight={44} className="px-4 sm:px-5" />
+					) : recentDeployments.length === 0 ? (
+						<EmptyState
+							icon={Rocket}
+							title="No deployments yet"
+							description="Deploy a service from its project and it shows up here."
+							className="mx-4 mb-3 sm:mx-5"
+						/>
+					) : (
+						<ul>
+							{recentDeployments.map((d) => {
+								const info = getServiceInfo(d);
+								if (!info) return null;
+								const status = (d.status ?? "idle") as DeploymentStatus;
+								return (
+									<li
+										key={d.deploymentId}
+										className="flex items-center border-t border-border/50 px-4 text-[13px] transition-colors duration-100 hover:bg-muted/40 sm:px-5"
 									>
-										<span
-											className={`size-1.5 shrink-0 rounded-full ${statusDotClass[status] ?? statusDotClass.idle}`}
-											aria-hidden
+										<DeploymentThumb
+											deploymentId={d.deploymentId}
+											rows={previews}
+											className="my-1 mr-3"
 										/>
-										<span className="min-w-0 flex-1 truncate">
-											<span className="font-medium">{info.name}</span>
-											<span className="ml-2 text-muted-foreground">
-												{info.projectName} · {info.environment}
-											</span>
-										</span>
-										<span className="hidden w-40 items-center gap-1.5 truncate text-xs text-muted-foreground md:flex">
-											<Server className="size-3 shrink-0" />
-											<span className="truncate">{info.serverName}</span>
-										</span>
-										<span className="hidden w-20 text-xs capitalize text-muted-foreground sm:inline">
-											{status === "done" ? "deployed" : status}
-										</span>
-										<span className="hidden w-28 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground md:inline">
-											{formatDistanceToNow(new Date(d.createdAt), {
-												addSuffix: true,
-											})}
-										</span>
-									</Link>
-									{canReadLogs && (
 										<Link
 											{...info.link}
-											search={{ tab: "logs" }}
-											className="py-2.5 pl-4 text-xs text-muted-foreground transition-colors hover:text-foreground"
+											className="flex min-w-0 flex-1 items-center gap-3 py-2.5"
 										>
-											Logs
+											<span
+												className={`size-1.5 shrink-0 rounded-full ${statusDotClass[status] ?? statusDotClass.idle}`}
+												aria-hidden
+											/>
+											<span className="min-w-0 flex-1 truncate">
+												<span className="font-medium">{info.name}</span>
+												<span className="ml-2 text-muted-foreground">
+													{info.projectName} · {info.environment}
+												</span>
+											</span>
+											<span className="hidden w-36 items-center gap-1.5 truncate text-xs text-muted-foreground @5xl/bento:flex">
+												<Server className="size-3 shrink-0" />
+												<span className="truncate">{info.serverName}</span>
+											</span>
+											<span className="hidden w-16 text-xs capitalize text-muted-foreground sm:inline">
+												{status === "done" ? "deployed" : status}
+											</span>
+											<span className="w-24 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
+												{formatDistanceToNow(new Date(d.createdAt), {
+													addSuffix: true,
+												})}
+											</span>
 										</Link>
+										{canReadLogs && (
+											<Link
+												{...info.link}
+												search={{ tab: "logs" }}
+												className="py-2.5 pl-3 text-xs text-muted-foreground transition-colors hover:text-foreground"
+											>
+												Logs
+											</Link>
+										)}
+									</li>
+								);
+							})}
+						</ul>
+					)}
+				</Tile>
+
+				<Tile
+					span={4}
+					title="Service health"
+					description={plural(attention.length, "service", "services")}
+				>
+					<div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+						{healthRows
+							.filter((row) => row.count > 0)
+							.map((row) => (
+								<span
+									key={row.key}
+									className={cn(
+										"h-full transition-[width] duration-300",
+										row.dot,
 									)}
-								</li>
-							);
-						})}
+									style={{ width: `${(row.count / healthTotal) * 100}%` }}
+								/>
+							))}
+					</div>
+					<ul className="flex flex-col">
+						{healthRows.map((row) => (
+							<li
+								key={row.key}
+								className="flex items-center gap-2 py-1.5 text-[13px]"
+							>
+								<span
+									className={cn("size-1.5 rounded-full", row.dot)}
+									aria-hidden
+								/>
+								<span className="flex-1 text-muted-foreground">
+									{row.label}
+								</span>
+								<span className="tabular-nums">{row.count}</span>
+							</li>
+						))}
 					</ul>
+					{unhealthy.length > 0 && (
+						<div className="flex flex-col gap-1 border-t border-border/60 pt-3">
+							<span className="text-xs font-medium text-muted-foreground">
+								Needs attention
+							</span>
+							<ul>
+								{unhealthy.slice(0, 5).map((item) => (
+									<li key={item.id}>
+										<Link
+											to={item.href}
+											className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors hover:bg-muted/50"
+										>
+											<span className="min-w-0 flex-1 truncate font-medium">
+												{item.name}
+											</span>
+											<StatusPill state={item.state} />
+										</Link>
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
+				</Tile>
+
+				{latestPreviews.length > 0 && (
+					<Tile
+						span={12}
+						title="Latest previews"
+						description="What the last deploys looked like."
+					>
+						<div className="grid grid-cols-1 gap-3 @xl/bento:grid-cols-2 @5xl/bento:grid-cols-4">
+							{latestPreviews.map(({ d, row, info }) =>
+								row && info ? (
+									<Link
+										key={d.deploymentId}
+										{...info.link}
+										className="group flex min-w-0 flex-col gap-2 rounded-lg"
+									>
+										<span className="block aspect-[16/10] overflow-hidden rounded-lg border border-border/70 bg-muted">
+											<img
+												src={previewSrc(row, "desktop-thumb.webp")}
+												alt={`${info.name} after its last deploy`}
+												loading="lazy"
+												decoding="async"
+												className="size-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
+											/>
+										</span>
+										<span className="flex min-w-0 items-baseline gap-2 text-[13px]">
+											<span className="truncate font-medium">{info.name}</span>
+											<span className="ml-auto shrink-0 text-xs text-muted-foreground">
+												{formatDistanceToNow(new Date(d.createdAt), {
+													addSuffix: true,
+												})}
+											</span>
+										</span>
+									</Link>
+								) : null,
+							)}
+						</div>
+					</Tile>
 				)}
-			</section>
+			</Bento>
 		</div>
 	);
 };

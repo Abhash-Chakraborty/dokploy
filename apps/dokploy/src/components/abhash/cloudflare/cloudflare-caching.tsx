@@ -3,7 +3,8 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { SectionHeader } from "~/components/shared/page-header";
+import { Bento, Tile } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -151,7 +152,7 @@ const SettingRow = ({
 	description: ReactNode;
 	children: ReactNode;
 }) => (
-	<div className="flex items-center justify-between gap-6 py-3">
+	<div className="flex items-center justify-between gap-6 py-3 first:pt-0 last:pb-0">
 		<div className="min-w-0">
 			<p className="text-sm font-medium">{title}</p>
 			<p className="text-[13px] text-muted-foreground">{description}</p>
@@ -231,119 +232,134 @@ export const CloudflareCaching = ({
 	const devMode = values?.development_mode;
 
 	return (
-		<div className="flex flex-col gap-10">
-			<section className="flex flex-col gap-2">
-				<SectionHeader
-					title="Cache settings"
-					description={`How Cloudflare caches ${zoneName || "this zone"}. Changes apply at Cloudflare's edge within a minute.`}
-				/>
+		<>
+			<Bento>
 				{settings.isError ? (
 					<AlertBlock type="error">{settings.error.message}</AlertBlock>
 				) : (
-					<div className="divide-y">
-						<SettingRow
-							title="Development mode"
-							description={
-								devMode?.value === "on" && devMode.timeRemaining
-									? `On: the cache is bypassed for another ${Math.ceil(devMode.timeRemaining / 60)} minutes.`
-									: "Bypass the cache for three hours while you change the site."
-							}
+					<>
+						<Tile
+							span={6}
+							title="Cache settings"
+							description={`How Cloudflare caches ${zoneName || "this zone"}. Changes apply at Cloudflare's edge within a minute.`}
 						>
-							{toggle("development_mode")}
-						</SettingRow>
-						<SettingRow
-							title="Caching level"
-							description="Which query strings make a cached copy unique."
-						>
-							<Select
-								value={String(values?.cache_level?.value ?? "")}
-								disabled={!canEdit || !values}
-								onValueChange={(value) => change("cache_level", value)}
-							>
-								<SelectTrigger className="w-52">
-									<SelectValue placeholder="…" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="basic">No query string</SelectItem>
-									<SelectItem value="simplified">
-										Ignore query string
-									</SelectItem>
-									<SelectItem value="aggressive">Standard</SelectItem>
-								</SelectContent>
-							</Select>
-						</SettingRow>
-						<SettingRow
-							title="Browser cache"
-							description="How long visitors' browsers keep a file before asking again."
-						>
-							<Select
-								value={String(values?.browser_cache_ttl?.value ?? "")}
-								disabled={!canEdit || !values}
-								onValueChange={(value) =>
-									change("browser_cache_ttl", Number(value))
-								}
-							>
-								<SelectTrigger className="w-52">
-									<SelectValue placeholder="…" />
-								</SelectTrigger>
-								<SelectContent>
-									{BROWSER_TTLS.map(([seconds, label]) => (
-										<SelectItem key={seconds} value={String(seconds)}>
-											{label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</SettingRow>
-						<SettingRow
-							title="Smart tiered cache"
-							description="Edge locations fetch from a nearby Cloudflare cache before your server, so the origin sees fewer requests."
-						>
-							<Switch
-								checked={settings.data?.smartTieredCache === true}
-								disabled={!canEdit || settings.data?.smartTieredCache === null}
-								onCheckedChange={async (enabled) => {
-									try {
-										await setTiered.mutateAsync({ ...zone, enabled });
-										await utils.cloudflareCache.settings.invalidate(zone);
-									} catch (error) {
-										toast.error(
-											error instanceof Error ? error.message : "Could not save",
-										);
+							<div className="divide-y">
+								<SettingRow
+									title="Development mode"
+									description={
+										devMode?.value === "on" && devMode.timeRemaining
+											? `On: the cache is bypassed for another ${Math.ceil(devMode.timeRemaining / 60)} minutes.`
+											: "Bypass the cache for three hours while you change the site."
 									}
-								}}
-							/>
-						</SettingRow>
-						<SettingRow
-							title="Always Online"
-							description="Serve a cached copy when your server is down."
+								>
+									{toggle("development_mode")}
+								</SettingRow>
+								<SettingRow
+									title="Caching level"
+									description="Which query strings make a cached copy unique."
+								>
+									<Select
+										value={String(values?.cache_level?.value ?? "")}
+										disabled={!canEdit || !values}
+										onValueChange={(value) => change("cache_level", value)}
+									>
+										<SelectTrigger className="w-52">
+											<SelectValue placeholder="…" />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="basic">No query string</SelectItem>
+											<SelectItem value="simplified">
+												Ignore query string
+											</SelectItem>
+											<SelectItem value="aggressive">Standard</SelectItem>
+										</SelectContent>
+									</Select>
+								</SettingRow>
+								<SettingRow
+									title="Browser cache"
+									description="How long visitors' browsers keep a file before asking again."
+								>
+									<Select
+										value={String(values?.browser_cache_ttl?.value ?? "")}
+										disabled={!canEdit || !values}
+										onValueChange={(value) =>
+											change("browser_cache_ttl", Number(value))
+										}
+									>
+										<SelectTrigger className="w-52">
+											<SelectValue placeholder="…" />
+										</SelectTrigger>
+										<SelectContent>
+											{BROWSER_TTLS.map(([seconds, label]) => (
+												<SelectItem key={seconds} value={String(seconds)}>
+													{label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</SettingRow>
+								<SettingRow
+									title="Smart tiered cache"
+									description="Edge locations fetch from a nearby Cloudflare cache before your server, so the origin sees fewer requests."
+								>
+									<Switch
+										checked={settings.data?.smartTieredCache === true}
+										disabled={
+											!canEdit || settings.data?.smartTieredCache === null
+										}
+										onCheckedChange={async (enabled) => {
+											try {
+												await setTiered.mutateAsync({ ...zone, enabled });
+												await utils.cloudflareCache.settings.invalidate(zone);
+											} catch (error) {
+												toast.error(
+													error instanceof Error
+														? error.message
+														: "Could not save",
+												);
+											}
+										}}
+									/>
+								</SettingRow>
+							</div>
+						</Tile>
+						<Tile
+							span={6}
+							title="Delivery"
+							description="How Cloudflare serves the site to visitors."
 						>
-							{toggle("always_online")}
-						</SettingRow>
-						<SettingRow
-							title="Early Hints"
-							description="Let browsers start loading assets before the page arrives."
-						>
-							{toggle("early_hints")}
-						</SettingRow>
-						<SettingRow
-							title="HTTP/3"
-							description="Faster connections on mobile and lossy networks."
-						>
-							{toggle("http3")}
-						</SettingRow>
-						<SettingRow
-							title="0-RTT resumption"
-							description="Returning visitors skip a round trip when reconnecting."
-						>
-							{toggle("0rtt")}
-						</SettingRow>
-					</div>
+							<div className="divide-y">
+								<SettingRow
+									title="Always Online"
+									description="Serve a cached copy when your server is down."
+								>
+									{toggle("always_online")}
+								</SettingRow>
+								<SettingRow
+									title="Early Hints"
+									description="Let browsers start loading assets before the page arrives."
+								>
+									{toggle("early_hints")}
+								</SettingRow>
+								<SettingRow
+									title="HTTP/3"
+									description="Faster connections on mobile and lossy networks."
+								>
+									{toggle("http3")}
+								</SettingRow>
+								<SettingRow
+									title="0-RTT resumption"
+									description="Returning visitors skip a round trip when reconnecting."
+								>
+									{toggle("0rtt")}
+								</SettingRow>
+							</div>
+						</Tile>
+					</>
 				)}
-			</section>
 
-			<section className="flex flex-col gap-2">
-				<SectionHeader
+				<Tile
+					span={8}
 					title="Cache rules"
 					description="What to cache and for how long. Later rules win, so “never cache” rules always override."
 					actions={
@@ -385,100 +401,106 @@ export const CloudflareCaching = ({
 							</DropdownMenu>
 						)
 					}
-				/>
-				{rules.isError ? (
-					<AlertBlock type="error">{rules.error.message}</AlertBlock>
-				) : rules.isPending ? (
-					<p className="py-3 text-[13px] text-muted-foreground">Loading…</p>
-				) : rules.data.owned.length === 0 && rules.data.foreign.length === 0 ? (
-					<p className="py-3 text-[13px] text-muted-foreground">
-						No rules yet. Cloudflare caches static file types by default; add a
-						rule to keep them longer or to cache whole pages.
-					</p>
-				) : (
-					<div className="divide-y">
-						{rules.data.owned.map((rule) => (
-							<div
-								key={rule.id}
-								className="flex items-center justify-between gap-4 py-3"
-							>
-								<div className="min-w-0">
-									<p className="truncate text-sm font-medium">{rule.name}</p>
-									<p className="truncate text-[13px] text-muted-foreground">
-										{describeMatch(rule)} — {describeAction(rule)}
-									</p>
-								</div>
-								<div className="flex shrink-0 items-center gap-1">
-									<Switch
-										checked={rule.enabled}
-										disabled={!canEdit}
-										onCheckedChange={(enabled) =>
-											submitRule({ ...rule, enabled })
-										}
-									/>
-									{canEdit && (
-										<>
-											<Button
-												variant="ghost"
-												size="icon"
-												className="size-8 text-muted-foreground"
-												onClick={() => setEditing(rule)}
-												aria-label="Edit rule"
-											>
-												<Pencil className="size-4" />
-											</Button>
-											<DialogAction
-												title={`Delete “${rule.name}”?`}
-												description="Cloudflare stops applying it within a minute."
-												onClick={async () => {
-													try {
-														await deleteRule.mutateAsync({
-															...zone,
-															ruleId: rule.id as string,
-														});
-														await utils.cloudflareCache.rules.invalidate(zone);
-													} catch (error) {
-														toast.error(
-															error instanceof Error
-																? error.message
-																: "Could not delete",
-														);
-													}
-												}}
-											>
+				>
+					{rules.isError ? (
+						<AlertBlock type="error">{rules.error.message}</AlertBlock>
+					) : rules.isPending ? (
+						<ListSkeleton rowHeight={56} columns={2} />
+					) : rules.data.owned.length === 0 &&
+						rules.data.foreign.length === 0 ? (
+						<p className="text-[13px] text-muted-foreground">
+							No rules yet. Cloudflare caches static file types by default; add
+							a rule to keep them longer or to cache whole pages.
+						</p>
+					) : (
+						<div className="divide-y">
+							{rules.data.owned.map((rule) => (
+								<div
+									key={rule.id}
+									className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+								>
+									<div className="min-w-0">
+										<p className="truncate text-sm font-medium">{rule.name}</p>
+										<p className="truncate text-[13px] text-muted-foreground">
+											{describeMatch(rule)} — {describeAction(rule)}
+										</p>
+									</div>
+									<div className="flex shrink-0 items-center gap-1">
+										<Switch
+											checked={rule.enabled}
+											disabled={!canEdit}
+											onCheckedChange={(enabled) =>
+												submitRule({ ...rule, enabled })
+											}
+										/>
+										{canEdit && (
+											<>
 												<Button
 													variant="ghost"
 													size="icon"
-													className="size-8 text-muted-foreground hover:text-destructive"
-													aria-label="Delete rule"
+													className="size-8 text-muted-foreground"
+													onClick={() => setEditing(rule)}
+													aria-label="Edit rule"
 												>
-													<Trash2 className="size-4" />
+													<Pencil className="size-4" />
 												</Button>
-											</DialogAction>
-										</>
-									)}
+												<DialogAction
+													title={`Delete “${rule.name}”?`}
+													description="Cloudflare stops applying it within a minute."
+													onClick={async () => {
+														try {
+															await deleteRule.mutateAsync({
+																...zone,
+																ruleId: rule.id as string,
+															});
+															await utils.cloudflareCache.rules.invalidate(
+																zone,
+															);
+														} catch (error) {
+															toast.error(
+																error instanceof Error
+																	? error.message
+																	: "Could not delete",
+															);
+														}
+													}}
+												>
+													<Button
+														variant="ghost"
+														size="icon"
+														className="size-8 text-muted-foreground hover:text-destructive"
+														aria-label="Delete rule"
+													>
+														<Trash2 className="size-4" />
+													</Button>
+												</DialogAction>
+											</>
+										)}
+									</div>
 								</div>
-							</div>
-						))}
-						{rules.data.foreign.map((rule) => (
-							<div key={rule.id} className="py-3 opacity-70">
-								<p className="text-sm">
-									{rule.name}{" "}
-									<span className="text-xs text-muted-foreground">
-										· made in the Cloudflare dashboard
-									</span>
-								</p>
-								<p className="truncate font-mono text-xs text-muted-foreground">
-									{rule.expression}
-								</p>
-							</div>
-						))}
-					</div>
-				)}
-			</section>
+							))}
+							{rules.data.foreign.map((rule) => (
+								<div
+									key={rule.id}
+									className="py-3 opacity-70 first:pt-0 last:pb-0"
+								>
+									<p className="text-sm">
+										{rule.name}{" "}
+										<span className="text-xs text-muted-foreground">
+											· made in the Cloudflare dashboard
+										</span>
+									</p>
+									<p className="truncate font-mono text-xs text-muted-foreground">
+										{rule.expression}
+									</p>
+								</div>
+							))}
+						</div>
+					)}
+				</Tile>
 
-			<section className="flex flex-col gap-3">
-				<SectionHeader
+				<Tile
+					span={4}
 					title="Purge"
 					description="Throw away cached copies so visitors get the newest version."
 					actions={
@@ -494,54 +516,62 @@ export const CloudflareCaching = ({
 							</DialogAction>
 						)
 					}
-				/>
-				{canEdit && (
-					<div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-						<Select
-							value={purgeKind}
-							onValueChange={(value) => setPurgeKind(value as typeof purgeKind)}
-						>
-							<SelectTrigger className="sm:w-40">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="files">URLs</SelectItem>
-								<SelectItem value="hosts">Hostnames</SelectItem>
-								<SelectItem value="prefixes">Path prefixes</SelectItem>
-							</SelectContent>
-						</Select>
-						<Textarea
-							value={purgeValues}
-							onChange={(event) => setPurgeValues(event.target.value)}
-							placeholder={
-								purgeKind === "files"
-									? `https://${zoneName || "example.com"}/styles.css`
-									: purgeKind === "hosts"
-										? `www.${zoneName || "example.com"}`
-										: `${zoneName || "example.com"}/blog/`
-							}
-							className="min-h-9 flex-1 font-mono text-xs"
-							rows={2}
-						/>
-						<Button
-							variant="secondary"
-							disabled={!purgeValues.trim()}
-							isLoading={purge.isPending}
-							onClick={() =>
-								runPurge({
-									kind: purgeKind,
-									values: purgeValues
-										.split(/[\s,]+/)
-										.map((value) => value.trim())
-										.filter(Boolean),
-								})
-							}
-						>
-							Purge
-						</Button>
-					</div>
-				)}
-			</section>
+				>
+					{canEdit ? (
+						<div className="flex flex-col gap-2">
+							<Select
+								value={purgeKind}
+								onValueChange={(value) =>
+									setPurgeKind(value as typeof purgeKind)
+								}
+							>
+								<SelectTrigger className="w-40">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="files">URLs</SelectItem>
+									<SelectItem value="hosts">Hostnames</SelectItem>
+									<SelectItem value="prefixes">Path prefixes</SelectItem>
+								</SelectContent>
+							</Select>
+							<Textarea
+								value={purgeValues}
+								onChange={(event) => setPurgeValues(event.target.value)}
+								placeholder={
+									purgeKind === "files"
+										? `https://${zoneName || "example.com"}/styles.css`
+										: purgeKind === "hosts"
+											? `www.${zoneName || "example.com"}`
+											: `${zoneName || "example.com"}/blog/`
+								}
+								className="min-h-16 font-mono text-xs"
+								rows={3}
+							/>
+							<Button
+								variant="secondary"
+								className="w-fit"
+								disabled={!purgeValues.trim()}
+								isLoading={purge.isPending}
+								onClick={() =>
+									runPurge({
+										kind: purgeKind,
+										values: purgeValues
+											.split(/[\s,]+/)
+											.map((value) => value.trim())
+											.filter(Boolean),
+									})
+								}
+							>
+								Purge
+							</Button>
+						</div>
+					) : (
+						<p className="text-[13px] text-muted-foreground">
+							Purging needs permission to edit DNS providers.
+						</p>
+					)}
+				</Tile>
+			</Bento>
 
 			{editing && (
 				<RuleDialog
@@ -552,7 +582,7 @@ export const CloudflareCaching = ({
 					onSave={submitRule}
 				/>
 			)}
-		</div>
+		</>
 	);
 };
 

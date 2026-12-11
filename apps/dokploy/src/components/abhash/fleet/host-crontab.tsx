@@ -1,10 +1,11 @@
-import { Loader2, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { commonCronExpressions } from "~/components/dashboard/application/schedules/handle-schedules";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -105,9 +106,7 @@ export const HostCrontab = ({ serverId }: { serverId: string }) => {
 			{error ? (
 				<AlertBlock type="error">{error.message}</AlertBlock>
 			) : isPending ? (
-				<div className="flex h-40 items-center justify-center text-muted-foreground">
-					<Loader2 className="size-5 animate-spin" />
-				</div>
+				<ListSkeleton rowHeight={49} columns={4} />
 			) : rows.length === 0 ? (
 				<div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
 					{data?.length ? "Nothing matches the filter" : "No cron jobs found"}

@@ -7,6 +7,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+	RECORD_GRID,
+	RecordGridSkeleton,
+} from "~/components/dashboard/shared/service-skeletons";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
@@ -92,14 +96,11 @@ export const ShowVolumeBackups = ({
 					</CardAction>
 				)}
 			</CardHeader>
-			<CardContent>
+			<CardContent className="@container">
 				{isLoadingVolumeBackups ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading volume backups...
-					</div>
+					<RecordGridSkeleton height={84} />
 				) : volumeBackups && volumeBackups.length > 0 ? (
-					<div className="flex flex-col divide-y divide-border/70">
+					<div className={RECORD_GRID}>
 						{volumeBackups.map((volumeBackup) => {
 							const serverId =
 								volumeBackup.application?.serverId ||
@@ -112,15 +113,15 @@ export const ShowVolumeBackups = ({
 							return (
 								<div
 									key={volumeBackup.volumeBackupId}
-									className="flex w-full flex-col flex-wrap justify-between gap-x-4 gap-y-2 py-3 first:pt-0 sm:flex-row sm:flex-nowrap sm:items-center"
+									className="flex min-w-0 items-start justify-between gap-3 rounded-lg border border-border/70 p-4"
 								>
-									<div className="flex items-start gap-3 w-full sm:w-auto">
+									<div className="flex min-w-0 items-start gap-3">
 										<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
 											<DatabaseBackup className="size-4 text-muted-foreground" />
 										</div>
-										<div className="space-y-1.5 w-full sm:w-auto">
-											<div className="flex items-center gap-2">
-												<h3 className="text-sm font-medium leading-none">
+										<div className="min-w-0 space-y-1.5">
+											<div className="flex min-w-0 items-center gap-2">
+												<h3 className="truncate text-sm font-medium leading-none">
 													{volumeBackup.name}
 												</h3>
 												<Badge
@@ -142,7 +143,7 @@ export const ShowVolumeBackups = ({
 											</div>
 										</div>
 									</div>
-									<div className="flex items-center gap-1">
+									<div className="-my-1 -mr-2 flex shrink-0 items-center gap-0.5">
 										<ShowDeploymentsModal
 											id={volumeBackup.volumeBackupId}
 											type="volumeBackup"

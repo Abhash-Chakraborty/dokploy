@@ -1,6 +1,12 @@
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 import { Cell, Label, Pie, PieChart } from "recharts";
+import {
+	ChartFrame,
+	ChartSkeleton,
+	PLOT_CLASS,
+	Reading,
+} from "~/components/dashboard/analytics/observe-ui";
 import { Button } from "~/components/ui/button";
 import {
 	type ChartConfig,
@@ -48,7 +54,7 @@ const formatSize = (bytes: number): string => {
 	return `${bytes} B`;
 };
 
-export const DockerDiskUsageChart = () => {
+export const DockerDiskUsageChart = ({ className }: { className?: string }) => {
 	const { data, isLoading, refetch, isRefetching } =
 		api.settings.getDockerDiskUsage.useQuery(undefined, {
 			refetchOnWindowFocus: false,
@@ -77,27 +83,21 @@ export const DockerDiskUsageChart = () => {
 	}, [data]);
 
 	if (isLoading) {
-		return (
-			<div className="flex items-center justify-center h-64">
-				<Loader2 className="size-5 animate-spin text-muted-foreground" />
-			</div>
-		);
+		return <ChartSkeleton />;
 	}
 
-	if (chartData.length === 0) {
-		return (
-			<p className="text-[13px] text-muted-foreground">
-				No Docker disk usage data available.
-			</p>
-		);
-	}
+	const total = formatSize(totalBytes).split(" ");
 
 	return (
-		<div className="flex flex-col gap-2 w-full">
-			<div className="flex items-center justify-between gap-3">
-				<span className="text-[13px] text-muted-foreground tabular-nums">
-					Total {formatSize(totalBytes)}
-				</span>
+		<ChartFrame
+			title="Docker disk usage"
+			description="Images, containers, volumes and build cache"
+			reading={
+				chartData.length > 0 ? (
+					<Reading value={total[0]} unit={total[1]} />
+				) : undefined
+			}
+			action={
 				<Button
 					variant="ghost"
 					size="icon-sm"
@@ -109,74 +109,82 @@ export const DockerDiskUsageChart = () => {
 						className={`size-3.5 ${isRefetching ? "animate-spin" : ""}`}
 					/>
 				</Button>
-			</div>
-			<ChartContainer
-				config={chartConfig}
-				className="mx-auto w-full max-h-[250px] [&_.recharts-pie-label-text]:fill-foreground"
-			>
-				<PieChart>
-					<ChartTooltip
-						content={
-							<ChartTooltipContent
-								nameKey="name"
-								formatter={(value, name) => {
-									const item = chartData.find((d) => d.name === name);
-									if (!item) return [formatSize(value as number), name];
-									return [
-										`${item.size} — ${item.active} active / ${item.totalCount} total — Reclaimable: ${item.reclaimable}`,
-										chartConfig[name as keyof typeof chartConfig]?.label ??
-											name,
-									];
+			}
+			className={className}
+		>
+			{chartData.length === 0 ? (
+				<p className="text-[13px] text-muted-foreground">
+					No Docker disk usage data available.
+				</p>
+			) : (
+				<ChartContainer
+					config={chartConfig}
+					className={`${PLOT_CLASS} [&_.recharts-pie-label-text]:fill-foreground`}
+				>
+					<PieChart>
+						<ChartTooltip
+							content={
+								<ChartTooltipContent
+									nameKey="name"
+									formatter={(value, name) => {
+										const item = chartData.find((d) => d.name === name);
+										if (!item) return [formatSize(value as number), name];
+										return [
+											`${item.size} — ${item.active} active / ${item.totalCount} total — Reclaimable: ${item.reclaimable}`,
+											chartConfig[name as keyof typeof chartConfig]?.label ??
+												name,
+										];
+									}}
+								/>
+							}
+						/>
+						<Pie
+							data={chartData}
+							dataKey="value"
+							nameKey="name"
+							innerRadius="62%"
+							outerRadius="88%"
+							strokeWidth={3}
+							stroke="hsl(var(--background))"
+							minAngle={15}
+						>
+							{chartData.map((entry) => (
+								<Cell key={entry.name} fill={entry.fill} />
+							))}
+							<Label
+								content={({ viewBox }) => {
+									if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+										return (
+											<text
+												x={viewBox.cx}
+												y={viewBox.cy}
+												textAnchor="middle"
+												dominantBaseline="middle"
+											>
+												<tspan
+													x={viewBox.cx}
+													y={(viewBox.cy || 0) - 8}
+													className="fill-foreground text-base font-semibold"
+												>
+													{formatSize(totalBytes)}
+												</tspan>
+												<tspan
+													x={viewBox.cx}
+													y={(viewBox.cy || 0) + 14}
+													className="fill-muted-foreground text-xs"
+												>
+													In use
+												</tspan>
+											</text>
+										);
+									}
 								}}
 							/>
-						}
-					/>
-					<Pie
-						data={chartData}
-						dataKey="value"
-						nameKey="name"
-						innerRadius={60}
-						outerRadius={85}
-						strokeWidth={3}
-						stroke="hsl(var(--background))"
-						minAngle={15}
-					>
-						{chartData.map((entry) => (
-							<Cell key={entry.name} fill={entry.fill} />
-						))}
-						<Label
-							content={({ viewBox }) => {
-								if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-									return (
-										<text
-											x={viewBox.cx}
-											y={viewBox.cy}
-											textAnchor="middle"
-											dominantBaseline="middle"
-										>
-											<tspan
-												x={viewBox.cx}
-												y={(viewBox.cy || 0) - 8}
-												className="fill-foreground text-2xl font-bold"
-											>
-												{formatSize(totalBytes)}
-											</tspan>
-											<tspan
-												x={viewBox.cx}
-												y={(viewBox.cy || 0) + 14}
-												className="fill-muted-foreground text-xs"
-											>
-												Docker Usage
-											</tspan>
-										</text>
-									);
-								}
-							}}
-						/>
-					</Pie>
-					<ChartLegend content={<ChartLegendContent nameKey="name" />} />
-				</PieChart>
-			</ChartContainer>
-		</div>
+						</Pie>
+						<ChartLegend content={<ChartLegendContent nameKey="name" />} />
+					</PieChart>
+				</ChartContainer>
+			)}
+		</ChartFrame>
 	);
 };

@@ -7,7 +7,6 @@ import {
 	Info,
 	LayoutGrid,
 	List,
-	Loader2,
 	PuzzleIcon,
 	SearchIcon,
 } from "lucide-react";
@@ -63,6 +62,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Tooltip,
 	TooltipContent,
@@ -241,7 +241,7 @@ export const AddTemplate = ({ environmentId, baseUrl }: Props) => {
 											)}
 										>
 											{isLoadingTags
-												? "Loading...."
+												? "Loading tags…"
 												: selectedTags.length > 0
 													? `Selected ${selectedTags.length} tags`
 													: "Select tag"}
@@ -257,7 +257,7 @@ export const AddTemplate = ({ environmentId, baseUrl }: Props) => {
 											/>
 											{isLoadingTags && (
 												<span className="py-6 text-center text-sm">
-													Loading Tags....
+													Loading tags…
 												</span>
 											)}
 											<CommandEmpty>No tags found.</CommandEmpty>
@@ -356,11 +356,25 @@ export const AddTemplate = ({ environmentId, baseUrl }: Props) => {
 						)}
 
 						{isLoadingTemplates ? (
-							<div className="flex justify-center items-center w-full h-full flex-row gap-4">
-								<Loader2 className="size-8 text-muted-foreground animate-spin min-h-[60vh]" />
-								<div className="text-lg font-medium text-muted-foreground">
-									Loading templates...
-								</div>
+							<div
+								role="status"
+								aria-label="Loading templates"
+								className={cn(
+									"grid gap-6",
+									viewMode === "detailed"
+										? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+										: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6",
+								)}
+							>
+								{Array.from({ length: 12 }, (_, card) => (
+									<Skeleton
+										key={card}
+										className={cn(
+											"rounded-lg",
+											viewMode === "icon" ? "h-[200px]" : "h-[400px]",
+										)}
+									/>
+								))}
 							</div>
 						) : templates.length === 0 ? (
 							<div className="flex flex-col justify-center items-center w-full gap-2 min-h-[50vh]">

@@ -301,16 +301,16 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 	};
 
 	return (
-		<Card>
+		<Card span={5}>
 			<CardHeader>
 				<CardTitle>Build type</CardTitle>
 				<CardDescription>
 					How the source code is turned into an image.
 				</CardDescription>
 			</CardHeader>
-			<CardContent>
+			<CardContent className="@container">
 				<Form {...form}>
-					<AlertBlock className="max-w-3xl">
+					<AlertBlock>
 						Builders need a lot of memory and CPU (4+ GB RAM and 2+ cores
 						recommended). For production, read the{" "}
 						<a
@@ -325,7 +325,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 					</AlertBlock>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="flex max-w-3xl flex-col gap-4 pt-4"
+						className="flex flex-col gap-4 pt-4"
 					>
 						<FormField
 							control={form.control}
@@ -338,7 +338,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 										<RadioGroup
 											onValueChange={field.onChange}
 											value={field.value}
-											className="flex flex-col gap-2"
+											className="grid grid-cols-1 gap-x-4 gap-y-2.5 @sm:grid-cols-2"
 										>
 											{Object.entries(buildTypeDisplayMap).map(
 												([value, label]) => (

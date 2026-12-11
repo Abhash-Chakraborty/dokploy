@@ -12,7 +12,7 @@ import { UpdateLibsql } from "~/components/dashboard/libsql/update-libsql";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { LibsqlIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -167,10 +167,18 @@ function Libsql() {
 								</div>
 								<Suspense fallback={null}>
 									<TabsContent value="general">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowGeneralLibsql libsqlId={libsqlId} />
-											<ShowInternalLibsqlCredentials libsqlId={libsqlId} />
-											<ShowExternalLibsqlCredentials libsqlId={libsqlId} />
+										<div className="pt-2.5">
+											<Bento>
+												<ShowGeneralLibsql libsqlId={libsqlId} span={7} />
+												<ShowExternalLibsqlCredentials
+													libsqlId={libsqlId}
+													span={5}
+												/>
+												<ShowInternalLibsqlCredentials
+													libsqlId={libsqlId}
+													span={12}
+												/>
+											</Bento>
 										</div>
 									</TabsContent>
 									<TabsContent value="environment">

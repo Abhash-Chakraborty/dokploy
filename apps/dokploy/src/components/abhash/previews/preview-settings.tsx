@@ -1,6 +1,8 @@
 import { Check } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { TileSpan } from "~/components/shared/layout";
+import { useShowAfter } from "~/components/shared/skeletons";
 import {
 	Card,
 	CardContent,
@@ -9,6 +11,7 @@ import {
 	CardTitle,
 } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
@@ -17,9 +20,15 @@ type Settings = { enabled: boolean; path: string; settleMs: number };
 
 const PATH_PATTERN = /^\/\S*$/;
 
-export function PreviewSettings({ serviceId }: { serviceId: string }) {
+export function PreviewSettings({
+	serviceId,
+	span = 6,
+}: {
+	serviceId: string;
+	span?: TileSpan;
+}) {
 	const utils = api.useUtils();
-	const { data } = api.previews.settings.useQuery({ serviceId });
+	const { data, isPending } = api.previews.settings.useQuery({ serviceId });
 	const [path, setPath] = useState("/");
 	const [settle, setSettle] = useState("1.5");
 	const [savedAt, setSavedAt] = useState(0);
@@ -57,6 +66,7 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 		},
 	});
 
+	if (isPending) return <PreviewSettingsSkeleton span={span} />;
 	if (!data) return null;
 
 	const save = (patch: Partial<Settings>) => {
@@ -91,11 +101,11 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 	};
 
 	const row =
-		"flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border/60 py-3 last:border-b-0";
+		"flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border/60 py-3 last:border-b-0";
 	const off = !data.enabled;
 
 	return (
-		<Card id="preview-settings" className="scroll-mt-4">
+		<Card id="preview-settings" span={span} className="scroll-mt-4">
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					Previews
@@ -199,6 +209,37 @@ export function PreviewSettings({ serviceId }: { serviceId: string }) {
 						)}
 					</div>
 				</div>
+			</CardContent>
+		</Card>
+	);
+}
+
+function PreviewSettingsSkeleton({ span }: { span: TileSpan }) {
+	const show = useShowAfter();
+	return (
+		<Card span={span}>
+			<CardHeader>
+				<CardTitle>Previews</CardTitle>
+			</CardHeader>
+			<CardContent className="flex flex-col">
+				{show ? (
+					<div role="status" aria-label="Loading" className="flex flex-col">
+						{Array.from({ length: 3 }, (_, row) => (
+							<div
+								key={row}
+								className="flex items-center justify-between gap-6 border-b border-border/60 py-3 last:border-b-0"
+							>
+								<div className="flex flex-col gap-1.5">
+									<Skeleton className="h-3.5 w-40" />
+									<Skeleton className="h-3 w-56 opacity-70" />
+								</div>
+								<Skeleton className={row === 0 ? "h-5 w-9" : "h-9 w-40"} />
+							</div>
+						))}
+					</div>
+				) : (
+					<div aria-busy className="min-h-40" />
+				)}
 			</CardContent>
 		</Card>
 	);

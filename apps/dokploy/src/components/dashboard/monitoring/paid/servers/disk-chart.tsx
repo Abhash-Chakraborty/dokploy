@@ -7,12 +7,10 @@ import {
 } from "recharts";
 
 import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
+	ChartFrame,
+	PLOT_CLASS,
+	Reading,
+} from "~/components/dashboard/analytics/observe-ui";
 import { type ChartConfig, ChartContainer } from "~/components/ui/chart";
 
 interface RadialChartProps {
@@ -41,72 +39,65 @@ export function DiskChart({ data }: RadialChartProps) {
 	const endAngle = (diskUsed * 360) / 100;
 
 	return (
-		<Card className="flex flex-col rounded-lg border border-border">
-			<CardHeader className="gap-0.5 border-b border-border px-4 py-3">
-				<CardTitle>Disk</CardTitle>
-				<CardDescription className="tabular-nums">
-					{usedDiskGB.toFixed(1)} GB used of {totalDiskGB.toFixed(1)} GB
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="flex-1 px-4 pb-4">
-				<ChartContainer
-					config={chartConfig}
-					className="mx-auto aspect-square max-h-[250px]"
+		<ChartFrame
+			title="Disk"
+			description={`${usedDiskGB.toFixed(1)} GB of ${totalDiskGB.toFixed(1)} GB`}
+			reading={<Reading value={diskUsed.toFixed(1)} unit="%" />}
+		>
+			<ChartContainer config={chartConfig} className={PLOT_CLASS}>
+				<RadialBarChart
+					data={chartData}
+					startAngle={0}
+					endAngle={endAngle}
+					innerRadius={62}
+					outerRadius={86}
 				>
-					<RadialBarChart
-						data={chartData}
-						startAngle={0}
-						endAngle={endAngle}
-						innerRadius={80}
-						outerRadius={110}
-					>
-						<PolarGrid
-							gridType="circle"
-							radialLines={false}
-							stroke="none"
-							className="first:fill-muted last:fill-background"
-							polarRadius={[86, 74]}
-						/>
-						<RadialBar
-							dataKey="disk"
-							background
-							cornerRadius={10}
-							fill="hsl(var(--chart-2))"
-						/>
-						<PolarRadiusAxis tick={false} tickLine={false} axisLine={false}>
-							<Label
-								content={({ viewBox }) => {
-									if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-										return (
-											<text
+					<PolarGrid
+						gridType="circle"
+						radialLines={false}
+						stroke="none"
+						className="first:fill-muted last:fill-background"
+						polarRadius={[67, 58]}
+					/>
+					<RadialBar
+						dataKey="disk"
+						background
+						cornerRadius={10}
+						fill="hsl(var(--chart-2))"
+					/>
+					<PolarRadiusAxis tick={false} tickLine={false} axisLine={false}>
+						<Label
+							content={({ viewBox }) => {
+								if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+									return (
+										<text
+											x={viewBox.cx}
+											y={viewBox.cy}
+											textAnchor="middle"
+											dominantBaseline="middle"
+										>
+											<tspan
 												x={viewBox.cx}
 												y={viewBox.cy}
-												textAnchor="middle"
-												dominantBaseline="middle"
+												className="fill-foreground text-2xl font-semibold"
 											>
-												<tspan
-													x={viewBox.cx}
-													y={viewBox.cy}
-													className="fill-foreground text-4xl font-bold"
-												>
-													{diskUsed.toFixed(1)}%
-												</tspan>
-												<tspan
-													x={viewBox.cx}
-													y={(viewBox.cy || 0) + 24}
-													className="fill-muted-foreground text-sm"
-												>
-													Used
-												</tspan>
-											</text>
-										);
-									}
-								}}
-							/>
-						</PolarRadiusAxis>
-					</RadialBarChart>
-				</ChartContainer>
-			</CardContent>
-		</Card>
+												{diskUsed.toFixed(1)}%
+											</tspan>
+											<tspan
+												x={viewBox.cx}
+												y={(viewBox.cy || 0) + 24}
+												className="fill-muted-foreground text-sm"
+											>
+												Used
+											</tspan>
+										</text>
+									);
+								}
+							}}
+						/>
+					</PolarRadiusAxis>
+				</RadialBarChart>
+			</ChartContainer>
+		</ChartFrame>
 	);
 }
