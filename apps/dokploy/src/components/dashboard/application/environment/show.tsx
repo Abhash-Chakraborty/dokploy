@@ -1,3 +1,7 @@
+import {
+	envTextDefinesPort,
+	runtimePortFor,
+} from "@dokploy/server/services/abhash/builds/runtime-port";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -138,6 +142,10 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 
 	if (!data) return <EditorSkeleton title="Environment variables" />;
 
+	const injectedPort = envTextDefinesPort(currentEnv)
+		? null
+		: runtimePortFor(data);
+
 	return (
 		<Card>
 			<Form {...form}>
@@ -164,6 +172,12 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 						environmentId={data?.environment?.environmentId}
 						preview={{ serviceType: "application", serviceId: applicationId }}
 					/>
+					{injectedPort !== null && (
+						<p className="-mt-4 text-muted-foreground text-sm">
+							PORT={injectedPort} is set for you. Add your own PORT to override
+							it.
+						</p>
+					)}
 					{data?.buildType === "dockerfile" && (
 						<div className="grid gap-6 *:min-w-0 @4xl:grid-cols-2">
 							<Secrets

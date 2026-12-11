@@ -10,6 +10,7 @@ type MockCreateServiceOptions = {
 				Test?: string[];
 			};
 			StopGracePeriod?: number;
+			Env?: string[];
 			Ulimits?: Array<{ Name: string; Soft: number; Hard: number }>;
 			Mounts?: Array<{
 				Target: string;
@@ -186,6 +187,28 @@ describe("mechanizeDockerContainer", () => {
 		}
 		const [settings] = call;
 		expect(settings.TaskTemplate?.ContainerSpec?.Ulimits).toEqual(ulimits);
+	});
+
+	it("sets PORT from the first domain for Railpack apps only", async () => {
+		await mechanizeDockerContainer(
+			createApplication({
+				sourceType: "github",
+				buildType: "railpack",
+				env: "NODE_ENV=production",
+				domains: [{ port: 8080, domainType: "application" }],
+			} as Partial<ApplicationNested>),
+		);
+		await mechanizeDockerContainer(
+			createApplication({ env: "NODE_ENV=production" }),
+		);
+
+		const envs = createServiceMock.mock.calls.map(
+			([settings]) => settings.TaskTemplate?.ContainerSpec?.Env,
+		);
+		expect(envs).toEqual([
+			["NODE_ENV=production", "PORT=8080"],
+			["NODE_ENV=production"],
+		]);
 	});
 
 	it("omits Ulimits when ulimitsSwarm is null", async () => {
