@@ -262,12 +262,12 @@ export const AddInvitation = () => {
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger className="" asChild>
 				<Button>
-					<PlusIcon className="h-4 w-4" /> New invitation
+					<PlusIcon className="h-4 w-4" /> Add Invitation
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
-					<DialogTitle>New invitation</DialogTitle>
+					<DialogTitle>Add invitation</DialogTitle>
 					<DialogDescription>
 						{mode === "credentials"
 							? "Create a user with initial credentials"

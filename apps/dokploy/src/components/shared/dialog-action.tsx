@@ -19,8 +19,6 @@ interface Props {
 	type?: "default" | "destructive";
 	/** Options shown between the question and the buttons. */
 	extra?: React.ReactNode;
-	open?: boolean;
-	onOpenChange?: (open: boolean) => void;
 }
 
 export const DialogAction = ({
@@ -31,12 +29,10 @@ export const DialogAction = ({
 	disabled,
 	type,
 	extra,
-	open,
-	onOpenChange,
 }: Props) => {
 	return (
-		<AlertDialog open={open} onOpenChange={onOpenChange}>
-			{children && <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>}
+		<AlertDialog>
+			<AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
 			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>

@@ -9,31 +9,7 @@ import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
 
-/** The one set of words every page uses for a service. */
-export type ServiceStatus =
-	| "never"
-	| "deploying"
-	| "running"
-	| "stopped"
-	| "failed";
-
-export const SERVICE_STATUS: {
-	status: ServiceStatus;
-	label: string;
-	dot: string;
-}[] = [
-	{ status: "running", label: "Running", dot: "bg-status-running" },
-	{ status: "deploying", label: "Deploying", dot: "bg-status-deploying" },
-	{ status: "failed", label: "Failed", dot: "bg-status-failed" },
-	{ status: "stopped", label: "Stopped", dot: "bg-status-stopped" },
-	{ status: "never", label: "Never deployed", dot: "bg-status-stopped" },
-];
-
-export const SERVICE_STATUS_LABEL = Object.fromEntries(
-	SERVICE_STATUS.map((entry) => [entry.status, entry.label]),
-) as Record<ServiceStatus, string>;
-
-type Tone = ServiceStatus;
+type Tone = "running" | "deploying" | "restarting" | "failed" | "stopped";
 
 interface Task {
 	name: string;
@@ -89,9 +65,6 @@ export const deriveLiveState = (
 	const history = tasks.filter((task) => task.state === "shutdown");
 	if (current.length === 0) {
 		if (storedStatus === "error") return { tone: "failed", label: "Failed" };
-		// No task ever ran: the Swarm service was never created.
-		if (history.length === 0 && storedStatus !== "done")
-			return { tone: "never", label: "Never deployed" };
 		return { tone: "stopped", label: "Stopped" };
 	}
 	const running = current.filter(
@@ -111,8 +84,8 @@ export const deriveLiveState = (
 		);
 		if (recentCrashes.length > 1 && justStarted) {
 			return {
-				tone: "failed",
-				label: `Failed · ${crashes}`,
+				tone: "restarting",
+				label: `Restarting · ${crashes}`,
 				detail: lastError,
 			};
 		}
@@ -126,12 +99,12 @@ export const deriveLiveState = (
 	}
 	if (recentCrashes.length > 0) {
 		return {
-			tone: "failed",
-			label: `Failed · ${crashes}`,
+			tone: "restarting",
+			label: `Restarting · ${crashes}`,
 			detail: lastError,
 		};
 	}
-	return { tone: "deploying", label: "Deploying" };
+	return { tone: "deploying", label: "Starting" };
 };
 
 const toneClasses: Record<Tone, { pill: string; dot: string }> = {
@@ -140,12 +113,15 @@ const toneClasses: Record<Tone, { pill: string; dot: string }> = {
 		pill: "text-foreground",
 		dot: "bg-status-deploying animate-pulse",
 	},
+	restarting: {
+		pill: "bg-status-restarting/12 text-status-restarting",
+		dot: "bg-status-restarting",
+	},
 	failed: {
 		pill: "bg-status-failed/12 text-status-failed",
 		dot: "bg-status-failed",
 	},
 	stopped: { pill: "text-muted-foreground", dot: "bg-status-stopped" },
-	never: { pill: "text-muted-foreground", dot: "bg-status-stopped/50" },
 };
 
 export const StatusPill = ({
@@ -205,35 +181,15 @@ export const StatusPill = ({
 	);
 };
 
-/**
- * Best guess from the stored deploy status alone, used until live data
- * arrives or when the caller can't read Docker. "idle" is set both before the
- * first deploy and after a stop, so it reads as stopped.
- */
-export const storedState = (status?: string | null): LiveState => {
-	const tone: ServiceStatus =
-		status === "running"
-			? "deploying"
-			: status === "error"
-				? "failed"
-				: status === "done"
-					? "running"
-					: status === "idle"
-						? "stopped"
-						: "never";
-	return { tone, label: SERVICE_STATUS_LABEL[tone] };
-};
-
-/**
- * One of Never deployed, Deploying, Running, Stopped or Failed. Pass the live
- * state when there is one; a stored status on its own is a guess.
- */
-export const serviceStatus = (
-	state: LiveState | string | null | undefined,
-): ServiceStatus =>
-	typeof state === "object" && state !== null
-		? state.tone
-		: storedState(state).tone;
+/** For things with no single Swarm service to ask, e.g. compose stacks. */
+export const storedState = (status?: string | null): LiveState =>
+	status === "running"
+		? { tone: "deploying", label: "Deploying" }
+		: status === "error"
+			? { tone: "failed", label: "Failed" }
+			: status === "done"
+				? { tone: "running", label: "Deployed" }
+				: { tone: "stopped", label: "Not deployed" };
 
 interface LiveStatusProps {
 	appName?: string;
@@ -287,13 +243,7 @@ export const stateFromCount = (
 ): LiveState => {
 	if (storedStatus === "running")
 		return { tone: "deploying", label: "Deploying" };
-	if (!count) {
-		if (storedStatus === "error") return { tone: "failed", label: "Failed" };
-		// Docker has nothing by this name, so it was never deployed or was removed.
-		return storedStatus === "done"
-			? { tone: "stopped", label: "Stopped" }
-			: { tone: "never", label: "Never deployed" };
-	}
+	if (!count) return storedState(storedStatus);
 	if (count.desired === 0) return { tone: "stopped", label: "Stopped" };
 	if (count.running >= count.desired && count.restarting === 0) {
 		return {
@@ -305,8 +255,8 @@ export const stateFromCount = (
 		};
 	}
 	return {
-		tone: "failed",
-		label: `Failed · ${count.running}/${count.desired} running`,
+		tone: count.running === 0 ? "failed" : "restarting",
+		label: `${count.running}/${count.desired} running`,
 	};
 };
 

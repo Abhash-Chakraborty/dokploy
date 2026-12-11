@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	ageInSeconds,
-	deriveLiveState,
-	serviceStatus,
-	stateFromCount,
-} from "@/components/shared/live-status";
+import { ageInSeconds, deriveLiveState } from "@/components/shared/live-status";
 
 const task = (state: string, currentState: string, error = "") => ({
 	name: "svc.1",
@@ -23,7 +18,7 @@ describe("deriveLiveState", () => {
 			],
 			"done",
 		);
-		expect(state.tone).toBe("failed");
+		expect(state.tone).toBe("restarting");
 		expect(state.detail).toBe("task: non-zero exit (1)");
 	});
 
@@ -48,7 +43,7 @@ describe("deriveLiveState", () => {
 				],
 				"done",
 			).label,
-		).toBe("Deploying");
+		).toBe("Starting");
 		expect(
 			deriveLiveState(
 				[
@@ -74,37 +69,9 @@ describe("deriveLiveState", () => {
 	});
 
 	it("is stopped when nothing is wanted, and deploying while a deploy runs", () => {
-		expect(
-			deriveLiveState([task("shutdown", "Shutdown 2 hours ago")], "idle").tone,
-		).toBe("stopped");
-		expect(deriveLiveState([], "idle").tone).toBe("never");
+		expect(deriveLiveState([], "idle").tone).toBe("stopped");
 		expect(deriveLiveState([], "error").tone).toBe("failed");
 		expect(deriveLiveState([], "running").tone).toBe("deploying");
-	});
-});
-
-describe("serviceStatus", () => {
-	it("uses one word per state, from live counts or the stored status", () => {
-		expect(serviceStatus(stateFromCount(undefined, "idle"))).toBe("never");
-		expect(serviceStatus(stateFromCount(undefined, "done"))).toBe("stopped");
-		expect(
-			serviceStatus(
-				stateFromCount({ running: 0, desired: 0, restarting: 0 }, "done"),
-			),
-		).toBe("stopped");
-		expect(
-			serviceStatus(
-				stateFromCount({ running: 1, desired: 1, restarting: 0 }, "done"),
-			),
-		).toBe("running");
-		expect(
-			serviceStatus(
-				stateFromCount({ running: 0, desired: 1, restarting: 0 }, "done"),
-			),
-		).toBe("failed");
-		expect(serviceStatus("running")).toBe("deploying");
-		expect(serviceStatus("error")).toBe("failed");
-		expect(serviceStatus(null)).toBe("never");
 	});
 });
 

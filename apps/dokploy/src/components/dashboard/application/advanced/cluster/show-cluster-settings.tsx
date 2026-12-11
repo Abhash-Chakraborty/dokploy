@@ -267,12 +267,15 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 								{registries && registries?.length === 0 ? (
 									<EmptyState
 										icon={Server}
-										title="No registry yet"
-										description="Replicas on other nodes pull the image from a registry."
+										title="No registry configured"
+										description="Cluster features need a registry to push the image to."
 										action={
 											<Button asChild size="sm" variant="outline">
-												<Link to="/dashboard/settings/registry">
-													Add a registry
+												<Link
+													to="/dashboard/docker"
+													search={{ tab: "swarm", subtab: "nodes" }}
+												>
+													Open Docker settings
 												</Link>
 											</Button>
 										}

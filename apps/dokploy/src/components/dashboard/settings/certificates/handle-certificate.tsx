@@ -159,7 +159,7 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						New certificate
+						Add certificate
 					</Button>
 				)}
 			</DialogTrigger>

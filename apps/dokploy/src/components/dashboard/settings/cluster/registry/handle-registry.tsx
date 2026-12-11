@@ -222,7 +222,7 @@ export const HandleRegistry = ({ registryId }: Props) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						New registry
+						Add registry
 					</Button>
 				)}
 			</DialogTrigger>

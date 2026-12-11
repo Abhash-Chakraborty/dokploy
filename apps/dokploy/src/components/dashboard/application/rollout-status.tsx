@@ -44,18 +44,11 @@ const TONE = {
  * still serving.
  */
 export const RolloutStatus = ({ applicationId }: Props) => {
-	const { data: deployments } = api.deployment.allByType.useQuery({
-		id: applicationId,
-		type: "application",
-	});
-	const deployed = !!deployments?.length;
 	const { data, isPending, isFetching, refetch } =
 		api.application.rolloutStatus.useQuery(
 			{ applicationId },
-			{ refetchOnWindowFocus: false, enabled: deployed },
+			{ refetchOnWindowFocus: false },
 		);
-
-	if (!deployed) return null;
 
 	const tone = TONE[data?.verdict ?? "unknown"];
 	const { Icon } = tone;

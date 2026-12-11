@@ -1,5 +1,6 @@
 import type { ServiceType } from "@dokploy/server/db/schema";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
+import { ArrowRightLeft } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -15,6 +16,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	Form,
@@ -47,20 +49,13 @@ interface Props {
 	id: string;
 	type: ServiceType;
 	serverId?: string | null;
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
 }
 
-export const TransferService = ({
-	id,
-	type,
-	serverId,
-	open,
-	onOpenChange,
-}: Props) => {
+export const TransferService = ({ id, type, serverId }: Props) => {
 	const utils = api.useUtils();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: servers } = api.server.withSSHKey.useQuery();
+	const [isOpen, setIsOpen] = useState(false);
 	const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 	const [isTransferring, setIsTransferring] = useState(false);
 	const [logs, setLogs] = useState<LogLine[]>([]);
@@ -118,12 +113,22 @@ export const TransferService = ({
 		setLogs([]);
 		setIsDrawerOpen(true);
 		setIsTransferring(true);
-		onOpenChange(false);
+		setIsOpen(false);
 	};
 
 	return (
 		<>
-			<Dialog open={open} onOpenChange={onOpenChange}>
+			<Dialog open={isOpen} onOpenChange={setIsOpen}>
+				<DialogTrigger asChild>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label="Move to another environment"
+						isLoading={isTransferring}
+					>
+						<ArrowRightLeft className="size-4" />
+					</Button>
+				</DialogTrigger>
 				<DialogContent className="sm:max-w-lg">
 					<DialogHeader>
 						<DialogTitle>Transfer to another server</DialogTitle>
@@ -215,7 +220,7 @@ export const TransferService = ({
 						</Form>
 					)}
 					<DialogFooter>
-						<Button variant="secondary" onClick={() => onOpenChange(false)}>
+						<Button variant="secondary" onClick={() => setIsOpen(false)}>
 							Cancel
 						</Button>
 						{targets.length > 0 && (

@@ -19,7 +19,7 @@ import {
 	PopoverTrigger,
 } from "~/components/ui/popover";
 import { ScrollArea } from "~/components/ui/scroll-area";
-import { cn, matchesSearch } from "~/lib/utils";
+import { matchesSearch } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type ProjectItem = RouterOutputs["project"]["all"][number];
@@ -279,8 +279,6 @@ export const AdvanceBreadcrumb = () => {
 		[environmentSearch, projectEnvironments],
 	);
 
-	const onService = !!(serviceId && environmentId && currentService);
-
 	// If we're just on the projects page, show simple breadcrumb
 	if (!projectId) {
 		return (
@@ -293,16 +291,13 @@ export const AdvanceBreadcrumb = () => {
 	return (
 		<HeaderSlot>
 			<div className="flex min-w-0 w-full items-center gap-2">
-				<div className="no-scrollbar -ml-2 flex min-w-0 items-center overflow-x-auto">
+				<div className="-ml-2 flex min-w-0 items-center overflow-x-auto">
 					<Popover open={projectOpen} onOpenChange={setProjectOpen}>
 						<PopoverTrigger asChild>
 							<Button
 								variant="ghost"
 								aria-expanded={projectOpen}
-								className={cn(
-									"h-7 shrink-0 gap-1.5 px-2",
-									onService && "max-sm:hidden",
-								)}
+								className="h-7 shrink-0 gap-1.5 px-2"
 							>
 								<FolderInput className="size-4 text-muted-foreground" />
 								<span
@@ -436,13 +431,7 @@ export const AdvanceBreadcrumb = () => {
 					</Popover>
 
 					{projectEnvironments && projectEnvironments.length > 0 && (
-						<span
-							aria-hidden
-							className={cn(
-								"text-muted-foreground/50",
-								onService && "max-sm:hidden",
-							)}
-						>
+						<span aria-hidden className="text-muted-foreground/50">
 							/
 						</span>
 					)}

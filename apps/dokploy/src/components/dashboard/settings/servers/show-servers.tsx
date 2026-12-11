@@ -21,7 +21,7 @@ import {
 	useApplyBaseline,
 } from "~/components/abhash/fleet/fleet-actions";
 import { JobsOffBanner } from "~/components/abhash/jobs/jobs-off-banner";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import {
 	headerCheckState,
@@ -40,6 +40,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -229,6 +230,27 @@ export const ShowServers = () => {
 	const dockerDrift = (probe?.drift.dockerVersions.length ?? 0) > 1;
 	const traefikDrift = (probe?.drift.traefikVersions.length ?? 0) > 1;
 	const unreachable = (probe?.servers ?? []).filter((row) => !row.reachable);
+	const reachableCount = (probe?.servers.length ?? 0) - unreachable.length;
+	const containersRunning = (probe?.servers ?? []).reduce(
+		(sum, row) => sum + (row.containersRunning ?? 0),
+		0,
+	);
+	const containersTotal = (probe?.servers ?? []).reduce(
+		(sum, row) => sum + (row.containersTotal ?? 0),
+		0,
+	);
+	const versionsLabel = (versions: string[] | undefined) =>
+		!versions || versions.length === 0
+			? "—"
+			: versions.length === 1
+				? versions[0]
+				: `${versions.length} versions`;
+	const probed = (value: ReactNode) =>
+		isProbing ? <Skeleton className="my-1.5 h-5 w-14" /> : value;
+	const buildServers = allServers.filter(
+		(server) => server.serverType !== "deploy",
+	).length;
+
 	const summary = [
 		`${allServers.length + (isCloud ? 0 : 1)} server${allServers.length + (isCloud ? 0 : 1) === 1 ? "" : "s"}`,
 		unreachable.length > 0 ? `${unreachable.length} unreachable` : null,
@@ -563,6 +585,64 @@ export const ShowServers = () => {
 					Reset onboarding
 				</button>
 			)}
+			<Bento>
+				<StatTile
+					label="Servers"
+					value={
+						isPending ? (
+							<Skeleton className="my-1.5 h-5 w-10" />
+						) : (
+							allServers.length + (isCloud ? 0 : 1)
+						)
+					}
+					hint={
+						isPending
+							? undefined
+							: buildServers > 0
+								? `${buildServers} build server${buildServers === 1 ? "" : "s"}`
+								: isCloud
+									? "Remote servers"
+									: "Dokploy host and remote servers"
+					}
+				/>
+				<StatTile
+					label="Reachable"
+					value={probed(
+						<>
+							{reachableCount}
+							<span className="text-muted-foreground">
+								{" / "}
+								{probe?.servers.length ?? 0}
+							</span>
+						</>,
+					)}
+					hint={
+						unreachable.length > 0
+							? `${unreachable.length} unreachable`
+							: isProbing
+								? "Probing over SSH"
+								: "Answered the last probe"
+					}
+				/>
+				<StatTile
+					label="Containers running"
+					value={probed(containersRunning)}
+					hint={isProbing ? undefined : `of ${containersTotal} on all servers`}
+				/>
+				<StatTile
+					label="Docker"
+					value={probed(
+						<span className="font-mono text-xl">
+							{versionsLabel(probe?.drift.dockerVersions)}
+						</span>,
+					)}
+					hint={
+						isProbing
+							? undefined
+							: `Traefik ${versionsLabel(probe?.drift.traefikVersions)}`
+					}
+				/>
+			</Bento>
 			{allServers.length > 0 && (
 				<div className="flex flex-wrap items-center gap-2">
 					<div className="relative w-full sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1">

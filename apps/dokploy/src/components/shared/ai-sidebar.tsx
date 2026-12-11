@@ -8,9 +8,8 @@ import {
 	ShieldAlert,
 	Wrench,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { useShellEvent } from "~/components/layouts/shell-events";
 import { AssistantMarkdown } from "~/components/shared/assistant-markdown";
 import { Button } from "~/components/ui/button";
 import {
@@ -26,6 +25,7 @@ import {
 	SheetDescription,
 	SheetHeader,
 	SheetTitle,
+	SheetTrigger,
 } from "~/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Textarea } from "~/components/ui/textarea";
@@ -159,10 +159,6 @@ export const AiSidebar = () => {
 	});
 	const utils = api.useUtils();
 	const [open, setOpen] = useState(false);
-	useShellEvent(
-		"dokploy:open-assistant",
-		useCallback(() => setOpen(true), []),
-	);
 	const { data: providers } = api.ai.getEnabledProviders.useQuery();
 	const { data: state } = api.assistant.state.useQuery(undefined, {
 		enabled: open,
@@ -258,6 +254,16 @@ export const AiSidebar = () => {
 
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
+			<SheetTrigger asChild>
+				<Button
+					variant="outline"
+					size="icon"
+					className="fixed bottom-4 right-4 z-40 rounded-full shadow-md"
+					aria-label="Open the assistant"
+				>
+					<Bot className="size-5" />
+				</Button>
+			</SheetTrigger>
 			<SheetContent
 				side="right"
 				data-working={working}

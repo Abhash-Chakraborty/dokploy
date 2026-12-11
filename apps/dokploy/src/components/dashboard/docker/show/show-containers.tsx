@@ -11,6 +11,11 @@ import {
 } from "@tanstack/react-table";
 import { ChevronDown, Container as ContainerIcon } from "lucide-react";
 import * as React from "react";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
@@ -40,20 +45,9 @@ interface Props {
 }
 
 export const ShowContainers = ({ serverId }: Props) => {
-	const { data: raw, isPending } = api.docker.getContainers.useQuery({
+	const { data, isPending } = api.docker.getContainers.useQuery({
 		serverId,
 	});
-	// An empty `docker ps` line parses into a placeholder row with no id.
-	const data = React.useMemo(
-		() =>
-			raw?.filter(
-				(container) =>
-					container.containerId &&
-					container.containerId !== "No container id" &&
-					container.name !== "No container name",
-			),
-		[raw],
-	);
 
 	const stateCount = React.useMemo(() => {
 		const counts: Record<string, number> = {};
@@ -95,18 +89,24 @@ export const ShowContainers = ({ serverId }: Props) => {
 		<section className="flex w-full flex-col gap-4">
 			<SectionHeader
 				title="Containers"
-				description={
-					data && data.length > 0
-						? [
-								`${data.length} ${data.length === 1 ? "container" : "containers"}`,
-								`${stateCount.running ?? 0} running`,
-								stateCount.exited ? `${stateCount.exited} exited` : null,
-							]
-								.filter(Boolean)
-								.join(" · ")
-						: "Containers on the selected server."
-				}
+				description="Containers running on the selected server."
 			/>
+			{isPending ? (
+				<StatStripSkeleton />
+			) : data && data.length > 0 ? (
+				<StatStrip>
+					<Stat label="Containers" value={data.length} />
+					<Stat label="Running" value={stateCount.running ?? 0} />
+					<Stat label="Exited" value={stateCount.exited ?? 0} />
+					<Stat
+						label="Other"
+						value={
+							data.length - (stateCount.running ?? 0) - (stateCount.exited ?? 0)
+						}
+						caption="Created, paused or restarting"
+					/>
+				</StatStrip>
+			) : null}
 			<div className="flex items-center gap-2 max-sm:flex-wrap">
 				<Input
 					placeholder="Filter by name"

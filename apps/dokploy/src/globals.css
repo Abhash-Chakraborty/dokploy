@@ -906,26 +906,3 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		}
 	}
 }
-
-@utility edge-fade-x {
-	--edge-fade: 1.5rem;
-	&[data-overflow-start] {
-		mask-image: linear-gradient(to right, transparent, #000 var(--edge-fade));
-	}
-	&[data-overflow-end] {
-		mask-image: linear-gradient(
-			to right,
-			#000 calc(100% - var(--edge-fade)),
-			transparent
-		);
-	}
-	&[data-overflow-start][data-overflow-end] {
-		mask-image: linear-gradient(
-			to right,
-			transparent,
-			#000 var(--edge-fade),
-			#000 calc(100% - var(--edge-fade)),
-			transparent
-		);
-	}
-}

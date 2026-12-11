@@ -150,14 +150,14 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 			<CardContent className="@container flex flex-col gap-4">
 				{!registries || registries.length === 0 ? (
 					<AlertBlock type="warning">
-						No registry yet.{" "}
+						Build servers need at least one{" "}
 						<Link
 							to="/dashboard/settings/registry"
 							className="text-primary underline"
 						>
-							Add a registry
-						</Link>{" "}
-						to build on another server.
+							registry
+						</Link>
+						.
 					</AlertBlock>
 				) : null}
 

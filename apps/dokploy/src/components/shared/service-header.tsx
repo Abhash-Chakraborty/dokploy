@@ -81,7 +81,7 @@ export const ServiceHeader = ({
 					</div>
 				</div>
 				{actions && (
-					<div className="ml-auto flex items-center gap-2">{actions}</div>
+					<div className="ml-auto flex items-center gap-1">{actions}</div>
 				)}
 			</div>
 			{server?.serverStatus === "inactive" && (

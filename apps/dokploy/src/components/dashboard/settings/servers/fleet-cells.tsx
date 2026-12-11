@@ -15,7 +15,7 @@ export const formatMb = (mb: number) =>
 			: `${Math.round(mb)} MB`;
 
 /** Headroom colouring: green under 70%, amber to 90%, red beyond. */
-export const usageTone = (percent?: number) => {
+const usageTone = (percent?: number) => {
 	if (percent === undefined) return "text-muted-foreground";
 	if (percent >= 90) return "text-red-500";
 	if (percent >= 70) return "text-amber-500";

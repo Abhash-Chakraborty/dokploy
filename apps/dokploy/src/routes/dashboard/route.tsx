@@ -23,6 +23,7 @@ export const Route = createFileRoute("/dashboard")({
 			trpc.whitelabeling.get.ensureData(),
 			trpc.organization.active.ensureData(),
 			trpc.organization.all.ensureData(),
+			trpc.server.getServerTime.ensureData(),
 		]);
 	},
 	pendingComponent: DashboardPending,

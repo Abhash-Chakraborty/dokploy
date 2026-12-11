@@ -8,23 +8,21 @@ import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
-import { AdvancedSections } from "~/components/abhash/service/advanced-sections";
-import { DeployFailureStrip } from "~/components/abhash/service/deploy-failure-strip";
-import { ServiceMenu } from "~/components/abhash/service/service-menu";
-import { ServiceTabsList } from "~/components/abhash/service/service-tabs";
 import { ShowHighAvailability } from "~/components/dashboard/application/advanced/cluster/show-high-availability";
 import { AddCommand } from "~/components/dashboard/application/advanced/general/add-command";
-import { ApplicationDeployActions } from "~/components/dashboard/application/general/deploy-actions";
 import { ShowGeneralApplication } from "~/components/dashboard/application/general/show";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { RolloutStatus } from "~/components/dashboard/application/rollout-status";
+import { UpdateApplication } from "~/components/dashboard/application/update-application";
+import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { AssignNetworks } from "~/components/dashboard/networks/assign-networks";
 import { TabSkeleton } from "~/components/dashboard/shared/service-skeletons";
+import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent } from "~/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
@@ -198,19 +196,21 @@ function Service() {
 						logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/application/${applicationId}?tab=logs`}
 						actions={
 							<>
-								<ApplicationDeployActions applicationId={applicationId} />
-								<ServiceMenu
-									id={applicationId}
-									type="application"
-									serverId={data?.serverId}
-								/>
+								{permissions?.service.create && (
+									<UpdateApplication applicationId={applicationId} />
+								)}
+								{permissions?.service.create && (
+									<TransferService
+										id={applicationId}
+										type="application"
+										serverId={data?.serverId}
+									/>
+								)}
+								{permissions?.service.delete && (
+									<DeleteService id={applicationId} type="application" />
+								)}
 							</>
 						}
-					/>
-					<DeployFailureStrip
-						id={applicationId}
-						type="application"
-						serverId={data?.serverId}
 					/>
 					<div className="pt-2">
 						{data?.server?.serverStatus === "inactive" ? (
@@ -234,23 +234,42 @@ function Service() {
 								}}
 							>
 								<div className="flex flex-row items-center justify-between w-full">
-									<ServiceTabsList
-										show={{
-											general: true,
-											environment: permissions?.envVars.read,
-											domains: permissions?.domain.read,
-											deployments: permissions?.deployment.read,
-											"preview-deployments": permissions?.deployment.read,
-											schedules: permissions?.schedule.read,
-											"volume-backups": permissions?.volumeBackup.read,
-											logs: permissions?.logs.read,
-											patches: data?.sourceType !== "docker",
-											monitoring:
-												permissions?.monitoring.read &&
-												((data?.serverId && isCloud) || !data?.server),
-											advanced: permissions?.service.create,
-										}}
-									/>
+									<TabsList>
+										<TabsTrigger value="general">General</TabsTrigger>
+										{permissions?.envVars.read && (
+											<TabsTrigger value="environment">Environment</TabsTrigger>
+										)}
+										{permissions?.domain.read && (
+											<TabsTrigger value="domains">Domains</TabsTrigger>
+										)}
+										{permissions?.deployment.read && (
+											<TabsTrigger value="deployments">Deployments</TabsTrigger>
+										)}
+										{permissions?.deployment.read && (
+											<TabsTrigger value="preview-deployments">
+												Preview deployments
+											</TabsTrigger>
+										)}
+										{permissions?.schedule.read && (
+											<TabsTrigger value="schedules">Schedules</TabsTrigger>
+										)}
+										{permissions?.volumeBackup.read && (
+											<TabsTrigger value="volume-backups">Backups</TabsTrigger>
+										)}
+										{permissions?.logs.read && (
+											<TabsTrigger value="logs">Logs</TabsTrigger>
+										)}
+										{data?.sourceType !== "docker" && (
+											<TabsTrigger value="patches">Patches</TabsTrigger>
+										)}
+										{permissions?.monitoring.read &&
+											((data?.serverId && isCloud) || !data?.server) && (
+												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
+											)}
+										{permissions?.service.create && (
+											<TabsTrigger value="advanced">Advanced</TabsTrigger>
+										)}
+									</TabsList>
 								</div>
 								<Suspense fallback={<TabSkeleton />}>
 									<TabsContent value="general">
@@ -395,72 +414,23 @@ function Service() {
 									</TabsContent>
 									{permissions?.service.create && (
 										<TabsContent value="advanced">
-											<AdvancedSections
-												sections={[
-													{
-														id: "runtime",
-														title: "Runtime",
-														children: (
-															<>
-																<AddCommand applicationId={applicationId} />
-																<ShowResources
-																	id={applicationId}
-																	type="application"
-																/>
-																<ShowBuildServer
-																	applicationId={applicationId}
-																/>
-																<PreviewSettings serviceId={applicationId} />
-																<ShowVolumes
-																	id={applicationId}
-																	type="application"
-																/>
-															</>
-														),
-													},
-													{
-														id: "scaling",
-														title: "Scaling and placement",
-														children: (
-															<>
-																<ShowHighAvailability
-																	applicationId={applicationId}
-																/>
-																<ShowClusterSettings
-																	id={applicationId}
-																	type="application"
-																/>
-															</>
-														),
-													},
-													{
-														id: "networking",
-														title: "Networking",
-														children: (
-															<>
-																<AssignNetworks
-																	id={applicationId}
-																	type="application"
-																/>
-																<ShowPorts applicationId={applicationId} />
-															</>
-														),
-													},
-													{
-														id: "traefik",
-														title: "Traefik",
-														children: (
-															<>
-																<ShowRedirects applicationId={applicationId} />
-																<ShowSecurity applicationId={applicationId} />
-																<ShowTraefikConfig
-																	applicationId={applicationId}
-																/>
-															</>
-														),
-													},
-												]}
-											/>
+											<Bento className="pt-2.5">
+												<AddCommand applicationId={applicationId} />
+												<ShowResources id={applicationId} type="application" />
+												<ShowBuildServer applicationId={applicationId} />
+												<ShowHighAvailability applicationId={applicationId} />
+												<ShowClusterSettings
+													id={applicationId}
+													type="application"
+												/>
+												<PreviewSettings serviceId={applicationId} />
+												<ShowVolumes id={applicationId} type="application" />
+												<AssignNetworks id={applicationId} type="application" />
+												<ShowPorts applicationId={applicationId} />
+												<ShowRedirects applicationId={applicationId} />
+												<ShowSecurity applicationId={applicationId} />
+												<ShowTraefikConfig applicationId={applicationId} />
+											</Bento>
 										</TabsContent>
 									)}
 								</Suspense>

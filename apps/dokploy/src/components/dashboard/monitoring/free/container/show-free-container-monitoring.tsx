@@ -7,7 +7,6 @@ import {
 	Reading,
 	SeriesLegend,
 } from "~/components/dashboard/analytics/observe-ui";
-import { usageTone } from "~/components/dashboard/settings/servers/fleet-cells";
 import { Bento, SectionHeader } from "~/components/shared/layout";
 import { Progress } from "~/components/ui/progress";
 import { api } from "~/utils/api";
@@ -301,15 +300,7 @@ export const ContainerFreeMonitoring = ({
 							title="Disk space"
 							description={`of ${currentData.disk.value.diskTotal} GB`}
 							reading={
-								<Reading
-									value={currentData.disk.value.diskUsage}
-									unit="GB"
-									className={
-										currentData.disk.value.diskTotal
-											? usageTone(currentData.disk.value.diskUsedPercentage)
-											: undefined
-									}
-								/>
+								<Reading value={currentData.disk.value.diskUsage} unit="GB" />
 							}
 							className={wide}
 						>

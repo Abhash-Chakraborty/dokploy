@@ -448,7 +448,7 @@ export const EnginesPage = () => {
 			<PageHeader
 				title={
 					<span className="flex items-center gap-2">
-						Service catalogue
+						Databases and services
 						<InfoTooltip
 							content={
 								<span>

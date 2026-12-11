@@ -2,7 +2,8 @@ import type { ServiceType } from "@dokploy/server/db/schema";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useNavigate } from "@tanstack/react-router";
 import copy from "copy-to-clipboard";
-import { Copy } from "lucide-react";
+import { Copy, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -17,6 +18,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	Form,
@@ -41,13 +43,12 @@ type DeleteCompose = z.infer<typeof deleteComposeSchema>;
 interface Props {
 	id: string;
 	type: ServiceType | "application";
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
 }
 
-export const DeleteService = ({ id, type, open, onOpenChange }: Props) => {
+export const DeleteService = ({ id, type }: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canDelete = permissions?.service.delete ?? false;
+	const [isOpen, setIsOpen] = useState(false);
 
 	const queryMap = {
 		postgres: () =>
@@ -113,7 +114,7 @@ export const DeleteService = ({ id, type, open, onOpenChange }: Props) => {
 						},
 					});
 					toast.success("Service deleted successfully");
-					onOpenChange(false);
+					setIsOpen(false);
 				})
 				.catch(() => {
 					toast.error("Error deleting the service");
@@ -134,7 +135,18 @@ export const DeleteService = ({ id, type, open, onOpenChange }: Props) => {
 	if (!canDelete) return null;
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={isOpen} onOpenChange={setIsOpen}>
+			<DialogTrigger asChild>
+				<Button
+					variant="ghost"
+					size="icon"
+					className="hover:text-destructive"
+					aria-label="Delete service"
+					isLoading={isPending}
+				>
+					<Trash2 className="size-4" />
+				</Button>
+			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Are you absolutely sure?</DialogTitle>
@@ -221,7 +233,7 @@ export const DeleteService = ({ id, type, open, onOpenChange }: Props) => {
 					<Button
 						variant="secondary"
 						onClick={() => {
-							onOpenChange(false);
+							setIsOpen(false);
 						}}
 					>
 						Cancel
