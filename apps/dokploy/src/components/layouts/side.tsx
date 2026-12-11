@@ -555,7 +555,7 @@ function ServersTabRow({
 		<nav
 			ref={navRef}
 			aria-label="Servers"
-			className="no-scrollbar scroll-fade-x -mx-1 flex shrink-0 gap-1 overflow-x-auto border-b px-1 pb-px"
+			className="no-scrollbar edge-fade-x -mx-1 flex shrink-0 gap-1 overflow-x-auto border-b px-1 pb-px"
 		>
 			{items.map((item) => {
 				const isActive = isActiveRoute(item.url, pathname);

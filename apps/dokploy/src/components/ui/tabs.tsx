@@ -53,8 +53,8 @@ const tabsListVariants = cva(
 		variants: {
 			variant: {
 				default:
-					"justify-start gap-5 max-w-full overflow-x-auto no-scrollbar scroll-fade-x rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
-				line: "justify-start gap-5 overflow-x-auto no-scrollbar scroll-fade-x rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
+					"justify-start gap-5 max-w-full overflow-x-auto no-scrollbar edge-fade-x rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
+				line: "justify-start gap-5 overflow-x-auto no-scrollbar edge-fade-x rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
 				segmented:
 					"isolate h-8 justify-center gap-0.5 rounded-md bg-muted p-0.5",
 			},

@@ -14,7 +14,7 @@ function revealHorizontally(container: HTMLElement, child: HTMLElement) {
 
 /**
  * For a horizontally scrolling strip of tabs: marks which edges hide more
- * items (the `scroll-fade-x` utility fades them) and keeps the active item,
+ * items (the `edge-fade-x` utility fades them) and keeps the active item,
  * found by `activeSelector`, in view. Scrolls the strip only, never the page.
  */
 export function useScrollStrip(

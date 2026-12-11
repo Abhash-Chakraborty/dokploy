@@ -907,15 +907,15 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 }
 
-@utility scroll-fade-x {
-	--scroll-fade: 1.5rem;
+@utility edge-fade-x {
+	--edge-fade: 1.5rem;
 	&[data-overflow-start] {
-		mask-image: linear-gradient(to right, transparent, #000 var(--scroll-fade));
+		mask-image: linear-gradient(to right, transparent, #000 var(--edge-fade));
 	}
 	&[data-overflow-end] {
 		mask-image: linear-gradient(
 			to right,
-			#000 calc(100% - var(--scroll-fade)),
+			#000 calc(100% - var(--edge-fade)),
 			transparent
 		);
 	}
@@ -923,8 +923,8 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		mask-image: linear-gradient(
 			to right,
 			transparent,
-			#000 var(--scroll-fade),
-			#000 calc(100% - var(--scroll-fade)),
+			#000 var(--edge-fade),
+			#000 calc(100% - var(--edge-fade)),
 			transparent
 		);
 	}
