@@ -6,16 +6,15 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { DeleteService } from "~/components/dashboard/compose/delete-service";
-import { ShowGeneralMysql } from "~/components/dashboard/mysql/general/show-general-mysql";
-import { UpdateMysql } from "~/components/dashboard/mysql/update-mysql";
-import { TransferService } from "~/components/dashboard/shared/transfer-service";
+import { ServiceMenu } from "~/components/abhash/service/service-menu";
+import { ServiceTabsList } from "~/components/abhash/service/service-tabs";
+import { MysqlDeployActions } from "~/components/dashboard/mysql/general/deploy-actions";
 import { MysqlIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { Tabs, TabsContent } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
@@ -127,19 +126,12 @@ function MySql() {
 							logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/mysql/${mysqlId}?tab=logs`}
 							actions={
 								<>
-									{permissions?.service.create && (
-										<UpdateMysql mysqlId={mysqlId} />
-									)}
-									{permissions?.service.create && (
-										<TransferService
-											id={mysqlId}
-											type="mysql"
-											serverId={data?.serverId}
-										/>
-									)}
-									{permissions?.service.delete && (
-										<DeleteService id={mysqlId} type="mysql" />
-									)}
+									<MysqlDeployActions mysqlId={mysqlId} />
+									<ServiceMenu
+										id={mysqlId}
+										type="mysql"
+										serverId={data?.serverId}
+									/>
 								</>
 							}
 						/>
@@ -165,40 +157,30 @@ function MySql() {
 									}}
 								>
 									<div className="flex flex-row items-center justify-between w-full gap-4 overflow-x-auto">
-										<TabsList>
-											<TabsTrigger value="general">General</TabsTrigger>
-											{permissions?.envVars.read && (
-												<TabsTrigger value="environment">
-													Environment
-												</TabsTrigger>
-											)}
-											{permissions?.logs.read && (
-												<TabsTrigger value="logs">Logs</TabsTrigger>
-											)}
-											{permissions?.monitoring.read &&
-												((data?.serverId && isCloud) || !data?.server) && (
-													<TabsTrigger value="monitoring">
-														Monitoring
-													</TabsTrigger>
-												)}
-											<TabsTrigger value="backups">Backups</TabsTrigger>
-											{permissions?.service.create && (
-												<TabsTrigger value="advanced">Advanced</TabsTrigger>
-											)}
-										</TabsList>
+										<ServiceTabsList
+											show={{
+												general: true,
+												environment: permissions?.envVars.read,
+												logs: permissions?.logs.read,
+												monitoring:
+													permissions?.monitoring.read &&
+													((data?.serverId && isCloud) || !data?.server),
+												backups: true,
+												advanced: permissions?.service.create,
+											}}
+										/>
 									</div>
 									<Suspense fallback={null}>
 										<TabsContent value="general">
 											<div className="pt-2.5">
 												<Bento>
-													<ShowGeneralMysql mysqlId={mysqlId} span={7} />
+													<ShowInternalMysqlCredentials
+														mysqlId={mysqlId}
+														span={7}
+													/>
 													<ShowExternalMysqlCredentials
 														mysqlId={mysqlId}
 														span={5}
-													/>
-													<ShowInternalMysqlCredentials
-														mysqlId={mysqlId}
-														span={12}
 													/>
 												</Bento>
 											</div>

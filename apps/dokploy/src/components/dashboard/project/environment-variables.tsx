@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { SecretPicker } from "~/components/abhash/vault/secret-picker";
+import { SecretsMenu } from "~/components/abhash/vault/secrets-menu";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { VaultImportDialog } from "~/components/shared/vault-import-dialog";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -170,15 +169,7 @@ export const EnvironmentVariables = ({ environmentId, children }: Props) => {
 											<div className="flex items-center justify-between">
 												<FormLabel>Environment variables</FormLabel>
 												<div className="flex flex-wrap items-center justify-end gap-2">
-													<SecretPicker
-														projectId={data?.projectId}
-														environmentId={environmentId}
-														currentEnv={field.value ?? ""}
-														onImport={(next) =>
-															form.setValue("env", next, { shouldDirty: true })
-														}
-													/>
-													<VaultImportDialog
+													<SecretsMenu
 														projectId={data?.projectId}
 														environmentId={environmentId}
 														currentEnv={field.value ?? ""}

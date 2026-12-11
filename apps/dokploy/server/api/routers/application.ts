@@ -47,6 +47,7 @@ import {
 	cleanupDeletedApp,
 	cleanupStoppedService,
 } from "@dokploy/server/services/abhash/cleanup/service-cleanup";
+import { removeEdgeRoutes } from "@dokploy/server/services/abhash/edge";
 import { canEditDeployGitSource } from "@dokploy/server/services/git-provider";
 import {
 	addNewService,
@@ -435,6 +436,7 @@ export const applicationRouter = createTRPCRouter({
 					),
 				async () =>
 					await removeTraefikConfig(application.appName, application.serverId),
+				async () => await removeEdgeRoutes(application.appName),
 				async () =>
 					await removeService(application?.appName, application.serverId),
 				async () =>

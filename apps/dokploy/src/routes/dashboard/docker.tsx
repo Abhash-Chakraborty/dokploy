@@ -84,8 +84,6 @@ function Dashboard() {
 							<TabsTrigger value="volumes">Volumes</TabsTrigger>
 							<TabsTrigger value="networks">Networks</TabsTrigger>
 							<TabsTrigger value="events">Events</TabsTrigger>
-							<TabsTrigger value="disk-usage">Disk usage</TabsTrigger>
-							{canSeeHealth && <TabsTrigger value="health">Health</TabsTrigger>}
 						</TabsList>
 					}
 				>
@@ -124,6 +122,7 @@ function Dashboard() {
 							<TabsContent value="events">
 								<ShowDockerEvents serverId={serverId} />
 							</TabsContent>
+							{/* Not in the tab row, since System Health shows disk use and health; the build cache and SSH diagnostics stay reachable by these links. */}
 							<TabsContent value="disk-usage">
 								<ShowDiskUsage serverId={serverId} />
 							</TabsContent>

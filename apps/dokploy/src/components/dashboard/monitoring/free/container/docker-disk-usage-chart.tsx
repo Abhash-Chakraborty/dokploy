@@ -85,6 +85,7 @@ export const DockerDiskUsageChart = ({ className }: { className?: string }) => {
 	if (isLoading) {
 		return <ChartSkeleton />;
 	}
+	if (chartData.length === 0) return null;
 
 	const total = formatSize(totalBytes).split(" ");
 
@@ -92,11 +93,7 @@ export const DockerDiskUsageChart = ({ className }: { className?: string }) => {
 		<ChartFrame
 			title="Docker disk usage"
 			description="Images, containers, volumes and build cache"
-			reading={
-				chartData.length > 0 ? (
-					<Reading value={total[0]} unit={total[1]} />
-				) : undefined
-			}
+			reading={<Reading value={total[0]} unit={total[1]} />}
 			action={
 				<Button
 					variant="ghost"
@@ -112,79 +109,73 @@ export const DockerDiskUsageChart = ({ className }: { className?: string }) => {
 			}
 			className={className}
 		>
-			{chartData.length === 0 ? (
-				<p className="text-[13px] text-muted-foreground">
-					No Docker disk usage data available.
-				</p>
-			) : (
-				<ChartContainer
-					config={chartConfig}
-					className={`${PLOT_CLASS} [&_.recharts-pie-label-text]:fill-foreground`}
-				>
-					<PieChart>
-						<ChartTooltip
-							content={
-								<ChartTooltipContent
-									nameKey="name"
-									formatter={(value, name) => {
-										const item = chartData.find((d) => d.name === name);
-										if (!item) return [formatSize(value as number), name];
-										return [
-											`${item.size} — ${item.active} active / ${item.totalCount} total — Reclaimable: ${item.reclaimable}`,
-											chartConfig[name as keyof typeof chartConfig]?.label ??
-												name,
-										];
-									}}
-								/>
-							}
-						/>
-						<Pie
-							data={chartData}
-							dataKey="value"
-							nameKey="name"
-							innerRadius="62%"
-							outerRadius="88%"
-							strokeWidth={3}
-							stroke="hsl(var(--background))"
-							minAngle={15}
-						>
-							{chartData.map((entry) => (
-								<Cell key={entry.name} fill={entry.fill} />
-							))}
-							<Label
-								content={({ viewBox }) => {
-									if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-										return (
-											<text
-												x={viewBox.cx}
-												y={viewBox.cy}
-												textAnchor="middle"
-												dominantBaseline="middle"
-											>
-												<tspan
-													x={viewBox.cx}
-													y={(viewBox.cy || 0) - 8}
-													className="fill-foreground text-base font-semibold"
-												>
-													{formatSize(totalBytes)}
-												</tspan>
-												<tspan
-													x={viewBox.cx}
-													y={(viewBox.cy || 0) + 14}
-													className="fill-muted-foreground text-xs"
-												>
-													In use
-												</tspan>
-											</text>
-										);
-									}
+			<ChartContainer
+				config={chartConfig}
+				className={`${PLOT_CLASS} [&_.recharts-pie-label-text]:fill-foreground`}
+			>
+				<PieChart>
+					<ChartTooltip
+						content={
+							<ChartTooltipContent
+								nameKey="name"
+								formatter={(value, name) => {
+									const item = chartData.find((d) => d.name === name);
+									if (!item) return [formatSize(value as number), name];
+									return [
+										`${item.size} — ${item.active} active / ${item.totalCount} total — Reclaimable: ${item.reclaimable}`,
+										chartConfig[name as keyof typeof chartConfig]?.label ??
+											name,
+									];
 								}}
 							/>
-						</Pie>
-						<ChartLegend content={<ChartLegendContent nameKey="name" />} />
-					</PieChart>
-				</ChartContainer>
-			)}
+						}
+					/>
+					<Pie
+						data={chartData}
+						dataKey="value"
+						nameKey="name"
+						innerRadius="62%"
+						outerRadius="88%"
+						strokeWidth={3}
+						stroke="hsl(var(--background))"
+						minAngle={15}
+					>
+						{chartData.map((entry) => (
+							<Cell key={entry.name} fill={entry.fill} />
+						))}
+						<Label
+							content={({ viewBox }) => {
+								if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+									return (
+										<text
+											x={viewBox.cx}
+											y={viewBox.cy}
+											textAnchor="middle"
+											dominantBaseline="middle"
+										>
+											<tspan
+												x={viewBox.cx}
+												y={(viewBox.cy || 0) - 8}
+												className="fill-foreground text-base font-semibold"
+											>
+												{formatSize(totalBytes)}
+											</tspan>
+											<tspan
+												x={viewBox.cx}
+												y={(viewBox.cy || 0) + 14}
+												className="fill-muted-foreground text-xs"
+											>
+												In use
+											</tspan>
+										</text>
+									);
+								}
+							}}
+						/>
+					</Pie>
+					<ChartLegend content={<ChartLegendContent nameKey="name" />} />
+				</PieChart>
+			</ChartContainer>
 		</ChartFrame>
 	);
 };

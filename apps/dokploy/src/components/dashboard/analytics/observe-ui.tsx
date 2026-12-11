@@ -65,20 +65,20 @@ export function Stat({
 		<div
 			data-slot="tile"
 			className={cn(
-				"t-tile-enter flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-card/40 px-4 py-3.5",
+				"t-tile-enter flex min-w-0 flex-col gap-0.5 rounded-xl border border-border/70 bg-card/40 px-3 py-2.5 @3xl/bento:gap-1 @3xl/bento:px-4 @3xl/bento:py-3.5",
 				className,
 			)}
 		>
-			<dt className="flex min-w-0 items-center gap-2 text-[13px] leading-5 text-muted-foreground">
+			<dt className="flex min-w-0 items-center gap-2 text-xs leading-5 text-muted-foreground @3xl/bento:text-[13px]">
 				<span className="truncate">{label}</span>
 				{badge}
 			</dt>
-			<dd className="truncate text-2xl leading-8 font-semibold tracking-tight tabular-nums">
+			<dd className="truncate text-lg leading-7 font-semibold tracking-tight tabular-nums @3xl/bento:text-2xl @3xl/bento:leading-8">
 				{value}
 			</dd>
 			{caption ? (
 				<dd
-					className="truncate text-xs leading-4 text-muted-foreground tabular-nums"
+					className="hidden truncate text-xs leading-4 text-muted-foreground tabular-nums @3xl/bento:block"
 					title={typeof caption === "string" ? caption : undefined}
 				>
 					{caption}

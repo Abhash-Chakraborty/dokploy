@@ -1,7 +1,9 @@
+import { TRPCError } from "@trpc/server";
 import { Queue } from "bullmq";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../../db";
 import { type AbhashJobActor, abhashJob } from "../../../db/schema";
+import { isFlagEnabled } from "../flags";
 import { connectionOptions, queuePrefix } from "./connection";
 import {
 	getJobDefinition,
@@ -68,6 +70,23 @@ export class JobEngineUnavailableError extends Error {
 	}
 }
 
+export const JOBS_OFF_MESSAGE =
+	"Background jobs are off. The owner can turn them on from Activity in the sidebar.";
+
+/**
+ * No worker starts while the flag is off, so a job added to Redis would sit
+ * "queued" forever. A TRPCError, so the message reaches the toast unchanged.
+ */
+export class JobsOffError extends TRPCError {
+	constructor() {
+		super({ code: "PRECONDITION_FAILED", message: JOBS_OFF_MESSAGE });
+	}
+}
+
+export const assertJobsEnabled = async () => {
+	if (!(await isFlagEnabled("jobs.enabled"))) throw new JobsOffError();
+};
+
 export interface EnqueueOptions {
 	actor: AbhashJobActor;
 	organizationId: string | null;
@@ -82,6 +101,7 @@ export const enqueueJob = async (
 ): Promise<JobRow> => {
 	const definition = getJobDefinition(type);
 	if (!definition) throw new Error(`Unknown job type: ${type}`);
+	await assertJobsEnabled();
 	const input = definition.input.parse(rawInput);
 	const target = definition.target?.(input) ?? null;
 	const [row] = await db

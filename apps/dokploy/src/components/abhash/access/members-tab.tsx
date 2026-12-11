@@ -16,7 +16,6 @@ import { toast } from "sonner";
 import { AddUserPermissions } from "~/components/dashboard/settings/users/add-permissions";
 import { ChangeRole } from "~/components/dashboard/settings/users/change-role";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Bento, StatTile } from "~/components/shared/layout";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
@@ -95,12 +94,16 @@ export const MembersTab = () => {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<Bento>
-				<StatTile label="People" value={everyone.length - agents} />
-				<StatTile label="Agents" value={agents} />
-				<StatTile label="Owner and admins" value={admins} />
-				<StatTile label="Suspended" value={suspendedCount} />
-			</Bento>
+			<p className="text-[13px] text-muted-foreground">
+				{[
+					`${everyone.length - agents} ${everyone.length - agents === 1 ? "person" : "people"}`,
+					agents ? `${agents} ${agents === 1 ? "agent" : "agents"}` : null,
+					`${admins} ${admins === 1 ? "owner or admin" : "owners and admins"}`,
+					suspendedCount ? `${suspendedCount} suspended` : null,
+				]
+					.filter(Boolean)
+					.join(" · ")}
+			</p>
 			<div className="overflow-x-auto">
 				<Table>
 					<TableHeader>

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { JobsOffBanner } from "~/components/abhash/jobs/jobs-off-banner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import {
 	Bento,
@@ -578,6 +579,7 @@ export const BackupHealth = ({ embedded = false }: { embedded?: boolean }) => {
 				/>
 			)}
 
+			<JobsOffBanner feature="Snapshots and drills" />
 			{isPending && <ListSkeleton rowHeight={64} columns={3} />}
 
 			{data && (data.repositories.length > 0 || data.policies.length > 0) && (

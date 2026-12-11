@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useEdgeForwarded } from "~/components/abhash/edge/edge-forwarding-switch";
 import {
 	RECORD_GRID,
 	RecordGridSkeleton,
@@ -128,6 +129,7 @@ export const ShowDomains = ({ id, type }: Props) => {
 	const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
 	const [rowSelection, setRowSelection] = useState({});
 	const { data: ip } = api.settings.getIp.useQuery();
+	const viaMain = useEdgeForwarded(application?.serverId);
 
 	const {
 		data,
@@ -197,7 +199,7 @@ export const ShowDomains = ({ id, type }: Props) => {
 		try {
 			const result = await validateDomain({
 				domain: host,
-				serverId: application?.serverId ?? undefined,
+				serverId: viaMain ? undefined : (application?.serverId ?? undefined),
 			});
 
 			setValidationStates((prev) => ({
@@ -234,7 +236,9 @@ export const ShowDomains = ({ id, type }: Props) => {
 		handleToggleEnable,
 		isDeleting: isRemoving,
 		isToggling,
-		serverIp: application?.server?.ipAddress?.toString() || ip?.toString(),
+		serverIp: viaMain
+			? ip?.toString()
+			: application?.server?.ipAddress?.toString() || ip?.toString(),
 		canCreateDomain,
 		canDeleteDomain,
 	});
@@ -265,6 +269,7 @@ export const ShowDomains = ({ id, type }: Props) => {
 				<CardDescription>
 					Hostnames that route to this{" "}
 					{type === "compose" ? "compose service" : "application"}.
+					{viaMain && " They reach it through the main server."}
 				</CardDescription>
 				{(type === "compose" || (data && data.length > 0)) && (
 					<CardAction className="flex flex-wrap items-center gap-2">

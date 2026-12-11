@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { db } from "@dokploy/server/db";
 import { abhashJob } from "@dokploy/server/db/schema";
+import { setSetting } from "@dokploy/server/services/abhash/flags";
 import {
 	cancelJob,
 	closeQueues,
@@ -83,12 +84,25 @@ defineJob({
 
 live("job engine", () => {
 	beforeAll(async () => {
+		await setSetting("jobs.enabled", true);
 		await startJobWorkers();
 	});
 
 	afterAll(async () => {
 		await stopJobWorkers();
 		await closeQueues();
+		await setSetting("jobs.enabled", false);
+	});
+
+	it("refuses a job while background jobs are off", async () => {
+		await setSetting("jobs.enabled", false);
+		try {
+			await expect(
+				enqueueJob("test.fail", {}, { actor, organizationId: null }),
+			).rejects.toThrow(/Background jobs are off/);
+		} finally {
+			await setSetting("jobs.enabled", true);
+		}
 	});
 
 	it("runs a job to completion and records its log and result", async () => {

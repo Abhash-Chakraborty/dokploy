@@ -1,3 +1,4 @@
+import { isMeshAddress } from "@dokploy/server/services/abhash/edge/config";
 import {
 	INVALID_HOSTNAME_MESSAGE,
 	VALID_HOSTNAME_REGEX,
@@ -9,12 +10,14 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
+import { useEdgeForwarded } from "~/components/abhash/edge/edge-forwarding-switch";
 import { ProtectWithSso } from "~/components/abhash/forward-auth/protect-with-sso";
 import { MiddlewarePicker } from "~/components/abhash/middlewares/domain-picker";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -49,6 +52,8 @@ import {
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
 import { api } from "~/utils/api";
+import { useDebounce } from "~/utils/hooks/use-debounce";
+import { usePlatformDefaults } from "~/utils/hooks/use-platform-defaults";
 import { showCertificateConflictsHint } from "../../settings/servers/actions/fix-certificate-conflicts";
 import { COMPOSE_REDEPLOY_TOAST, ComposeRedeployHint } from "./redeploy-hint";
 
@@ -153,6 +158,7 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const [cacheType, setCacheType] = useState<CacheType>("cache");
 	const [isManualInput, setIsManualInput] = useState(false);
+	const [createDnsRecord, setCreateDnsRecord] = useState(true);
 
 	const utils = api.useUtils();
 	const { data, refetch } = api.domain.one.useQuery(
@@ -220,6 +226,12 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 		},
 	);
 
+	const baseDomain = usePlatformDefaults()?.baseDomain;
+	const viaMain = useEdgeForwarded(application?.serverId);
+	const { data: mainIp } = api.settings.getIp.useQuery(undefined, {
+		enabled: isOpen,
+	});
+
 	const { data: middlewareOptions } = api.middlewares.options.useQuery();
 	const managedNames = new Map(
 		(middlewareOptions ?? []).map((option) => [option.ref, option.name]),
@@ -250,6 +262,23 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 	const domainType = form.watch("domainType");
 	const host = form.watch("host");
 	const isTraefikMeDomain = host?.includes("sslip.io") || false;
+	const zoneHost = useDebounce(host?.trim() ?? "", 400);
+	const { data: dnsZone } = api.domain.dnsZone.useQuery(
+		{ host: zoneHost },
+		{
+			enabled:
+				isOpen &&
+				!isTraefikMeDomain &&
+				VALID_HOSTNAME_REGEX.test(zoneHost) &&
+				zoneHost.includes("."),
+			staleTime: 60_000,
+		},
+	);
+	const zoneShown = !!dnsZone && zoneHost === host?.trim();
+	const recordIp =
+		!application?.serverId || viaMain
+			? mainIp?.toString()
+			: application?.server?.ipAddress;
 
 	useEffect(() => {
 		if (data) {
@@ -319,6 +348,7 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 	const onSubmit = async (data: Domain) => {
 		await mutateAsync({
 			domainId,
+			createDnsRecord: zoneShown && createDnsRecord,
 			...(data.domainType === "application" && {
 				applicationId: id,
 			}),
@@ -329,12 +359,16 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 			customEntrypoint: data.useCustomEntrypoint ? data.customEntrypoint : null,
 		})
 			.then(async (result) => {
-				toast.success(
-					dictionary.success,
-					data.domainType === "compose"
-						? { description: COMPOSE_REDEPLOY_TOAST }
-						: undefined,
-				);
+				const dns = result.dnsRecord;
+				toast.success(dictionary.success, {
+					description:
+						data.domainType === "compose"
+							? COMPOSE_REDEPLOY_TOAST
+							: dns?.ok && dns.changed
+								? `DNS record in ${dns.zone} points at ${dns.ip}`
+								: undefined,
+				});
+				if (dns && !dns.ok) toast.warning(dns.warning);
 				showCertificateConflictsHint(result.certificateConflicts);
 
 				if (data.domainType === "application") {
@@ -562,6 +596,22 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 														to make your sslip.io domain work.
 													</AlertBlock>
 												)}
+											{isTraefikMeDomain &&
+												canGenerateTraefikMeDomains &&
+												isMeshAddress(canGenerateTraefikMeDomains) && (
+													<AlertBlock type="info">
+														This address uses the mesh IP{" "}
+														{canGenerateTraefikMeDomains}, so it only opens on
+														devices in the mesh. Set a base domain in{" "}
+														<Link
+															to="/dashboard/settings/defaults"
+															className="text-primary"
+														>
+															Defaults
+														</Link>{" "}
+														for public addresses.
+													</AlertBlock>
+												)}
 											{isTraefikMeDomain && (
 												<AlertBlock type="info">
 													<strong>Note:</strong> sslip.io is a public HTTP
@@ -603,7 +653,11 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 																sideOffset={5}
 																className="max-w-40"
 															>
-																<p>Generate sslip.io domain</p>
+																<p>
+																	{baseDomain
+																		? `Use ${baseDomain}`
+																		: "Generate sslip.io domain"}
+																</p>
 															</TooltipContent>
 														</Tooltip>
 													</TooltipProvider>
@@ -615,6 +669,30 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 													{domainRestriction.requireHttps &&
 														" (HTTPS required)"}
 												</FormDescription>
+											)}
+											{zoneShown && dnsZone && (
+												<div className="flex items-start gap-2 pt-1">
+													<Checkbox
+														id="create-dns-record"
+														checked={createDnsRecord}
+														onCheckedChange={(checked) =>
+															setCreateDnsRecord(checked === true)
+														}
+													/>
+													<div className="grid gap-0.5">
+														<label
+															htmlFor="create-dns-record"
+															className="text-sm leading-none"
+														>
+															Create DNS record in {dnsZone.zoneName}
+														</label>
+														<p className="text-[0.8rem] text-muted-foreground">
+															{recordIp
+																? `An A record pointing at ${recordIp}${viaMain ? ", the main server" : ""}.`
+																: "An A record pointing at the server that serves it."}
+														</p>
+													</div>
+												</div>
 											)}
 
 											<FormMessage />

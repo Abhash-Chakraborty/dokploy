@@ -36,6 +36,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, inArray, sql } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { syncEdgeForDomain } from "./abhash/edge";
 import {
 	deployApplication,
 	findApplicationById,
@@ -566,6 +567,11 @@ export const transferService = async (
 
 		log(`Cleaning up ${sourceName}`);
 		await cleanupSource(service, volumes, removeSourceData, log);
+		if (serviceType === "application") {
+			await syncEdgeForDomain({ applicationId: serviceId });
+		} else if (serviceType === "compose") {
+			await syncEdgeForDomain({ composeId: serviceId });
+		}
 		await updateStatus(serviceType, serviceId, "idle");
 	} catch (error) {
 		if (switched) {

@@ -3,9 +3,8 @@ import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { ResolvedPreview } from "~/components/abhash/vault/resolved-preview";
-import { SecretPicker } from "~/components/abhash/vault/secret-picker";
+import { SecretsMenu } from "~/components/abhash/vault/secrets-menu";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { VaultImportDialog } from "~/components/shared/vault-import-dialog";
 import {
 	CardContent,
 	CardDescription,
@@ -45,15 +44,7 @@ export const Secrets = (props: Props) => {
 
 				<div className="flex flex-wrap items-center justify-end gap-2">
 					{props.preview && <ResolvedPreview {...props.preview} />}
-					<SecretPicker
-						projectId={props.projectId}
-						environmentId={props.environmentId}
-						currentEnv={form.watch(props.name) ?? ""}
-						onImport={(next) =>
-							form.setValue(props.name, next, { shouldDirty: true })
-						}
-					/>
-					<VaultImportDialog
+					<SecretsMenu
 						projectId={props.projectId}
 						environmentId={props.environmentId}
 						currentEnv={form.watch(props.name) ?? ""}

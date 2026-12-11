@@ -56,6 +56,16 @@ export const platformDefaultsSchema = z.object({
 				.default(168),
 		})
 		.prefault({}),
+	// New services get <appName>.<baseDomain> instead of an sslip.io host.
+	baseDomain: z
+		.string()
+		.trim()
+		.toLowerCase()
+		.regex(
+			/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+			"Not a domain name",
+		)
+		.optional(),
 	logs: z
 		.object({
 			// How long Dokploy keeps its own server log.

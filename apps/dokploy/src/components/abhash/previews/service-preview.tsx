@@ -37,9 +37,9 @@ const POLL_MS = 5000;
 const toneDot = {
 	running: "bg-status-running",
 	deploying: "bg-status-deploying animate-pulse motion-reduce:animate-none",
-	restarting: "bg-status-restarting",
 	failed: "bg-status-failed",
 	stopped: "bg-status-stopped",
+	never: "bg-status-stopped/50",
 } as const;
 
 export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
@@ -118,21 +118,20 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 		reason = <OffNote canEdit={canEdit} />;
 	} else if (deploying) {
 		reason = "A preview appears when this deploy finishes";
-	} else if (deployments && deployments.length === 0) {
-		reason = "A preview appears after the first deploy";
 	}
 
 	const state = status === undefined ? null : storedState(status);
 	const lastDeployAt = latestDeploy
 		? new Date(latestDeploy.finishedAt ?? latestDeploy.createdAt)
 		: null;
-	// Nothing has been captured and nothing is on its way, so a 16:10 frame
-	// would only hold an icon and a sentence.
-	const compact = !showsStills && !waiting && rows.length === 0;
 	const olderThanLatest =
 		selected?.status === "done" &&
 		!!latestDeploy &&
 		selected.deploymentId !== latestDeploy.deploymentId;
+
+	// Nothing has been captured and nothing is on its way, so the tile would
+	// only hold an icon and a sentence.
+	if (!showsStills && !waiting && rows.length === 0) return null;
 
 	return (
 		<Card span={8}>
@@ -150,14 +149,7 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 						onClose={() => setComparing(false)}
 					/>
 				) : (
-					<div
-						className={cn(
-							"grid gap-x-6 gap-y-4",
-							compact
-								? "items-center @2xl:grid-cols-2"
-								: "@2xl:grid-cols-[minmax(0,min(40%,520px))_minmax(0,1fr)]",
-						)}
-					>
+					<div className="grid gap-x-6 gap-y-4 @2xl:grid-cols-[minmax(0,min(40%,520px))_minmax(0,1fr)]">
 						{showsStills ? (
 							<Stills
 								row={selected}
@@ -165,13 +157,6 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 									selected.status === "pending" ||
 									(awaitingPreview && selected === rows[0])
 								}
-							/>
-						) : compact ? (
-							<CompactPlaceholder
-								type={type}
-								name={name}
-								icon={icon}
-								reason={reason}
 							/>
 						) : (
 							<Placeholder
@@ -320,32 +305,6 @@ function ServiceGlyph({
 		<CircuitBoard className="size-5 text-muted-foreground" aria-hidden />
 	) : (
 		<GlobeIcon className="size-5 text-muted-foreground" aria-hidden />
-	);
-}
-
-function CompactPlaceholder({
-	type,
-	name,
-	icon,
-	reason,
-}: {
-	type: Props["type"];
-	name?: string;
-	icon?: string | null;
-	reason: ReactNode;
-}) {
-	return (
-		<div className="flex min-w-0 items-center gap-3 rounded-lg border border-dashed border-border/70 px-4 py-3">
-			<span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border/70 bg-background">
-				<ServiceGlyph type={type} icon={icon} />
-			</span>
-			<div className="flex min-w-0 flex-col gap-0.5">
-				{name && <span className="truncate text-sm font-medium">{name}</span>}
-				<span className="line-clamp-2 text-[13px] text-muted-foreground">
-					{reason}
-				</span>
-			</div>
-		</div>
 	);
 }
 

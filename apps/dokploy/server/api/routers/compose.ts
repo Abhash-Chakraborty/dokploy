@@ -39,6 +39,7 @@ import {
 import { paths } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
 import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
+import { removeEdgeRoutes } from "@dokploy/server/services/abhash/edge";
 import { canEditDeployGitSource } from "@dokploy/server/services/git-provider";
 import {
 	addNewService,
@@ -282,6 +283,7 @@ export const composeRouter = createTRPCRouter({
 				async () => await removeCompose(composeResult, input.deleteVolumes),
 				async () => await removeDeploymentsByComposeId(composeResult),
 				async () => await removeComposeDirectory(composeResult.appName),
+				async () => await removeEdgeRoutes(composeResult.appName),
 			];
 
 			for (const operation of cleanupOperations) {
