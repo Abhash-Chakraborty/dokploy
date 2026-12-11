@@ -10,6 +10,10 @@ import {
 	listHostCron,
 	removeHostCron,
 } from "@dokploy/server/services/abhash/cron";
+import {
+	getEdgeServerIds,
+	setEdgeForwarding,
+} from "@dokploy/server/services/abhash/edge";
 import { enqueueJob } from "@dokploy/server/services/abhash/jobs";
 import {
 	closeConnection,
@@ -20,7 +24,11 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
-import { adminProcedure, createTRPCRouter } from "../../trpc";
+import {
+	adminProcedure,
+	createTRPCRouter,
+	protectedProcedure,
+} from "../../trpc";
 
 const ownServer = async (organizationId: string, serverId: string) => {
 	const row = await db.query.server.findFirst({
@@ -98,6 +106,31 @@ export const abhashFleetRouter = createTRPCRouter({
 				metadata: values,
 			});
 			return true;
+		}),
+
+	/** Servers whose domains the main server's Traefik also routes. */
+	edgeServers: protectedProcedure.query(() => getEdgeServerIds()),
+
+	setEdgeForwarding: adminProcedure
+		.input(z.object({ serverId: z.string(), enabled: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			const target = await ownServer(
+				ctx.session.activeOrganizationId,
+				input.serverId,
+			);
+			const result = await setEdgeForwarding(
+				input.serverId,
+				input.enabled,
+				ctx.user.id,
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "server",
+				resourceId: input.serverId,
+				resourceName: target.name,
+				metadata: { edgeForwarding: input.enabled },
+			});
+			return result;
 		}),
 
 	/** Accepts a changed host key, after a person has checked why it changed. */

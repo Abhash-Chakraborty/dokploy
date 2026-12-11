@@ -197,7 +197,7 @@ export const PlatformDefaultsForm = () => {
 				</Tile>
 
 				<Tile
-					span={12}
+					span={8}
 					title="Cleanup"
 					description="How much every Docker cleanup keeps, scheduled or run by hand, on every server. Volumes are never touched."
 				>
@@ -218,6 +218,33 @@ export const PlatformDefaultsForm = () => {
 								/>
 							</Field>
 						))}
+					</FormGrid>
+				</Tile>
+
+				<Tile
+					span={4}
+					title="New domains"
+					description="What the generate button in a domain dialog fills in."
+				>
+					<FormGrid>
+						<Field
+							id="base-domain"
+							label="Base domain for new services"
+							hint="A service gets <name>.apps.example.com instead of an sslip.io address. Add a wildcard DNS record, or let the domain dialog create one per service."
+						>
+							<Input
+								id="base-domain"
+								className="font-mono text-xs"
+								placeholder="apps.example.com"
+								value={draft.baseDomain ?? ""}
+								onChange={(event) =>
+									setDraft({
+										...draft,
+										baseDomain: event.target.value.trim() || undefined,
+									})
+								}
+							/>
+						</Field>
 					</FormGrid>
 				</Tile>
 

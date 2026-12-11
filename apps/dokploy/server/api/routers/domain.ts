@@ -18,9 +18,20 @@ import {
 	validateDomain,
 } from "@dokploy/server";
 import {
+	isEdgeForwarded,
+	syncEdgeForDomain,
+} from "@dokploy/server/services/abhash/edge";
+import {
+	describeZone,
+	ensureDomainDnsRecord,
+	findZoneForHost,
+} from "@dokploy/server/services/abhash/edge/dns";
+import {
 	assertDomainAllowed,
 	checkServicePermissionAndAccess,
 	getDomainRestriction,
+	hasPermission,
+	type PermissionCtx,
 } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -38,10 +49,29 @@ import {
 	apiUpdateDomain,
 } from "@/server/db/schema";
 
+const dnsRecordFlag = z.object({ createDnsRecord: z.boolean().optional() });
+
+const createDnsRecordFor = async (
+	ctx: PermissionCtx,
+	domain: {
+		host: string;
+		applicationId?: string | null;
+		composeId?: string | null;
+	},
+) => {
+	if (!(await hasPermission(ctx, { dnsProvider: ["create"] }))) {
+		return {
+			ok: false as const,
+			warning: "Your role can't change DNS records, so none was created",
+		};
+	}
+	return ensureDomainDnsRecord(ctx.session.activeOrganizationId, domain);
+};
+
 export const domainRouter = createTRPCRouter({
 	create: protectedProcedure
-		.input(apiCreateDomain)
-		.mutation(async ({ input, ctx }) => {
+		.input(apiCreateDomain.merge(dnsRecordFlag))
+		.mutation(async ({ input: { createDnsRecord, ...input }, ctx }) => {
 			try {
 				if (
 					!input.applicationId &&
@@ -79,9 +109,13 @@ export const domainRouter = createTRPCRouter({
 					resourceId: domain.domainId,
 					resourceName: domain.host,
 				});
+				await syncEdgeForDomain(domain);
 				return {
 					...domain,
 					certificateConflicts: await findDomainCertificateConflicts(domain),
+					dnsRecord: createDnsRecord
+						? await createDnsRecordFor(ctx, domain)
+						: undefined,
 				};
 			} catch (error) {
 				if (error instanceof TRPCError && error.code === "FORBIDDEN") {
@@ -129,6 +163,20 @@ export const domainRouter = createTRPCRouter({
 			);
 		}),
 	restriction: protectedProcedure.query(({ ctx }) => getDomainRestriction(ctx)),
+	/** The stored DNS zone a host belongs to, if any. */
+	dnsZone: protectedProcedure
+		.input(z.object({ host: z.string().max(253) }))
+		.query(async ({ input, ctx }) => {
+			if (!(await hasPermission(ctx, { dnsProvider: ["create"] }))) {
+				return null;
+			}
+			return describeZone(
+				await findZoneForHost(
+					ctx.session.activeOrganizationId,
+					input.host.trim(),
+				),
+			);
+		}),
 	canGenerateTraefikMeDomains: withPermission("domain", "read")
 		.input(z.object({ serverId: z.string() }))
 		.query(async ({ input, ctx }) => {
@@ -144,8 +192,8 @@ export const domainRouter = createTRPCRouter({
 		}),
 
 	update: protectedProcedure
-		.input(apiUpdateDomain)
-		.mutation(async ({ input, ctx }) => {
+		.input(apiUpdateDomain.merge(dnsRecordFlag))
+		.mutation(async ({ input: { createDnsRecord, ...input }, ctx }) => {
 			const currentDomain = await findDomainById(input.domainId);
 			const serviceId = currentDomain.applicationId || currentDomain.composeId;
 			if (serviceId) {
@@ -203,9 +251,13 @@ export const domainRouter = createTRPCRouter({
 				application.appName = previewDeployment.appName;
 				await manageDomain(application, domain);
 			}
+			await syncEdgeForDomain(domain);
 			return {
 				...result,
 				certificateConflicts: await findDomainCertificateConflicts(domain),
+				dnsRecord: createDnsRecord
+					? await createDnsRecordFor(ctx, domain)
+					: undefined,
 			};
 		}),
 	toggleEnable: protectedProcedure
@@ -258,6 +310,7 @@ export const domainRouter = createTRPCRouter({
 				application.appName = previewDeployment.appName;
 				await manageDomain(application, domain);
 			}
+			await syncEdgeForDomain(domain);
 
 			return {
 				...result,
@@ -311,6 +364,7 @@ export const domainRouter = createTRPCRouter({
 				const application = await findApplicationById(domain.applicationId);
 				await removeDomain(application, domain.uniqueConfigKey);
 			}
+			await syncEdgeForDomain(domain);
 
 			return result;
 		}),
@@ -333,7 +387,10 @@ export const domainRouter = createTRPCRouter({
 				}
 			}
 
-			const expectedIps = await getServerIpCandidates(input.serverId);
+			// Edge-forwarded domains point at the main server, not their own.
+			const expectedIps = await getServerIpCandidates(
+				(await isEdgeForwarded(input.serverId)) ? undefined : input.serverId,
+			);
 			return validateDomain(input.domain, expectedIps);
 		}),
 });

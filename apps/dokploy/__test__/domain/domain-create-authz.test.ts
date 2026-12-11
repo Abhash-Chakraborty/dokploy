@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
 	checkServiceAccess: vi.fn(),
 	assertDomainAllowed: vi.fn(),
 	findDomainCertificateConflicts: vi.fn(async () => [] as string[]),
+	hasPermission: vi.fn(async () => true),
+	ensureDomainDnsRecord: vi.fn(),
+	syncEdgeForDomain: vi.fn(async () => undefined),
 }));
 
 vi.mock("@dokploy/server", () => ({
@@ -17,8 +20,18 @@ vi.mock("@dokploy/server", () => ({
 vi.mock("@dokploy/server/services/permission", () => ({
 	checkServicePermissionAndAccess: mocks.checkServiceAccess,
 	checkPermission: vi.fn(async () => undefined),
+	hasPermission: mocks.hasPermission,
 	getDomainRestriction: vi.fn(async () => null),
 	assertDomainAllowed: mocks.assertDomainAllowed,
+}));
+vi.mock("@dokploy/server/services/abhash/edge", () => ({
+	isEdgeForwarded: vi.fn(async () => false),
+	syncEdgeForDomain: mocks.syncEdgeForDomain,
+}));
+vi.mock("@dokploy/server/services/abhash/edge/dns", () => ({
+	describeZone: vi.fn(() => null),
+	findZoneForHost: vi.fn(async () => null),
+	ensureDomainDnsRecord: mocks.ensureDomainDnsRecord,
 }));
 vi.mock("@/server/api/utils/audit", () => ({
 	audit: vi.fn(async () => undefined),
@@ -117,6 +130,58 @@ describe("domain.create — unauthorized is blocked", () => {
 			} as never),
 		).rejects.toBeTruthy();
 		expect(mocks.createDomain).not.toHaveBeenCalled();
+	});
+});
+
+describe("domain.create — DNS record", () => {
+	it("saves the domain and returns a warning when the record fails", async () => {
+		mocks.checkServiceAccess.mockResolvedValue(undefined);
+		mocks.ensureDomainDnsRecord.mockResolvedValueOnce({
+			ok: false,
+			warning: "The DNS record was not created: rate limited",
+		});
+		const result = await callerAs("owner").create({
+			host: "x.example.com",
+			applicationId: "app-1",
+			domainType: "application",
+			customCertResolver: "",
+			createDnsRecord: true,
+		} as never);
+		expect(mocks.createDomain).toHaveBeenCalledTimes(1);
+		expect(mocks.createDomain.mock.calls[0]?.[0]).not.toHaveProperty(
+			"createDnsRecord",
+		);
+		expect(mocks.syncEdgeForDomain).toHaveBeenCalledTimes(1);
+		expect(result.dnsRecord).toEqual({
+			ok: false,
+			warning: "The DNS record was not created: rate limited",
+		});
+	});
+
+	it("skips the record for a role without DNS access", async () => {
+		mocks.checkServiceAccess.mockResolvedValue(undefined);
+		mocks.hasPermission.mockResolvedValueOnce(false);
+		const result = await callerAs("member").create({
+			host: "x.example.com",
+			applicationId: "app-1",
+			domainType: "application",
+			customCertResolver: "",
+			createDnsRecord: true,
+		} as never);
+		expect(mocks.ensureDomainDnsRecord).not.toHaveBeenCalled();
+		expect(result.dnsRecord).toMatchObject({ ok: false });
+	});
+
+	it("does not touch DNS unless asked", async () => {
+		mocks.checkServiceAccess.mockResolvedValue(undefined);
+		const result = await callerAs("owner").create({
+			host: "x.example.com",
+			applicationId: "app-1",
+			domainType: "application",
+			customCertResolver: "",
+		} as never);
+		expect(mocks.ensureDomainDnsRecord).not.toHaveBeenCalled();
+		expect(result.dnsRecord).toBeUndefined();
 	});
 });
 
