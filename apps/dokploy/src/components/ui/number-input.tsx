@@ -75,8 +75,8 @@ export const NumberInputWithSteps = ({
 				</Button>
 			</div>
 			{displayValue && (
-				<span className="text-xs text-muted-foreground text-center">
-					{displayValue}
+				<span className="text-xs text-muted-foreground text-center tabular-nums">
+					= {displayValue}
 				</span>
 			)}
 		</div>

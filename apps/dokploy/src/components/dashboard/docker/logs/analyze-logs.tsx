@@ -34,6 +34,7 @@ interface Props {
 	context: "build" | "runtime";
 	iconOnly?: boolean;
 	className?: string;
+	label?: string;
 }
 
 const MAX_LOG_LINES = 200;
@@ -43,6 +44,7 @@ export function AnalyzeLogs({
 	context,
 	iconOnly = false,
 	className,
+	label = "AI",
 }: Props) {
 	const [open, setOpen] = useState(false);
 	const [aiId, setAiId] = useState<string>("");
@@ -113,7 +115,7 @@ export function AnalyzeLogs({
 						title="Analyze logs with AI"
 					>
 						<Bot className="mr-2 size-4" />
-						AI
+						{label}
 					</Button>
 				)}
 			</PopoverTrigger>

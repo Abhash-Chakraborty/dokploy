@@ -6,16 +6,15 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { DeleteService } from "~/components/dashboard/compose/delete-service";
-import { ShowGeneralLibsql } from "~/components/dashboard/libsql/general/show-general-libsql";
-import { UpdateLibsql } from "~/components/dashboard/libsql/update-libsql";
-import { TransferService } from "~/components/dashboard/shared/transfer-service";
+import { ServiceMenu } from "~/components/abhash/service/service-menu";
+import { ServiceTabsList } from "~/components/abhash/service/service-tabs";
+import { LibsqlDeployActions } from "~/components/dashboard/libsql/general/deploy-actions";
 import { LibsqlIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { Tabs, TabsContent } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
@@ -118,17 +117,12 @@ function Libsql() {
 						logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/libsql/${libsqlId}?tab=logs`}
 						actions={
 							<>
-								<UpdateLibsql libsqlId={libsqlId} />
-								{(auth?.role === "owner" || auth?.canCreateServices) && (
-									<TransferService
-										id={libsqlId}
-										type="libsql"
-										serverId={data?.serverId}
-									/>
-								)}
-								{(auth?.role === "owner" || auth?.canDeleteServices) && (
-									<DeleteService id={libsqlId} type="libsql" />
-								)}
+								<LibsqlDeployActions libsqlId={libsqlId} />
+								<ServiceMenu
+									id={libsqlId}
+									type="libsql"
+									serverId={data?.serverId}
+								/>
 							</>
 						}
 					/>
@@ -154,29 +148,28 @@ function Libsql() {
 								}}
 							>
 								<div className="flex flex-row items-center justify-between w-full gap-4 overflow-x-auto">
-									<TabsList>
-										<TabsTrigger value="general">General</TabsTrigger>
-										<TabsTrigger value="environment">Environment</TabsTrigger>
-										<TabsTrigger value="logs">Logs</TabsTrigger>
-										{((data?.serverId && isCloud) || !data?.server) && (
-											<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
-										)}
-										<TabsTrigger value="backups">Backups</TabsTrigger>
-										<TabsTrigger value="advanced">Advanced</TabsTrigger>
-									</TabsList>
+									<ServiceTabsList
+										show={{
+											general: true,
+											environment: true,
+											logs: true,
+											monitoring: (data?.serverId && isCloud) || !data?.server,
+											backups: true,
+											advanced: true,
+										}}
+									/>
 								</div>
 								<Suspense fallback={null}>
 									<TabsContent value="general">
 										<div className="pt-2.5">
 											<Bento>
-												<ShowGeneralLibsql libsqlId={libsqlId} span={7} />
+												<ShowInternalLibsqlCredentials
+													libsqlId={libsqlId}
+													span={7}
+												/>
 												<ShowExternalLibsqlCredentials
 													libsqlId={libsqlId}
 													span={5}
-												/>
-												<ShowInternalLibsqlCredentials
-													libsqlId={libsqlId}
-													span={12}
 												/>
 											</Bento>
 										</div>

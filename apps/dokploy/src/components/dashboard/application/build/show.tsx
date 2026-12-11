@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
 import { FormActions } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -310,9 +309,8 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 			</CardHeader>
 			<CardContent className="@container">
 				<Form {...form}>
-					<AlertBlock>
-						Builders need a lot of memory and CPU (4+ GB RAM and 2+ cores
-						recommended). For production, read the{" "}
+					<p className="text-[13px] text-muted-foreground">
+						Builds want 4 GB of RAM and 2 cores; see the{" "}
 						<a
 							href="https://docs.dokploy.com/docs/core/applications/going-production"
 							target="_blank"
@@ -322,7 +320,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 							production guide
 						</a>
 						.
-					</AlertBlock>
+					</p>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
 						className="flex flex-col gap-4 pt-4"
@@ -471,9 +469,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 										<div className="space-y-0.5">
 											<FormLabel>Publish directory</FormLabel>
 											<FormDescription>
-												Allows you to serve a single directory via NGINX after
-												the build phase. Useful if the final build assets should
-												be served as a static site.
+												Serve this folder as a static site after the build.
 											</FormDescription>
 										</div>
 										<FormControl>

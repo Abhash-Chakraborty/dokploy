@@ -6,16 +6,15 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { DeleteService } from "~/components/dashboard/compose/delete-service";
-import { ShowGeneralRedis } from "~/components/dashboard/redis/general/show-general-redis";
-import { UpdateRedis } from "~/components/dashboard/redis/update-redis";
-import { TransferService } from "~/components/dashboard/shared/transfer-service";
+import { ServiceMenu } from "~/components/abhash/service/service-menu";
+import { ServiceTabsList } from "~/components/abhash/service/service-tabs";
+import { RedisDeployActions } from "~/components/dashboard/redis/general/deploy-actions";
 import { RedisIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { Tabs, TabsContent } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
@@ -122,19 +121,12 @@ function Redis() {
 						logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/redis/${redisId}?tab=logs`}
 						actions={
 							<>
-								{permissions?.service.create && (
-									<UpdateRedis redisId={redisId} />
-								)}
-								{permissions?.service.create && (
-									<TransferService
-										id={redisId}
-										type="redis"
-										serverId={data?.serverId}
-									/>
-								)}
-								{permissions?.service.delete && (
-									<DeleteService id={redisId} type="redis" />
-								)}
+								<RedisDeployActions redisId={redisId} />
+								<ServiceMenu
+									id={redisId}
+									type="redis"
+									serverId={data?.serverId}
+								/>
 							</>
 						}
 					/>
@@ -160,35 +152,29 @@ function Redis() {
 								}}
 							>
 								<div className="flex flex-row items-center justify-between w-full gap-4 overflow-x-auto">
-									<TabsList>
-										<TabsTrigger value="general">General</TabsTrigger>
-										{permissions?.envVars.read && (
-											<TabsTrigger value="environment">Environment</TabsTrigger>
-										)}
-										{permissions?.logs.read && (
-											<TabsTrigger value="logs">Logs</TabsTrigger>
-										)}
-										{permissions?.monitoring.read &&
-											((data?.serverId && isCloud) || !data?.server) && (
-												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
-											)}
-										{permissions?.service.create && (
-											<TabsTrigger value="advanced">Advanced</TabsTrigger>
-										)}
-									</TabsList>
+									<ServiceTabsList
+										show={{
+											general: true,
+											environment: permissions?.envVars.read,
+											logs: permissions?.logs.read,
+											monitoring:
+												permissions?.monitoring.read &&
+												((data?.serverId && isCloud) || !data?.server),
+											advanced: permissions?.service.create,
+										}}
+									/>
 								</div>
 								<Suspense fallback={null}>
 									<TabsContent value="general">
 										<div className="pt-2.5">
 											<Bento>
-												<ShowGeneralRedis redisId={redisId} span={7} />
+												<ShowInternalRedisCredentials
+													redisId={redisId}
+													span={7}
+												/>
 												<ShowExternalRedisCredentials
 													redisId={redisId}
 													span={5}
-												/>
-												<ShowInternalRedisCredentials
-													redisId={redisId}
-													span={12}
 												/>
 											</Bento>
 										</div>

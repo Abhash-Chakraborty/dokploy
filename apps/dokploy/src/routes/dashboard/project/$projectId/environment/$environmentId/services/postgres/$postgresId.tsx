@@ -6,16 +6,15 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { DeleteService } from "~/components/dashboard/compose/delete-service";
-import { ShowGeneralPostgres } from "~/components/dashboard/postgres/general/show-general-postgres";
-import { UpdatePostgres } from "~/components/dashboard/postgres/update-postgres";
-import { TransferService } from "~/components/dashboard/shared/transfer-service";
+import { ServiceMenu } from "~/components/abhash/service/service-menu";
+import { ServiceTabsList } from "~/components/abhash/service/service-tabs";
+import { PostgresDeployActions } from "~/components/dashboard/postgres/general/deploy-actions";
 import { PostgresqlIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { Tabs, TabsContent } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
@@ -126,19 +125,12 @@ function Postgresql() {
 						logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/postgres/${postgresId}?tab=logs`}
 						actions={
 							<>
-								{permissions?.service.create && (
-									<UpdatePostgres postgresId={postgresId} />
-								)}
-								{permissions?.service.create && (
-									<TransferService
-										id={postgresId}
-										type="postgres"
-										serverId={data?.serverId}
-									/>
-								)}
-								{permissions?.service.delete && (
-									<DeleteService id={postgresId} type="postgres" />
-								)}
+								<PostgresDeployActions postgresId={postgresId} />
+								<ServiceMenu
+									id={postgresId}
+									type="postgres"
+									serverId={data?.serverId}
+								/>
 							</>
 						}
 					/>
@@ -164,36 +156,30 @@ function Postgresql() {
 								}}
 							>
 								<div className="flex flex-row items-center justify-between w-full gap-4 overflow-x-auto">
-									<TabsList>
-										<TabsTrigger value="general">General</TabsTrigger>
-										{permissions?.envVars.read && (
-											<TabsTrigger value="environment">Environment</TabsTrigger>
-										)}
-										{permissions?.logs.read && (
-											<TabsTrigger value="logs">Logs</TabsTrigger>
-										)}
-										{permissions?.monitoring.read &&
-											((data?.serverId && isCloud) || !data?.server) && (
-												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
-											)}
-										<TabsTrigger value="backups">Backups</TabsTrigger>
-										{permissions?.service.create && (
-											<TabsTrigger value="advanced">Advanced</TabsTrigger>
-										)}
-									</TabsList>
+									<ServiceTabsList
+										show={{
+											general: true,
+											environment: permissions?.envVars.read,
+											logs: permissions?.logs.read,
+											monitoring:
+												permissions?.monitoring.read &&
+												((data?.serverId && isCloud) || !data?.server),
+											backups: true,
+											advanced: permissions?.service.create,
+										}}
+									/>
 								</div>
 								<Suspense fallback={null}>
 									<TabsContent value="general">
 										<div className="pt-2.5">
 											<Bento>
-												<ShowGeneralPostgres postgresId={postgresId} span={7} />
+												<ShowInternalPostgresCredentials
+													postgresId={postgresId}
+													span={7}
+												/>
 												<ShowExternalPostgresCredentials
 													postgresId={postgresId}
 													span={5}
-												/>
-												<ShowInternalPostgresCredentials
-													postgresId={postgresId}
-													span={12}
 												/>
 											</Bento>
 										</div>

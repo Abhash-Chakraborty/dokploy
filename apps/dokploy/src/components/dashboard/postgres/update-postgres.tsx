@@ -1,6 +1,5 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBox } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -13,7 +12,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	Form,
@@ -38,10 +36,11 @@ type UpdatePostgres = z.infer<typeof updatePostgresSchema>;
 
 interface Props {
 	postgresId: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const UpdatePostgres = ({ postgresId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+export const UpdatePostgres = ({ postgresId, open, onOpenChange }: Props) => {
 	const utils = api.useUtils();
 	const { mutateAsync, error, isError, isPending } =
 		api.postgres.update.useMutation();
@@ -80,7 +79,7 @@ export const UpdatePostgres = ({ postgresId }: Props) => {
 				utils.postgres.one.invalidate({
 					postgresId: postgresId,
 				});
-				setIsOpen(false);
+				onOpenChange(false);
 			})
 			.catch(() => {
 				toast.error("Error updating Postgres");
@@ -89,12 +88,7 @@ export const UpdatePostgres = ({ postgresId }: Props) => {
 	};
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button variant="ghost" size="icon" aria-label="Edit">
-					<PenBox className="size-3.5" />
-				</Button>
-			</DialogTrigger>
+		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Edit PostgreSQL</DialogTitle>
