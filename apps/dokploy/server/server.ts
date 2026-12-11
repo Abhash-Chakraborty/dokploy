@@ -360,6 +360,10 @@ const main = async () => {
 			"@/server/queues/queueSetup"
 		);
 		await startDeploymentWorker();
+		const { startCiRunners } = await import(
+			"@dokploy/server/services/abhash/ci/service"
+		);
+		startCiRunners();
 	}
 };
 

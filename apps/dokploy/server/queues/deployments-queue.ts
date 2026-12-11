@@ -27,6 +27,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					descriptionLog: job.data.descriptionLog,
 					buildTarget: job.data.buildTarget,
 					buildNote: job.data.buildNote,
+					noCache: job.data.noCache,
 				});
 			} else if (job.data.type === "deploy") {
 				await deployApplication({
@@ -35,6 +36,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					descriptionLog: job.data.descriptionLog,
 					buildTarget: job.data.buildTarget,
 					buildNote: job.data.buildNote,
+					noCache: job.data.noCache,
 				});
 			}
 		} else if (job.data.applicationType === "compose") {
@@ -47,6 +49,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
 					freshVolumes: job.data.freshVolumes,
+					noCache: job.data.noCache,
 				});
 			} else if (job.data.type === "redeploy") {
 				await rebuildCompose({
@@ -54,6 +57,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
 					freshVolumes: job.data.freshVolumes,
+					noCache: job.data.noCache,
 				});
 			}
 		} else if (job.data.applicationType === "application-preview") {

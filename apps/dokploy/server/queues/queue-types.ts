@@ -30,6 +30,8 @@ type DeployJob =
 	  };
 
 export type DeploymentJob = DeployJob & {
+	/** Build this once without the build cache. */
+	noCache?: boolean;
 	/** Server id, or the host's partition key, chosen when the job was queued. */
 	buildTarget?: string;
 	buildNote?: string;

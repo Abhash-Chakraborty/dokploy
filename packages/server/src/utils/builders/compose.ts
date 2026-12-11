@@ -18,7 +18,10 @@ export type ComposeNested = InferResultType<
 	{ environment: { with: { project: true } }; mounts: true; domains: true }
 >;
 
-export const getBuildComposeCommand = async (rawCompose: ComposeNested) => {
+export const getBuildComposeCommand = async (
+	rawCompose: ComposeNested,
+	{ noCache = false }: { noCache?: boolean } = {},
+) => {
 	const compose = await withResolvedVaultRefs(rawCompose);
 	const { COMPOSE_PATH } = paths(!!compose.serverId);
 	const { sourceType, appName, mounts, composeType, domains } = compose;
@@ -27,6 +30,13 @@ export const getBuildComposeCommand = async (rawCompose: ComposeNested) => {
 		compose,
 		mounts.length > 0 ? projectPath : undefined,
 	);
+	// `up --build` has no --no-cache, so a cache-free deploy builds first.
+	const noCacheBuild =
+		noCache && composeType === "docker-compose" && !compose.command?.trim()
+			? createCommand(compose, mounts.length > 0 ? projectPath : undefined, {
+					build: false,
+				}).replace(/ up -d$/, " build --no-cache")
+			: "";
 	const envCommand = compose.createEnvFile
 		? getCreateEnvFileCommand(compose)
 		: "";
@@ -63,6 +73,7 @@ Compose Type: ${composeType} ✅`;
 		cd ${quote([projectPath])};
 
 		${compose.isolatedDeployment ? `docker network inspect ${compose.appName} >/dev/null 2>&1 || docker network create ${compose.composeType === "stack" ? "--driver overlay" : ""} --attachable ${compose.appName}` : ""}
+		${noCacheBuild ? `env -i PATH="$PATH" HOME="$HOME" ${KEEP_DOCKER_ENV} ${exportEnvCommand} docker ${noCacheBuild} 2>&1 || { echo "Error: ❌ Docker build failed"; exit 1; }` : ""}
 		env -i PATH="$PATH" HOME="$HOME" ${KEEP_DOCKER_ENV} ${exportEnvCommand} docker ${command.split(" ").join(" ")} 2>&1 || { echo "Error: ❌ Docker command failed"; exit 1; }
 		${compose.isolatedDeployment ? `docker network connect ${compose.appName} $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1` : ""}
 		${compose.isolatedDeployment ? "" : getDokployNetworkConflictCommand(compose.appName)}

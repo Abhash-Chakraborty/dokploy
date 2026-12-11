@@ -309,3 +309,130 @@ export const addInstallation = async (
 	forgetHubCache();
 	return created;
 };
+
+export type InstallationGrants = {
+	permissions: Record<string, string>;
+	events: string[];
+};
+
+/** What an installation has actually approved, which can lag the app's manifest. */
+export const installationGrants = async (
+	p: Provider,
+): Promise<InstallationGrants> => {
+	const { data } = await appClient(p).rest.apps.getInstallation({
+		installation_id: Number(p.githubInstallationId),
+	});
+	return {
+		permissions: (data.permissions ?? {}) as Record<string, string>,
+		events: data.events ?? [],
+	};
+};
+
+/** A single-use runner registration for one repository. */
+export const generateJitConfig = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	input: { name: string; labels: string[] },
+): Promise<string> => {
+	const { data } = await installationClient(p).request(
+		"POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig",
+		{
+			owner,
+			repo,
+			name: input.name,
+			runner_group_id: 1,
+			labels: input.labels,
+			work_folder: "_work",
+		},
+	);
+	return data.encoded_jit_config;
+};
+
+export type WorkflowRunOrigin = {
+	event: string;
+	headRepository: string | null;
+};
+
+export const workflowRunOrigin = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	runId: number,
+): Promise<WorkflowRunOrigin> => {
+	const { data } = await installationClient(p).rest.actions.getWorkflowRun({
+		owner,
+		repo,
+		run_id: runId,
+	});
+	return {
+		event: data.event,
+		headRepository: data.head_repository?.full_name ?? null,
+	};
+};
+
+export const repoActionsPublicKey = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+): Promise<{ keyId: string; key: string }> => {
+	const { data } = await installationClient(p).rest.actions.getRepoPublicKey({
+		owner,
+		repo,
+	});
+	return { keyId: data.key_id, key: data.key };
+};
+
+export const putRepoActionsSecret = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	input: { name: string; encryptedValue: string; keyId: string },
+): Promise<void> => {
+	await installationClient(p).rest.actions.createOrUpdateRepoSecret({
+		owner,
+		repo,
+		secret_name: input.name,
+		encrypted_value: input.encryptedValue,
+		key_id: input.keyId,
+	});
+};
+
+export const branchHeadSha = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	branch: string,
+): Promise<string> => {
+	const { data } = await installationClient(p).rest.repos.getBranch({
+		owner,
+		repo,
+		branch,
+	});
+	return data.commit.sha;
+};
+
+export type CommitState = "pending" | "success" | "failure" | "error";
+
+export const postCommitStatus = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	sha: string,
+	input: {
+		state: CommitState;
+		context: string;
+		description: string;
+		targetUrl?: string;
+	},
+): Promise<void> => {
+	await installationClient(p).rest.repos.createCommitStatus({
+		owner,
+		repo,
+		sha,
+		state: input.state,
+		context: input.context,
+		description: input.description.slice(0, 140),
+		target_url: input.targetUrl,
+	});
+};

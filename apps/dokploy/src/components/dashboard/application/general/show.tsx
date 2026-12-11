@@ -7,7 +7,9 @@ import {
 	Rocket,
 	Terminal,
 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { NoCacheOption } from "~/components/abhash/builds/no-cache-option";
 import { ShowBuildChooseForm } from "~/components/dashboard/application/build/show";
 import { ShowProviderForm } from "~/components/dashboard/application/general/generic/show";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -56,6 +58,12 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 		api.application.reload.useMutation();
 
 	const { mutateAsync: redeploy } = api.application.redeploy.useMutation();
+	const [noCache, setNoCache] = useState(false);
+	// Clean cache already skips the cache on every build, and images pulled from a registry aren't built.
+	const noCacheOption = (id: string) =>
+		data && !data.cleanCache && data.sourceType !== "docker" ? (
+			<NoCacheOption id={id} checked={noCache} onCheckedChange={setNoCache} />
+		) : undefined;
 
 	return (
 		<>
@@ -74,9 +82,13 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 								title="Deploy application"
 								description="Are you sure you want to deploy this application?"
 								type="default"
+								extra={noCacheOption("deploy-no-cache")}
 								onClick={async () => {
+									const once = noCache;
+									setNoCache(false);
 									await deploy({
 										applicationId: applicationId,
+										noCache: once || undefined,
 									})
 										.then(() => {
 											toast.success("Application deployed successfully");
@@ -155,9 +167,13 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 								title="Rebuild application"
 								description="Are you sure you want to rebuild this application?"
 								type="default"
+								extra={noCacheOption("rebuild-no-cache")}
 								onClick={async () => {
+									const once = noCache;
+									setNoCache(false);
 									await redeploy({
 										applicationId: applicationId,
+										noCache: once || undefined,
 									})
 										.then(() => {
 											toast.success("Application rebuilt successfully");

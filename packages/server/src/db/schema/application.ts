@@ -444,6 +444,7 @@ export const apiDeployApplication = createSchema
 		applicationId: z.string().min(1),
 		title: z.string().optional(),
 		description: z.string().optional(),
+		noCache: z.boolean().optional(),
 	});
 
 export const apiRedeployApplication = createSchema
@@ -454,6 +455,7 @@ export const apiRedeployApplication = createSchema
 		applicationId: z.string().min(1),
 		title: z.string().optional(),
 		description: z.string().optional(),
+		noCache: z.boolean().optional(),
 	});
 
 export const apiReloadApplication = createSchema

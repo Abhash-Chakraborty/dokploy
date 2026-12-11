@@ -1,3 +1,7 @@
+import {
+	GITHUB_APP_EVENTS,
+	GITHUB_APP_PERMISSIONS,
+} from "@dokploy/server/services/abhash/github/app-grants";
 import { format } from "date-fns";
 import { useEffect, useState } from "react";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
@@ -43,13 +47,8 @@ export const AddGithubProvider = () => {
 				callback_urls: [`${origin}/api/providers/github/setup`],
 				public: false,
 				request_oauth_on_install: true,
-				default_permissions: {
-					contents: "read",
-					metadata: "read",
-					emails: "read",
-					pull_requests: "write",
-				},
-				default_events: ["pull_request", "push"],
+				default_permissions: GITHUB_APP_PERMISSIONS,
+				default_events: GITHUB_APP_EVENTS,
 			},
 			null,
 			4,

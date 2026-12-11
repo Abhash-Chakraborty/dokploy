@@ -265,6 +265,7 @@ export const apiDeployCompose = z.object({
 	title: z.string().optional(),
 	description: z.string().optional(),
 	freshVolumes: z.boolean().optional(),
+	noCache: z.boolean().optional(),
 });
 
 export const apiRedeployCompose = z.object({
@@ -272,6 +273,7 @@ export const apiRedeployCompose = z.object({
 	title: z.string().optional(),
 	description: z.string().optional(),
 	freshVolumes: z.boolean().optional(),
+	noCache: z.boolean().optional(),
 });
 
 export const apiDeleteCompose = z.object({

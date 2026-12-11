@@ -48,6 +48,7 @@ import { Route as DashboardSettingsBackupHealthRouteImport } from './routes/dash
 import { Route as DashboardSettingsBackupsRouteImport } from './routes/dashboard/settings/backups'
 import { Route as DashboardSettingsBillingRouteImport } from './routes/dashboard/settings/billing'
 import { Route as DashboardSettingsCertificatesRouteImport } from './routes/dashboard/settings/certificates'
+import { Route as DashboardSettingsCiRunnersRouteImport } from './routes/dashboard/settings/ci-runners'
 import { Route as DashboardSettingsDefaultsRouteImport } from './routes/dashboard/settings/defaults'
 import { Route as DashboardSettingsDeploymentsRouteImport } from './routes/dashboard/settings/deployments'
 import { Route as DashboardSettingsDestinationsRouteImport } from './routes/dashboard/settings/destinations'
@@ -289,6 +290,12 @@ const DashboardSettingsCertificatesRoute =
   DashboardSettingsCertificatesRouteImport.update({
     id: '/settings/certificates',
     path: '/settings/certificates',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
+const DashboardSettingsCiRunnersRoute =
+  DashboardSettingsCiRunnersRouteImport.update({
+    id: '/settings/ci-runners',
+    path: '/settings/ci-runners',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
 const DashboardSettingsDefaultsRoute =
@@ -571,6 +578,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/backups': typeof DashboardSettingsBackupsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
+  '/dashboard/settings/ci-runners': typeof DashboardSettingsCiRunnersRoute
   '/dashboard/settings/defaults': typeof DashboardSettingsDefaultsRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
@@ -650,6 +658,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/backups': typeof DashboardSettingsBackupsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
+  '/dashboard/settings/ci-runners': typeof DashboardSettingsCiRunnersRoute
   '/dashboard/settings/defaults': typeof DashboardSettingsDefaultsRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
@@ -730,6 +739,7 @@ export interface FileRoutesById {
   '/dashboard/settings/backups': typeof DashboardSettingsBackupsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
+  '/dashboard/settings/ci-runners': typeof DashboardSettingsCiRunnersRoute
   '/dashboard/settings/defaults': typeof DashboardSettingsDefaultsRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
@@ -811,6 +821,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/backups'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
+    | '/dashboard/settings/ci-runners'
     | '/dashboard/settings/defaults'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
@@ -890,6 +901,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/backups'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
+    | '/dashboard/settings/ci-runners'
     | '/dashboard/settings/defaults'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
@@ -969,6 +981,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/backups'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
+    | '/dashboard/settings/ci-runners'
     | '/dashboard/settings/defaults'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
@@ -1297,6 +1310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsCertificatesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/settings/ci-runners': {
+      id: '/dashboard/settings/ci-runners'
+      path: '/settings/ci-runners'
+      fullPath: '/dashboard/settings/ci-runners'
+      preLoaderRoute: typeof DashboardSettingsCiRunnersRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings/defaults': {
       id: '/dashboard/settings/defaults'
       path: '/settings/defaults'
@@ -1596,6 +1616,7 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsBackupsRoute: typeof DashboardSettingsBackupsRoute
   DashboardSettingsBillingRoute: typeof DashboardSettingsBillingRoute
   DashboardSettingsCertificatesRoute: typeof DashboardSettingsCertificatesRoute
+  DashboardSettingsCiRunnersRoute: typeof DashboardSettingsCiRunnersRoute
   DashboardSettingsDefaultsRoute: typeof DashboardSettingsDefaultsRoute
   DashboardSettingsDeploymentsRoute: typeof DashboardSettingsDeploymentsRoute
   DashboardSettingsDestinationsRoute: typeof DashboardSettingsDestinationsRoute
@@ -1667,6 +1688,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsBackupsRoute: DashboardSettingsBackupsRoute,
   DashboardSettingsBillingRoute: DashboardSettingsBillingRoute,
   DashboardSettingsCertificatesRoute: DashboardSettingsCertificatesRoute,
+  DashboardSettingsCiRunnersRoute: DashboardSettingsCiRunnersRoute,
   DashboardSettingsDefaultsRoute: DashboardSettingsDefaultsRoute,
   DashboardSettingsDeploymentsRoute: DashboardSettingsDeploymentsRoute,
   DashboardSettingsDestinationsRoute: DashboardSettingsDestinationsRoute,
