@@ -1,5 +1,10 @@
 import { CLEANUP_CRON_JOB, IS_CLOUD } from "@dokploy/server/constants";
 import { member } from "@dokploy/server/db/schema";
+import {
+	getJobRetention,
+	parseRcloneTimed,
+	selectGfsKeep,
+} from "@dokploy/server/services/abhash/backups/retention";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import { findDestinationById } from "@dokploy/server/services/destination";
 import { getAllServers } from "@dokploy/server/services/server";
@@ -117,7 +122,8 @@ export const keepLatestNBackups = async (
 ) => {
 	// 0 also immediately returns which is good as the empty "keep latest" field in the UI
 	// is saved as 0 in the database
-	if (!backup.keepLatestCount) return;
+	const tiers = await getJobRetention(backup.backupId).catch(() => null);
+	if (!backup.keepLatestCount && !tiers) return;
 	if (IS_CLOUD && !serverId) return;
 
 	try {
@@ -150,7 +156,14 @@ export const keepLatestNBackups = async (
 			.filter((file) => !file.name.endsWith(CHECKSUM))
 			.sort((a, b) => b.modTime.localeCompare(a.modTime))
 			.map((file) => file.name);
-		const kept = new Set(backups.slice(0, backup.keepLatestCount));
+		const kept = tiers
+			? selectGfsKeep(
+					parseRcloneTimed(stdout).filter(
+						(file) => !file.name.endsWith(CHECKSUM),
+					),
+					tiers,
+				)
+			: new Set(backups.slice(0, backup.keepLatestCount ?? 0));
 		// A checksum goes with its backup; ones whose backup is gone are cleared too.
 		const orphanChecksums = files
 			.map((file) => file.name)
@@ -159,7 +172,7 @@ export const keepLatestNBackups = async (
 					name.endsWith(CHECKSUM) && !kept.has(name.slice(0, -CHECKSUM.length)),
 			);
 		for (const name of [
-			...backups.slice(backup.keepLatestCount),
+			...backups.filter((name) => !kept.has(name)),
 			...orphanChecksums,
 		]) {
 			await run(

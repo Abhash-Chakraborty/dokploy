@@ -305,3 +305,95 @@ describe("registerConnectedServer", () => {
 		expect(mocks.serverSetup).toHaveBeenCalledWith("srv-1");
 	});
 });
+
+describe("join through a sudo user", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.isCloud = false;
+		mocks.sshKey = {
+			sshKeyId: "key-1",
+			organizationId: "org-1",
+			privateKey: PRIVATE_KEY,
+			name: "Web",
+			description: "",
+		};
+		mocks.claimed = true;
+		mocks.org = { ownerId: "owner-1" };
+		mocks.findMember.mockResolvedValue({
+			role: "admin",
+			user: { id: "user-1", email: "u@example.com" },
+		});
+		mocks.checkPermission.mockResolvedValue(undefined);
+		mocks.createServer.mockImplementation(async (input) => ({
+			...input,
+			serverId: "srv-1",
+		}));
+	});
+
+	it("registers the server with the user from the token", async () => {
+		const result = await registerConnectedServer({
+			token: makeToken({ sshUser: "deploy" }),
+			ipAddress: "203.0.113.5",
+		});
+		expect(result.status).toBe(200);
+		expect(mocks.createServer).toHaveBeenCalledWith(
+			expect.objectContaining({ username: "deploy", serverType: "build" }),
+			"org-1",
+		);
+	});
+
+	it("records why a join failed so the panel can show it", async () => {
+		const { getConnectFailure } = await import(
+			"@dokploy/server/services/server-connect"
+		);
+		mocks.checkPermission.mockRejectedValue(new Error("no"));
+		await registerConnectedServer({
+			token: makeToken(),
+			ipAddress: "203.0.113.5",
+		});
+		expect(getConnectFailure("key-1")?.message).toContain(
+			"can no longer add servers",
+		);
+
+		mocks.checkPermission.mockResolvedValue(undefined);
+		await registerConnectedServer({
+			token: makeToken(),
+			ipAddress: "203.0.113.5",
+		});
+		expect(getConnectFailure("key-1")).toBeNull();
+	});
+
+	it("works once: a second run is refused without marking the join failed", async () => {
+		const { getConnectFailure } = await import(
+			"@dokploy/server/services/server-connect"
+		);
+		const token = makeToken();
+		expect(
+			(await registerConnectedServer({ token, ipAddress: "1.1.1.1" })).status,
+		).toBe(200);
+		mocks.claimed = false;
+		const again = await registerConnectedServer({
+			token,
+			ipAddress: "1.1.1.1",
+		});
+		expect(again.status).toBe(409);
+		expect(mocks.createServer).toHaveBeenCalledTimes(1);
+		expect(getConnectFailure("key-1")).toBeNull();
+	});
+
+	it("accepts failure reports only from a correctly signed command", async () => {
+		const { reportConnectFailure } = await import(
+			"@/server/utils/connect-server"
+		);
+		const { getConnectFailure } = await import(
+			"@dokploy/server/services/server-connect"
+		);
+		expect(
+			await reportConnectFailure(`${makeToken()}x`, "spoofed message"),
+		).toBe(false);
+		expect(
+			await reportConnectFailure(makeToken(), "Docker did not install."),
+		).toBe(true);
+		expect(getConnectFailure("key-1")?.message).toBe("Docker did not install.");
+	});
+});

@@ -325,7 +325,7 @@ export const FirewallSettings = () => {
 					description="Add a server first, then choose how Dokploy manages its firewall."
 					action={
 						<Button size="sm" variant="outline" asChild>
-							<Link to="/dashboard/settings/servers">Go to servers</Link>
+							<Link to="/dashboard/servers">Go to servers</Link>
 						</Button>
 					}
 				/>

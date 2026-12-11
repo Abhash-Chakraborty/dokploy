@@ -16,6 +16,7 @@ import { abhashJobsRouter } from "./routers/abhash/jobs";
 import { abhashLicenseKeyRouter } from "./routers/abhash/license-key";
 import { abhashLiveRouter } from "./routers/abhash/live";
 import { abhashLocalTerminalRouter } from "./routers/abhash/local-terminal";
+import { abhashLogsRouter } from "./routers/abhash/logs";
 import { abhashMeshRouter } from "./routers/abhash/mesh";
 import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
@@ -137,6 +138,7 @@ export const appRouter = createTRPCRouter({
 	organization: organizationRouter,
 	licenseKey: abhashLicenseKeyRouter,
 	localTerminal: abhashLocalTerminalRouter,
+	abhashLogs: abhashLogsRouter,
 	githubHub: abhashGithubHubRouter,
 	cloudflareCache: abhashCloudflareCacheRouter,
 	platformDefaults: abhashPlatformDefaultsRouter,

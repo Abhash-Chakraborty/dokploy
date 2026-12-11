@@ -2,22 +2,43 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import copy from "copy-to-clipboard";
 import {
 	Activity,
+	ListChecks as BaselineIcon,
 	LockKeyhole,
 	Pencil,
 	RotateCcw,
+	Search,
 	ServerIcon,
 	Settings2,
 	ShieldCheck,
 	Terminal,
 	Trash2,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	AcceptHostKey,
+	FleetBulkActions,
+	useApplyBaseline,
+} from "~/components/abhash/fleet/fleet-actions";
 import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import {
+	headerCheckState,
+	SelectionBar,
+	useSelection,
+} from "~/components/shared/selection-bar";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Input } from "~/components/ui/input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
@@ -38,7 +59,7 @@ import { api, type RouterOutputs } from "~/utils/api";
 import { TerminalModal } from "../web-server/terminal-modal";
 import { ShowServerActions } from "./actions/show-server-actions";
 import { DeleteServerModal } from "./delete-server-modal";
-import { DriftWarning, formatMb, Usage } from "./fleet-cells";
+import { DriftWarning, formatMb, LoadCell, Usage } from "./fleet-cells";
 import { HandleServers } from "./handle-servers";
 import { ShowServerSecurity } from "./security/show-server-security";
 import { SetupServer } from "./setup-server";
@@ -53,6 +74,22 @@ const ServerAccess = lazy(() =>
 
 type FleetRow = RouterOutputs["server"]["fleetOverview"]["servers"][number];
 type ServerRecord = RouterOutputs["server"]["all"][number];
+
+// Not a value a user can give a tag.
+const ALL_TAGS = "\u0000all";
+
+const ROLE_LABEL: Record<string, string> = {
+	deploy: "deploy",
+	build: "build",
+	both: "build + deploy",
+};
+
+const HEALTH_VARIANT = {
+	online: "green",
+	degraded: "yellow",
+	offline: "red",
+	unknown: "outline",
+} as const;
 
 const RowAction = ({
 	label,
@@ -74,6 +111,51 @@ const iconButton = "size-8 text-muted-foreground hover:text-foreground";
 const Slot = ({ children }: { children?: ReactNode }) =>
 	children ? <>{children}</> : <span aria-hidden className="size-8" />;
 
+const ServerMetaLine = ({
+	health,
+	healthMessage,
+	maintenance,
+	hostKeyMismatch,
+	tags,
+	serverId,
+}: {
+	health?: keyof typeof HEALTH_VARIANT;
+	healthMessage?: string | null;
+	maintenance?: boolean;
+	hostKeyMismatch?: boolean;
+	tags: string[];
+	serverId: string;
+}) => {
+	const showHealth = health && health !== "online" && health !== "unknown";
+	if (!showHealth && !maintenance && !hostKeyMismatch && tags.length === 0) {
+		return null;
+	}
+	return (
+		<span className="mt-1 flex flex-wrap items-center gap-1">
+			{showHealth && (
+				<Badge
+					variant={HEALTH_VARIANT[health]}
+					className="text-[10px]"
+					title={healthMessage ?? undefined}
+				>
+					{health}
+				</Badge>
+			)}
+			{maintenance && (
+				<Badge variant="orange" className="text-[10px]">
+					maintenance
+				</Badge>
+			)}
+			{hostKeyMismatch && <AcceptHostKey serverId={serverId} />}
+			{tags.map((entry) => (
+				<Badge key={entry} variant="outline" className="text-[10px]">
+					{entry}
+				</Badge>
+			))}
+		</span>
+	);
+};
+
 export const ShowServers = () => {
 	const navigate = useNavigate();
 	const { success, terminal } = useSearch({ strict: false });
@@ -93,7 +175,24 @@ export const ShowServers = () => {
 	});
 	// Stored facts, refreshed on a schedule, so this costs no SSH round trip.
 	// Members cannot read them, hence retry: false and the optional handling.
-	const { data: fleet } = api.fleet.list.useQuery(undefined, { retry: false });
+	const { data: fleet } = api.fleet.list.useQuery(undefined, {
+		retry: false,
+		refetchInterval: 30_000,
+	});
+	const meta = new Map(
+		(fleet?.servers ?? []).map((row) => [row.serverId, row.meta]),
+	);
+	const isAdmin = !!fleet;
+	const applyBaseline = useApplyBaseline();
+	const [filter, setFilter] = useState("");
+	const [tag, setTag] = useState(ALL_TAGS);
+	const tags = useMemo(
+		() =>
+			[
+				...new Set((fleet?.servers ?? []).flatMap((s) => s.meta?.tags ?? [])),
+			].sort((a, b) => a.localeCompare(b)),
+		[fleet],
+	);
 	const provisioned = new Map<string, boolean>(
 		(fleet?.servers ?? []).map((row) => [
 			row.serverId,
@@ -105,7 +204,28 @@ export const ShowServers = () => {
 		(probe?.servers ?? []).map((row) => [row.serverId, row]),
 	);
 	const hostRow = live.get(null);
-	const servers = data ?? [];
+	const allServers = data ?? [];
+	const needle = filter.trim().toLowerCase();
+	const activeTag = tags.includes(tag) ? tag : ALL_TAGS;
+	const servers = allServers.filter((server) => {
+		const tagsOf = meta.get(server.serverId)?.tags ?? [];
+		if (activeTag !== ALL_TAGS && !tagsOf.includes(activeTag)) return false;
+		if (!needle) return true;
+		return [
+			server.name,
+			server.ipAddress,
+			server.username,
+			server.serverType,
+			...tagsOf,
+		]
+			.join(" ")
+			.toLowerCase()
+			.includes(needle);
+	});
+	const filtering = needle !== "" || activeTag !== ALL_TAGS;
+	const selection = useSelection(
+		useMemo(() => servers.map((server) => server.serverId), [servers]),
+	);
 	const dockerDrift = (probe?.drift.dockerVersions.length ?? 0) > 1;
 	const traefikDrift = (probe?.drift.traefikVersions.length ?? 0) > 1;
 	const unreachable = (probe?.servers ?? []).filter((row) => !row.reachable);
@@ -126,12 +246,12 @@ export const ShowServers = () => {
 				: `${versions.length} versions`;
 	const probed = (value: ReactNode) =>
 		isProbing ? <Skeleton className="my-1.5 h-5 w-14" /> : value;
-	const buildServers = servers.filter(
+	const buildServers = allServers.filter(
 		(server) => server.serverType !== "deploy",
 	).length;
 
 	const summary = [
-		`${servers.length + (isCloud ? 0 : 1)} server${servers.length + (isCloud ? 0 : 1) === 1 ? "" : "s"}`,
+		`${allServers.length + (isCloud ? 0 : 1)} server${allServers.length + (isCloud ? 0 : 1) === 1 ? "" : "s"}`,
 		unreachable.length > 0 ? `${unreachable.length} unreachable` : null,
 		dockerDrift ? "Docker versions differ" : null,
 		traefikDrift ? "Traefik versions differ" : null,
@@ -141,8 +261,14 @@ export const ShowServers = () => {
 
 	const liveCells = (row: FleetRow | undefined) => {
 		if (!row) {
-			return Array.from({ length: 6 }, (_, index) => (
-				<TableCell key={index} className={index >= 3 ? "text-right" : ""}>
+			return Array.from({ length: 7 }, (_, index) => (
+				<TableCell
+					key={index}
+					className={cn(
+						index >= 3 && "text-right",
+						index < 4 && "hidden lg:table-cell",
+					)}
+				>
 					{isProbing ? (
 						<span className="inline-block h-3 w-10 animate-pulse rounded bg-muted" />
 					) : (
@@ -152,7 +278,7 @@ export const ShowServers = () => {
 			));
 		}
 		return [
-			<TableCell key="docker">
+			<TableCell key="docker" className="hidden lg:table-cell">
 				<span className="flex items-center gap-1.5 font-mono text-xs">
 					{row.dockerVersion ?? "—"}
 					{dockerDrift && row.dockerVersion && (
@@ -163,24 +289,23 @@ export const ShowServers = () => {
 					)}
 				</span>
 			</TableCell>,
-			<TableCell key="swarm" className="text-xs">
+			<TableCell key="swarm" className="hidden text-xs lg:table-cell">
 				{row.swarmState === "active" ? (
 					<span className="text-muted-foreground">
 						{row.swarmRole ?? "active"}
 					</span>
 				) : row.reachable ? (
-					<Link
-						to="/dashboard/command-center"
-						className="text-amber-500 underline underline-offset-2"
-						title="Apply the baseline from Command centre"
+					<span
+						className="text-amber-500"
+						title="Apply the baseline to join it to the swarm"
 					>
 						{row.swarmState || "not in swarm"}
-					</Link>
+					</span>
 				) : (
 					<span className="text-muted-foreground">—</span>
 				)}
 			</TableCell>,
-			<TableCell key="traefik">
+			<TableCell key="traefik" className="hidden lg:table-cell">
 				<span className="flex items-center gap-1.5 font-mono text-xs">
 					{row.traefikVersion ?? "—"}
 					{traefikDrift && row.traefikVersion && (
@@ -191,7 +316,10 @@ export const ShowServers = () => {
 					)}
 				</span>
 			</TableCell>,
-			<TableCell key="containers" className="text-right tabular-nums">
+			<TableCell
+				key="containers"
+				className="hidden text-right tabular-nums lg:table-cell"
+			>
 				{row.containersRunning === undefined ? (
 					<span className="text-muted-foreground">—</span>
 				) : (
@@ -210,6 +338,9 @@ export const ShowServers = () => {
 			<TableCell key="memory" className="text-right">
 				<Usage percent={row.memUsedPercent} />
 			</TableCell>,
+			<TableCell key="load" className="text-right">
+				<LoadCell perCore={row.loadPerCore} cores={row.cpuCores} />
+			</TableCell>,
 		];
 	};
 
@@ -218,6 +349,7 @@ export const ShowServers = () => {
 		row: FleetRow | undefined,
 		detail: ReactNode,
 		badge?: ReactNode,
+		extra?: ReactNode,
 	) => (
 		// max-w-0 with a width makes an auto-layout table truncate this cell
 		// instead of letting a long probe error push the other columns away.
@@ -250,6 +382,7 @@ export const ShowServers = () => {
 					>
 						{row && !row.reachable ? row.error : detail}
 					</span>
+					{extra}
 				</div>
 			</div>
 		</TableCell>
@@ -344,6 +477,18 @@ export const ShowServers = () => {
 						</RowAction>
 					)}
 				</Slot>
+				{isAdmin && !isCloud && (
+					<RowAction label="Apply baseline: swarm, firewall, SSH hardening">
+						<Button
+							variant="ghost"
+							size="icon"
+							className={iconButton}
+							onClick={() => applyBaseline(server.serverId)}
+						>
+							<BaselineIcon className="size-4" />
+						</Button>
+					</RowAction>
+				)}
 				<Slot>
 					<RowAction label="Edit">
 						<span>
@@ -431,7 +576,7 @@ export const ShowServers = () => {
 					className="w-fit text-left text-sm text-muted-foreground underline underline-offset-2"
 					onClick={() => {
 						navigate({
-							to: "/dashboard/settings/servers",
+							to: "/dashboard/servers",
 							search: { success: true },
 						});
 					}}
@@ -446,7 +591,7 @@ export const ShowServers = () => {
 						isPending ? (
 							<Skeleton className="my-1.5 h-5 w-10" />
 						) : (
-							servers.length + (isCloud ? 0 : 1)
+							allServers.length + (isCloud ? 0 : 1)
 						)
 					}
 					hint={
@@ -497,6 +642,43 @@ export const ShowServers = () => {
 					}
 				/>
 			</Bento>
+			{allServers.length > 0 && (
+				<div className="flex flex-wrap items-center gap-2">
+					<div className="relative w-full sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1">
+						<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+						<Input
+							value={filter}
+							placeholder="Filter by name, address, user or tag"
+							aria-label="Filter servers"
+							className="pl-8"
+							onChange={(event) => setFilter(event.target.value)}
+						/>
+					</div>
+					{tags.length > 0 && (
+						<Select value={activeTag} onValueChange={setTag}>
+							<SelectTrigger
+								className="w-auto min-w-32"
+								aria-label="Filter by tag"
+							>
+								<SelectValue placeholder="All tags" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value={ALL_TAGS}>All tags</SelectItem>
+								{tags.map((entry) => (
+									<SelectItem key={entry} value={entry}>
+										{entry}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					)}
+				</div>
+			)}
+			{isAdmin && (
+				<SelectionBar selection={selection} noun="server">
+					<FleetBulkActions servers={servers} selected={selection.selected} />
+				</SelectionBar>
+			)}
 			<TooltipProvider delayDuration={200}>
 				{isPending ? (
 					<ListSkeleton rowHeight={57} columns={7} />
@@ -505,19 +687,36 @@ export const ShowServers = () => {
 						<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">
 							<TableHeader>
 								<TableRow>
+									{isAdmin && (
+										<TableHead className="w-8">
+											<Checkbox
+												checked={headerCheckState(selection)}
+												onCheckedChange={(checked) =>
+													checked ? selection.selectAll() : selection.clear()
+												}
+												aria-label="Select all servers"
+											/>
+										</TableHead>
+									)}
 									<TableHead>Server</TableHead>
-									<TableHead>Docker</TableHead>
-									<TableHead>Swarm</TableHead>
-									<TableHead>Traefik</TableHead>
-									<TableHead className="text-right">Containers</TableHead>
+									<TableHead className="hidden lg:table-cell">Docker</TableHead>
+									<TableHead className="hidden lg:table-cell">Swarm</TableHead>
+									<TableHead className="hidden lg:table-cell">
+										Traefik
+									</TableHead>
+									<TableHead className="hidden text-right lg:table-cell">
+										Containers
+									</TableHead>
 									<TableHead className="text-right">Disk</TableHead>
 									<TableHead className="text-right">Memory</TableHead>
+									<TableHead className="text-right">Load</TableHead>
 									<TableHead className="w-0" />
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{!isCloud && (
+								{!isCloud && !filtering && (
 									<TableRow>
+										{isAdmin && <TableCell />}
 										{nameCell(
 											"Dokploy host",
 											hostRow,
@@ -528,6 +727,9 @@ export const ShowServers = () => {
 											]
 												.filter(Boolean)
 												.join(" · "),
+											<Badge variant="secondary" className="text-[10px]">
+												dokploy
+											</Badge>,
 										)}
 										{liveCells(hostRow)}
 										<TableCell>
@@ -560,8 +762,30 @@ export const ShowServers = () => {
 								)}
 								{servers.map((server) => {
 									const row = live.get(server.serverId);
+									const info = meta.get(server.serverId);
 									return (
-										<TableRow key={server.serverId}>
+										<TableRow
+											key={server.serverId}
+											data-state={
+												selection.isSelected(server.serverId)
+													? "selected"
+													: undefined
+											}
+										>
+											{isAdmin && (
+												<TableCell className="w-8">
+													<Checkbox
+														checked={selection.isSelected(server.serverId)}
+														onCheckedChange={(checked) =>
+															selection.toggle(
+																server.serverId,
+																checked === true,
+															)
+														}
+														aria-label={`Select ${server.name}`}
+													/>
+												</TableCell>
+											)}
 											{nameCell(
 												server.name,
 												row,
@@ -581,13 +805,22 @@ export const ShowServers = () => {
 													{!server.sshKeyId ? " · no SSH key" : ""}
 												</>,
 												<>
-													{server.serverType !== "deploy" && (
-														<Badge variant="secondary" className="text-[10px]">
-															{server.serverType === "both"
-																? "build + deploy"
-																: "build"}
-														</Badge>
-													)}
+													<Badge variant="secondary" className="text-[10px]">
+														{ROLE_LABEL[server.serverType] ?? server.serverType}
+													</Badge>
+													<Badge
+														variant="outline"
+														className="text-[10px]"
+														title={
+															server.username === "root"
+																? "Dokploy logs in as root"
+																: `Dokploy logs in as ${server.username} and runs commands with sudo`
+														}
+													>
+														{server.username === "root"
+															? "root"
+															: `${server.username} · sudo`}
+													</Badge>
 													{isCloud && server.serverStatus !== "active" && (
 														<Badge
 															variant="destructive"
@@ -598,6 +831,14 @@ export const ShowServers = () => {
 														</Badge>
 													)}
 												</>,
+												<ServerMetaLine
+													health={info?.health}
+													healthMessage={info?.healthMessage}
+													maintenance={info?.maintenance}
+													hostKeyMismatch={info?.hostKeyMismatch}
+													tags={info?.tags ?? []}
+													serverId={server.serverId}
+												/>,
 											)}
 											{liveCells(row)}
 											<TableCell>
@@ -613,7 +854,14 @@ export const ShowServers = () => {
 					</div>
 				)}
 			</TooltipProvider>
-			{!isPending && servers.length === 0 && (
+			{!isPending && filtering && servers.length === 0 && (
+				<EmptyState
+					icon={Search}
+					title="No servers match"
+					description="Try another name, address, user or tag."
+				/>
+			)}
+			{!isPending && allServers.length === 0 && (
 				<EmptyState
 					icon={ServerIcon}
 					title="No remote servers yet"

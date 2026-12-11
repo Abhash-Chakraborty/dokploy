@@ -74,7 +74,7 @@ function Page() {
 							here.
 						</p>
 						<Button asChild variant="outline" size="sm">
-							<Link to="/dashboard/settings/servers">Add a server</Link>
+							<Link to="/dashboard/servers">Add a server</Link>
 						</Button>
 					</div>
 				)}

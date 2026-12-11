@@ -35,7 +35,14 @@ const Schema = z.object({
 	description: z.string().max(200).optional(),
 	serverType: z.enum(["deploy", "build", "both"]).default("deploy"),
 	enableDockerCleanup: z.boolean().default(true),
-	runSetup: z.boolean().default(false),
+	runSetup: z.boolean().default(true),
+	sshUser: z
+		.string()
+		.trim()
+		.regex(/^[a-z_][a-z0-9_-]{0,31}$/, {
+			message: "Use lowercase letters, digits, - or _",
+		})
+		.default("root"),
 });
 
 type Schema = z.infer<typeof Schema>;
@@ -45,6 +52,7 @@ type PendingCommand = {
 	command: string;
 	expiresAt: number;
 	runSetup: boolean;
+	sshUser: string;
 };
 
 const isExpired = (pending: PendingCommand | null) =>
@@ -55,14 +63,16 @@ const isExpired = (pending: PendingCommand | null) =>
 export const useConnectServer = () => {
 	const utils = api.useUtils();
 	const [pending, setPending] = useState<PendingCommand | null>(null);
-	const { data: connected } = api.server.connectStatus.useQuery(
+	const { data: status } = api.server.connectStatus.useQuery(
 		{ sshKeyId: pending?.sshKeyId ?? "" },
 		{
 			enabled: !!pending,
 			refetchInterval: (query) =>
-				query.state.data || isExpired(pending) ? false : 3000,
+				query.state.data?.server || isExpired(pending) ? false : 3000,
 		},
 	);
+	const connected = status?.server ?? null;
+	const failure = status?.failure ?? null;
 
 	useEffect(() => {
 		if (connected) {
@@ -73,7 +83,48 @@ export const useConnectServer = () => {
 		}
 	}, [connected, utils]);
 
-	return { pending, setPending, connected };
+	return { pending, setPending, connected, failure };
+};
+
+const SetupProgress = ({ serverId }: { serverId: string }) => {
+	const { data } = api.server.setupLog.useQuery(
+		{ serverId },
+		{
+			refetchInterval: (query) =>
+				query.state.data?.status === "done" ||
+				query.state.data?.status === "error"
+					? false
+					: 3000,
+		},
+	);
+	if (data?.status === "done") {
+		return (
+			<AlertBlock type="success">
+				The setup finished. The server is ready for deployments.
+			</AlertBlock>
+		);
+	}
+	if (data?.status === "error") {
+		const tail = data.log.trim().split("\n").slice(-6).join("\n");
+		return (
+			<AlertBlock type="error">
+				<span className="flex flex-col gap-2">
+					<span>The setup failed. Re-run it from the server list.</span>
+					{tail && (
+						<pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs">
+							{tail}
+						</pre>
+					)}
+				</span>
+			</AlertBlock>
+		);
+	}
+	return (
+		<div className="flex items-center gap-3 rounded-lg border p-4 text-sm">
+			<Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+			<span>Setting up the server. This takes a few minutes.</span>
+		</div>
+	);
 };
 
 interface Props {
@@ -83,7 +134,7 @@ interface Props {
 }
 
 export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
-	const { pending, setPending, connected } = session;
+	const { pending, setPending, connected, failure } = session;
 	const { data: canCreateMoreServers } =
 		api.stripe.canCreateMoreServers.useQuery();
 	const { mutateAsync, isPending, error, isError } =
@@ -95,7 +146,8 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 			description: "",
 			serverType: "deploy",
 			enableDockerCleanup: true,
-			runSetup: false,
+			runSetup: true,
+			sshUser: "root",
 		},
 		resolver: zodResolver(Schema),
 	});
@@ -106,12 +158,14 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 			description: data.description || undefined,
 			serverType: data.serverType,
 			enableDockerCleanup: data.enableDockerCleanup,
+			sshUser: data.sshUser,
 		}).catch(() => null);
 		if (!result) return;
 		setPending({
 			sshKeyId: result.sshKeyId,
 			expiresAt: result.expiresAt,
 			runSetup: data.runSetup,
+			sshUser: data.sshUser,
 			command: data.runSetup
 				? `curl -fsSL "${window.location.origin}/api/connect/${result.token}?setup=true" | sudo bash`
 				: `curl -fsSL ${window.location.origin}/api/connect/${result.token} | sudo bash`,
@@ -125,15 +179,17 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 					<CheckCircle2 className="mt-0.5 h-5 w-5 text-green-500" />
 					<div className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">
-							{connected.name} is connected ({connected.ipAddress})
+							{connected.name} is connected as {connected.username} (
+							{connected.ipAddress})
 						</span>
 						<span className="text-muted-foreground">
 							{pending.runSetup
-								? "Dokploy is installing Docker, Traefik and the rest of the server requirements. This takes a few minutes."
+								? "Dokploy is setting up Traefik and the rest of the server requirements."
 								: "Complete the setup to install Docker, Traefik and the rest of the server requirements. If the IP address is not right, fix it with Edit Server first."}
 						</span>
 					</div>
 				</div>
+				{pending.runSetup && <SetupProgress serverId={connected.serverId} />}
 				<div className="flex justify-end gap-2">
 					<Button
 						type="button"
@@ -166,10 +222,12 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-col gap-2 text-sm">
 					<span>
-						Run this command on your server as root. It adds Dokploy&apos;s SSH
-						key and registers the server
-						{pending.runSetup ? ", then Dokploy installs its requirements" : ""}
-						. It works once and expires in 1 hour.
+						Run this on the new server as root or with sudo.{" "}
+						{pending.runSetup ? "It installs Docker if it is missing, " : "It "}
+						{pending.sshUser === "root"
+							? "adds Dokploy's SSH key for root"
+							: `creates ${pending.sshUser} with passwordless sudo if needed, adds Dokploy's SSH key for it`}{" "}
+						and registers the server. It works once and expires in 30 minutes.
 					</span>
 					<div className="flex items-start justify-between gap-2 rounded-lg bg-muted p-3 font-mono text-xs break-all">
 						<span>{pending.command}</span>
@@ -185,6 +243,11 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 						</button>
 					</div>
 				</div>
+				{failure && (
+					<AlertBlock type="error">
+						<span className="whitespace-pre-line">{failure.message}</span>
+					</AlertBlock>
+				)}
 				{isExpired(pending) ? (
 					<AlertBlock type="warning">
 						This command expired. Start over to generate a new one.
@@ -193,9 +256,11 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 					<div className="flex items-center gap-3 rounded-lg border p-4 text-sm">
 						<Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
 						<div className="flex flex-col">
-							<span className="font-medium">Waiting for your server…</span>
+							<span className="font-medium">Waiting for your server</span>
 							<span className="text-muted-foreground">
-								This updates by itself when the command runs.
+								{failure
+									? "Fix the problem above and run the same command again."
+									: "This updates by itself when the command runs."}
 							</span>
 						</div>
 					</div>
@@ -301,6 +366,23 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 				/>
 				<FormField
 					control={form.control}
+					name="sshUser"
+					render={({ field }) => (
+						<FormItem>
+							<FormLabel>Login user</FormLabel>
+							<FormControl>
+								<Input placeholder="root" {...field} />
+							</FormControl>
+							<FormDescription>
+								Dokploy connects as this user. Any name other than root is
+								created if missing and given passwordless sudo.
+							</FormDescription>
+							<FormMessage />
+						</FormItem>
+					)}
+				/>
+				<FormField
+					control={form.control}
 					name="enableDockerCleanup"
 					render={({ field }) => (
 						<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
@@ -328,8 +410,8 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 							<div className="space-y-0.5">
 								<FormLabel>Run the server setup</FormLabel>
 								<FormDescription>
-									Dokploy installs Docker, Traefik and the rest of the server
-									requirements as soon as the server connects.
+									The command installs Docker if it is missing, then Dokploy
+									sets up Traefik and the rest as soon as the server connects.
 								</FormDescription>
 							</div>
 							<FormControl>

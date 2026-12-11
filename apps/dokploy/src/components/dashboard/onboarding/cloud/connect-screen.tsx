@@ -125,10 +125,11 @@ export const ConnectScreen = ({ onBack, onConnected }: Props) => {
 		: "";
 
 	const isWaiting = phase === "waiting" && !!pending && !serverId;
-	const { data: connected } = api.server.connectStatus.useQuery(
+	const { data: status } = api.server.connectStatus.useQuery(
 		{ sshKeyId: pending?.sshKeyId ?? "" },
 		{ enabled: isWaiting, refetchInterval: 3000 },
 	);
+	const connected = status?.server;
 	const { data: connectFailure } = api.server.connectFailure.useQuery(
 		undefined,
 		{ enabled: isWaiting, refetchInterval: 3000 },

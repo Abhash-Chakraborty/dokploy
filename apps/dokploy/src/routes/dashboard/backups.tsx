@@ -1,5 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { BackupHealth } from "~/components/abhash/backups/backup-health";
+import { BackupStorage } from "~/components/abhash/backups/backup-storage";
 import { BackupJobs } from "~/components/dashboard/backups/backup-jobs";
 import { NewBackupMenu } from "~/components/dashboard/backups/new-backup-menu";
 import { ShowBackups } from "~/components/dashboard/database/backups/show-backups";
@@ -121,7 +122,8 @@ function Page() {
 						)}
 					</Section>
 				</TabsContent>
-				<TabsContent value="storage">
+				<TabsContent value="storage" className="flex flex-col gap-8">
+					<BackupStorage />
 					<ShowDestinations embedded />
 				</TabsContent>
 				<TabsContent value="snapshots">

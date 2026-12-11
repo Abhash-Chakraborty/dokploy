@@ -11,6 +11,7 @@ import {
 	findUserById,
 	generateSSHKey,
 	getAccessibleServerIds,
+	getConnectFailure,
 	getFleetOverview,
 	getMetricsOrigin,
 	getPostHogSessionId,
@@ -185,6 +186,7 @@ export const serverRouter = createTRPCRouter({
 					serverType: input.serverType,
 					enableDockerCleanup: input.enableDockerCleanup,
 					onboarding,
+					sshUser: input.sshUser,
 				},
 				keys.privateKey,
 			);
@@ -199,9 +201,17 @@ export const serverRouter = createTRPCRouter({
 			);
 			const connected = await db.query.server.findFirst({
 				where: eq(server.sshKeyId, input.sshKeyId),
-				columns: { serverId: true, name: true, ipAddress: true },
+				columns: {
+					serverId: true,
+					name: true,
+					ipAddress: true,
+					username: true,
+				},
 			});
-			return connected ?? null;
+			return {
+				server: connected ?? null,
+				failure: connected ? null : getConnectFailure(input.sshKeyId),
+			};
 		}),
 
 	connectFailure: withPermission("server", "create").query(async ({ ctx }) => {
