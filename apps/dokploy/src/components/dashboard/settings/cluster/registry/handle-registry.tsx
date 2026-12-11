@@ -1,5 +1,10 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { AlertTriangle, PenBoxIcon, PlusIcon } from "lucide-react";
+import {
+	AlertTriangle,
+	ExternalLink,
+	PenBoxIcon,
+	PlusIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -24,6 +29,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import {
 	Select,
 	SelectContent,
@@ -33,7 +39,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
+
+type Preset = "custom" | "ghcr";
+
+const GHCR_TOKEN_URL =
+	"https://github.com/settings/tokens/new?scopes=write:packages,read:packages&description=Dokploy";
 
 const AddRegistrySchema = z.object({
 	registryName: z.string().min(1, {
@@ -85,6 +97,8 @@ interface Props {
 export const HandleRegistry = ({ registryId }: Props) => {
 	const utils = api.useUtils();
 	const [isOpen, setIsOpen] = useState(false);
+	const [preset, setPreset] = useState<Preset>("custom");
+	const [useAsDefault, setUseAsDefault] = useState<boolean | null>(null);
 
 	const { data: registry } = api.registry.one.useQuery(
 		{
@@ -96,6 +110,21 @@ export const HandleRegistry = ({ registryId }: Props) => {
 	);
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const { data: me } = api.user.get.useQuery();
+	const isAdmin = me?.role === "owner" || me?.role === "admin";
+	const { data: defaults } = api.platformDefaults.get.useQuery(undefined, {
+		enabled: isAdmin && !registryId,
+	});
+	const { data: registries } = api.registry.all.useQuery(undefined, {
+		enabled: isAdmin && !registryId,
+	});
+	const setDefaultRegistry =
+		api.platformDefaults.setDefaultRegistry.useMutation();
+	const hasDefault = !!registries?.some(
+		(r) => r.registryId === defaults?.defaultRegistryId,
+	);
+	const offerDefault = isAdmin && !registryId && !!defaults && !!registries;
+	const makeDefault = useAsDefault ?? !hasDefault;
 
 	const { mutateAsync, error, isError } = registryId
 		? api.registry.update.useMutation()
@@ -155,6 +184,17 @@ export const HandleRegistry = ({ registryId }: Props) => {
 		(server) => server.serverId === serverId,
 	);
 
+	const choosePreset = (next: Preset) => {
+		setPreset(next);
+		if (next === "ghcr") {
+			form.setValue("registryUrl", "ghcr.io");
+			if (!form.getValues("registryName"))
+				form.setValue("registryName", "GitHub Container Registry");
+			if (!form.getValues("imagePrefix"))
+				form.setValue("imagePrefix", form.getValues("username").toLowerCase());
+		}
+	};
+
 	useEffect(() => {
 		if (registry) {
 			form.reset({
@@ -174,6 +214,8 @@ export const HandleRegistry = ({ registryId }: Props) => {
 				serverId: "",
 				isEditing: false,
 			});
+			setPreset("custom");
+			setUseAsDefault(null);
 		}
 	}, [form, form.reset, form.formState.isSubmitSuccessful, registry]);
 
@@ -195,7 +237,19 @@ export const HandleRegistry = ({ registryId }: Props) => {
 		}
 
 		await mutateAsync(payload)
-			.then(async (_data) => {
+			.then(async (saved) => {
+				const createdId =
+					!registryId && typeof saved === "object" ? saved.registryId : null;
+				if (offerDefault && makeDefault && createdId) {
+					await setDefaultRegistry
+						.mutateAsync({ registryId: createdId })
+						.then(() => utils.platformDefaults.get.invalidate())
+						.catch(() =>
+							toast.error(
+								"Registry added, but it couldn't be made the default",
+							),
+						);
+				}
 				await utils.registry.all.invalidate();
 				toast.success(registryId ? "Registry updated" : "Registry added");
 				setIsOpen(false);
@@ -249,6 +303,40 @@ export const HandleRegistry = ({ registryId }: Props) => {
 						onSubmit={form.handleSubmit(onSubmit)}
 						className="grid grid-cols-1 sm:grid-cols-2 w-full gap-4"
 					>
+						{!registryId && (
+							<div className="flex flex-col gap-2 sm:col-span-2">
+								<Label htmlFor="registry-preset">Registry</Label>
+								<Select
+									value={preset}
+									onValueChange={(value) => choosePreset(value as Preset)}
+								>
+									<SelectTrigger id="registry-preset" className="w-full">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="custom">Any registry</SelectItem>
+										<SelectItem value="ghcr">
+											GitHub Container Registry
+										</SelectItem>
+									</SelectContent>
+								</Select>
+								{preset === "ghcr" && (
+									<p className="text-muted-foreground text-sm">
+										Use a classic personal access token with write:packages;
+										GHCR doesn't accept GitHub App tokens.{" "}
+										<a
+											href={GHCR_TOKEN_URL}
+											target="_blank"
+											rel="noreferrer"
+											className="inline-flex items-center gap-1 text-foreground underline-offset-4 hover:underline"
+										>
+											Create a token
+											<ExternalLink className="size-3" />
+										</a>
+									</p>
+								)}
+							</div>
+						)}
 						<div className="flex flex-col gap-4">
 							<FormField
 								control={form.control}
@@ -271,12 +359,27 @@ export const HandleRegistry = ({ registryId }: Props) => {
 								name="username"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Username</FormLabel>
+										<FormLabel>
+											{preset === "ghcr" ? "GitHub username" : "Username"}
+										</FormLabel>
 										<FormControl>
 											<Input
 												placeholder="Username"
 												autoComplete="username"
 												{...field}
+												onChange={(event) => {
+													const previous = field.value.toLowerCase();
+													const prefix = form.getValues("imagePrefix");
+													field.onChange(event);
+													if (
+														preset === "ghcr" &&
+														(!prefix || prefix === previous)
+													)
+														form.setValue(
+															"imagePrefix",
+															event.target.value.trim().toLowerCase(),
+														);
+												}}
 											/>
 										</FormControl>
 
@@ -291,7 +394,10 @@ export const HandleRegistry = ({ registryId }: Props) => {
 								name="password"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Password{registryId && " (Optional)"}</FormLabel>
+										<FormLabel>
+											{preset === "ghcr" ? "Token" : "Password"}
+											{registryId && " (Optional)"}
+										</FormLabel>
 										{registryId && (
 											<FormDescription>
 												Leave blank to keep existing password. Enter new
@@ -324,8 +430,20 @@ export const HandleRegistry = ({ registryId }: Props) => {
 									<FormItem>
 										<FormLabel>Image prefix</FormLabel>
 										<FormControl>
-											<Input {...field} placeholder="Image prefix" />
+											<Input
+												{...field}
+												placeholder={
+													preset === "ghcr"
+														? "GitHub user or organization"
+														: "Image prefix"
+												}
+											/>
 										</FormControl>
+										{preset === "ghcr" && (
+											<FormDescription>
+												{`Images go to ghcr.io/${field.value || "<owner>"}/<app>.`}
+											</FormDescription>
+										)}
 
 										<FormMessage />
 									</FormItem>
@@ -446,6 +564,25 @@ export const HandleRegistry = ({ registryId }: Props) => {
 								)}
 							/>
 						</div>
+
+						{offerDefault && (
+							<div className="flex items-start justify-between gap-4 rounded-xl border p-3 sm:col-span-2">
+								<div className="flex flex-col gap-1">
+									<Label htmlFor="registry-default">
+										Use as default for all apps
+									</Label>
+									<span className="text-muted-foreground text-xs">
+										Apps that build on another server push here unless they pick
+										their own registry.
+									</span>
+								</div>
+								<Switch
+									id="registry-default"
+									checked={makeDefault}
+									onCheckedChange={setUseAsDefault}
+								/>
+							</div>
+						)}
 
 						<DialogFooter className="flex flex-col w-full sm:justify-between gap-4 flex-wrap sm:flex-col col-span-2">
 							<div className="flex flex-row gap-2 justify-between">

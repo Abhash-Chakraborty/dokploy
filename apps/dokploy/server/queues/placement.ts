@@ -1,4 +1,5 @@
 import { findApplicationById } from "@dokploy/server";
+import { defaultRegistryFor } from "@dokploy/server/services/abhash/builds/default-registry";
 import { chooseBuildTarget } from "@dokploy/server/services/abhash/builds/placement";
 import type { DeploymentJob } from "./queue-types";
 
@@ -9,6 +10,7 @@ export const placeDeploymentJob = async (
 ): Promise<DeploymentJob> => {
 	if (data.applicationType === "compose") return data;
 	const application = await findApplicationById(data.applicationId);
+	const organizationId = application.environment.project.organizationId;
 	const choice = await chooseBuildTarget(
 		{
 			serverId: application.serverId,
@@ -17,7 +19,8 @@ export const placeDeploymentJob = async (
 			sourceType: application.sourceType,
 			registryId: application.registryId,
 			buildRegistryId: application.buildRegistryId,
-			organizationId: application.environment.project.organizationId,
+			defaultRegistryId: await defaultRegistryFor(organizationId),
+			organizationId,
 		},
 		activeCount,
 	);

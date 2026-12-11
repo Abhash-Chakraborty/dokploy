@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 	findPreviewDeploymentByApplicationId: vi.fn(),
 	findPreviewDeploymentsByPullRequestIdForGithub: vi.fn(),
 	removePreviewDeployment: vi.fn(),
+	forgetHubCache: vi.fn(),
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -29,6 +30,10 @@ vi.mock("drizzle-orm", () => ({
 
 vi.mock("@dokploy/server/services/abhash/ci/service", () => ({
 	handleWorkflowJob: vi.fn(),
+}));
+
+vi.mock("@dokploy/server/services/abhash/github/hub", () => ({
+	forgetHubCache: mocks.forgetHubCache,
 }));
 
 vi.mock("@/server/db/schema", () => ({
@@ -199,6 +204,18 @@ describe("GitHub app webhook auto-deploy", () => {
 					: [],
 			);
 		});
+	});
+
+	it("forgets the cached repository list when an installation's repos change", async () => {
+		const res = createResponse();
+		const req = createPushRequest("main");
+		req.headers["x-github-event"] = "installation_repositories";
+
+		await callHandler(req, res);
+
+		expect(mocks.forgetHubCache).toHaveBeenCalled();
+		expect(mocks.queueAdd).not.toHaveBeenCalled();
+		expect(res.status).toHaveBeenCalledWith(200);
 	});
 
 	it("matches push events using repository owner name when available", async () => {

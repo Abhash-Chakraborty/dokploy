@@ -1,6 +1,7 @@
 import type { PlacementSwarm } from "../db/schema/shared";
 import { getAuthConfig } from "../utils/builders";
 import { getRemoteDocker } from "../utils/servers/remote-docker";
+import { withDefaultRegistry } from "./abhash/builds/default-registry";
 import { findApplicationById, updateApplication } from "./application";
 import type { DockerNode } from "./cluster";
 
@@ -271,7 +272,9 @@ const listReplicas = async (
 };
 
 export const rebalanceHighAvailability = async (applicationId: string) => {
-	const application = await findApplicationById(applicationId);
+	const application = await withDefaultRegistry(
+		await findApplicationById(applicationId),
+	);
 	const docker = await getRemoteDocker(application.serverId);
 	const service = docker.getService(application.appName);
 	const inspect = await service.inspect();

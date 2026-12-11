@@ -9,6 +9,8 @@ import {
 	platformDefaultsSchema,
 	savePlatformDefaults,
 } from "@dokploy/server/services/abhash/platform-defaults";
+import { findRegistryById } from "@dokploy/server/services/registry";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
 	adminProcedure,
@@ -23,6 +25,21 @@ export const abhashPlatformDefaultsRouter = createTRPCRouter({
 		.input(platformDefaultsSchema)
 		.mutation(async ({ ctx, input }) => {
 			await savePlatformDefaults(input, ctx.user.id);
+			return getPlatformDefaults();
+		}),
+	setDefaultRegistry: adminProcedure
+		.input(z.object({ registryId: z.string().min(1).nullable() }))
+		.mutation(async ({ ctx, input }) => {
+			if (input.registryId) {
+				const registry = await findRegistryById(input.registryId);
+				if (registry.organizationId !== ctx.session.activeOrganizationId)
+					throw new TRPCError({ code: "NOT_FOUND" });
+			}
+			const current = await getPlatformDefaults();
+			await savePlatformDefaults(
+				{ ...current, defaultRegistryId: input.registryId ?? undefined },
+				ctx.user.id,
+			);
 			return getPlatformDefaults();
 		}),
 	hostRoles: protectedProcedure.query(async () => ({

@@ -33,10 +33,14 @@ export const AddGithubProvider = ({
 	const { data } = api.user.get.useQuery();
 	const [manifest, setManifest] = useState("");
 	const [isOrganization, setIsOrganization] = useState(defaultOrganization);
+	const [shareChoice, setShareChoice] = useState<boolean | null>(null);
+	const share = shareChoice ?? isOrganization;
 	const [organizationName, setOrganization] = useState("");
 	const [githubUrl, setGithubUrl] = useState(DEFAULT_GITHUB_URL);
 
 	const { baseUrl, error: githubUrlError } = resolveGithubBaseUrl(githubUrl);
+
+	const state = `gh_init:${activeOrganization?.id}:${session?.user?.id ?? ""}:${share ? "shared" : "private"}`;
 
 	const randomString = () => Math.random().toString(36).slice(2, 8);
 
@@ -134,12 +138,27 @@ export const AddGithubProvider = ({
 										onChange={(e) => setOrganization(e.target.value.trim())}
 									/>
 								)}
+
+								<div className="flex items-start justify-between gap-4 rounded-xl border p-3">
+									<div className="flex flex-col gap-1">
+										<span className="text-sm">Share with your team</span>
+										<span className="text-muted-foreground text-xs">
+											Everyone who can deploy here can use this connection.
+											Otherwise only you can.
+										</span>
+									</div>
+									<Switch
+										checked={share}
+										onCheckedChange={setShareChoice}
+										aria-label="Share with your team"
+									/>
+								</div>
 							</div>
 							<form
 								action={
 									isOrganization
-										? `${baseUrl}/organizations/${organizationName}/settings/apps/new?state=gh_init:${activeOrganization?.id}:${session?.user?.id ?? ""}`
-										: `${baseUrl}/settings/apps/new?state=gh_init:${activeOrganization?.id}:${session?.user?.id ?? ""}`
+										? `${baseUrl}/organizations/${organizationName}/settings/apps/new?state=${state}`
+										: `${baseUrl}/settings/apps/new?state=${state}`
 								}
 								method="post"
 							>
