@@ -18,7 +18,7 @@ type KeyringFile = {
 export class VaultLockedError extends Error {
 	constructor() {
 		super(
-			"The vault master key is missing. Restore it from your recovery kit in Settings -> Vault.",
+			"The vault master key is missing. Restore it from your recovery kit on the Vault page.",
 		);
 	}
 }

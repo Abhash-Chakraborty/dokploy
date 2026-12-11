@@ -2,6 +2,8 @@ import type { CompletionSource } from "@codemirror/autocomplete";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
+import { ResolvedPreview } from "~/components/abhash/vault/resolved-preview";
+import { SecretPicker } from "~/components/abhash/vault/secret-picker";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { VaultImportDialog } from "~/components/shared/vault-import-dialog";
 import {
@@ -26,6 +28,7 @@ interface Props {
 	completionSource?: CompletionSource;
 	projectId?: string;
 	environmentId?: string;
+	preview?: { serviceType: "application"; serviceId: string };
 }
 
 export const Secrets = (props: Props) => {
@@ -34,13 +37,22 @@ export const Secrets = (props: Props) => {
 
 	return (
 		<>
-			<CardHeader className="flex flex-row w-full items-center justify-between px-0">
+			<CardHeader className="flex w-full flex-col gap-3 px-0 sm:flex-row sm:items-center sm:justify-between">
 				<div>
 					<CardTitle className="text-xl">{props.title}</CardTitle>
 					<CardDescription>{props.description}</CardDescription>
 				</div>
 
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center justify-end gap-2">
+					{props.preview && <ResolvedPreview {...props.preview} />}
+					<SecretPicker
+						projectId={props.projectId}
+						environmentId={props.environmentId}
+						currentEnv={form.watch(props.name) ?? ""}
+						onImport={(next) =>
+							form.setValue(props.name, next, { shouldDirty: true })
+						}
+					/>
 					<VaultImportDialog
 						projectId={props.projectId}
 						environmentId={props.environmentId}

@@ -273,13 +273,16 @@ export const resolveSecretRefs = async (
 	);
 };
 
-const recordUsage = async (secrets: SecretRow[], scope: SecretScope) => {
+export const recordUsage = async (secrets: SecretRow[], scope: SecretScope) => {
 	if (!scope.environmentId) return;
 	const now = new Date();
 	const ids = secrets.map((s) => s.id);
 	await db
 		.update(abhashSecret)
-		.set({ lastUsedAt: now })
+		.set({
+			lastUsedAt: now,
+			resolveCount: sql`${abhashSecret.resolveCount} + 1`,
+		})
 		.where(inArray(abhashSecret.id, ids));
 	await db
 		.insert(abhashSecretUsage)
@@ -289,10 +292,14 @@ const recordUsage = async (secrets: SecretRow[], scope: SecretScope) => {
 				projectId: scope.projectId,
 				environmentId: scope.environmentId as string,
 				lastUsedAt: now,
+				resolveCount: 1,
 			})),
 		)
 		.onConflictDoUpdate({
 			target: [abhashSecretUsage.secretId, abhashSecretUsage.environmentId],
-			set: { lastUsedAt: sql`excluded.last_used_at` },
+			set: {
+				lastUsedAt: sql`excluded.last_used_at`,
+				resolveCount: sql`${abhashSecretUsage.resolveCount} + 1`,
+			},
 		});
 };

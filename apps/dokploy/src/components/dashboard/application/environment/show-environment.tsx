@@ -4,6 +4,8 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ResolvedPreview } from "~/components/abhash/vault/resolved-preview";
+import { SecretPicker } from "~/components/abhash/vault/secret-picker";
 import { EditorSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
@@ -175,7 +177,18 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 						</span>
 					)}
 				</CardDescription>
-				<CardAction className="flex items-center gap-2">
+				<CardAction className="flex flex-wrap items-center justify-end gap-2">
+					<ResolvedPreview serviceType={type} serviceId={id} />
+					<SecretPicker
+						projectId={data?.environment?.projectId}
+						environmentId={data?.environment?.environmentId}
+						currentEnv={form.watch("environment") ?? ""}
+						onImport={(next) =>
+							form.setValue("environment", next, {
+								shouldDirty: true,
+							})
+						}
+					/>
 					<VaultImportDialog
 						projectId={data?.environment?.projectId}
 						environmentId={data?.environment?.environmentId}

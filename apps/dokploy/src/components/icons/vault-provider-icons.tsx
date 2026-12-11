@@ -1,3 +1,5 @@
+import { KeyRound, Shield, ShieldCheck } from "lucide-react";
+
 interface Props {
 	className?: string;
 }
@@ -605,6 +607,9 @@ export const PhaseIcon = ({ className }: Props) => (
 );
 
 export const vaultProviderIcons = {
+	onepassword: KeyRound,
+	bitwarden: Shield,
+	vaultwarden: ShieldCheck,
 	hashicorp: HashicorpVaultIcon,
 	infisical: InfisicalIcon,
 	aws: AwsIcon,

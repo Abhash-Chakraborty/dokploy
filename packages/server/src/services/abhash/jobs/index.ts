@@ -7,6 +7,7 @@ import "../fleet/jobs";
 import "../mesh/jobs";
 import "../ssh/facts";
 import "../vault/credentials";
+import "../vault/reminders";
 import { isFlagEnabled, setSetting } from "../flags";
 import { JOB_RETENTION_DAYS } from "./builtin";
 import { isRedisReachable } from "./queue";
@@ -45,6 +46,13 @@ const startEngine = async () => {
 		type: "containers.watch-crashes",
 		input: {},
 		cron: "*/2 * * * *",
+		organizationId: null,
+	});
+	await upsertSchedule({
+		id: "vault.secret-reminders",
+		type: "vault.secret-reminders",
+		input: {},
+		cron: "7 8 * * *",
 		organizationId: null,
 	});
 	await upsertSchedule({

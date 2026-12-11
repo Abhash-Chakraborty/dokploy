@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import {
 	Copy,
@@ -6,8 +7,10 @@ import {
 	History,
 	KeyRound,
 	Lock,
+	PenLine,
 	Plus,
 	RotateCw,
+	Search,
 	Trash2,
 	Upload,
 } from "lucide-react";
@@ -18,11 +21,10 @@ import { DialogAction } from "~/components/shared/dialog-action";
 import {
 	Bento,
 	EmptyState,
-	SectionHeader,
+	StatTile,
 	Tile,
 	type TileSpan,
 } from "~/components/shared/layout";
-import { PageHeader } from "~/components/shared/page-header";
 import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -46,6 +48,8 @@ import {
 } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
+import { ReminderSettings } from "./reminder-settings";
+import { SecretStatusBadge } from "./secret-status";
 
 type Secret = RouterOutputs["vault"]["list"][number];
 type ScopeType = "organization" | "project" | "environment";
@@ -122,7 +126,49 @@ const ScopePicker = ({
 	);
 };
 
-const CreateSecret = ({
+const toIso = (day: string) =>
+	day ? new Date(`${day}T00:00:00Z`).toISOString() : null;
+
+const toDays = (value: string) => {
+	const days = Number.parseInt(value, 10);
+	return Number.isInteger(days) && days > 0 ? days : null;
+};
+
+const LifecycleFields = ({
+	expiresOn,
+	rotateEvery,
+	onExpiresOn,
+	onRotateEvery,
+}: {
+	expiresOn: string;
+	rotateEvery: string;
+	onExpiresOn: (value: string) => void;
+	onRotateEvery: (value: string) => void;
+}) => (
+	<div className="grid gap-3 sm:grid-cols-2">
+		<div className="flex flex-col gap-1.5">
+			<Label htmlFor="secret-expires">Expires on</Label>
+			<Input
+				id="secret-expires"
+				type="date"
+				value={expiresOn}
+				onChange={(e) => onExpiresOn(e.target.value)}
+			/>
+		</div>
+		<div className="flex flex-col gap-1.5">
+			<Label htmlFor="secret-rotate">Rotate every (days)</Label>
+			<Input
+				id="secret-rotate"
+				inputMode="numeric"
+				placeholder="90"
+				value={rotateEvery}
+				onChange={(e) => onRotateEvery(e.target.value.replace(/\D/g, ""))}
+			/>
+		</div>
+	</div>
+);
+
+export const CreateSecret = ({
 	canUseOrganization,
 }: {
 	canUseOrganization: boolean;
@@ -136,6 +182,8 @@ const CreateSecret = ({
 		canUseOrganization ? "organization" : "project",
 	);
 	const [scopeId, setScopeId] = useState("");
+	const [expiresOn, setExpiresOn] = useState("");
+	const [rotateEvery, setRotateEvery] = useState("");
 	const create = api.vault.create.useMutation();
 
 	return (
@@ -192,6 +240,12 @@ const CreateSecret = ({
 							onChange={(e) => setValue(e.target.value)}
 						/>
 					</div>
+					<LifecycleFields
+						expiresOn={expiresOn}
+						rotateEvery={rotateEvery}
+						onExpiresOn={setExpiresOn}
+						onRotateEvery={setRotateEvery}
+					/>
 				</div>
 				<DialogFooter>
 					<Button
@@ -203,8 +257,8 @@ const CreateSecret = ({
 									description,
 									value,
 									tags: [],
-									expiresAt: null,
-									rotateEveryDays: null,
+									expiresAt: toIso(expiresOn),
+									rotateEveryDays: toDays(rotateEvery),
 									scopeType,
 									scopeId: scopeType === "organization" ? undefined : scopeId,
 								})
@@ -215,6 +269,8 @@ const CreateSecret = ({
 									setName("");
 									setDescription("");
 									setValue("");
+									setExpiresOn("");
+									setRotateEvery("");
 								})
 								.catch(fail);
 						}}
@@ -356,10 +412,17 @@ const Reveal = ({ secret }: { secret: Secret }) => {
 	);
 };
 
+const plural = (count: number, word: string) =>
+	`${count} ${word}${count === 1 ? "" : "s"}`;
+
 const Versions = ({ secret }: { secret: Secret }) => {
 	const utils = api.useUtils();
 	const [open, setOpen] = useState(false);
 	const { data } = api.vault.versions.useQuery(
+		{ id: secret.id },
+		{ enabled: open },
+	);
+	const { data: usage } = api.vault.usage.useQuery(
 		{ id: secret.id },
 		{ enabled: open },
 	);
@@ -370,62 +433,231 @@ const Versions = ({ secret }: { secret: Secret }) => {
 				<Button
 					variant="ghost"
 					size="icon"
-					aria-label={`History of ${secret.name}`}
+					aria-label={`History and usage of ${secret.name}`}
 				>
 					<History className="size-4" />
 				</Button>
 			</DialogTrigger>
-			<DialogContent>
+			<DialogContent className="sm:max-w-xl">
 				<DialogHeader>
 					<DialogTitle>{secret.name}</DialogTitle>
 					<DialogDescription>
-						Versions, and where it was last used.
+						Where it is referenced, where deploys read it, and its versions.
 					</DialogDescription>
 				</DialogHeader>
-				<ul className="divide-y text-sm divide-border/60">
-					{data?.versions.map((version) => (
-						<li
-							key={version.version}
-							className="flex items-center gap-2 px-3 py-2"
-						>
-							<span className="font-medium">v{version.version}</span>
-							<span className="text-xs text-muted-foreground">
-								{formatDistanceToNow(new Date(version.createdAt), {
-									addSuffix: true,
-								})}
-							</span>
-							{version.version === secret.currentVersion ? (
-								<Badge variant="green" className="ml-auto">
-									current
-								</Badge>
-							) : (
-								<Button
-									variant="ghost"
-									size="sm"
-									className="ml-auto"
-									onClick={async () => {
-										await restore
-											.mutateAsync({ id: secret.id, version: version.version })
-											.then(async () => {
-												toast.success(`Restored v${version.version}`);
-												await utils.vault.invalidate();
-											})
-											.catch(fail);
-									}}
+				<div className="flex flex-col gap-2">
+					<p className="text-sm font-medium">Referenced by</p>
+					{!usage ? (
+						<p className="text-xs text-muted-foreground">Loading…</p>
+					) : usage.references.length === 0 ? (
+						<p className="text-xs text-muted-foreground">
+							No service, environment or project references it.
+						</p>
+					) : (
+						<ul className="divide-y divide-border/60 rounded-lg border border-border/70 text-sm">
+							{usage.references.map((reference) => (
+								<li
+									key={`${reference.type}-${reference.id}`}
+									className="flex items-center gap-2 px-3 py-2"
 								>
-									Make current
-								</Button>
-							)}
-						</li>
-					))}
-				</ul>
-				<p className="text-xs text-muted-foreground">
-					{data?.usages.length
-						? `Used by ${data.usages.length} environment(s) at the last deploy.`
-						: "Not used by any deploy yet."}
-				</p>
+									{reference.path ? (
+										<Link
+											to={reference.path}
+											className="truncate font-medium hover:underline"
+										>
+											{reference.name}
+										</Link>
+									) : (
+										<span className="truncate font-medium">
+											{reference.name}
+										</span>
+									)}
+									<span className="ml-auto shrink-0 truncate text-xs text-muted-foreground">
+										{[reference.projectName, reference.environmentName]
+											.filter(Boolean)
+											.join(" / ") || reference.type}
+									</span>
+								</li>
+							))}
+						</ul>
+					)}
+				</div>
+				<div className="flex flex-col gap-2">
+					<p className="text-sm font-medium">Read at deploy</p>
+					{usage && usage.environments.length > 0 ? (
+						<ul className="divide-y divide-border/60 rounded-lg border border-border/70 text-sm">
+							{usage.environments.map((environment) => (
+								<li
+									key={environment.environmentId}
+									className="flex items-center gap-2 px-3 py-2"
+								>
+									<span className="truncate">{environment.label}</span>
+									<span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+										{plural(environment.resolveCount, "time")} · last{" "}
+										{formatDistanceToNow(new Date(environment.lastUsedAt), {
+											addSuffix: true,
+										})}
+									</span>
+								</li>
+							))}
+						</ul>
+					) : (
+						<p className="text-xs text-muted-foreground">
+							No deploy has read it yet.
+						</p>
+					)}
+				</div>
+				<div className="flex flex-col gap-2">
+					<p className="text-sm font-medium">Versions</p>
+					<ul className="divide-y divide-border/60 rounded-lg border border-border/70 text-sm">
+						{data?.versions.map((version) => (
+							<li
+								key={version.version}
+								className="flex items-center gap-2 px-3 py-2"
+							>
+								<span className="font-medium">v{version.version}</span>
+								<span className="text-xs text-muted-foreground">
+									{formatDistanceToNow(new Date(version.createdAt), {
+										addSuffix: true,
+									})}
+								</span>
+								{version.version === secret.currentVersion ? (
+									<Badge variant="green" className="ml-auto">
+										current
+									</Badge>
+								) : (
+									<Button
+										variant="ghost"
+										size="sm"
+										className="ml-auto"
+										onClick={async () => {
+											await restore
+												.mutateAsync({
+													id: secret.id,
+													version: version.version,
+												})
+												.then(async () => {
+													toast.success(`Restored v${version.version}`);
+													await utils.vault.invalidate();
+												})
+												.catch(fail);
+										}}
+									>
+										Make current
+									</Button>
+								)}
+							</li>
+						))}
+					</ul>
+				</div>
 			</DialogContent>
 		</Dialog>
+	);
+};
+
+const dayOf = (value: Date | string | null) =>
+	value ? new Date(value).toISOString().slice(0, 10) : "";
+
+const EditSecret = ({ secret }: { secret: Secret }) => {
+	const utils = api.useUtils();
+	const [open, setOpen] = useState(false);
+	const [description, setDescription] = useState(secret.description);
+	const [expiresOn, setExpiresOn] = useState(dayOf(secret.expiresAt));
+	const [rotateEvery, setRotateEvery] = useState(
+		secret.rotateEveryDays ? String(secret.rotateEveryDays) : "",
+	);
+	const update = api.vault.update.useMutation();
+	return (
+		<Dialog
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				if (next) {
+					setDescription(secret.description);
+					setExpiresOn(dayOf(secret.expiresAt));
+					setRotateEvery(
+						secret.rotateEveryDays ? String(secret.rotateEveryDays) : "",
+					);
+				}
+			}}
+		>
+			<DialogTrigger asChild>
+				<Button variant="ghost" size="icon" aria-label={`Edit ${secret.name}`}>
+					<PenLine className="size-4" />
+				</Button>
+			</DialogTrigger>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>Edit {secret.name}</DialogTitle>
+					<DialogDescription>
+						Leave both dates empty for a secret that never expires and has no
+						rotation schedule.
+					</DialogDescription>
+				</DialogHeader>
+				<div className="flex flex-col gap-3">
+					<div className="flex flex-col gap-1.5">
+						<Label htmlFor="secret-description">Description</Label>
+						<Input
+							id="secret-description"
+							value={description}
+							onChange={(e) => setDescription(e.target.value)}
+						/>
+					</div>
+					<LifecycleFields
+						expiresOn={expiresOn}
+						rotateEvery={rotateEvery}
+						onExpiresOn={setExpiresOn}
+						onRotateEvery={setRotateEvery}
+					/>
+				</div>
+				<DialogFooter>
+					<Button
+						isLoading={update.isPending}
+						onClick={async () => {
+							await update
+								.mutateAsync({
+									id: secret.id,
+									description,
+									tags: secret.tags,
+									expiresAt: toIso(expiresOn),
+									rotateEveryDays: toDays(rotateEvery),
+								})
+								.then(async () => {
+									toast.success("Saved");
+									await utils.vault.list.invalidate();
+									setOpen(false);
+								})
+								.catch(fail);
+						}}
+					>
+						Save
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+};
+
+const MarkRotated = ({ secret }: { secret: Secret }) => {
+	const utils = api.useUtils();
+	const mark = api.vault.markRotated.useMutation();
+	return (
+		<Button
+			variant="outline"
+			size="sm"
+			isLoading={mark.isPending}
+			onClick={async () => {
+				await mark
+					.mutateAsync({ id: secret.id })
+					.then(async () => {
+						toast.success(`${secret.name} marked rotated`);
+						await utils.vault.list.invalidate();
+					})
+					.catch(fail);
+			}}
+		>
+			Mark rotated
+		</Button>
 	);
 };
 
@@ -593,8 +825,164 @@ const CredentialEncryption = ({ span }: { span: TileSpan }) => {
 	);
 };
 
-export const VaultSettings = ({ embedded = false }: { embedded?: boolean }) => {
+const lifecycleLine = (secret: Secret) => {
+	const parts: string[] = [];
+	if (secret.expiresAt) {
+		parts.push(
+			`Expires ${formatDistanceToNow(new Date(secret.expiresAt), { addSuffix: true })}`,
+		);
+	}
+	if (secret.rotationDueAt) {
+		parts.push(
+			`rotate ${formatDistanceToNow(new Date(secret.rotationDueAt), { addSuffix: true })}`,
+		);
+	}
+	return parts.join(" · ");
+};
+
+const usageLine = (secret: Secret) => {
+	const where =
+		secret.referenceCount > 0
+			? `Referenced ${plural(secret.referenceCount, "time")}`
+			: "Not referenced";
+	const read = secret.lastUsedAt
+		? `read ${plural(secret.resolveCount, "time")}, last ${formatDistanceToNow(new Date(secret.lastUsedAt), { addSuffix: true })}`
+		: "never read";
+	return `${where} · ${read}`;
+};
+
+const NEEDS_ROTATION = new Set([
+	"expired",
+	"expiring",
+	"rotation-overdue",
+	"rotation-due",
+]);
+
+const SecretTile = ({
+	secret,
+	canReveal,
+	isAdmin,
+}: {
+	secret: Secret;
+	canReveal: boolean;
+	isAdmin: boolean;
+}) => {
 	const utils = api.useUtils();
+	const remove = api.vault.remove.useMutation();
+	const lifecycle = lifecycleLine(secret);
+	return (
+		<Tile
+			span={4}
+			bodyClassName="gap-2"
+			footer={
+				<>
+					<Badge variant="outline">{secret.scopeLabel}</Badge>
+					<span className="text-xs text-muted-foreground tabular-nums">
+						v{secret.currentVersion}
+					</span>
+					<div className="ml-auto flex items-center">
+						<Versions secret={secret} />
+						<EditSecret secret={secret} />
+						<RotateValue secret={secret} />
+						{canReveal && <Reveal secret={secret} />}
+						{isAdmin && (
+							<DialogAction
+								title={`Delete ${secret.name}?`}
+								description={
+									secret.referenceCount > 0
+										? `${plural(secret.referenceCount, "place")} still reference it; their next deploy will fail.`
+										: "Nothing references it."
+								}
+								type="destructive"
+								onClick={async () => {
+									await remove
+										.mutateAsync({ id: secret.id, force: true })
+										.then(async () => {
+											toast.success(`${secret.name} deleted`);
+											await utils.vault.list.invalidate();
+										})
+										.catch(fail);
+								}}
+							>
+								<Button
+									variant="ghost"
+									size="icon"
+									className="text-muted-foreground hover:text-destructive"
+									aria-label={`Delete ${secret.name}`}
+								>
+									<Trash2 className="size-4" />
+								</Button>
+							</DialogAction>
+						)}
+					</div>
+				</>
+			}
+		>
+			<div className="flex min-w-0 items-center gap-2">
+				<code className="truncate font-mono text-[13px] font-medium">
+					{secret.name}
+				</code>
+				<SecretStatusBadge status={secret.status} />
+				{secret.unused && <Badge variant="outline">Unused</Badge>}
+			</div>
+			<p className="line-clamp-2 text-[13px] text-muted-foreground">
+				{secret.description || "No description"}
+			</p>
+			<p className="text-xs text-muted-foreground">{usageLine(secret)}</p>
+			{lifecycle && (
+				<div className="flex flex-wrap items-center gap-2">
+					<p className="text-xs text-muted-foreground">{lifecycle}</p>
+					{NEEDS_ROTATION.has(secret.status) && <MarkRotated secret={secret} />}
+				</div>
+			)}
+		</Tile>
+	);
+};
+
+const FILTERS = [
+	["all", "All"],
+	["attention", "Needs attention"],
+	["unused", "Unused"],
+] as const;
+type Filter = (typeof FILTERS)[number][0];
+
+const TurnOn = () => {
+	const utils = api.useUtils();
+	const setEnabled = api.vault.setEnabled.useMutation();
+	return (
+		<Tile
+			span={12}
+			title={
+				<span className="flex items-center gap-2">
+					Vault
+					<Badge variant="outline">off</Badge>
+				</span>
+			}
+			description="Turning it on creates a master key on this server. Download the recovery kit afterwards and keep it elsewhere."
+			bodyClassName="pb-1"
+			actions={
+				<Button
+					size="sm"
+					isLoading={setEnabled.isPending}
+					onClick={async () => {
+						await setEnabled
+							.mutateAsync({ enabled: true })
+							.then(async () => {
+								toast.success("Vault ready. Download the recovery kit next.");
+								await utils.vault.invalidate();
+							})
+							.catch(fail);
+					}}
+				>
+					Turn on
+				</Button>
+			}
+		/>
+	);
+};
+
+/** The secrets tab: counts, then every secret the caller can reach. */
+export const VaultSecrets = () => {
 	const { data: me } = api.user.get.useQuery();
 	const { data: status } = api.vault.status.useQuery();
 	const isOwner = me?.role === "owner";
@@ -602,209 +990,227 @@ export const VaultSettings = ({ embedded = false }: { embedded?: boolean }) => {
 	const { data: secrets } = api.vault.list.useQuery(undefined, {
 		enabled: !!status?.enabled,
 	});
-	const setEnabled = api.vault.setEnabled.useMutation();
-	const rotate = api.vault.rotateKey.useMutation();
-	const remove = api.vault.remove.useMutation();
+	const [query, setQuery] = useState("");
+	const [filter, setFilter] = useState<Filter>("all");
 
-	const description = (
-		<>
-			Secrets used by name — <code>{"${{secret.NAME}}"}</code> — and read by no
-			one.
-		</>
+	if (!status) {
+		return (
+			<Bento>
+				<TileSkeleton span={3} lines={1} />
+				<TileSkeleton span={3} lines={1} />
+				<TileSkeleton span={3} lines={1} />
+				<TileSkeleton span={3} lines={1} />
+			</Bento>
+		);
+	}
+
+	if (!status.enabled) {
+		return (
+			<Bento>
+				{isOwner ? (
+					<TurnOn />
+				) : (
+					<EmptyState
+						icon={Lock}
+						title="The vault is off"
+						description="Ask the organization owner to turn it on."
+						className="col-span-full"
+					/>
+				)}
+			</Bento>
+		);
+	}
+
+	const attention = secrets?.filter((s) => s.status !== "ok") ?? [];
+	const expiring =
+		secrets?.filter((s) => s.status === "expired" || s.status === "expiring")
+			.length ?? 0;
+	const rotation =
+		secrets?.filter(
+			(s) => s.status === "rotation-due" || s.status === "rotation-overdue",
+		).length ?? 0;
+	const unused = secrets?.filter((s) => s.unused).length ?? 0;
+	const needle = query.trim().toUpperCase();
+	const shown = (secrets ?? []).filter(
+		(secret) =>
+			(filter === "all" ||
+				(filter === "attention" && secret.status !== "ok") ||
+				(filter === "unused" && secret.unused)) &&
+			(!needle ||
+				secret.name.includes(needle) ||
+				secret.description.toUpperCase().includes(needle)),
 	);
-	const actions = status?.enabled ? (
-		<CreateSecret canUseOrganization={!!isAdmin} />
-	) : undefined;
-	const neverUsed = secrets?.filter((secret) => !secret.lastUsedAt).length;
 
 	return (
 		<div className="flex flex-col gap-6">
-			{/* Inside the Secrets tabs the tab label is the heading already. */}
-			{embedded ? (
-				<SectionHeader description={description} actions={actions} />
-			) : (
-				<PageHeader title="Vault" description={description} actions={actions} />
-			)}
-
-			{status?.enabled && !status.keyReady && (
+			{status.enabled && !status.keyReady && (
 				<AlertBlock type="error">
 					The master key is missing from this server. Restore it from your
-					recovery kit; until then, deploys that use a secret will fail.
+					recovery kit under Settings; until then, deploys that use a secret
+					will fail.
 				</AlertBlock>
 			)}
+			<Bento>
+				<StatTile
+					label="Secrets"
+					value={secrets?.length ?? "–"}
+					hint={
+						secrets
+							? `${secrets.filter((s) => s.referenceCount > 0).length} referenced`
+							: undefined
+					}
+				/>
+				<StatTile
+					label="Expiring soon"
+					value={
+						<span className={expiring ? "text-status-failed" : undefined}>
+							{secrets ? expiring : "–"}
+						</span>
+					}
+					hint="Expired, or within the notice period"
+				/>
+				<StatTile
+					label="Rotation due"
+					value={
+						<span className={rotation ? "text-status-failed" : undefined}>
+							{secrets ? rotation : "–"}
+						</span>
+					}
+					hint={attention.length ? "Mark rotated once done" : "Nothing due"}
+				/>
+				<StatTile
+					label="Unused"
+					value={secrets ? unused : "–"}
+					hint="Not referenced, not read in 30 days"
+				/>
+			</Bento>
 
-			{!status && (
+			{!secrets ? (
 				<Bento>
-					<TileSkeleton span={6} lines={2} />
-					<TileSkeleton span={6} lines={2} />
+					<TileSkeleton span={4} lines={2} />
+					<TileSkeleton span={4} lines={2} />
+					<TileSkeleton span={4} lines={2} />
 				</Bento>
-			)}
-
-			{status && !status.enabled && (
-				<Bento>
-					{isOwner ? (
-						<Tile
-							span={6}
-							title={
-								<span className="flex items-center gap-2">
-									Vault
-									<Badge variant="outline">off</Badge>
-								</span>
-							}
-							description="Turning it on creates a master key on this server. Download the recovery kit afterwards and keep it elsewhere."
-							bodyClassName="pb-1"
-							actions={
-								<Button
-									size="sm"
-									isLoading={setEnabled.isPending}
-									onClick={async () => {
-										await setEnabled
-											.mutateAsync({ enabled: true })
-											.then(async () => {
-												toast.success(
-													"Vault ready — download the recovery kit",
-												);
-												await utils.vault.invalidate();
-											})
-											.catch(fail);
-									}}
-								>
-									Turn on
-								</Button>
-							}
-						/>
-					) : (
-						<EmptyState
-							icon={Lock}
-							title="The vault is off"
-							description="Ask the organization owner to turn it on."
-						/>
-					)}
-					{isOwner && <CredentialEncryption span={6} />}
-				</Bento>
-			)}
-
-			{status?.enabled && (
-				<Bento>
-					{isOwner && (
-						<Tile
-							span={6}
-							title={
-								<span className="flex items-center gap-2">
-									Master key
-									<Badge variant={status.keyReady ? "green" : "red"}>
-										{status.keyReady ? "ready" : "missing"}
-									</Badge>
-								</span>
-							}
-							description="Kept on this server. Keep the recovery kit somewhere else."
-							bodyClassName="pb-1"
-							footer={
-								<>
-									<RecoveryKit />
-									<RestoreKit />
-									<Button
-										variant="ghost"
-										isLoading={rotate.isPending}
-										onClick={async () => {
-											await rotate
-												.mutateAsync()
-												.then((r) =>
-													toast.success(
-														`Rotated; ${r.rewrapped} value(s) rewrapped`,
-													),
-												)
-												.catch(fail);
-										}}
-									>
-										Rotate key
-									</Button>
-								</>
-							}
-						/>
-					)}
-					{isOwner && <CredentialEncryption span={6} />}
-
-					{!secrets ? (
-						<>
-							<TileSkeleton span={4} lines={2} />
-							<TileSkeleton span={4} lines={2} />
-							<TileSkeleton span={4} lines={2} />
-						</>
-					) : secrets.length === 0 ? (
-						<EmptyState
-							icon={KeyRound}
-							title="No secrets yet"
-							description="Add a secret, then reference it in any service as ${{secret.NAME}}."
-						/>
-					) : (
-						<>
-							<SectionHeader
-								title="Secrets"
-								description={`${secrets.length} in total, ${neverUsed} never used.`}
-								className={isOwner ? "pt-2" : undefined}
+			) : secrets.length === 0 ? (
+				<EmptyState
+					icon={KeyRound}
+					title="No secrets yet"
+					description="Add a secret, then pick it from Vault secret in any environment editor."
+					action={<CreateSecret canUseOrganization={!!isAdmin} />}
+				/>
+			) : (
+				<div className="flex flex-col gap-4">
+					<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+						<div className="relative sm:w-72">
+							<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+							<Input
+								value={query}
+								placeholder="Find a secret"
+								className="pl-8"
+								onChange={(e) => setQuery(e.target.value)}
 							/>
-							{secrets.map((secret) => (
-								<Tile
-									key={secret.id}
-									span={4}
-									bodyClassName="gap-2"
-									footer={
-										<>
-											<Badge variant="outline">{secret.scopeLabel}</Badge>
-											<span className="text-xs text-muted-foreground tabular-nums">
-												v{secret.currentVersion}
-											</span>
-											<div className="ml-auto flex items-center">
-												<Versions secret={secret} />
-												<RotateValue secret={secret} />
-												{status.canReveal && <Reveal secret={secret} />}
-												{isAdmin && (
-													<DialogAction
-														title={`Delete ${secret.name}?`}
-														description="Deploys that still reference it will fail until the reference is removed."
-														type="destructive"
-														onClick={async () => {
-															await remove
-																.mutateAsync({ id: secret.id, force: true })
-																.then(async () => {
-																	toast.success(`${secret.name} deleted`);
-																	await utils.vault.list.invalidate();
-																})
-																.catch(fail);
-														}}
-													>
-														<Button
-															variant="ghost"
-															size="icon"
-															className="text-muted-foreground hover:text-destructive"
-															aria-label={`Delete ${secret.name}`}
-														>
-															<Trash2 className="size-4" />
-														</Button>
-													</DialogAction>
-												)}
-											</div>
-										</>
-									}
+						</div>
+						<div className="flex flex-wrap gap-1">
+							{FILTERS.map(([value, label]) => (
+								<Button
+									key={value}
+									size="sm"
+									variant={filter === value ? "secondary" : "ghost"}
+									onClick={() => setFilter(value)}
 								>
-									<code className="truncate font-mono text-[13px] font-medium">
-										{secret.name}
-									</code>
-									<p className="line-clamp-2 text-[13px] text-muted-foreground">
-										{secret.description || "No description"}
-									</p>
-									<p className="text-xs text-muted-foreground">
-										{secret.lastUsedAt
-											? `Used ${formatDistanceToNow(new Date(secret.lastUsedAt), { addSuffix: true })}`
-											: "Never used"}
-									</p>
-								</Tile>
+									{label}
+								</Button>
 							))}
-						</>
+						</div>
+					</div>
+					{shown.length === 0 ? (
+						<EmptyState
+							icon={Search}
+							title="Nothing matches"
+							description="Try another name or filter."
+						/>
+					) : (
+						<Bento>
+							{shown.map((secret) => (
+								<SecretTile
+									key={secret.id}
+									secret={secret}
+									canReveal={status.canReveal}
+									isAdmin={!!isAdmin}
+								/>
+							))}
+						</Bento>
 					)}
-				</Bento>
+				</div>
 			)}
 		</div>
+	);
+};
+
+/** Master key, credential encryption and reminders. */
+export const VaultSettingsTab = () => {
+	const { data: me } = api.user.get.useQuery();
+	const { data: status } = api.vault.status.useQuery();
+	const rotate = api.vault.rotateKey.useMutation();
+	const isOwner = me?.role === "owner";
+	const isAdmin = isOwner || me?.role === "admin";
+	if (!status) {
+		return (
+			<Bento>
+				<TileSkeleton span={6} lines={2} />
+				<TileSkeleton span={6} lines={2} />
+			</Bento>
+		);
+	}
+	return (
+		<Bento>
+			{isOwner && status.enabled && (
+				<Tile
+					span={6}
+					title={
+						<span className="flex items-center gap-2">
+							Master key
+							<Badge variant={status.keyReady ? "green" : "red"}>
+								{status.keyReady ? "ready" : "missing"}
+							</Badge>
+						</span>
+					}
+					description="Kept on this server. Keep the recovery kit somewhere else."
+					bodyClassName="pb-1"
+					footer={
+						<>
+							<RecoveryKit />
+							<RestoreKit />
+							<Button
+								variant="ghost"
+								isLoading={rotate.isPending}
+								onClick={async () => {
+									await rotate
+										.mutateAsync()
+										.then((r) =>
+											toast.success(
+												`Rotated; ${r.rewrapped} value(s) rewrapped`,
+											),
+										)
+										.catch(fail);
+								}}
+							>
+								Rotate key
+							</Button>
+						</>
+					}
+				/>
+			)}
+			{isOwner && <CredentialEncryption span={6} />}
+			{isAdmin && status.enabled && <ReminderSettings span={6} />}
+			{!isAdmin && (
+				<EmptyState
+					icon={Lock}
+					title="Nothing to set here"
+					description="Admins manage the master key and reminders."
+					className="col-span-full"
+				/>
+			)}
+		</Bento>
 	);
 };
