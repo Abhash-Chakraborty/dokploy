@@ -243,6 +243,13 @@ const MENU: Menu = {
 		},
 		{
 			isSingle: true,
+			title: "Vault",
+			url: "/dashboard/vault",
+			icon: Lock,
+			isEnabled: ({ isCloud }) => !isCloud,
+		},
+		{
+			isSingle: true,
 			title: "Schedules",
 			url: "/dashboard/schedules",
 			icon: CalendarClock,
@@ -539,14 +546,6 @@ const MENU: Menu = {
 					description: "Keys used to reach your servers.",
 					icon: KeyRound,
 					isEnabled: ({ permissions }) => !!permissions?.sshKeys.read,
-				},
-				{
-					title: "Secrets",
-					url: "/dashboard/settings/vault",
-					description:
-						"Dokploy's own encrypted store, plus any external secret manager you connect.",
-					icon: Lock,
-					isEnabled: ({ isCloud }) => !isCloud,
 				},
 			],
 		},

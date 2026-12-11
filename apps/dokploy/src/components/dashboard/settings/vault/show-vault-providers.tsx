@@ -18,6 +18,9 @@ const providerLabels: Record<string, string> = {
 	azure: "Azure Key Vault",
 	scaleway: "Scaleway Secret Manager",
 	phase: "Phase",
+	onepassword: "1Password Connect",
+	bitwarden: "Bitwarden Secrets Manager",
+	vaultwarden: "Vaultwarden",
 };
 
 export const ShowVaultProviders = ({
@@ -53,7 +56,7 @@ export const ShowVaultProviders = ({
 				<EmptyState
 					icon={Vault}
 					title="No secrets providers yet"
-					description="Connect HashiCorp Vault, Infisical, AWS, Doppler, Azure and others to read secrets at deploy time."
+					description="Connect 1Password, Bitwarden, HashiCorp Vault, Infisical, AWS, Doppler, Azure and others to read secrets at deploy time."
 				/>
 			) : (
 				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">

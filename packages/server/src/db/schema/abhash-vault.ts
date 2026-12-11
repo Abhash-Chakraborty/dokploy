@@ -1,6 +1,7 @@
 import {
 	index,
 	integer,
+	jsonb,
 	pgTable,
 	primaryKey,
 	text,
@@ -9,8 +10,14 @@ import {
 } from "drizzle-orm/pg-core";
 import { nanoid } from "nanoid";
 import { organization } from "./account";
+import { encryptedText } from "./utils";
 
 export type AbhashSecretScope = "organization" | "project" | "environment";
+
+export type AbhashSecretReminders = {
+	expiry?: string;
+	rotation?: string;
+};
 
 /**
  * A secret in the built-in vault. Only metadata lives here; values are in
@@ -41,6 +48,16 @@ export const abhashSecret = pgTable(
 		updatedAt: timestamp("updated_at").defaultNow().notNull(),
 		valueUpdatedAt: timestamp("value_updated_at"),
 		lastUsedAt: timestamp("last_used_at"),
+		resolveCount: integer("resolve_count").notNull().default(0),
+		// Set by "Mark rotated" when the value was rotated at its source and
+		// the stored copy did not change, e.g. a token whose expiry was extended.
+		rotatedAt: timestamp("rotated_at"),
+		// The due date each reminder kind was last sent for, so the daily job
+		// notifies once per due date instead of every day.
+		reminders: jsonb("reminders")
+			.$type<AbhashSecretReminders>()
+			.notNull()
+			.default({}),
 	},
 	(t) => [
 		uniqueIndex("abhash_secret_scope_name_idx").on(
@@ -84,6 +101,20 @@ export const abhashSecretUsage = pgTable(
 		projectId: text("project_id").notNull(),
 		environmentId: text("environment_id").notNull(),
 		lastUsedAt: timestamp("last_used_at").defaultNow().notNull(),
+		resolveCount: integer("resolve_count").notNull().default(0),
 	},
 	(t) => [primaryKey({ columns: [t.secretId, t.environmentId] })],
 );
+
+/**
+ * Organization-wide shared variables, the layer above project and
+ * environment variables. Referenced from any service as ${{organization.KEY}}.
+ */
+export const abhashOrgVariables = pgTable("abhash_org_variables", {
+	organizationId: text("organization_id")
+		.primaryKey()
+		.references(() => organization.id, { onDelete: "cascade" }),
+	env: encryptedText("env").notNull().default(""),
+	updatedBy: text("updated_by"),
+	updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});

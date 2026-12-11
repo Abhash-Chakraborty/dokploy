@@ -162,11 +162,14 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 						completionSource={completionSource}
 						projectId={data?.environment?.projectId}
 						environmentId={data?.environment?.environmentId}
+						preview={{ serviceType: "application", serviceId: applicationId }}
 					/>
 					{data?.buildType === "dockerfile" && (
 						<div className="grid gap-6 *:min-w-0 @4xl:grid-cols-2">
 							<Secrets
 								name="buildArgs"
+								projectId={data?.environment?.projectId}
+								environmentId={data?.environment?.environmentId}
 								title="Build-time arguments"
 								description={
 									<span>
@@ -186,6 +189,8 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 							/>
 							<Secrets
 								name="buildSecrets"
+								projectId={data?.environment?.projectId}
+								environmentId={data?.environment?.environmentId}
 								title="Build-time secrets"
 								description={
 									<span>

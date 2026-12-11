@@ -4,6 +4,16 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import {
+	buildExtraConfig,
+	EXTRA_DEFAULTS,
+	EXTRA_PROVIDER_LABELS,
+	EXTRA_REQUIRED,
+	EXTRA_URL_FIELDS,
+	ExtraProviderFields,
+	type ExtraProviderType,
+	extraResetValues,
+} from "~/components/abhash/vault/provider-fields";
 import { vaultProviderIcons } from "~/components/icons/vault-provider-icons";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Button } from "~/components/ui/button";
@@ -45,7 +55,11 @@ const providerLabels = {
 	azure: "Azure Key Vault",
 	scaleway: "Scaleway Secret Manager",
 	phase: "Phase",
+	...EXTRA_PROVIDER_LABELS,
 } as const;
+
+const isExtra = (type: string): type is ExtraProviderType =>
+	type in EXTRA_PROVIDER_LABELS;
 
 type ProviderType = keyof typeof providerLabels;
 
@@ -67,7 +81,21 @@ const VaultProviderSchema = z
 			"azure",
 			"scaleway",
 			"phase",
+			"onepassword",
+			"bitwarden",
+			"vaultwarden",
 		]),
+		opConnectUrl: z.string(),
+		opToken: z.string(),
+		bwsAccessToken: z.string(),
+		bwsIdentityUrl: z.string(),
+		bwsApiUrl: z.string(),
+		bwsProjectId: z.string(),
+		vwServerUrl: z.string(),
+		vwClientId: z.string(),
+		vwClientSecret: z.string(),
+		vwEmail: z.string(),
+		vwMasterPassword: z.string(),
 		url: z.string(),
 		token: z.string(),
 		namespace: z.string(),
@@ -239,6 +267,23 @@ const VaultProviderSchema = z
 			],
 		};
 
+		if (isExtra(data.providerType)) {
+			for (const field of EXTRA_URL_FIELDS[data.providerType]) {
+				if (data[field] && !isValidUrl(data[field])) {
+					ctx.addIssue({
+						code: z.ZodIssueCode.custom,
+						message: "Enter a valid URL",
+						path: [field],
+					});
+				}
+			}
+			for (const [field, message] of EXTRA_REQUIRED[data.providerType]) {
+				if (!data[field]) {
+					ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: [field] });
+				}
+			}
+		}
+
 		for (const [field, message] of required[data.providerType] ?? []) {
 			if (!data[field]) {
 				ctx.addIssue({
@@ -270,6 +315,7 @@ const VaultProviderSchema = z
 type VaultProviderForm = z.infer<typeof VaultProviderSchema>;
 
 const defaultValues: VaultProviderForm = {
+	...EXTRA_DEFAULTS,
 	name: "",
 	providerType: "hashicorp",
 	url: "",
@@ -307,6 +353,9 @@ const defaultValues: VaultProviderForm = {
 };
 
 const buildConfig = (data: VaultProviderForm) => {
+	if (isExtra(data.providerType)) {
+		return buildExtraConfig(data.providerType, data);
+	}
 	switch (data.providerType) {
 		case "hashicorp":
 			return {
@@ -459,6 +508,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 				name: provider.name,
 				providerType: provider.config.providerType,
 				assignments: provider.assignments ?? [],
+				...extraResetValues(provider.config),
 				...(provider.config.providerType === "hashicorp" && {
 					url: provider.config.url,
 					token: provider.config.token,
@@ -1197,6 +1247,8 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 								</FormDescription>
 							</>
 						)}
+
+						<ExtraProviderFields form={form} providerType={providerType} />
 
 						<div className="flex flex-col gap-2 rounded-lg p-3 bg-muted/40">
 							<div className="flex flex-row items-center justify-between">

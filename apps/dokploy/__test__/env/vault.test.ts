@@ -14,6 +14,7 @@ vi.mock("@dokploy/server/db", () => ({
 
 import { prepareEnvironmentVariables } from "@dokploy/server/utils/docker/utils";
 import {
+	clearVaultCache,
 	resolveVaultReferences,
 	withResolvedVaultRefs,
 } from "@dokploy/server/utils/vault";
@@ -37,6 +38,7 @@ const jsonResponse = (body: unknown, ok = true, status = 200) =>
 beforeEach(() => {
 	findMany.mockReset();
 	mockFetch.mockReset();
+	clearVaultCache();
 });
 
 const scope = {
