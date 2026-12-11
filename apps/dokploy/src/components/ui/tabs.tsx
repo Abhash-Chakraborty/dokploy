@@ -69,7 +69,7 @@ const indicatorClass = cn(
 	"transition-[left,width] duration-200 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none",
 	"group-data-[variant=default]/tabs-list:bottom-0 group-data-[variant=default]/tabs-list:h-0.5 group-data-[variant=default]/tabs-list:bg-foreground",
 	"group-data-[variant=line]/tabs-list:bottom-0 group-data-[variant=line]/tabs-list:h-0.5 group-data-[variant=line]/tabs-list:bg-foreground",
-	"group-data-[variant=segmented]/tabs-list:-z-10 group-data-[variant=segmented]/tabs-list:top-(--active-tab-top) group-data-[variant=segmented]/tabs-list:h-(--active-tab-height) group-data-[variant=segmented]/tabs-list:rounded-[5px] group-data-[variant=segmented]/tabs-list:bg-background group-data-[variant=segmented]/tabs-list:shadow-sm",
+	"group-data-[variant=segmented]/tabs-list:-z-10 group-data-[variant=segmented]/tabs-list:top-(--active-tab-top) group-data-[variant=segmented]/tabs-list:h-(--active-tab-height) group-data-[variant=segmented]/tabs-list:rounded-md group-data-[variant=segmented]/tabs-list:bg-background group-data-[variant=segmented]/tabs-list:shadow-sm",
 	"group-data-[orientation=vertical]/tabs:hidden",
 );
 
@@ -101,7 +101,7 @@ function TabsTrigger({
 			className={cn(
 				"relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-sm text-[13px] font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 data-selected:text-foreground group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				"group-data-[variant=default]/tabs-list:py-2.5 group-data-[variant=line]/tabs-list:py-2.5",
-				"group-data-[variant=segmented]/tabs-list:h-full group-data-[variant=segmented]/tabs-list:flex-1 group-data-[variant=segmented]/tabs-list:rounded-[5px] group-data-[variant=segmented]/tabs-list:px-3",
+				"group-data-[variant=segmented]/tabs-list:h-full group-data-[variant=segmented]/tabs-list:flex-1 group-data-[variant=segmented]/tabs-list:rounded-md group-data-[variant=segmented]/tabs-list:px-3",
 				className,
 			)}
 			{...props}

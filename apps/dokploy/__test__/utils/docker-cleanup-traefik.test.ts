@@ -71,33 +71,36 @@ describe("docker cleanup keeps a stopped dokploy-traefik", () => {
 	});
 
 	it.each([
-		["cleanupContainers", cleanupContainers, "container prune --force"],
-		["cleanupSystem", cleanupSystem, "system prune --all --force"],
-	])("%s skips pruning while Traefik is stopped", async (_, fn, prune) => {
+		["cleanupContainers", cleanupContainers],
+		["cleanupSystem", cleanupSystem],
+	])("%s skips pruning while Traefik is stopped", async (_, fn) => {
 		const [script] = await commandOf(() => fn());
-		expect(runWithFakeDocker(script!, { "dokploy-traefik": "false" })).toEqual(
-			[],
-		);
-		expect(
-			runWithFakeDocker(script!, { "dokploy-traefik-previous": "false" }),
-		).toEqual([]);
-		expect(
-			runWithFakeDocker(script!, { "dokploy-traefik-next": "false" }),
-		).toEqual([]);
-		expect(runWithFakeDocker(script!, { "dokploy-traefik": "true" })).toEqual([
-			prune,
-		]);
-		expect(runWithFakeDocker(script!, {})).toEqual([prune]);
+		for (const stopped of [
+			"dokploy-traefik",
+			"dokploy-traefik-previous",
+			"dokploy-traefik-next",
+		]) {
+			expect(runWithFakeDocker(script!, { [stopped]: "false" })).toEqual([]);
+		}
+		for (const states of [{ "dokploy-traefik": "true" }, {}] as Record<
+			string,
+			string
+		>[]) {
+			const calls = runWithFakeDocker(script!, states);
+			expect(calls[0]).toBe("container prune --force");
+			expect(calls).not.toContain("system prune --all --force");
+		}
 	});
 
-	it("cleanupAll still prunes images and build cache while Traefik is stopped", async () => {
+	it("cleanupAll still trims images and build cache while Traefik is stopped", async () => {
 		const scripts = await commandOf(() => cleanupAll());
 		const calls = scripts.flatMap((script) =>
 			runWithFakeDocker(script, { "dokploy-traefik": "false" }),
 		);
-		expect(calls).toEqual([
-			"image prune --all --force",
-			"builder prune --all --force",
-		]);
+		expect(calls).toContain("image prune --force");
+		expect(calls).toContain("builder prune --force --filter until=168h");
+		expect(calls).not.toContain("image prune --all --force");
+		expect(calls).not.toContain("builder prune --all --force");
+		expect(calls).not.toContain("container prune --force");
 	});
 });

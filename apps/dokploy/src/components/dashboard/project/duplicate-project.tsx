@@ -2,6 +2,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { Copy, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SelectionAction } from "~/components/shared/selection-bar";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -172,10 +173,10 @@ export const DuplicateProject = ({
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button variant="ghost" className="w-full justify-start">
-					<Copy className="mr-2 h-4 w-4" />
+				<SelectionAction>
+					<Copy className="size-4" />
 					Duplicate
-				</Button>
+				</SelectionAction>
 			</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>

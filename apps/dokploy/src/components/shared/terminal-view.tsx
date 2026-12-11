@@ -1,5 +1,27 @@
-import { RotateCcw } from "lucide-react";
-import { lazy, Suspense, useCallback, useId, useState } from "react";
+import {
+	ChevronDown,
+	ChevronUp,
+	ClipboardPaste,
+	Copy,
+	Eraser,
+	Maximize2,
+	Minimize2,
+	RotateCcw,
+	Search,
+	ShieldCheck,
+	X,
+} from "lucide-react";
+import {
+	lazy,
+	type ReactNode,
+	Suspense,
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
+import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
 	Select,
@@ -8,10 +30,19 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import LocalServerConfig from "../dashboard/settings/web-server/local-server-config";
-import type { TerminalConnectionStatus } from "../dashboard/settings/web-server/terminal";
+import type {
+	TerminalConnectionStatus,
+	TerminalHandle,
+} from "../dashboard/settings/web-server/terminal";
 
 const Terminal = lazy(() =>
 	import("../dashboard/settings/web-server/terminal").then((e) => ({
@@ -20,6 +51,41 @@ const Terminal = lazy(() =>
 );
 
 const getTerminalKey = () => `terminal-${Date.now()}`;
+const PREFS_KEY = "dokploy.terminal";
+const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18, 20];
+
+type Prefs = { fontSize: number; asRoot: boolean; copyOnSelect: boolean };
+const DEFAULT_PREFS: Prefs = {
+	fontSize: 13,
+	asRoot: true,
+	copyOnSelect: false,
+};
+
+const readPrefs = (): Prefs => {
+	try {
+		return {
+			...DEFAULT_PREFS,
+			...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}"),
+		};
+	} catch {
+		return DEFAULT_PREFS;
+	}
+};
+
+function usePrefs() {
+	const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
+	useEffect(() => setPrefs(readPrefs()), []);
+	const update = useCallback((patch: Partial<Prefs>) => {
+		setPrefs((current) => {
+			const next = { ...current, ...patch };
+			try {
+				localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+			} catch {}
+			return next;
+		});
+	}, []);
+	return [prefs, update] as const;
+}
 
 interface TerminalServerSelectProps {
 	value: string;
@@ -27,11 +93,6 @@ interface TerminalServerSelectProps {
 	className?: string;
 }
 
-/**
- * Reusable connected-servers + local Dokploy server picker. Exported so a page
- * can render it next to its heading (top-right) instead of stacked above the
- * terminal.
- */
 export const TerminalServerSelect = ({
 	value,
 	onChange,
@@ -56,32 +117,69 @@ export const TerminalServerSelect = ({
 };
 
 interface TerminalViewProps {
-	/** Initial server to connect to. Defaults to the local Dokploy server. */
 	defaultServerId?: string;
 	className?: string;
-	/**
-	 * Controlled server id. When provided the parent owns selection state and
-	 * should also render its own <TerminalServerSelect> (set showSelector=false).
-	 */
 	serverId?: string;
 	onServerChange?: (value: string) => void;
-	/** Render the built-in selector above the terminal. Defaults to true. */
 	showSelector?: boolean;
-	/**
-	 * Fill the parent's height and keep the scroll inside the terminal only.
-	 * Use on the dedicated Terminals page. Defaults to false (legacy fixed
-	 * height for embeds like the side panel).
-	 */
+	/** Fill the parent's height and keep the scroll inside the terminal only. */
 	fillHeight?: boolean;
-	/** Height of the terminal canvas when not filling height. */
 	heightClassName?: string;
 }
 
-/**
- * Shared terminal surface: the xterm Terminal plus (optionally) a server
- * selector. Reused by the side panel and the dedicated Terminals page so
- * behaviour stays consistent.
- */
+function ToolButton({
+	label,
+	shortcut,
+	onClick,
+	active,
+	disabled,
+	children,
+}: {
+	label: string;
+	shortcut?: string;
+	onClick: () => void;
+	active?: boolean;
+	disabled?: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					aria-label={label}
+					aria-pressed={active}
+					disabled={disabled}
+					onClick={onClick}
+					className={cn(
+						"rounded-lg text-[#a1a1a1] hover:bg-white/8 hover:text-[#ededed]",
+						active && "bg-white/10 text-[#ededed]",
+					)}
+				>
+					{children}
+				</Button>
+			</TooltipTrigger>
+			<TooltipContent side="bottom">
+				{label}
+				{shortcut && (
+					<span className="ml-2 font-mono text-[11px] opacity-60">
+						{shortcut}
+					</span>
+				)}
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
+const STATUS_COPY: Record<TerminalConnectionStatus, string> = {
+	connecting: "Connecting",
+	connected: "Connected",
+	disconnected: "Closed",
+	error: "Disconnected",
+};
+
 export const TerminalView = ({
 	defaultServerId = "local",
 	className,
@@ -94,84 +192,337 @@ export const TerminalView = ({
 	const [internalServerId, setInternalServerId] =
 		useState<string>(defaultServerId);
 	const [terminalKey, setTerminalKey] = useState<string>(getTerminalKey());
-	const [connectionStatus, setConnectionStatus] =
-		useState<TerminalConnectionStatus>("connecting");
+	const [status, setStatus] = useState<TerminalConnectionStatus>("connecting");
+	const [reason, setReason] = useState<string | undefined>();
+	const [size, setSize] = useState<{ cols: number; rows: number } | null>(null);
+	const [prefs, setPrefs] = usePrefs();
+	const [searchOpen, setSearchOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const [full, setFull] = useState(false);
+	const frameRef = useRef<HTMLDivElement>(null);
+	const termApi = useRef<TerminalHandle>(null);
+	const searchRef = useRef<HTMLInputElement>(null);
 	const terminalId = `terminal-${useId().replaceAll(":", "")}`;
+	const { data: servers } = api.server.all.useQuery();
 
 	const serverId = controlledServerId ?? internalServerId;
 	const isLocalServer = serverId === "local";
+	const server = servers?.find((s) => s.serverId === serverId);
+	const serverName = isLocalServer ? "this server" : (server?.name ?? serverId);
+	const loginUser = isLocalServer ? undefined : server?.username;
+	const canElevate = isLocalServer || (loginUser && loginUser !== "root");
+
+	const onStatusChange = useCallback(
+		(next: TerminalConnectionStatus, why?: string) => {
+			setStatus(next);
+			setReason(why);
+		},
+		[],
+	);
 
 	const reconnect = useCallback(() => {
-		setConnectionStatus("connecting");
+		setStatus("connecting");
+		setReason(undefined);
 		setTerminalKey(getTerminalKey());
 	}, []);
 
 	const handleServerChange = (value: string) => {
-		if (onServerChange) {
-			onServerChange(value);
-		} else {
-			setInternalServerId(value);
-		}
+		if (onServerChange) onServerChange(value);
+		else setInternalServerId(value);
 		reconnect();
 	};
 
+	useEffect(() => {
+		const onChange = () =>
+			setFull(document.fullscreenElement === frameRef.current);
+		document.addEventListener("fullscreenchange", onChange);
+		return () => document.removeEventListener("fullscreenchange", onChange);
+	}, []);
+
+	useEffect(() => {
+		const el = frameRef.current;
+		if (!el) return;
+		const open = () => {
+			setSearchOpen(true);
+			requestAnimationFrame(() => searchRef.current?.select());
+		};
+		el.addEventListener("terminal-find", open, true);
+		return () => el.removeEventListener("terminal-find", open, true);
+	}, []);
+
+	const toggleFull = () => {
+		if (document.fullscreenElement) void document.exitFullscreen();
+		else void frameRef.current?.requestFullscreen?.();
+	};
+
+	const copy = async () => {
+		if (!termApi.current?.hasSelection()) {
+			toast("Select text in the terminal first");
+			return;
+		}
+		if (await termApi.current.copy()) toast.success("Copied");
+	};
+
+	const paste = async () => {
+		if (!(await termApi.current?.paste())) {
+			toast("Press Ctrl+V in the terminal to paste", {
+				description: "The browser didn't allow reading the clipboard here.",
+			});
+		}
+	};
+
+	const stepFont = (dir: 1 | -1) => {
+		const i = FONT_SIZES.indexOf(prefs.fontSize);
+		const next =
+			FONT_SIZES[
+				Math.min(FONT_SIZES.length - 1, Math.max(0, (i < 0 ? 2 : i) + dir))
+			] ?? 13;
+		setPrefs({ fontSize: next });
+		termApi.current?.setFontSize(next);
+	};
+
+	const closeSearch = () => {
+		setSearchOpen(false);
+		termApi.current?.clearSearch();
+		termApi.current?.focus();
+	};
+
+	const down = status === "error" || status === "disconnected";
+
 	return (
-		<div
-			className={cn(
-				"flex flex-col",
-				fillHeight ? "min-h-0 flex-1" : heightClassName,
-				className,
-			)}
-		>
-			<div className="flex flex-wrap items-center gap-1 pb-2">
+		<TooltipProvider delayDuration={500}>
+			<div
+				className={cn(
+					"flex min-w-0 flex-col gap-2",
+					fillHeight ? "min-h-0 flex-1" : heightClassName,
+					className,
+				)}
+			>
 				{showSelector && (
 					<TerminalHostPicker value={serverId} onChange={handleServerChange} />
 				)}
-				<div className="ml-auto flex items-center gap-1">
-					{isLocalServer && <LocalServerConfig onSave={reconnect} />}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						onClick={reconnect}
-						aria-label="Reconnect terminal"
-						title="Reconnect"
+				<div
+					ref={frameRef}
+					className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#0a0a0a] text-[#ededed] shadow-[inset_0_1px_0_#ffffff0f]"
+				>
+					<div className="flex min-w-0 items-center gap-1 border-b border-white/8 px-2 py-1.5">
+						<div className="flex min-w-0 shrink-0 items-center gap-2 pl-1.5 font-mono text-xs text-[#a1a1a1] max-sm:max-w-[45%]">
+							<span
+								className={cn(
+									"size-2 shrink-0 rounded-full",
+									status === "connected"
+										? "bg-[#45d483] shadow-[0_0_8px_#45d48399]"
+										: status === "connecting"
+											? "animate-pulse bg-[#f5a524]"
+											: "bg-[#ff6166]",
+								)}
+							/>
+							<span className="truncate">
+								{prefs.asRoot && canElevate ? "root" : (loginUser ?? "user")}@
+								{serverName}
+							</span>
+						</div>
+						<div className="no-scrollbar ml-auto flex min-w-0 items-center gap-0.5 overflow-x-auto">
+							{canElevate && (
+								<ToolButton
+									label={
+										prefs.asRoot
+											? "Opening as root (sudo). Click for your own user"
+											: "Open as root with sudo"
+									}
+									active={prefs.asRoot}
+									onClick={() => {
+										setPrefs({ asRoot: !prefs.asRoot });
+										reconnect();
+									}}
+								>
+									<ShieldCheck className="size-4" />
+								</ToolButton>
+							)}
+							<ToolButton
+								label="Find"
+								shortcut="Ctrl+Shift+F"
+								active={searchOpen}
+								onClick={() =>
+									searchOpen
+										? closeSearch()
+										: frameRef.current?.dispatchEvent(
+												new CustomEvent("terminal-find"),
+											)
+								}
+							>
+								<Search className="size-4" />
+							</ToolButton>
+							<ToolButton
+								label="Copy selection"
+								shortcut="Ctrl+C"
+								onClick={copy}
+							>
+								<Copy className="size-4" />
+							</ToolButton>
+							<ToolButton label="Paste" shortcut="Ctrl+V" onClick={paste}>
+								<ClipboardPaste className="size-4" />
+							</ToolButton>
+							<ToolButton
+								label="Clear screen"
+								onClick={() => termApi.current?.clear()}
+							>
+								<Eraser className="size-4" />
+							</ToolButton>
+							<span className="mx-1 hidden h-4 w-px bg-white/10 sm:block" />
+							<div className="hidden items-center sm:flex">
+								<ToolButton
+									label="Smaller text"
+									disabled={prefs.fontSize <= FONT_SIZES[0]!}
+									onClick={() => stepFont(-1)}
+								>
+									<span className="text-[11px] font-semibold">A</span>
+								</ToolButton>
+								<span className="w-6 text-center font-mono text-[11px] text-[#7d7d7d] tabular-nums">
+									{prefs.fontSize}
+								</span>
+								<ToolButton
+									label="Larger text"
+									disabled={prefs.fontSize >= FONT_SIZES.at(-1)!}
+									onClick={() => stepFont(1)}
+								>
+									<span className="text-[15px] font-semibold">A</span>
+								</ToolButton>
+							</div>
+							<ToolButton
+								label={
+									prefs.copyOnSelect
+										? "Copy on select is on"
+										: "Copy text as soon as it's selected"
+								}
+								active={prefs.copyOnSelect}
+								onClick={() => setPrefs({ copyOnSelect: !prefs.copyOnSelect })}
+							>
+								<span className="font-mono text-[10px] font-semibold">SEL</span>
+							</ToolButton>
+							<span className="mx-1 h-4 w-px bg-white/10" />
+							{isLocalServer && <LocalServerConfig onSave={reconnect} />}
+							<ToolButton label="Reconnect" onClick={reconnect}>
+								<RotateCcw className="size-4" />
+							</ToolButton>
+							<ToolButton
+								label={full ? "Exit full screen" : "Full screen"}
+								onClick={toggleFull}
+							>
+								{full ? (
+									<Minimize2 className="size-4" />
+								) : (
+									<Maximize2 className="size-4" />
+								)}
+							</ToolButton>
+						</div>
+					</div>
+
+					{searchOpen && (
+						<div className="absolute top-12 right-3 z-10 flex items-center gap-1 rounded-xl border border-white/10 bg-[#121212f0] p-1 shadow-[0_16px_48px_#00000073] backdrop-blur t-route">
+							<Search className="ml-2 size-3.5 text-[#7d7d7d]" />
+							<input
+								ref={searchRef}
+								value={query}
+								placeholder="Find in output"
+								aria-label="Find in terminal output"
+								onChange={(event) => {
+									setQuery(event.target.value);
+									termApi.current?.findNext(event.target.value);
+								}}
+								onKeyDown={(event) => {
+									if (event.key === "Escape") closeSearch();
+									if (event.key === "Enter") {
+										if (event.shiftKey) termApi.current?.findPrevious(query);
+										else termApi.current?.findNext(query);
+									}
+								}}
+								className="h-7 w-44 bg-transparent px-1 font-mono text-xs text-[#ededed] outline-none placeholder:text-[#616161]"
+							/>
+							<ToolButton
+								label="Previous match"
+								shortcut="Shift+Enter"
+								onClick={() => termApi.current?.findPrevious(query)}
+							>
+								<ChevronUp className="size-4" />
+							</ToolButton>
+							<ToolButton
+								label="Next match"
+								shortcut="Enter"
+								onClick={() => termApi.current?.findNext(query)}
+							>
+								<ChevronDown className="size-4" />
+							</ToolButton>
+							<ToolButton label="Close" shortcut="Esc" onClick={closeSearch}>
+								<X className="size-4" />
+							</ToolButton>
+						</div>
+					)}
+
+					<div className="relative min-h-0 flex-1">
+						<Suspense
+							fallback={
+								<p className="p-4 font-mono text-xs text-[#7d7d7d]">Starting</p>
+							}
+						>
+							<Terminal
+								id={terminalId}
+								key={terminalKey}
+								ref={termApi}
+								serverId={serverId}
+								asRoot={!!canElevate && prefs.asRoot}
+								fontSize={prefs.fontSize}
+								copyOnSelect={prefs.copyOnSelect}
+								onStatusChange={onStatusChange}
+								onSizeChange={setSize}
+							/>
+						</Suspense>
+						{down && (
+							<div className="t-route absolute inset-x-0 bottom-0 flex justify-center p-4">
+								<div className="flex max-w-full items-center gap-3 rounded-xl border border-white/10 bg-[#121212f0] py-2 pr-2 pl-4 shadow-[0_24px_64px_#0009] backdrop-blur">
+									<span className="size-2 shrink-0 rounded-full bg-[#ff6166]" />
+									<div className="min-w-0 text-[13px]">
+										<p className="font-medium">
+											{status === "disconnected"
+												? "Session closed"
+												: "Couldn't stay connected"}
+										</p>
+										{reason && (
+											<p className="truncate text-xs text-[#a1a1a1]">
+												{reason}
+											</p>
+										)}
+									</div>
+									<Button
+										size="sm"
+										onClick={reconnect}
+										className="rounded-lg bg-[#ededed] text-[#0a0a0a] hover:bg-white"
+									>
+										<RotateCcw className="size-3.5" />
+										Reconnect
+									</Button>
+								</div>
+							</div>
+						)}
+					</div>
+
+					<div
+						className="flex items-center gap-3 border-t border-white/8 px-3.5 py-1.5 font-mono text-[11px] text-[#7d7d7d]"
+						aria-live="polite"
 					>
-						<RotateCcw className="size-4" />
-					</Button>
+						<span>{STATUS_COPY[status]}</span>
+						{size && (
+							<span className="tabular-nums">
+								{size.cols}×{size.rows}
+							</span>
+						)}
+						<span className="mr-12 ml-auto hidden truncate md:block">
+							Ctrl+C copies a selection · right click pastes
+						</span>
+					</div>
 				</div>
 			</div>
-			<div className="min-h-0 flex-1 overflow-hidden rounded-lg bg-[#070708]">
-				<Suspense>
-					<Terminal
-						id={terminalId}
-						key={terminalKey}
-						serverId={serverId}
-						onStatusChange={setConnectionStatus}
-					/>
-				</Suspense>
-			</div>
-			<div
-				className="flex items-center gap-2 pt-2 text-xs text-muted-foreground"
-				aria-live="polite"
-			>
-				<span
-					className={cn(
-						"size-1.5 rounded-full",
-						connectionStatus === "connected"
-							? "bg-status-running"
-							: connectionStatus === "connecting"
-								? "animate-pulse bg-status-restarting"
-								: "bg-status-failed",
-					)}
-				/>
-				<span className="capitalize">{connectionStatus}</span>
-				<span aria-hidden>·</span>
-				<span className="font-mono">
-					{isLocalServer ? "this server" : serverId}
-				</span>
-			</div>
-		</div>
+		</TooltipProvider>
 	);
 };
 
@@ -193,7 +544,10 @@ export const TerminalHostPicker = ({
 		})),
 	];
 	return (
-		<div className="flex flex-wrap items-center gap-1" role="tablist">
+		<div
+			className="no-scrollbar -mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1"
+			role="tablist"
+		>
 			{hosts.map((host) => (
 				<button
 					key={host.id}
@@ -203,7 +557,7 @@ export const TerminalHostPicker = ({
 					disabled={!host.active}
 					onClick={() => onChange(host.id)}
 					className={cn(
-						"inline-flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50",
+						"t-press inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-[13px] whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50",
 						value === host.id && "bg-accent text-foreground",
 					)}
 				>

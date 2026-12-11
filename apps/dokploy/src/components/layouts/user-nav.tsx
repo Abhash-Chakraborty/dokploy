@@ -42,7 +42,8 @@ export const UserNav = () => {
 	const docsUrl =
 		whitelabeling?.docsUrl || "https://docs.dokploy.com/docs/core";
 	const supportUrl =
-		whitelabeling?.supportUrl || "https://discord.gg/2tBnJ3jDJc";
+		whitelabeling?.supportUrl ||
+		"https://github.com/Abhash-Chakraborty/dokploy/issues";
 
 	return (
 		<DropdownMenu>

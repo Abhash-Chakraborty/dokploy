@@ -51,6 +51,12 @@ import {
 	useLiveServices,
 } from "~/components/shared/live-status";
 import { PageHeader } from "~/components/shared/page-header";
+import {
+	headerCheckState,
+	SelectionAction,
+	SelectionBar,
+	useSelection,
+} from "~/components/shared/selection-bar";
 import { SERVICE_TYPE_OPTIONS } from "~/components/shared/service-type-icon";
 import {
 	ListSkeleton,
@@ -82,7 +88,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	DropdownMenu,
@@ -527,30 +532,16 @@ function EnvironmentPage() {
 	const [searchQuery, setSearchQuery] = useState("");
 	const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
 	const [openCombobox, setOpenCombobox] = useState(false);
-	const [selectedServices, setSelectedServices] = useState<string[]>([]);
-	const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 	const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
 	const [deleteVolumes, setDeleteVolumes] = useState(false);
 	const [selectedServerId, setSelectedServerId] = useState<string>("all");
 	const [selectedTone, setSelectedTone] = useState<Tone | "all">("all");
 	const [serviceToDelete, setServiceToDelete] = useState<Services | null>(null);
 
-	const handleSelectAll = () => {
-		if (selectedServices.length === filteredServices.length) {
-			setSelectedServices([]);
-		} else {
-			setSelectedServices(filteredServices.map((service) => service.id));
-		}
-	};
-
 	const handleServiceSelect = (serviceId: string, event: React.MouseEvent) => {
 		event.preventDefault();
 		event.stopPropagation();
-		setSelectedServices((prev) =>
-			prev.includes(serviceId)
-				? prev.filter((id) => id !== serviceId)
-				: [...prev, serviceId],
-		);
+		selection.toggle(serviceId);
 	};
 
 	const { runServiceAction } = useServiceActions();
@@ -574,8 +565,7 @@ function EnvironmentPage() {
 			refetch();
 		}
 		setIsBulkActionLoading(false);
-		setSelectedServices([]);
-		setIsDropdownOpen(false);
+		selection.clear();
 	};
 
 	const handleBulkStop = async () => {
@@ -596,8 +586,7 @@ function EnvironmentPage() {
 			toast.success(`${success} services stopped successfully`);
 			refetch();
 		}
-		setSelectedServices([]);
-		setIsDropdownOpen(false);
+		selection.clear();
 		setIsBulkActionLoading(false);
 	};
 
@@ -636,8 +625,7 @@ function EnvironmentPage() {
 			toast.success(`${success} services moved successfully`);
 			refetch();
 		}
-		setSelectedServices([]);
-		setIsDropdownOpen(false);
+		selection.clear();
 		setIsMoveDialogOpen(false);
 		setIsBulkActionLoading(false);
 		// Reset move dialog state
@@ -668,8 +656,7 @@ function EnvironmentPage() {
 			toast.success(`${success} services deleted successfully`);
 			refetch();
 		}
-		setSelectedServices([]);
-		setIsDropdownOpen(false);
+		selection.clear();
 		setIsBulkActionLoading(false);
 	};
 
@@ -703,8 +690,7 @@ function EnvironmentPage() {
 			);
 		}
 
-		setSelectedServices([]);
-		setIsDropdownOpen(false);
+		selection.clear();
 		setIsBulkActionLoading(false);
 	};
 
@@ -818,10 +804,17 @@ function EnvironmentPage() {
 		liveState,
 	]);
 
+	const visibleIds = useMemo(
+		() => filteredServices.map((service) => service.id),
+		[filteredServices],
+	);
+	const selection = useSelection(visibleIds);
+	const selectedServices = selection.selected;
+
 	const selectedServicesWithRunningStatus = useMemo(() => {
 		return filteredServices.filter(
 			(service) =>
-				selectedServices.includes(service.id) && service.status === "running",
+				selection.isSelected(service.id) && service.status === "running",
 		);
 	}, [filteredServices, selectedServices]);
 
@@ -1228,347 +1221,310 @@ function EnvironmentPage() {
 									</SelectContent>
 								</Select>
 							)}
-							<div className="ml-auto">
-								<DropdownMenu
-									open={isDropdownOpen}
-									onOpenChange={setIsDropdownOpen}
-								>
-									<DropdownMenuTrigger asChild>
-										<Button
-											variant="outline"
-											disabled={selectedServices.length === 0}
-											isLoading={isBulkActionLoading}
-										>
-											Bulk actions
-										</Button>
-									</DropdownMenuTrigger>
-									<DropdownMenuContent align="end">
-										<DropdownMenuLabel>Actions</DropdownMenuLabel>
-										<DropdownMenuSeparator />
-										<DialogAction
-											title="Start Services"
-											description={`Are you sure you want to start ${selectedServices.length} services?`}
-											type="default"
-											onClick={handleBulkStart}
-										>
-											<Button variant="ghost" className="w-full justify-start">
-												<CheckCircle2 className="mr-2 h-4 w-4" />
-												Start
-											</Button>
-										</DialogAction>
-										<DialogAction
-											title="Deploy Services"
-											description={`Are you sure you want to deploy ${selectedServices.length} service${selectedServices.length !== 1 ? "s" : ""}? This will redeploy/restart the selected services.`}
-											onClick={handleBulkDeploy}
-											type="default"
-											disabled={
-												selectedServices.length === 0 || isBulkActionLoading
-											}
-										>
-											<Button variant="ghost" className="w-full justify-start">
-												<Play className="mr-2 h-4 w-4" />
-												Deploy
-											</Button>
-										</DialogAction>
-										<DialogAction
-											title="Stop Services"
-											description={`Are you sure you want to stop ${selectedServices.length} services?`}
-											type="destructive"
-											onClick={handleBulkStop}
-										>
-											<Button
-												variant="ghost"
-												className="w-full justify-start text-destructive"
-											>
-												<Ban className="mr-2 h-4 w-4" />
-												Stop
-											</Button>
-										</DialogAction>
-										{permissions?.service.delete && (
-											<>
-												<DialogAction
-													title="Delete Services"
-													description={
-														<div className="space-y-3">
-															<p>
-																Are you sure you want to delete{" "}
-																{selectedServices.length} services? This action
-																cannot be undone.
-															</p>
-															{selectedServicesWithRunningStatus.length > 0 && (
-																<AlertBlock type="warning">
-																	Warning:{" "}
-																	{selectedServicesWithRunningStatus.length} of
-																	the selected services are currently running.
-																	Please stop these services first before
-																	deleting:{" "}
-																	{selectedServicesWithRunningStatus
-																		.map((s) => s.name)
-																		.join(", ")}
-																</AlertBlock>
-															)}
-														</div>
-													}
-													type="destructive"
-													disabled={
-														selectedServicesWithRunningStatus.length > 0
-													}
-													onClick={() => setIsBulkDeleteDialogOpen(true)}
-												>
-													<Button
-														variant="ghost"
-														className="w-full justify-start text-destructive"
-													>
-														<Trash2 className="mr-2 h-4 w-4" />
-														Delete
-													</Button>
-												</DialogAction>
-												<DuplicateProject
-													environmentId={environmentId}
-													services={applications}
-													selectedServiceIds={selectedServices}
-												/>
-											</>
-										)}
-
-										<Dialog
-											open={isMoveDialogOpen}
-											onOpenChange={setIsMoveDialogOpen}
-										>
-											<DialogTrigger asChild>
-												<Button
-													variant="ghost"
-													className="w-full justify-start"
-												>
-													<FolderInput className="mr-2 h-4 w-4" />
-													Move
-												</Button>
-											</DialogTrigger>
-											<DialogContent>
-												<DialogHeader>
-													<DialogTitle>Move Services</DialogTitle>
-													<DialogDescription>
-														Select the target project and environment to move{" "}
-														{selectedServices.length} services
-													</DialogDescription>
-												</DialogHeader>
-												<div className="flex flex-col gap-4">
-													{allProjects?.length === 0 ? (
-														<div className="flex flex-col items-center justify-center gap-2 py-4">
-															<FolderInput className="h-8 w-8 text-muted-foreground" />
-															<p className="text-sm text-muted-foreground text-center">
-																No other projects available. Create a new
-																project first to move services.
-															</p>
-														</div>
-													) : (
-														<>
-															{/* Step 1: Select Project */}
-															<div className="flex flex-col gap-2">
-																<label
-																	htmlFor="target-project"
-																	className="text-sm font-medium"
-																>
-																	Target Project
-																</label>
-																<Select
-																	value={selectedTargetProject}
-																	onValueChange={(value) => {
-																		setSelectedTargetProject(value);
-																		setSelectedTargetEnvironment(""); // Reset environment when project changes
-																	}}
-																>
-																	<SelectTrigger>
-																		<SelectValue placeholder="Select target project" />
-																	</SelectTrigger>
-																	<SelectContent>
-																		{allProjects?.map((project) => (
-																			<SelectItem
-																				key={project.projectId}
-																				value={project.projectId}
-																			>
-																				{project.name}
-																			</SelectItem>
-																		))}
-																	</SelectContent>
-																</Select>
-															</div>
-
-															{/* Step 2: Select Environment (only show if project is selected) */}
-															{selectedTargetProject && (
-																<div className="flex flex-col gap-2">
-																	<label
-																		htmlFor="target-environment"
-																		className="text-sm font-medium"
-																	>
-																		Target Environment
-																	</label>
-																	<Select
-																		value={selectedTargetEnvironment}
-																		onValueChange={setSelectedTargetEnvironment}
-																	>
-																		<SelectTrigger>
-																			<SelectValue placeholder="Select target environment" />
-																		</SelectTrigger>
-																		<SelectContent>
-																			{selectedProjectEnvironments
-																				?.filter(
-																					(env) =>
-																						env.environmentId !== environmentId,
-																				)
-																				.map((env) => (
-																					<SelectItem
-																						key={env.environmentId}
-																						value={env.environmentId}
-																					>
-																						{env.name}
-																					</SelectItem>
-																				))}
-																		</SelectContent>
-																	</Select>
-																</div>
-															)}
-														</>
-													)}
-												</div>
-												<DialogFooter>
-													<Button
-														variant="outline"
-														onClick={() => {
-															setIsMoveDialogOpen(false);
-															setSelectedTargetProject("");
-															setSelectedTargetEnvironment("");
-														}}
-													>
-														Cancel
-													</Button>
-													<Button
-														onClick={handleBulkMove}
-														isLoading={isBulkActionLoading}
-														disabled={
-															allProjects?.length === 0 ||
-															!selectedTargetProject ||
-															!selectedTargetEnvironment
-														}
-													>
-														Move Services
-													</Button>
-												</DialogFooter>
-											</DialogContent>
-										</Dialog>
-
-										{/* Bulk Delete Dialog */}
-										<Dialog
-											open={isBulkDeleteDialogOpen}
-											onOpenChange={(open) => {
-												setIsBulkDeleteDialogOpen(open);
-												if (!open) setDeleteVolumes(false);
-											}}
-										>
-											<DialogContent>
-												<DialogHeader>
-													<DialogTitle>Delete Services</DialogTitle>
-													<DialogDescription>
-														Are you sure you want to delete{" "}
-														{selectedServices.length} service
-														{selectedServices.length !== 1 ? "s" : ""}? This
-														action cannot be undone.
-													</DialogDescription>
-												</DialogHeader>
-
-												<div className="space-y-4">
-													{/* Show services to be deleted */}
-													<div className="max-h-40 overflow-y-auto space-y-2">
-														{selectedServices.map((serviceId) => {
-															const service = filteredServices.find(
-																(s) => s.id === serviceId,
-															);
-															return service ? (
-																<div
-																	key={serviceId}
-																	className="flex items-center space-x-2 text-sm"
-																>
-																	<span className="px-2 py-1 text-xs bg-secondary rounded">
-																		{service.type}
-																	</span>
-																	<span>{service.name}</span>
-																</div>
-															) : null;
-														})}
-													</div>
-
-													{/* Volume deletion option for compose services */}
-													{(() => {
-														const servicesWithVolumeSupport =
-															selectedServices.filter((serviceId) => {
-																const service = filteredServices.find(
-																	(s) => s.id === serviceId,
-																);
-																// Currently only compose services support volume deletion
-																return service?.type === "compose";
-															});
-
-														if (servicesWithVolumeSupport.length === 0)
-															return null;
-
-														return (
-															<div className="space-y-2">
-																<div className="flex items-center space-x-2">
-																	<Checkbox
-																		id="deleteVolumes"
-																		checked={deleteVolumes}
-																		onCheckedChange={(checked) =>
-																			setDeleteVolumes(checked === true)
-																		}
-																	/>
-																	<label
-																		htmlFor="deleteVolumes"
-																		className="text-sm font-medium"
-																	>
-																		Delete volumes associated with services
-																	</label>
-																</div>
-																<p className="text-xs text-muted-foreground">
-																	Volume deletion is available for:{" "}
-																	{servicesWithVolumeSupport.length} compose
-																	service
-																	{servicesWithVolumeSupport.length !== 1
-																		? "s"
-																		: ""}
-																</p>
-															</div>
-														);
-													})()}
-												</div>
-
-												<DialogFooter>
-													<Button
-														variant="outline"
-														onClick={() => {
-															setIsBulkDeleteDialogOpen(false);
-															setDeleteVolumes(false); // Reset checkbox
-														}}
-													>
-														Cancel
-													</Button>
-													<Button
-														variant="destructive"
-														onClick={() => {
-															handleBulkDelete(deleteVolumes);
-															setIsBulkDeleteDialogOpen(false);
-															setDeleteVolumes(false); // Reset checkbox
-														}}
-														disabled={isBulkActionLoading}
-													>
-														Delete Services
-													</Button>
-												</DialogFooter>
-											</DialogContent>
-										</Dialog>
-									</DropdownMenuContent>
-								</DropdownMenu>
-							</div>
 						</div>
+						<SelectionBar
+							selection={selection}
+							noun="service"
+							busy={isBulkActionLoading}
+						>
+							<DialogAction
+								title="Start Services"
+								description={`Are you sure you want to start ${selectedServices.length} services?`}
+								type="default"
+								onClick={handleBulkStart}
+							>
+								<SelectionAction disabled={isBulkActionLoading}>
+									<CheckCircle2 className="size-4" />
+									Start
+								</SelectionAction>
+							</DialogAction>
+							<DialogAction
+								title="Deploy Services"
+								description={`Are you sure you want to deploy ${selectedServices.length} service${selectedServices.length !== 1 ? "s" : ""}? This will redeploy/restart the selected services.`}
+								onClick={handleBulkDeploy}
+								type="default"
+								disabled={selectedServices.length === 0 || isBulkActionLoading}
+							>
+								<SelectionAction disabled={isBulkActionLoading}>
+									<Play className="size-4" />
+									Deploy
+								</SelectionAction>
+							</DialogAction>
+							<SelectionAction
+								disabled={isBulkActionLoading}
+								onClick={() => setIsMoveDialogOpen(true)}
+							>
+								<FolderInput className="size-4" />
+								Move
+							</SelectionAction>
+							{permissions?.service.delete && (
+								<DuplicateProject
+									environmentId={environmentId}
+									services={applications}
+									selectedServiceIds={selectedServices}
+								/>
+							)}
+							<DialogAction
+								title="Stop Services"
+								description={`Are you sure you want to stop ${selectedServices.length} services?`}
+								type="destructive"
+								onClick={handleBulkStop}
+							>
+								<SelectionAction tone="danger" disabled={isBulkActionLoading}>
+									<Ban className="size-4" />
+									Stop
+								</SelectionAction>
+							</DialogAction>
+							{permissions?.service.delete && (
+								<DialogAction
+									title="Delete Services"
+									description={
+										<div className="space-y-3">
+											<p>
+												Are you sure you want to delete{" "}
+												{selectedServices.length} services? This action cannot
+												be undone.
+											</p>
+											{selectedServicesWithRunningStatus.length > 0 && (
+												<AlertBlock type="warning">
+													Warning: {selectedServicesWithRunningStatus.length} of
+													the selected services are currently running. Please
+													stop these services first before deleting:{" "}
+													{selectedServicesWithRunningStatus
+														.map((s) => s.name)
+														.join(", ")}
+												</AlertBlock>
+											)}
+										</div>
+									}
+									type="destructive"
+									disabled={selectedServicesWithRunningStatus.length > 0}
+									onClick={() => setIsBulkDeleteDialogOpen(true)}
+								>
+									<SelectionAction tone="danger" disabled={isBulkActionLoading}>
+										<Trash2 className="size-4" />
+										Delete
+									</SelectionAction>
+								</DialogAction>
+							)}
+						</SelectionBar>
+						<Dialog open={isMoveDialogOpen} onOpenChange={setIsMoveDialogOpen}>
+							<DialogContent>
+								<DialogHeader>
+									<DialogTitle>Move Services</DialogTitle>
+									<DialogDescription>
+										Select the target project and environment to move{" "}
+										{selectedServices.length} services
+									</DialogDescription>
+								</DialogHeader>
+								<div className="flex flex-col gap-4">
+									{allProjects?.length === 0 ? (
+										<div className="flex flex-col items-center justify-center gap-2 py-4">
+											<FolderInput className="h-8 w-8 text-muted-foreground" />
+											<p className="text-sm text-muted-foreground text-center">
+												No other projects available. Create a new project first
+												to move services.
+											</p>
+										</div>
+									) : (
+										<>
+											{/* Step 1: Select Project */}
+											<div className="flex flex-col gap-2">
+												<label
+													htmlFor="target-project"
+													className="text-sm font-medium"
+												>
+													Target Project
+												</label>
+												<Select
+													value={selectedTargetProject}
+													onValueChange={(value) => {
+														setSelectedTargetProject(value);
+														setSelectedTargetEnvironment(""); // Reset environment when project changes
+													}}
+												>
+													<SelectTrigger>
+														<SelectValue placeholder="Select target project" />
+													</SelectTrigger>
+													<SelectContent>
+														{allProjects?.map((project) => (
+															<SelectItem
+																key={project.projectId}
+																value={project.projectId}
+															>
+																{project.name}
+															</SelectItem>
+														))}
+													</SelectContent>
+												</Select>
+											</div>
+
+											{/* Step 2: Select Environment (only show if project is selected) */}
+											{selectedTargetProject && (
+												<div className="flex flex-col gap-2">
+													<label
+														htmlFor="target-environment"
+														className="text-sm font-medium"
+													>
+														Target Environment
+													</label>
+													<Select
+														value={selectedTargetEnvironment}
+														onValueChange={setSelectedTargetEnvironment}
+													>
+														<SelectTrigger>
+															<SelectValue placeholder="Select target environment" />
+														</SelectTrigger>
+														<SelectContent>
+															{selectedProjectEnvironments
+																?.filter(
+																	(env) => env.environmentId !== environmentId,
+																)
+																.map((env) => (
+																	<SelectItem
+																		key={env.environmentId}
+																		value={env.environmentId}
+																	>
+																		{env.name}
+																	</SelectItem>
+																))}
+														</SelectContent>
+													</Select>
+												</div>
+											)}
+										</>
+									)}
+								</div>
+								<DialogFooter>
+									<Button
+										variant="outline"
+										onClick={() => {
+											setIsMoveDialogOpen(false);
+											setSelectedTargetProject("");
+											setSelectedTargetEnvironment("");
+										}}
+									>
+										Cancel
+									</Button>
+									<Button
+										onClick={handleBulkMove}
+										isLoading={isBulkActionLoading}
+										disabled={
+											allProjects?.length === 0 ||
+											!selectedTargetProject ||
+											!selectedTargetEnvironment
+										}
+									>
+										Move Services
+									</Button>
+								</DialogFooter>
+							</DialogContent>
+						</Dialog>
+
+						<Dialog
+							open={isBulkDeleteDialogOpen}
+							onOpenChange={(open) => {
+								setIsBulkDeleteDialogOpen(open);
+								if (!open) setDeleteVolumes(false);
+							}}
+						>
+							<DialogContent>
+								<DialogHeader>
+									<DialogTitle>Delete Services</DialogTitle>
+									<DialogDescription>
+										Are you sure you want to delete {selectedServices.length}{" "}
+										service
+										{selectedServices.length !== 1 ? "s" : ""}? This action
+										cannot be undone.
+									</DialogDescription>
+								</DialogHeader>
+
+								<div className="space-y-4">
+									{/* Show services to be deleted */}
+									<div className="max-h-40 overflow-y-auto space-y-2">
+										{selectedServices.map((serviceId) => {
+											const service = filteredServices.find(
+												(s) => s.id === serviceId,
+											);
+											return service ? (
+												<div
+													key={serviceId}
+													className="flex items-center space-x-2 text-sm"
+												>
+													<span className="px-2 py-1 text-xs bg-secondary rounded">
+														{service.type}
+													</span>
+													<span>{service.name}</span>
+												</div>
+											) : null;
+										})}
+									</div>
+
+									{/* Volume deletion option for compose services */}
+									{(() => {
+										const servicesWithVolumeSupport = selectedServices.filter(
+											(serviceId) => {
+												const service = filteredServices.find(
+													(s) => s.id === serviceId,
+												);
+												// Currently only compose services support volume deletion
+												return service?.type === "compose";
+											},
+										);
+
+										if (servicesWithVolumeSupport.length === 0) return null;
+
+										return (
+											<div className="space-y-2">
+												<div className="flex items-center space-x-2">
+													<Checkbox
+														id="deleteVolumes"
+														checked={deleteVolumes}
+														onCheckedChange={(checked) =>
+															setDeleteVolumes(checked === true)
+														}
+													/>
+													<label
+														htmlFor="deleteVolumes"
+														className="text-sm font-medium"
+													>
+														Delete volumes associated with services
+													</label>
+												</div>
+												<p className="text-xs text-muted-foreground">
+													Volume deletion is available for:{" "}
+													{servicesWithVolumeSupport.length} compose service
+													{servicesWithVolumeSupport.length !== 1 ? "s" : ""}
+												</p>
+											</div>
+										);
+									})()}
+								</div>
+
+								<DialogFooter>
+									<Button
+										variant="outline"
+										onClick={() => {
+											setIsBulkDeleteDialogOpen(false);
+											setDeleteVolumes(false); // Reset checkbox
+										}}
+									>
+										Cancel
+									</Button>
+									<Button
+										variant="destructive"
+										onClick={() => {
+											handleBulkDelete(deleteVolumes);
+											setIsBulkDeleteDialogOpen(false);
+											setDeleteVolumes(false); // Reset checkbox
+										}}
+										disabled={isBulkActionLoading}
+									>
+										Delete Services
+									</Button>
+								</DialogFooter>
+							</DialogContent>
+						</Dialog>
 						<div className="flex w-full flex-col">
 							{emptyServices ? (
 								<EmptyState
@@ -1593,15 +1549,13 @@ function EnvironmentPage() {
 											<span className="flex size-8 shrink-0 items-center justify-center">
 												<Checkbox
 													aria-label="Select all services"
-													checked={selectedServices.length > 0}
-													className={cn(
-														"data-[state=checked]:bg-primary",
-														selectedServices.length > 0 &&
-															selectedServices.length <
-																filteredServices.length &&
-															"bg-primary/50",
-													)}
-													onCheckedChange={handleSelectAll}
+													checked={headerCheckState(selection)}
+													className="data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary/50 data-[state=indeterminate]:text-primary-foreground"
+													onCheckedChange={() =>
+														selection.allSelected
+															? selection.clear()
+															: selection.selectAll()
+													}
 												/>
 											</span>
 											<span className="truncate">
@@ -1639,7 +1593,7 @@ function EnvironmentPage() {
 																	<span
 																		className={cn(
 																			"flex items-center justify-center transition-opacity",
-																			selectedServices.includes(service.id)
+																			selection.isSelected(service.id)
 																				? "opacity-0"
 																				: "group-hover:opacity-0",
 																		)}
@@ -1691,15 +1645,13 @@ function EnvironmentPage() {
 																	<span
 																		className={cn(
 																			"absolute inset-0 flex items-center justify-center transition-opacity",
-																			selectedServices.includes(service.id)
+																			selection.isSelected(service.id)
 																				? "opacity-100"
 																				: "opacity-0 group-hover:opacity-100",
 																		)}
 																	>
 																		<Checkbox
-																			checked={selectedServices.includes(
-																				service.id,
-																			)}
+																			checked={selection.isSelected(service.id)}
 																			aria-label={`Select ${service.name}`}
 																			className="data-[state=checked]:bg-primary"
 																		/>

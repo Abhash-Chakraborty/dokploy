@@ -2,6 +2,12 @@ import { exec, execFile } from "node:child_process";
 import util from "node:util";
 import { findServerById } from "@dokploy/server/services/server";
 import { Client } from "ssh2";
+import {
+	elevate,
+	elevationMode,
+	moveIntoPlace,
+	stagedPath,
+} from "../../services/abhash/ssh/elevate";
 import { execViaPool } from "../../services/abhash/ssh/hook";
 import { ExecError } from "./ExecError";
 
@@ -183,6 +189,20 @@ export const execAsyncRemote = async (
 	input?: string,
 ): Promise<{ stdout: string; stderr: string }> => {
 	if (!serverId) return { stdout: "", stderr: "" };
+	const mode = await elevationMode(
+		serverId,
+		async () => (await findServerById(serverId)).username,
+		(probe) => execAsyncRemoteRaw(serverId, probe),
+	);
+	return execAsyncRemoteRaw(serverId, elevate(command, mode), onData, input);
+};
+
+const execAsyncRemoteRaw = async (
+	serverId: string,
+	command: string,
+	onData?: (data: string) => void,
+	input?: string,
+): Promise<{ stdout: string; stderr: string }> => {
 	// Pooled connections with a pinned host key, when the fork's SSH layer
 	// is switched on; otherwise the original one-connection-per-call path.
 	const pooled = await execViaPool(serverId, command, onData);
@@ -304,6 +324,26 @@ export const writeFileRemote = async (
 	remotePath: string,
 	content: string,
 ): Promise<void> => {
+	const mode = await elevationMode(
+		serverId,
+		async () => (await findServerById(serverId)).username,
+		(probe) => execAsyncRemoteRaw(serverId, probe),
+	);
+	if (mode === "sudo") {
+		const staged = stagedPath();
+		await writeFileRemoteRaw(serverId, staged, content, 0o600);
+		await execAsyncRemote(serverId, moveIntoPlace(staged, remotePath));
+		return;
+	}
+	return writeFileRemoteRaw(serverId, remotePath, content);
+};
+
+const writeFileRemoteRaw = async (
+	serverId: string,
+	remotePath: string,
+	content: string,
+	mode?: number,
+): Promise<void> => {
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
 
@@ -323,19 +363,24 @@ export const writeFileRemote = async (
 						);
 						return;
 					}
-					sftp.writeFile(remotePath, content, (writeErr) => {
-						conn.end();
-						if (writeErr) {
-							reject(
-								new WriteFileRemoteError(
-									`Failed to write remote file ${remotePath}: ${writeErr.message}`,
-									{ remotePath, serverId, originalError: writeErr },
-								),
-							);
-							return;
-						}
-						resolve();
-					});
+					sftp.writeFile(
+						remotePath,
+						content,
+						mode ? { mode } : {},
+						(writeErr) => {
+							conn.end();
+							if (writeErr) {
+								reject(
+									new WriteFileRemoteError(
+										`Failed to write remote file ${remotePath}: ${writeErr.message}`,
+										{ remotePath, serverId, originalError: writeErr },
+									),
+								);
+								return;
+							}
+							resolve();
+						},
+					);
 				});
 			})
 			.on("error", (err) => {

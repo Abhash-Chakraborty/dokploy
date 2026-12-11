@@ -102,12 +102,14 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 			typeof search.subscription === "string" ? search.subscription : undefined,
 		tier: search.tier === undefined ? undefined : String(search.tier),
 	}),
-	loader: async () => {
-		try {
-			return await fetchDocumentProps();
-		} catch {
-			return undefined;
-		}
+	loader: async ({ context }) => {
+		// Loaded with the document so the login, error and 404 pages render
+		// branded on the server instead of switching after hydration.
+		const [props] = await Promise.all([
+			fetchDocumentProps().catch(() => undefined),
+			context.trpc.whitelabeling.getPublic.ensureData().catch(() => null),
+		]);
+		return props;
 	},
 	// Like _document.getInitialProps: computed on the initial document request only.
 	shouldReload: false,

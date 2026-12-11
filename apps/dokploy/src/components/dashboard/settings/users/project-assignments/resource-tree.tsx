@@ -100,6 +100,40 @@ export const selectionSize = (selection: Selection) =>
 	selection.environments.size +
 	selection.services.size;
 
+export type IsSelectable = (
+	assignedTo: string | null,
+	project: TreeProject,
+) => boolean;
+
+/**
+ * Every selectable item in the given tree. A filtered tree keeps parents of
+ * matching items only as context, and selecting a project or environment
+ * deletes everything inside it, so containers are left out unless asked for.
+ */
+export const selectableIn = (
+	projects: TreeProject[],
+	isSelectable: IsSelectable = () => true,
+	includeContainers = true,
+): Selection => {
+	const all = emptySelection();
+	for (const project of projects) {
+		if (includeContainers && isSelectable(project.assignedTo, project)) {
+			all.projects.add(project.projectId);
+		}
+		for (const environment of project.environments) {
+			if (includeContainers && isSelectable(environment.assignedTo, project)) {
+				all.environments.add(environment.environmentId);
+			}
+			for (const service of environment.services) {
+				if (isSelectable(service.assignedTo ?? null, project)) {
+					all.services.add(service.id);
+				}
+			}
+		}
+	}
+	return all;
+};
+
 interface Match {
 	project: (project: TreeProject) => boolean;
 	environment: (environment: TreeEnvironment, project: TreeProject) => boolean;
@@ -142,7 +176,7 @@ interface Props {
 	selection: Selection;
 	onSelectionChange: (selection: Selection) => void;
 	/** Rows that fail this are shown as context only (greyed, no checkbox). */
-	isSelectable?: (assignedTo: string | null, project: TreeProject) => boolean;
+	isSelectable?: IsSelectable;
 	/** Open every project, e.g. while a search or filter narrows the list. */
 	expandAll?: boolean;
 }

@@ -38,6 +38,24 @@ export const platformDefaultsSchema = z.object({
 		})
 		.prefault({}),
 	fleetProbeTimeoutSeconds: z.number().int().min(3).max(120).default(12),
+	// Applied by every Docker cleanup, scheduled or manual, on every server.
+	cleanup: z
+		.object({
+			imageAgeHours: z
+				.number()
+				.int()
+				.min(1)
+				.max(24 * 90)
+				.default(72),
+			buildCacheGb: z.number().int().min(0).max(2048).default(10),
+			buildCacheAgeHours: z
+				.number()
+				.int()
+				.min(1)
+				.max(24 * 365)
+				.default(168),
+		})
+		.prefault({}),
 });
 
 export type PlatformDefaults = z.infer<typeof platformDefaultsSchema>;

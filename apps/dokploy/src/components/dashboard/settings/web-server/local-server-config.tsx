@@ -69,11 +69,14 @@ const LocalServerConfig = ({ onSave }: Props) => {
 					variant="ghost"
 					size="sm"
 					title="How Dokploy logs in to this host"
+					className="rounded-lg text-[#a1a1a1] hover:bg-white/8 hover:text-[#ededed]"
 				>
 					<UserCog className="size-4" />
-					{saved
-						? `${saved.username}@${saved.host ?? "auto"}:${saved.port}`
-						: "Host SSH: auto"}
+					<span className="hidden lg:inline">
+						{saved
+							? `${saved.username}@${saved.host ?? "auto"}:${saved.port}`
+							: "Host SSH: auto"}
+					</span>
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent align="end" className="w-80">

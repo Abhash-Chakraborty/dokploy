@@ -705,7 +705,7 @@ export const notificationRouter = createTRPCRouter({
 					input,
 					"Test Notification",
 					"",
-					"view, visit Dokploy on Github, https://github.com/dokploy/dokploy, clear=true;",
+					"view, Open the repository, https://github.com/Abhash-Chakraborty/dokploy, clear=true;",
 					"Hi, From Dokploy 👋",
 				);
 				return true;

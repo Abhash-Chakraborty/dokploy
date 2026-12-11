@@ -12,10 +12,12 @@ import {
 	localSshCandidates,
 	saveLocalSsh,
 } from "@dokploy/server/services/abhash/local-terminal";
-import { Client, type ConnectConfig } from "ssh2";
+import { Client, type ClientCallback, type ConnectConfig } from "ssh2";
 import { WebSocketServer } from "ws";
 import { getDockerHost } from "../utils/docker";
 import { canAccessTerminalOverWss } from "./authorize";
+import { openHostShellThroughDocker } from "./host-shell";
+
 import { hasPlanOverWss } from "./plan";
 import {
 	auditWssConnection,
@@ -23,22 +25,10 @@ import {
 	setupLocalServerSSHKey,
 } from "./utils";
 
-const COMMAND_TO_ALLOW_LOCAL_ACCESS = `
-# ----------------------------------------
-mkdir -p $HOME/.ssh && \\
-chmod 700 $HOME/.ssh && \\
-touch $HOME/.ssh/authorized_keys && \\
-chmod 600 $HOME/.ssh/authorized_keys && \\
-(grep -qxF "$(cat /etc/dokploy/ssh/auto_generated-dokploy-local.pub)" $HOME/.ssh/authorized_keys || \\
-cat /etc/dokploy/ssh/auto_generated-dokploy-local.pub >> $HOME/.ssh/authorized_keys) && \\
-echo "✓ Dokploy SSH key added successfully. Reopen the terminal in Dokploy to reconnect."
-# ----------------------------------------`;
-
-const COMMAND_TO_GRANT_PERMISSION_ACCESS = `
-# ----------------------------------------
-sudo chown -R $USER:$USER /etc/dokploy/ssh
-# ----------------------------------------
-`;
+// Many teams log in as a user with passwordless sudo (a "deploy" user) rather
+// than root. sudo -n never prompts, so a missing sudo rule falls back to the
+// user's own shell with one line saying why, instead of hanging on a password.
+const ROOT_SHELL = `if sudo -n true 2>/dev/null; then exec sudo -n -i; else printf '\\033[33m%s\\033[0m\\r\\n' "Passwordless sudo isn't set up for $(id -un), so this is your own shell."; exec "\${SHELL:-/bin/sh}" -l; fi`;
 
 export const getLocalServerIp = async () => {
 	try {
@@ -125,6 +115,9 @@ export const setupTerminalWebSocketServer = (
 	wssTerm.on("connection", async (ws, req) => {
 		try {
 			const url = new URL(req.url || "", `http://${req.headers.host}`);
+			// Status lines are written before any PTY exists, so xterm gets no
+			// carriage return from a remote line discipline; bare \n staircases.
+			const say = (text: string) => ws.send(text.replace(/\r?\n/g, "\r\n"));
 			const serverId = url.searchParams.get("serverId");
 			const cols = Math.min(
 				500,
@@ -134,6 +127,7 @@ export const setupTerminalWebSocketServer = (
 				300,
 				Math.max(5, Number.parseInt(url.searchParams.get("rows") || "24", 10)),
 			);
+			const asRoot = url.searchParams.get("asRoot") === "1";
 			const { user, session } = await validateRequest(req);
 			auditWssConnection(ws, req, { user, session });
 			if (!(await hasPlanOverWss(user, session))) {
@@ -156,12 +150,12 @@ export const setupTerminalWebSocketServer = (
 
 			if (isLocalServer) {
 				if (IS_CLOUD) {
-					ws.send("This feature is not available in the cloud version.");
+					say("This feature is not available in the cloud version.");
 					ws.close();
 					return;
 				}
 				try {
-					ws.send("Setting up private SSH key...\n");
+					say("Setting up private SSH key...\n");
 					const privateKey = await setupLocalServerSSHKey();
 
 					if (!privateKey) {
@@ -173,9 +167,7 @@ export const setupTerminalWebSocketServer = (
 					const port = saved?.port ?? 22;
 					let dockerHost = saved?.host;
 					if (dockerHost) {
-						ws.send(
-							`Using host ${dockerHost}:${port} from Host SSH settings\n`,
-						);
+						say(`Using host ${dockerHost}:${port} from Host SSH settings\n`);
 					} else {
 						const webServerSettings = await getWebServerSettings();
 						dockerHost = await getDockerHost(port, [
@@ -185,13 +177,13 @@ export const setupTerminalWebSocketServer = (
 								`${error.message}. If SSH listens elsewhere on this host (another address or port, for example a VPN-only listener), set it under Host SSH settings above the terminal.`,
 							);
 						});
-						ws.send(`Found Docker host: ${dockerHost}\n`);
+						say(`Found Docker host: ${dockerHost}\n`);
 					}
 
 					let username = saved?.username;
 					if (!username) {
 						const candidates = localSshCandidates(await hostOperatingSystem());
-						ws.send(
+						say(
 							`Looking for a host user that accepts Dokploy's key (${candidates.join(", ")})...\n`,
 						);
 						for (const candidate of candidates) {
@@ -208,22 +200,22 @@ export const setupTerminalWebSocketServer = (
 							// Only a refused key is worth trying the next user for; a
 							// network failure would fail the same way for every user.
 							if (failure.level !== "client-authentication") {
-								ws.send(
-									`${describeSshError(failure)}\nCheck the host address and port under Host SSH settings above the terminal.\n`,
+								say(
+									`${describeSshError(failure)}\nOpening a root shell on the host through Docker instead.\n\n`,
 								);
-								ws.close();
+								await openHostShellThroughDocker(ws, cols, rows);
 								return;
 							}
 						}
 						if (!username) {
-							ws.send(
-								`No host user accepts Dokploy's key yet. Run this on the server as the user Dokploy should log in as, then set that user under Host SSH settings:${COMMAND_TO_ALLOW_LOCAL_ACCESS}\n`,
+							say(
+								"No host user accepts Dokploy's SSH key, so this is a root shell on the host through Docker. To use SSH instead, add the key with the command under Host SSH settings.\n\n",
 							);
-							ws.close();
+							await openHostShellThroughDocker(ws, cols, rows);
 							return;
 						}
 						await saveLocalSsh({ host: saved?.host, port, username }, user.id);
-						ws.send(`Logging in as ${username}; saved for every browser.\n`);
+						say(`Logging in as ${username}; saved for every browser.\n`);
 					}
 
 					connectionDetails = {
@@ -234,18 +226,10 @@ export const setupTerminalWebSocketServer = (
 					};
 				} catch (error) {
 					console.error(`Could not prepare the host terminal: ${error}`);
-					ws.send(`Could not prepare the host terminal: ${error}\n`);
+					say(`Could not prepare the host terminal: ${error}\n`);
 
-					if (
-						error instanceof Error &&
-						error.message.includes("Permission denied")
-					) {
-						ws.send(
-							`Please run the following command on your server to grant permission access and then reopen this window to reconnect:${COMMAND_TO_GRANT_PERMISSION_ACCESS}`,
-						);
-					}
-
-					ws.close();
+					say("Opening a root shell on the host through Docker instead.\n\n");
+					await openHostShellThroughDocker(ws, cols, rows);
 					return;
 				}
 			} else {
@@ -283,20 +267,26 @@ export const setupTerminalWebSocketServer = (
 			if (ws.readyState !== ws.OPEN) return;
 
 			const conn = new Client();
+			let fellBack = false;
 			ws.once("close", () => conn.destroy());
 			let _stdout = "";
 			let _stderr = "";
 
-			ws.send("Connecting...\n");
+			say("Connecting...\n");
 
 			conn
 				.once("ready", () => {
 					// Clear terminal content once connected
 					ws.send("\x1bc");
 
-					conn.shell({ term: "xterm-256color", cols, rows }, (err, stream) => {
+					const pty = { term: "xterm-256color", cols, rows };
+					const open = (callback: ClientCallback) =>
+						asRoot && connectionDetails.username !== "root"
+							? conn.exec(ROOT_SHELL, { pty }, callback)
+							: conn.shell(pty, callback);
+					open((err, stream) => {
 						if (err) {
-							ws.send(`Unable to start shell: ${err.message}\n`);
+							say(`Unable to start shell: ${err.message}\n`);
 							ws.close(1011, "Unable to start remote shell");
 							conn.end();
 							return;
@@ -304,7 +294,7 @@ export const setupTerminalWebSocketServer = (
 
 						stream
 							.on("close", (code: number, _signal: string) => {
-								ws.send(`\nContainer closed with code: ${code}\n`);
+								say(`\nContainer closed with code: ${code}\n`);
 								conn.end();
 								ws.close();
 							})
@@ -342,18 +332,22 @@ export const setupTerminalWebSocketServer = (
 					});
 				})
 				.on("error", (err) => {
+					if (fellBack) return;
+					if (isLocalServer && ws.readyState === 1) {
+						fellBack = true;
+						conn.end();
+						say(
+							`${describeSshError(err)}\nOpening a root shell on the host through Docker instead.\n\n`,
+						);
+						void openHostShellThroughDocker(ws, cols, rows);
+						return;
+					}
 					if (err.level === "client-authentication") {
-						if (isLocalServer) {
-							ws.send(
-								`Authentication failed: Please run the command below on your server to allow access. Make sure to run it as the same user as the one set under Host SSH settings:${COMMAND_TO_ALLOW_LOCAL_ACCESS}\nAfter running the command, reopen this window to reconnect. This procedure is required only once.`,
-							);
-						} else {
-							ws.send(
-								`Authentication failed: Unauthorized private SSH key or username.\n❌  Error: ${err.message} ${err.level}`,
-							);
-						}
+						say(
+							`Authentication failed: Unauthorized private SSH key or username.\n❌  Error: ${err.message} ${err.level}`,
+						);
 					} else {
-						ws.send(`
+						say(`
 ${describeSshError(err)}
 `);
 					}
@@ -367,7 +361,7 @@ ${describeSshError(err)}
 			const message = error instanceof Error ? error.message : String(error);
 			console.error("Terminal connection failed:", error);
 			if (ws.readyState === 1) {
-				ws.send(`Terminal connection failed: ${message}\n`);
+				ws.send(`Terminal connection failed: ${message}\r\n`);
 				ws.close(1011, "Terminal connection failed");
 			}
 		}

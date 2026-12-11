@@ -63,6 +63,8 @@ export const RemoveUserDialog = ({
 	// A project assigned to them is theirs as a whole, so it is listed with everything inside it.
 	const assignedProject = (project: TreeProject) =>
 		project.assignedTo === userId;
+	const isSelectable = (assignedTo: string | null, project: TreeProject) =>
+		assignedProject(project) || assignedTo === userId;
 	const theirs = (term: string) =>
 		filterTree(projects, {
 			project: (project) =>
@@ -160,10 +162,15 @@ export const RemoveUserDialog = ({
 							</div>
 							<ResourceActions
 								projects={projects}
+								visible={visible}
+								isSelectable={isSelectable}
+								includeContainers={search.trim() === ""}
 								members={members}
 								selection={selection}
+								onSelectionChange={setSelection}
 								onDone={() => setSelection(emptySelection())}
 								excludeUserId={userId}
+								inline
 							/>
 							{visible.length === 0 ? (
 								<div className="py-6 text-center text-sm text-muted-foreground">
@@ -175,9 +182,7 @@ export const RemoveUserDialog = ({
 									assigneeNames={assigneeNames}
 									selection={selection}
 									onSelectionChange={setSelection}
-									isSelectable={(assignedTo, project) =>
-										assignedProject(project) || assignedTo === userId
-									}
+									isSelectable={isSelectable}
 									expandAll={search.trim() !== ""}
 								/>
 							)}

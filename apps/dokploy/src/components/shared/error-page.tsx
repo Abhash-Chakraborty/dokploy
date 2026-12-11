@@ -69,7 +69,7 @@ export function ErrorPage({ statusCode }: Props) {
 					whitelabeling.footerText
 				) : (
 					<a
-						href="https://github.com/Dokploy/dokploy/issues"
+						href="https://github.com/Abhash-Chakraborty/dokploy/issues"
 						target="_blank"
 						rel="noreferrer"
 						className="underline-offset-4 hover:text-foreground hover:underline"

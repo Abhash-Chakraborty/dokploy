@@ -611,7 +611,7 @@ const MENU: Menu = {
 		},
 		{
 			name: "Support",
-			url: "https://discord.gg/2tBnJ3jDJc",
+			url: "https://github.com/Abhash-Chakraborty/dokploy/issues",
 			icon: HeartHandshake,
 		},
 	],

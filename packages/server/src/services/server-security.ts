@@ -569,7 +569,7 @@ $SUDO "$SSHD" -T 2>/dev/null | grep -Ei '^(port|permitrootlogin|passwordauthenti
 echo "<<dropin"
 [ -f ${SSHD_DROPIN_PATH} ] && echo "present=true" || echo "present=false"
 echo "<<keys"
-f="$HOME/.ssh/authorized_keys"
+f="$(getent passwd "\${SUDO_USER:-$(id -un)}" | cut -d: -f6)/.ssh/authorized_keys"
 if [ -f "$f" ]; then
 	i=0
 	while IFS= read -r line || [ -n "$line" ]; do
@@ -742,7 +742,7 @@ export const removeAuthorizedKey = async (
 		serverId,
 		`
 set -e
-f="$HOME/.ssh/authorized_keys"
+f="$(getent passwd "\${SUDO_USER:-$(id -un)}" | cut -d: -f6)/.ssh/authorized_keys"
 target=${quote([fingerprint])}
 # Without the lock, two removals at once both rewrite the original file and one of the keys comes back
 if command -v flock >/dev/null 2>&1; then
