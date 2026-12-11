@@ -1,7 +1,12 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../../db";
-import { abhashBackupPolicy, abhashDrillPolicy } from "../../../db/schema";
+import {
+	abhashBackupPolicy,
+	abhashBackupRepository,
+	abhashDrillPolicy,
+	destinations,
+} from "../../../db/schema";
 import { defineJob } from "../jobs/registry";
 import { removeSchedule, upsertSchedule } from "../jobs/scheduler";
 import { runDrill } from "./drill";
@@ -13,6 +18,7 @@ import {
 	shipWal,
 } from "./pitr";
 import { checkRepository, findPolicy, runBackup } from "./service";
+import { measureStorage } from "./storage";
 
 export const backupRunJob = defineJob({
 	type: "backup.run",
@@ -234,6 +240,30 @@ export const syncDrillSchedule = async (
 };
 
 /** Re-registers every schedule after a restart. */
+export const storageMeasureJob = defineJob({
+	type: "backup.storage",
+	queue: "abhash-backup",
+	input: z.object({ organizationId: z.string() }),
+	title: () => "Measure backup storage",
+	timeoutMs: 60 * 60_000,
+	ephemeral: true,
+	lock: (input) => ({ key: `storage:${input.organizationId}`, limit: 1 }),
+	run: async ({ input }) => {
+		const sample = await measureStorage(input.organizationId);
+		return { destinations: Object.keys(sample.destinations).length };
+	},
+});
+
+/** Once a day, so the Storage tab can show growth without anyone measuring. */
+export const syncStorageSchedule = (organizationId: string) =>
+	upsertSchedule({
+		id: `storage:${organizationId}`,
+		type: "backup.storage",
+		input: { organizationId },
+		cron: "17 4 * * *",
+		organizationId,
+	});
+
 export const initBackupSchedules = async () => {
 	const policies = await db.query.abhashBackupPolicy.findMany({
 		where: eq(abhashBackupPolicy.enabled, true),
@@ -248,5 +278,19 @@ export const initBackupSchedules = async () => {
 	});
 	for (const drill of drills) {
 		await syncDrillSchedule(drill.organizationId, drill.id).catch(() => false);
+	}
+	const [s3Orgs, resticOrgs] = await Promise.all([
+		db
+			.selectDistinct({ organizationId: destinations.organizationId })
+			.from(destinations),
+		db
+			.selectDistinct({ organizationId: abhashBackupRepository.organizationId })
+			.from(abhashBackupRepository),
+	]);
+	const organizations = new Set(
+		[...s3Orgs, ...resticOrgs].map((row) => row.organizationId),
+	);
+	for (const organizationId of organizations) {
+		await syncStorageSchedule(organizationId).catch(() => false);
 	}
 };

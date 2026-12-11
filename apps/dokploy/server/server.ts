@@ -16,11 +16,14 @@ import {
 	initializeNetwork,
 	initSchedules,
 	initVolumeBackupsCronJobs,
+	paths,
 	reloadTraefikDynamicConfig,
 	sendDokployRestartNotifications,
 	setupDirectories,
 } from "@dokploy/server";
 import { initAbhashJobs } from "@dokploy/server/services/abhash/jobs";
+import { installServerLog } from "@dokploy/server/services/abhash/logs/server-log";
+import { getPlatformDefaults } from "@dokploy/server/services/abhash/platform-defaults";
 import { initAbhashVault } from "@dokploy/server/services/abhash/vault";
 import type { ViteDevServer } from "vite";
 import { auditHttpRequest } from "@/server/utils/http-audit";
@@ -57,6 +60,14 @@ const SECURITY_HEADERS: Record<string, string> = {
 	"X-Content-Type-Options": "nosniff",
 	"Referrer-Policy": "strict-origin-when-cross-origin",
 };
+
+if (!IS_CLOUD) {
+	installServerLog({
+		dir: path.join(paths().LOGS_PATH, ".dokploy"),
+		retentionDays: async () =>
+			(await getPlatformDefaults().catch(() => null))?.logs.retentionDays ?? 14,
+	});
+}
 
 if (isProd && !IS_CLOUD) {
 	setupDirectories();

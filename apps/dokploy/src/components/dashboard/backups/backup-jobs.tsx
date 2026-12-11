@@ -3,6 +3,10 @@ import { formatDistanceToNow } from "date-fns";
 import { ArrowUpRight, DatabaseBackup, Play } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+	describeTiers,
+	RetentionDialog,
+} from "~/components/abhash/backups/retention-dialog";
 import { EmptyState } from "~/components/shared/layout";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
@@ -88,6 +92,7 @@ export const BackupJobs = () => {
 	const webServer = api.backup.manualBackupWebServer.useMutation();
 	const volume = api.volumeBackups.runManually.useMutation();
 	const restic = api.abhashBackups.runNow.useMutation();
+	const { data: retention } = api.abhashBackups.retention.useQuery();
 	const [running, setRunning] = useState<string | null>(null);
 
 	const runJob = async (job: Job) => {
@@ -184,6 +189,8 @@ export const BackupJobs = () => {
 										{[
 											KIND_LABEL[job.kind],
 											job.service,
+											retention?.[job.id] &&
+												`keeps ${describeTiers(retention[job.id])}`,
 											!job.enabled && "paused",
 										]
 											.filter(Boolean)
@@ -214,6 +221,13 @@ export const BackupJobs = () => {
 											Run {job.name} now
 										</span>
 									</Button>
+									{job.run.engine !== "restic" && (
+										<RetentionDialog
+											jobId={job.id}
+											jobName={job.name}
+											current={retention?.[job.id]}
+										/>
+									)}
 									{job.href && (
 										<Button variant="ghost" size="icon-sm" asChild>
 											<Link

@@ -94,7 +94,7 @@ export const ServerFilter = ({
 				action={
 					permissions?.server.create ? (
 						<Button asChild size="sm">
-							<Link to="/dashboard/settings/servers">
+							<Link to="/dashboard/servers">
 								<PlusIcon className="size-4" />
 								Add server
 							</Link>

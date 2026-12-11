@@ -87,10 +87,10 @@ function SchedulesPage() {
 									<EmptyState
 										icon={Server}
 										title="Pick a server to see its crontabs"
-										description="This Dokploy host isn't in the list: Dokploy runs in a container, so the crontab it can read is the container's, not the machine's. Add the machine as a server, over SSH to itself, and it shows up here and in the command centre like any other."
+										description="This Dokploy host isn't in the list: Dokploy runs in a container, so the crontab it can read is the container's, not the machine's. Add the machine as a server, over SSH to itself, and it shows up here and on the Servers page like any other."
 										action={
 											<Button asChild variant="secondary">
-												<Link to="/dashboard/settings/servers">
+												<Link to="/dashboard/servers">
 													Add this machine as a server
 												</Link>
 											</Button>

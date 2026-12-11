@@ -25,12 +25,14 @@ import { Route as DashboardDeploymentsRouteImport } from './routes/dashboard/dep
 import { Route as DashboardDockerRouteImport } from './routes/dashboard/docker'
 import { Route as DashboardGithubRouteImport } from './routes/dashboard/github'
 import { Route as DashboardHomeRouteImport } from './routes/dashboard/home'
+import { Route as DashboardLogsRouteImport } from './routes/dashboard/logs'
 import { Route as DashboardMonitoringRouteImport } from './routes/dashboard/monitoring'
 import { Route as DashboardNetworksRouteImport } from './routes/dashboard/networks'
 import { Route as DashboardOverviewRouteImport } from './routes/dashboard/overview'
 import { Route as DashboardProjectsRouteImport } from './routes/dashboard/projects'
 import { Route as DashboardRequestsRouteImport } from './routes/dashboard/requests'
 import { Route as DashboardSchedulesRouteImport } from './routes/dashboard/schedules'
+import { Route as DashboardServersRouteImport } from './routes/dashboard/servers'
 import { Route as DashboardSwarmRouteImport } from './routes/dashboard/swarm'
 import { Route as DashboardSystemHealthRouteImport } from './routes/dashboard/system-health'
 import { Route as DashboardTerminalsRouteImport } from './routes/dashboard/terminals'
@@ -166,6 +168,11 @@ const DashboardHomeRoute = DashboardHomeRouteImport.update({
   path: '/home',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardLogsRoute = DashboardLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardMonitoringRoute = DashboardMonitoringRouteImport.update({
   id: '/monitoring',
   path: '/monitoring',
@@ -194,6 +201,11 @@ const DashboardRequestsRoute = DashboardRequestsRouteImport.update({
 const DashboardSchedulesRoute = DashboardSchedulesRouteImport.update({
   id: '/schedules',
   path: '/schedules',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardServersRoute = DashboardServersRouteImport.update({
+  id: '/servers',
+  path: '/servers',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSwarmRoute = DashboardSwarmRouteImport.update({
@@ -537,12 +549,14 @@ export interface FileRoutesByFullPath {
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
   '/dashboard/home': typeof DashboardHomeRoute
+  '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
+  '/dashboard/servers': typeof DashboardServersRoute
   '/dashboard/swarm': typeof DashboardSwarmRoute
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
@@ -614,12 +628,14 @@ export interface FileRoutesByTo {
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
   '/dashboard/home': typeof DashboardHomeRoute
+  '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
+  '/dashboard/servers': typeof DashboardServersRoute
   '/dashboard/swarm': typeof DashboardSwarmRoute
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
@@ -692,12 +708,14 @@ export interface FileRoutesById {
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
   '/dashboard/home': typeof DashboardHomeRoute
+  '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
+  '/dashboard/servers': typeof DashboardServersRoute
   '/dashboard/swarm': typeof DashboardSwarmRoute
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
@@ -771,12 +789,14 @@ export interface FileRouteTypes {
     | '/dashboard/docker'
     | '/dashboard/github'
     | '/dashboard/home'
+    | '/dashboard/logs'
     | '/dashboard/monitoring'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
     | '/dashboard/requests'
     | '/dashboard/schedules'
+    | '/dashboard/servers'
     | '/dashboard/swarm'
     | '/dashboard/system-health'
     | '/dashboard/terminals'
@@ -848,12 +868,14 @@ export interface FileRouteTypes {
     | '/dashboard/docker'
     | '/dashboard/github'
     | '/dashboard/home'
+    | '/dashboard/logs'
     | '/dashboard/monitoring'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
     | '/dashboard/requests'
     | '/dashboard/schedules'
+    | '/dashboard/servers'
     | '/dashboard/swarm'
     | '/dashboard/system-health'
     | '/dashboard/terminals'
@@ -925,12 +947,14 @@ export interface FileRouteTypes {
     | '/dashboard/docker'
     | '/dashboard/github'
     | '/dashboard/home'
+    | '/dashboard/logs'
     | '/dashboard/monitoring'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
     | '/dashboard/requests'
     | '/dashboard/schedules'
+    | '/dashboard/servers'
     | '/dashboard/swarm'
     | '/dashboard/system-health'
     | '/dashboard/terminals'
@@ -1112,6 +1136,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardHomeRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/logs': {
+      id: '/dashboard/logs'
+      path: '/logs'
+      fullPath: '/dashboard/logs'
+      preLoaderRoute: typeof DashboardLogsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/monitoring': {
       id: '/dashboard/monitoring'
       path: '/monitoring'
@@ -1152,6 +1183,13 @@ declare module '@tanstack/react-router' {
       path: '/schedules'
       fullPath: '/dashboard/schedules'
       preLoaderRoute: typeof DashboardSchedulesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/servers': {
+      id: '/dashboard/servers'
+      path: '/servers'
+      fullPath: '/dashboard/servers'
+      preLoaderRoute: typeof DashboardServersRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/swarm': {
@@ -1536,12 +1574,14 @@ interface DashboardRouteRouteChildren {
   DashboardDockerRoute: typeof DashboardDockerRoute
   DashboardGithubRoute: typeof DashboardGithubRoute
   DashboardHomeRoute: typeof DashboardHomeRoute
+  DashboardLogsRoute: typeof DashboardLogsRoute
   DashboardMonitoringRoute: typeof DashboardMonitoringRoute
   DashboardNetworksRoute: typeof DashboardNetworksRoute
   DashboardOverviewRoute: typeof DashboardOverviewRoute
   DashboardProjectsRoute: typeof DashboardProjectsRoute
   DashboardRequestsRoute: typeof DashboardRequestsRoute
   DashboardSchedulesRoute: typeof DashboardSchedulesRoute
+  DashboardServersRoute: typeof DashboardServersRoute
   DashboardSwarmRoute: typeof DashboardSwarmRoute
   DashboardSystemHealthRoute: typeof DashboardSystemHealthRoute
   DashboardTerminalsRoute: typeof DashboardTerminalsRoute
@@ -1605,12 +1645,14 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardDockerRoute: DashboardDockerRoute,
   DashboardGithubRoute: DashboardGithubRoute,
   DashboardHomeRoute: DashboardHomeRoute,
+  DashboardLogsRoute: DashboardLogsRoute,
   DashboardMonitoringRoute: DashboardMonitoringRoute,
   DashboardNetworksRoute: DashboardNetworksRoute,
   DashboardOverviewRoute: DashboardOverviewRoute,
   DashboardProjectsRoute: DashboardProjectsRoute,
   DashboardRequestsRoute: DashboardRequestsRoute,
   DashboardSchedulesRoute: DashboardSchedulesRoute,
+  DashboardServersRoute: DashboardServersRoute,
   DashboardSwarmRoute: DashboardSwarmRoute,
   DashboardSystemHealthRoute: DashboardSystemHealthRoute,
   DashboardTerminalsRoute: DashboardTerminalsRoute,

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { betterAuthSecret } from "../lib/auth-secret";
 
-export const CONNECT_TOKEN_TTL_SECONDS = 60 * 60;
+export const CONNECT_TOKEN_TTL_SECONDS = 30 * 60;
 
 export type ConnectTokenPayload = {
 	sshKeyId: string;
@@ -11,6 +11,8 @@ export type ConnectTokenPayload = {
 	serverType: "deploy" | "build" | "both";
 	enableDockerCleanup: boolean;
 	onboarding?: boolean;
+	/** Login user to create or reuse with passwordless sudo; root when absent. */
+	sshUser?: string;
 };
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -30,6 +32,8 @@ const sign = (body: string, privateKey: string) =>
 		.subarray(0, 16)
 		.toString("base64url");
 
+export const SSH_USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}$/;
+
 const ROLE_CODE = { deploy: "d", build: "b", both: "x" } as const;
 
 const encodePayload = (payload: ConnectTokenPayload) =>
@@ -37,7 +41,7 @@ const encodePayload = (payload: ConnectTokenPayload) =>
 		payload.sshKeyId,
 		payload.userId,
 		payload.expiresAt.toString(36),
-		`${ROLE_CODE[payload.serverType]}${payload.enableDockerCleanup ? 1 : 0}${payload.onboarding ? "o" : ""}`,
+		`${ROLE_CODE[payload.serverType]}${payload.enableDockerCleanup ? 1 : 0}${payload.onboarding ? "o" : ""}${payload.sshUser && payload.sshUser !== "root" ? `u${payload.sshUser}` : ""}`,
 	].join(".");
 
 export const createConnectToken = (
@@ -61,7 +65,11 @@ export const decodeConnectToken = (
 		string,
 	];
 	if (!ID_PATTERN.test(sshKeyId) || !ID_PATTERN.test(userId)) return null;
-	if (!/^[0-9a-z]+$/.test(expires) || !/^[dbx][01]o?$/.test(flags)) return null;
+	const flagMatch = /^([dbx])([01])(o?)(?:u([a-z_][a-z0-9_-]{0,31}))?$/.exec(
+		flags,
+	);
+	if (!/^[0-9a-z]+$/.test(expires) || !flagMatch) return null;
+	const sshUser = flagMatch[4];
 	return {
 		sshKeyId,
 		userId,
@@ -69,7 +77,8 @@ export const decodeConnectToken = (
 		serverType:
 			flags[0] === "b" ? "build" : flags[0] === "x" ? "both" : "deploy",
 		enableDockerCleanup: flags[1] === "1",
-		...(flags[2] === "o" && { onboarding: true }),
+		...(flagMatch[3] === "o" && { onboarding: true }),
+		...(sshUser && { sshUser }),
 	};
 };
 
@@ -101,10 +110,12 @@ export const buildConnectScript = ({
 	publicKey,
 	registerUrl,
 	setup = false,
+	sshUser = "root",
 }: {
 	publicKey: string;
 	registerUrl: string;
 	setup?: boolean;
+	sshUser?: string;
 }) => {
 	const key = publicKey.trim();
 	if (!REGISTER_URL_PATTERN.test(registerUrl)) {
@@ -113,22 +124,65 @@ export const buildConnectScript = ({
 	if (!/^[A-Za-z0-9+/=@. -]+$/.test(key)) {
 		throw new Error("Invalid public key");
 	}
+	if (!SSH_USER_PATTERN.test(sshUser)) {
+		throw new Error("Invalid user name");
+	}
 	const postUrl = setup ? `${registerUrl}?setup=true` : registerUrl;
+	const reportUrl = `${registerUrl}?failed=true`;
+	const user = sshUser;
+	const userSteps =
+		user === "root"
+			? "  home=/root"
+			: `  if ! id -u '${user}' >/dev/null 2>&1; then
+    echo "Creating the user ${user}..."
+    useradd -m -s /bin/bash '${user}' || fail "Could not create the user ${user}."
+  fi
+  home=$(getent passwd '${user}' | cut -d: -f6)
+  [ -n "$home" ] || fail "Could not find the home folder of ${user}."
+  local sudoers=/etc/sudoers.d/90-dokploy-${user}
+  echo '${user} ALL=(ALL) NOPASSWD:ALL' > "$sudoers"
+  chmod 440 "$sudoers"
+  if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$sudoers" >/dev/null 2>&1; then
+    rm -f "$sudoers"
+    fail "Could not give ${user} passwordless sudo."
+  fi
+  if getent group docker >/dev/null 2>&1; then usermod -aG docker '${user}' || true; fi`;
+	const dockerSteps = setup
+		? `  if ! command -v docker >/dev/null 2>&1; then
+    echo "Installing Docker..."
+    command -v curl >/dev/null 2>&1 || fail "curl is missing on this server."
+    curl -fsSL https://get.docker.com | sh > /tmp/dokploy-docker-install.log 2>&1 ||
+      fail "Docker did not install. The log is in /tmp/dokploy-docker-install.log on the server."
+  fi`
+		: "";
 	return `#!/usr/bin/env bash
 set -euo pipefail
+fail() {
+  echo "$1" >&2
+  curl -fsS -m 10 -o /dev/null --data-urlencode "error=$1" '${reportUrl}' 2>/dev/null || true
+  exit 1
+}
 main() {
   if [ "$(id -u)" -ne 0 ]; then
     echo "Run this command as root (with sudo)." >&2
     exit 1
   fi
-  local keys=/root/.ssh/authorized_keys
-  mkdir -p /root/.ssh
-  chmod 700 /root/.ssh
+${dockerSteps}
+  local home
+${userSteps}
+  local keys="$home/.ssh/authorized_keys"
+  mkdir -p "$home/.ssh"
+  chmod 700 "$home/.ssh"
   touch "$keys"
   chmod 600 "$keys"
   if [ -s "$keys" ] && [ -n "$(tail -c1 "$keys")" ]; then echo >> "$keys"; fi
   grep -qxF '${key}' "$keys" || echo '${key}' >> "$keys"
-  restorecon -R /root/.ssh 2>/dev/null || true
+${
+	user === "root"
+		? ""
+		: `  chown -R '${user}': "$home/.ssh"
+`
+}  restorecon -R "$home/.ssh" 2>/dev/null || true
   local body code
   body=$(mktemp)
   # IPv4 first: Dokploy saves the address this request comes from and SSHes to it.
@@ -167,4 +221,41 @@ export const getConnectClientIp = (
 		""
 	).replace(/^::ffff:/, "");
 	return isIP(ip) ? ip : null;
+};
+
+export type ConnectFailure = { message: string; at: number };
+
+// Process memory is enough: the command lives for 30 minutes and the panel
+// polls the same process that served it. Shared through globalThis because
+// the HTTP route and tRPC can be bundled as separate module graphs.
+const failureStore = globalThis as unknown as {
+	__dokployConnectFailures?: Map<string, ConnectFailure>;
+};
+failureStore.__dokployConnectFailures ??= new Map();
+const failures = failureStore.__dokployConnectFailures;
+
+const MAX_FAILURE_LENGTH = 500;
+
+export const recordConnectFailure = (
+	sshKeyId: string,
+	message: string,
+	now = Date.now(),
+): void => {
+	for (const [id, entry] of failures) {
+		if (now - entry.at > CONNECT_TOKEN_TTL_SECONDS * 2000) failures.delete(id);
+	}
+	failures.set(sshKeyId, {
+		message: message
+			.replace(/\p{Cc}/gu, " ")
+			.trim()
+			.slice(0, MAX_FAILURE_LENGTH),
+		at: now,
+	});
+};
+
+export const getConnectFailure = (sshKeyId: string): ConnectFailure | null =>
+	failures.get(sshKeyId) ?? null;
+
+export const clearConnectFailure = (sshKeyId: string): void => {
+	failures.delete(sshKeyId);
 };

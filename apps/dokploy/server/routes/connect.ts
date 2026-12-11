@@ -6,9 +6,10 @@ import {
 } from "@dokploy/server";
 import {
 	registerConnectedServer,
+	reportConnectFailure,
 	resolveConnectToken,
 } from "@/server/utils/connect-server";
-import { getQueryParam, sendText } from "../http";
+import { getQueryParam, readBody, sendText } from "../http";
 
 const firstHeader = (value: string | string[] | undefined) =>
 	(Array.isArray(value) ? value[0] : value)?.split(",")[0]?.trim();
@@ -59,6 +60,7 @@ export default async function handler(
 					publicKey: resolved.sshKey.publicKey,
 					registerUrl: `${proto}://${host}/api/connect/${token}`,
 					setup,
+					sshUser: resolved.payload.sshUser,
 				}),
 			);
 		} catch (error) {
@@ -70,6 +72,21 @@ export default async function handler(
 					"Dokploy could not prepare this command. Try again in a moment.",
 				),
 			);
+		}
+		return;
+	}
+
+	if (req.method === "POST" && getQueryParam(req, "failed") === "true") {
+		try {
+			const parsed = await readBody(req, res, 4096);
+			if (!parsed) return;
+			const message =
+				typeof parsed.body?.error === "string" ? parsed.body.error : "";
+			const recorded = await reportConnectFailure(token, message);
+			sendText(res, recorded ? 200 : 400, recorded ? "Reported" : "Invalid");
+		} catch (error) {
+			console.error("Error recording a connect failure:", error);
+			sendText(res, 500, "Could not record the failure.");
 		}
 		return;
 	}

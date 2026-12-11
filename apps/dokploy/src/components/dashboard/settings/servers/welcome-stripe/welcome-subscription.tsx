@@ -169,7 +169,7 @@ export const WelcomeSubscription = () => {
 	const resolvedEnvironmentId =
 		environmentId ?? existingEnvironments?.[0]?.environmentId;
 
-	const close = (to: "/dashboard/settings/servers" | "/dashboard/home") => {
+	const close = (to: "/dashboard/servers" | "/dashboard/home") => {
 		setIsOpen(false);
 		navigate({ to });
 	};
@@ -178,7 +178,7 @@ export const WelcomeSubscription = () => {
 		<Dialog
 			open={isOpen}
 			onOpenChange={(open) => {
-				if (!open) close("/dashboard/settings/servers");
+				if (!open) close("/dashboard/servers");
 			}}
 		>
 			<DialogContent className="sm:max-w-2xl">
@@ -248,10 +248,7 @@ export const WelcomeSubscription = () => {
 
 				{!isLast && (
 					<DialogFooter>
-						<Button
-							variant="ghost"
-							onClick={() => close("/dashboard/settings/servers")}
-						>
+						<Button variant="ghost" onClick={() => close("/dashboard/servers")}>
 							Skip for now
 						</Button>
 					</DialogFooter>

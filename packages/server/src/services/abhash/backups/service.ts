@@ -22,9 +22,11 @@ import { resolveSecretRefs } from "../vault/secrets";
 import { emitEvent } from "../webhooks";
 import {
 	backupCommand,
+	directoryBackupCommand,
 	dumpPlan,
 	envPrefix,
 	forgetSnapshotCommand,
+	isDirectoryKind,
 	parseBackupOutput,
 	parseSnapshots,
 	type ResticEnv,
@@ -328,18 +330,22 @@ export const runBackup = async (
 		}
 
 		await log(`Backing up ${policy.name} into ${repository.name}…`);
-		const command = backupCommand({
-			dump: plan,
-			env,
-			repoMount: mount,
-			tags: [
-				"dokploy",
-				`policy:${policy.id}`,
-				`kind:${policy.targetKind}`,
-				`org:${organizationId}`,
-				...(physical ? [BASE_TAG] : []),
-			],
-		});
+		const tags = [
+			"dokploy",
+			`policy:${policy.id}`,
+			`kind:${policy.targetKind}`,
+			`org:${organizationId}`,
+			...(physical ? [BASE_TAG] : []),
+		];
+		const command = isDirectoryKind(policy.targetKind)
+			? directoryBackupCommand({
+					kind: policy.targetKind,
+					target,
+					env,
+					repoMount: mount,
+					tags,
+				})
+			: backupCommand({ dump: plan, env, repoMount: mount, tags });
 		const result = await runWhereDataIs(policy.serverId, command, {
 			timeoutMs: 6 * 60 * 60_000,
 		});

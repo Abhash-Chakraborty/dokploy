@@ -166,6 +166,59 @@ export const backupCommand = (options: {
 	].join("\n");
 };
 
+/** Kinds backed up as a directory, so restic dedups by file and chunk. */
+export const DIRECTORY_KINDS: readonly BackupTargetKind[] = [
+	"volume",
+	"path",
+	"dokploy",
+];
+
+export const isDirectoryKind = (kind: BackupTargetKind) =>
+	DIRECTORY_KINDS.includes(kind);
+
+// restic picks the parent snapshot by host and paths. The container gets a new
+// hostname on every run, so without a fixed --host every backup would read
+// every file again instead of skipping the unchanged ones.
+export const RESTIC_HOST = "dokploy";
+
+/** Where the source is mounted inside the restic container. */
+export const directoryMountPath = (
+	kind: BackupTargetKind,
+	target: { appName: string; path?: string },
+) => {
+	const source =
+		kind === "volume" ? target.appName : (target.path ?? "/etc/dokploy");
+	const name = source.replace(/^\/+/, "").replace(/[^\w.-]+/g, "-") || "root";
+	return { source, mountPath: `/backup/${name}` };
+};
+
+/**
+ * Backs a volume or folder up by mounting it read-only into the restic
+ * container. The container runs as root, so root-owned files are readable
+ * even when the SSH user cannot read them.
+ */
+export const directoryBackupCommand = (options: {
+	kind: BackupTargetKind;
+	target: { appName: string; path?: string };
+	env: ResticEnv;
+	repoMount?: string | null;
+	tags: string[];
+}) => {
+	const { source, mountPath } = directoryMountPath(
+		options.kind,
+		options.target,
+	);
+	const tags = options.tags.map((tag) => `--tag ${shellQuote(tag)}`).join(" ");
+	return `${envPrefix(options.env)} ${resticCommand(
+		["backup", "--json", `--host ${RESTIC_HOST}`, tags, shellQuote(mountPath)],
+		{
+			env: options.env,
+			repoMount: options.repoMount,
+			volumes: [`${source}:${mountPath}:ro`],
+		},
+	)}`;
+};
+
 /** Drops a snapshot, e.g. one written from a dump that then failed. */
 export const forgetSnapshotCommand = (options: {
 	snapshotId: string;

@@ -1,4 +1,8 @@
 import {
+	getJobRetention,
+	pruneS3WithGfs,
+} from "@dokploy/server/services/abhash/backups/retention";
+import {
 	createDeploymentVolumeBackup,
 	updateDeploymentStatus,
 } from "@dokploy/server/services/deployment";
@@ -83,12 +87,26 @@ const cleanupOldVolumeBackups = async (
 	const { keepLatestCount, prefix, volumeName } = volumeBackup;
 	const destination = await findDestinationById(volumeBackup.destinationId);
 
-	if (!keepLatestCount) return;
+	const tiers = await getJobRetention(volumeBackup.volumeBackupId).catch(
+		() => null,
+	);
+	if (!keepLatestCount && !tiers) return;
 
 	try {
 		const rcloneFlags = getS3Credentials(destination);
 		const s3AppName = getVolumeServiceAppName(volumeBackup);
 		const backupFilesPath = `:s3:${destination.bucket}/${normalizeS3Path(prefix || "")}${s3AppName}/`;
+		if (tiers) {
+			await pruneS3WithGfs({
+				run: (command) =>
+					serverId ? execAsyncRemote(serverId, command) : execAsync(command),
+				rcloneFlags,
+				path: backupFilesPath,
+				include: `${volumeName}-*.{tar,tar.bin}`,
+				tiers,
+			});
+			return;
+		}
 		const listCommand = `rclone lsf ${rcloneFlags.join(" ")} --include "${volumeName}-*.{tar,tar.bin}" ${quote([backupFilesPath])}`;
 		const sortAndPick = `sort -r | tail -n +$((${keepLatestCount}+1)) | xargs -I{}`;
 		const deleteCommand = `rclone delete ${rcloneFlags.join(" ")} ${quote([backupFilesPath])}{}`;
@@ -129,9 +147,7 @@ export const runVolumeBackup = async (volumeBackupId: string) => {
 			await execAsync(commandWithLog);
 		}
 
-		if (volumeBackup.keepLatestCount && volumeBackup.keepLatestCount > 0) {
-			await cleanupOldVolumeBackups(volumeBackup, serverId);
-		}
+		await cleanupOldVolumeBackups(volumeBackup, serverId);
 
 		await updateDeploymentStatus(deployment.deploymentId, "done");
 

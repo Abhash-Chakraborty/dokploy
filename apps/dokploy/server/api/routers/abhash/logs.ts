@@ -1,0 +1,186 @@
+import { db } from "@dokploy/server/db";
+import {
+	LOG_LEVELS,
+	type LogFilter,
+} from "@dokploy/server/services/abhash/logs/search";
+import { readServerLog } from "@dokploy/server/services/abhash/logs/server-log";
+import {
+	LOG_SERVICE_KINDS,
+	type LogServiceKind,
+	searchContainerLogs,
+	searchDeploymentLogs,
+} from "@dokploy/server/services/abhash/logs/sources";
+import {
+	getPlatformDefaults,
+	savePlatformDefaults,
+} from "@dokploy/server/services/abhash/platform-defaults";
+import { checkServiceAccess } from "@dokploy/server/services/permission";
+import { z } from "zod";
+import { audit } from "@/server/api/utils/audit";
+import { adminProcedure, createTRPCRouter, withPermission } from "../../trpc";
+
+const filterInput = z.object({
+	text: z.string().max(200).optional(),
+	level: z.enum(LOG_LEVELS).optional(),
+	since: z.string().datetime().optional(),
+	until: z.string().datetime().optional(),
+	limit: z.number().int().min(1).max(2000).default(500),
+});
+
+const toFilter = (input: z.infer<typeof filterInput>): LogFilter => ({
+	text: input.text,
+	level: input.level,
+	since: input.since ? new Date(input.since) : null,
+	until: input.until ? new Date(input.until) : null,
+	limit: input.limit,
+});
+
+const serviceInput = filterInput.extend({
+	kind: z.enum(LOG_SERVICE_KINDS),
+	serviceId: z.string().min(1),
+});
+
+type ServiceRow = {
+	id: string;
+	kind: LogServiceKind;
+	name: string;
+	project: string;
+	environment: string;
+};
+
+const withProject = {
+	columns: { name: true },
+	with: { project: { columns: { name: true, organizationId: true } } },
+} as const;
+
+export const abhashLogsRouter = createTRPCRouter({
+	services: withPermission("service", "read").query(async ({ ctx }) => {
+		const organizationId = ctx.session.activeOrganizationId;
+		const columns = { name: true } as const;
+		const [apps, composes, pg, my, maria, mongo, redis] = await Promise.all([
+			db.query.applications.findMany({
+				columns: { ...columns, applicationId: true },
+				with: { environment: withProject },
+			}),
+			db.query.compose.findMany({
+				columns: { ...columns, composeId: true },
+				with: { environment: withProject },
+			}),
+			db.query.postgres.findMany({
+				columns: { ...columns, postgresId: true },
+				with: { environment: withProject },
+			}),
+			db.query.mysql.findMany({
+				columns: { ...columns, mysqlId: true },
+				with: { environment: withProject },
+			}),
+			db.query.mariadb.findMany({
+				columns: { ...columns, mariadbId: true },
+				with: { environment: withProject },
+			}),
+			db.query.mongo.findMany({
+				columns: { ...columns, mongoId: true },
+				with: { environment: withProject },
+			}),
+			db.query.redis.findMany({
+				columns: { ...columns, redisId: true },
+				with: { environment: withProject },
+			}),
+		]);
+		const rows: ServiceRow[] = [];
+		const add = (
+			kind: LogServiceKind,
+			list: {
+				name: string;
+				environment: {
+					name: string;
+					project: { name: string; organizationId: string };
+				};
+			}[],
+			idOf: (row: never) => string,
+		) => {
+			for (const row of list) {
+				if (row.environment.project.organizationId !== organizationId) continue;
+				rows.push({
+					id: idOf(row as never),
+					kind,
+					name: row.name,
+					project: row.environment.project.name,
+					environment: row.environment.name,
+				});
+			}
+		};
+		add(
+			"application",
+			apps,
+			(row: { applicationId: string }) => row.applicationId,
+		);
+		add("compose", composes, (row: { composeId: string }) => row.composeId);
+		add("postgres", pg, (row: { postgresId: string }) => row.postgresId);
+		add("mysql", my, (row: { mysqlId: string }) => row.mysqlId);
+		add("mariadb", maria, (row: { mariadbId: string }) => row.mariadbId);
+		add("mongo", mongo, (row: { mongoId: string }) => row.mongoId);
+		add("redis", redis, (row: { redisId: string }) => row.redisId);
+
+		const privileged = ctx.user.role === "owner" || ctx.user.role === "admin";
+		const visible = privileged
+			? rows
+			: (
+					await Promise.all(
+						rows.map((row) =>
+							checkServiceAccess(ctx, row.id, "read").then(
+								() => row,
+								() => null,
+							),
+						),
+					)
+				).filter((row): row is ServiceRow => row !== null);
+		return visible.sort(
+			(a, b) =>
+				a.project.localeCompare(b.project) || a.name.localeCompare(b.name),
+		);
+	}),
+
+	deployments: withPermission("deployment", "read")
+		.input(serviceInput.extend({ kind: z.enum(["application", "compose"]) }))
+		.query(async ({ ctx, input }) => {
+			await checkServiceAccess(ctx, input.serviceId, "read");
+			return searchDeploymentLogs(input.kind, input.serviceId, {
+				...toFilter(input),
+				limit: Math.min(input.limit, 200),
+			});
+		}),
+
+	containers: withPermission("service", "read")
+		.input(serviceInput)
+		.query(async ({ ctx, input }) => {
+			await checkServiceAccess(ctx, input.serviceId, "read");
+			return searchContainerLogs(input.kind, input.serviceId, toFilter(input));
+		}),
+
+	server: adminProcedure.input(filterInput).query(async ({ input }) => {
+		const { logs } = await getPlatformDefaults();
+		return {
+			...(await readServerLog(toFilter(input), {
+				retentionDays: logs.retentionDays,
+			})),
+			retentionDays: logs.retentionDays,
+		};
+	}),
+
+	setRetention: adminProcedure
+		.input(z.object({ retentionDays: z.number().int().min(1).max(365) }))
+		.mutation(async ({ ctx, input }) => {
+			const current = await getPlatformDefaults();
+			await savePlatformDefaults(
+				{ ...current, logs: { retentionDays: input.retentionDays } },
+				ctx.user.id,
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "settings",
+				resourceName: "log retention",
+			});
+			return { retentionDays: input.retentionDays };
+		}),
+});

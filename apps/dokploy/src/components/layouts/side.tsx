@@ -23,6 +23,7 @@ import {
 	CreditCard,
 	DatabaseBackup,
 	FileLock,
+	FileSearch,
 	Folder,
 	Forward,
 	GalleryVerticalEnd,
@@ -45,7 +46,6 @@ import {
 	ScrollText,
 	Search,
 	Server,
-	ServerCog,
 	Settings,
 	ShieldCheck,
 	SlidersHorizontal,
@@ -287,6 +287,12 @@ const MENU: Menu = {
 					isEnabled: ({ permissions }) => !!permissions?.service.read,
 				},
 				{
+					title: "Logs",
+					url: "/dashboard/logs",
+					icon: FileSearch,
+					isEnabled: ({ permissions }) => !!permissions?.service.read,
+				},
+				{
 					title: "System Health",
 					url: "/dashboard/system-health",
 					icon: HeartPulse,
@@ -311,7 +317,7 @@ const MENU: Menu = {
 			items: [
 				{
 					title: "Servers",
-					url: "/dashboard/settings/servers",
+					url: "/dashboard/servers",
 					icon: Server,
 					isEnabled: ({ permissions }) => !!permissions?.server.read,
 				},
@@ -335,12 +341,6 @@ const MENU: Menu = {
 					icon: SquareTerminal,
 					// Same permission the terminal WebSocket enforces.
 					isEnabled: ({ permissions }) => !!permissions?.server.terminal,
-				},
-				{
-					title: "Command centre",
-					url: "/dashboard/command-center",
-					icon: ServerCog,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
 				},
 			],
 		},
