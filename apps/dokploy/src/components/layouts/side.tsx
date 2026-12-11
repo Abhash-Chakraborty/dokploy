@@ -391,7 +391,7 @@ const MENU: Menu = {
 					title: "Agents",
 					url: "/dashboard/settings/agents",
 					description:
-						"Service accounts with scoped API keys. They never see secret values.",
+						"The assistant's rules, and service accounts with scoped API keys.",
 					icon: Bot,
 					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
 				},

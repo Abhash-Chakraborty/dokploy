@@ -17,6 +17,11 @@ export interface McpTool {
 		properties: Record<string, unknown>;
 		required?: string[];
 	};
+	/**
+	 * Returns credential values by design. Never offered to the assistant's
+	 * model, whatever the policy says.
+	 */
+	revealsSecrets?: boolean;
 	run: (caller: Caller, args: Record<string, unknown>) => Promise<unknown>;
 }
 

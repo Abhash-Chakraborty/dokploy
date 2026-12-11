@@ -33,6 +33,7 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { api, type RouterOutputs } from "~/utils/api";
+import { AssistantPolicyTiles } from "./assistant-policy";
 
 type Agent = RouterOutputs["agents"]["list"][number];
 type ApprovalMode = "destructive" | "all" | "none";
@@ -392,12 +393,13 @@ export const AgentsSettings = () => {
 		<PageContainer>
 			<PageHeader
 				title="Agents"
-				description="Service accounts with scoped keys. They never see secret values."
+				description="The assistant's rules, and service accounts with scoped keys. Neither sees secret values."
 				actions={<AgentDialog />}
 			/>
 
 			<Bento>
 				<Approvals />
+				<AssistantPolicyTiles />
 
 				{!agents &&
 					[0, 1, 2].map((tile) => (

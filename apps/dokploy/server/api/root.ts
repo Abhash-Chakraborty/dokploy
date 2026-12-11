@@ -2,6 +2,7 @@ import { createTRPCRouter } from "../api/trpc";
 import { abhashAccessRouter } from "./routers/abhash/access";
 import { abhashAgentsRouter } from "./routers/abhash/agents";
 import { abhashAnsibleRouter } from "./routers/abhash/ansible";
+import { abhashAssistantRouter } from "./routers/abhash/assistant";
 import { abhashAuditLogRouter } from "./routers/abhash/audit-log";
 import { abhashBackupsRouter } from "./routers/abhash/backups";
 import { abhashCloudflareCacheRouter } from "./routers/abhash/cloudflare-cache";
@@ -156,6 +157,7 @@ export const appRouter = createTRPCRouter({
 	forwardAuth: abhashForwardAuthRouter,
 	auditLog: abhashAuditLogRouter,
 	abhashJobs: abhashJobsRouter,
+	assistant: abhashAssistantRouter,
 	vault: abhashVaultRouter,
 	agents: abhashAgentsRouter,
 	ansible: abhashAnsibleRouter,
