@@ -66,9 +66,6 @@ function Page() {
 			/>
 			<Bento>
 				<HostRoles />
-				<div className={tileClass}>
-					<BuildsConcurrency />
-				</div>
 				{servers?.map((server) => (
 					<div key={server.serverId} className={tileClass}>
 						<BuildsConcurrency serverId={server.serverId} label={server.name} />

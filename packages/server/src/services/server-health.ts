@@ -104,8 +104,8 @@ const buildHealthScript = (sinceHours: number) => `
 containerCount=$(docker ps -a -q 2>/dev/null | wc -l | tr -d ' ')
 serviceCount=$(docker service ls --format '{{.Name}}' 2>/dev/null | wc -l | tr -d ' ')
 
-memTotal=$(free -b 2>/dev/null | awk '/^Mem:/{print $2}'); [ -z "$memTotal" ] && memTotal=0
-memUsed=$(free -b 2>/dev/null | awk '/^Mem:/{print $3}'); [ -z "$memUsed" ] && memUsed=0
+memTotal=$(awk '/^MemTotal:/ {printf "%.0f", $2*1024}' /proc/meminfo 2>/dev/null); [ -z "$memTotal" ] && memTotal=0
+memUsed=$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {printf "%.0f", (t-a)*1024}' /proc/meminfo 2>/dev/null); [ -z "$memUsed" ] && memUsed=0
 cpuCount=$(nproc 2>/dev/null); [ -z "$cpuCount" ] && cpuCount=0
 
 inotifyMaxWatches=$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null); [ -z "$inotifyMaxWatches" ] && inotifyMaxWatches=0

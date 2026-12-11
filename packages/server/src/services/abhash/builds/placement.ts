@@ -30,7 +30,7 @@ export type Pressure = {
 
 // Memory counts what the kernel can't hand back (total minus available), so
 // page cache doesn't make a healthy server look full.
-const PRESSURE_PROBE = `df -P / | awk 'NR==2 {gsub("%","",$5); printf "%s ", $5}'; free | awk '/Mem:/ {printf "%.0f ", ($2-$7)/$2*100}'; cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1); load=$(cut -d' ' -f1 /proc/loadavg); echo "$cores $load"`;
+const PRESSURE_PROBE = `df -P / | awk 'NR==2 {gsub("%","",$5); printf "%s ", $5}'; awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if (t) printf "%.0f ", (t-a)/t*100}' /proc/meminfo; cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1); load=$(cut -d' ' -f1 /proc/loadavg); echo "$cores $load"`;
 
 const PRESSURE_TTL_MS = 30_000;
 const pressureCache = new Map<string, { at: number; value: Pressure | null }>();

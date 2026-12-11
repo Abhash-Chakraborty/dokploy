@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { BuildsConcurrency } from "~/components/dashboard/settings/servers/actions/builds-concurrency";
 import { SettingRow, Tile } from "~/components/shared/layout";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
@@ -84,6 +85,10 @@ export const HostRoles = () => {
 								onCheckedChange={(deploy) => set({ deploy })}
 							/>
 						}
+					/>
+					<BuildsConcurrency
+						label="Builds at once"
+						description="How many deployments may build here at the same time."
 					/>
 				</div>
 				<div className="flex flex-col justify-center gap-3 py-3">
