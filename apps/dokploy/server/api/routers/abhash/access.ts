@@ -954,13 +954,17 @@ export const abhashAccessRouter = createTRPCRouter({
 			),
 			columns: { role: true },
 		});
+		const customNames = new Set(custom.map((c) => c.role));
+		// A custom role with a built-in's name takes its place (see loadRole).
 		return [
-			...Object.entries(BINDING_ROLES).map(([key, value]) => ({
-				role: key,
-				label: value.label,
-				builtin: true,
-			})),
-			...[...new Set(custom.map((c) => c.role))].map((role) => ({
+			...Object.entries(BINDING_ROLES)
+				.filter(([key]) => !customNames.has(key))
+				.map(([key, value]) => ({
+					role: key,
+					label: value.label,
+					builtin: true,
+				})),
+			...[...customNames].map((role) => ({
 				role,
 				label: role,
 				builtin: false,
