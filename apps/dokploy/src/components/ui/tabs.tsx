@@ -7,6 +7,8 @@ import {
 } from "@ui-sdk/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
+import { useRef } from "react";
+import { useScrollStrip } from "~/lib/use-scroll-strip";
 
 import { cn } from "~/lib/utils";
 
@@ -51,8 +53,8 @@ const tabsListVariants = cva(
 		variants: {
 			variant: {
 				default:
-					"justify-start gap-5 max-w-full overflow-x-auto no-scrollbar rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
-				line: "justify-start gap-5 overflow-x-auto no-scrollbar rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
+					"justify-start gap-5 max-w-full overflow-x-auto no-scrollbar scroll-fade-x rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
+				line: "justify-start gap-5 overflow-x-auto no-scrollbar scroll-fade-x rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
 				segmented:
 					"isolate h-8 justify-center gap-0.5 rounded-md bg-muted p-0.5",
 			},
@@ -80,8 +82,11 @@ function TabsList({
 	...props
 }: Omit<React.ComponentProps<typeof TabsListPart>, "children"> &
 	VariantProps<typeof tabsListVariants> & { children?: React.ReactNode }) {
+	const ref = useRef<HTMLDivElement>(null);
+	useScrollStrip(ref, "[data-selected]");
 	return (
 		<TabsListPart
+			ref={ref}
 			data-variant={variant}
 			className={cn(tabsListVariants({ variant }), className)}
 			{...props}

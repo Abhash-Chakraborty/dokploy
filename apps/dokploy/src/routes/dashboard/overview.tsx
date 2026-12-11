@@ -52,7 +52,7 @@ function Overview() {
 	return (
 		<PageContainer>
 			<PageHeader
-				title="Inventory"
+				title="All services"
 				description="Every service and domain you can reach, in one place."
 			/>
 			<Tabs value={activeTab} onValueChange={setTab}>

@@ -906,3 +906,26 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		}
 	}
 }
+
+@utility scroll-fade-x {
+	--scroll-fade: 1.5rem;
+	&[data-overflow-start] {
+		mask-image: linear-gradient(to right, transparent, #000 var(--scroll-fade));
+	}
+	&[data-overflow-end] {
+		mask-image: linear-gradient(
+			to right,
+			#000 calc(100% - var(--scroll-fade)),
+			transparent
+		);
+	}
+	&[data-overflow-start][data-overflow-end] {
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 var(--scroll-fade),
+			#000 calc(100% - var(--scroll-fade)),
+			transparent
+		);
+	}
+}

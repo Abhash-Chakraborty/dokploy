@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
 	ArrowUpDown,
+	Boxes,
 	FolderInput,
 	MoreHorizontalIcon,
 	Search,
@@ -212,10 +213,22 @@ export const ShowProjects = () => {
 							: "Create and manage your projects."
 					}
 					actions={
-						permissions?.project.create ? (
+						permissions?.service.read || permissions?.project.create ? (
 							<div className="flex gap-2">
-								{canTransfer && <ImportProject />}
-								<HandleProject />
+								{permissions?.service.read && (
+									<Button variant="outline" asChild>
+										<Link to="/dashboard/overview">
+											<Boxes className="size-4" />
+											All services
+										</Link>
+									</Button>
+								)}
+								{permissions?.project.create && (
+									<>
+										{canTransfer && <ImportProject />}
+										<HandleProject />
+									</>
+								)}
 							</div>
 						) : undefined
 					}

@@ -5,6 +5,7 @@ import {
 	ChevronsUpDown,
 	CircleHelp,
 	ExternalLink,
+	FileLock,
 	LogOut,
 	User,
 } from "lucide-react";
@@ -116,6 +117,15 @@ export const UserNav = () => {
 							<ExternalLink className="ml-auto size-3 text-muted-foreground" />
 						</a>
 					</DropdownMenuItem>
+					{data?.role === "owner" && (
+						<DropdownMenuItem
+							className="cursor-pointer"
+							onClick={() => navigate({ to: "/dashboard/settings/license" })}
+						>
+							<FileLock className="size-4 text-muted-foreground" />
+							About & license
+						</DropdownMenuItem>
+					)}
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
 				{version && (
