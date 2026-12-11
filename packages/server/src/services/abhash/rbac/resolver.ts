@@ -26,7 +26,15 @@ export type RbacCtx = {
 	session: { activeOrganizationId: string };
 	/** Set by withPermission: what the route itself requires. */
 	abhashRequired?: Permissions;
+	/**
+	 * Set by the tRPC middleware. A scoped check that passes for someone who
+	 * may not read environment variables at that target flips it, and the
+	 * response then has variable values and credentials masked.
+	 */
+	abhashRedact?: { secrets: boolean };
 };
+
+type MemberFields = typeof member.$inferSelect;
 
 type MemberRow = NonNullable<Awaited<ReturnType<typeof loadMemberRow>>>;
 
@@ -62,12 +70,14 @@ const memberFor = (ctx: RbacCtx) => {
 	return pending;
 };
 
-const isPrivileged = (row: MemberRow) =>
+export const isPrivileged = (row: Pick<MemberFields, "role">): boolean =>
 	row.role === "owner" || row.role === "admin";
 
 // The per-member switches that predate roles. Honoured for the built-in
 // "member" role only, exactly as the legacy checks do.
-const legacyOverrides = (row: MemberRow): Record<string, Set<string>> => {
+export const legacyOverrides = (
+	row: MemberFields,
+): Record<string, Set<string>> => {
 	if (row.role !== "member") return {};
 	const on = (flag: boolean | null, ...actions: string[]) =>
 		flag ? actions : [];
@@ -96,7 +106,7 @@ const legacyOverrides = (row: MemberRow): Record<string, Set<string>> => {
 
 const rolesFor = async (
 	names: string[],
-	row: MemberRow,
+	row: Pick<MemberFields, "role">,
 	organizationId: string,
 ): Promise<Role[]> => {
 	const roles = await Promise.all(
@@ -107,12 +117,12 @@ const rolesFor = async (
 	return roles.filter((r): r is Role => r !== null);
 };
 
-const grantedBy = (
+export const grantedBy = (
 	roles: Role[],
 	overrides: Record<string, Set<string>>,
 	resource: string,
 	action: string,
-) =>
+): boolean =>
 	overrides[resource]?.has(action) ||
 	roles.some((role) => roleGrants(role, resource, action));
 
@@ -236,8 +246,89 @@ export const checkScoped = async (
 		row,
 		orgId,
 	);
-	const gap = missing(needed, roles, legacyOverrides(row));
+	const overrides = legacyOverrides(row);
+	const gap = missing(needed, roles, overrides);
 	if (gap) throw denied(`${message} (${gap})`);
+	if (ctx.abhashRedact && missing(secretReads(target), roles, overrides)) {
+		ctx.abhashRedact.secrets = true;
+	}
+};
+
+// What a response about `target` may contain: a project or environment page
+// carries its own shared variables and its services' variables.
+const secretReads = (target: ScopeRef): Permissions => {
+	if (target.type === "project") {
+		return {
+			projectEnvVars: ["read"],
+			environmentEnvVars: ["read"],
+			envVars: ["read"],
+		};
+	}
+	if (target.type === "environment") {
+		return { environmentEnvVars: ["read"], envVars: ["read"] };
+	}
+	return { envVars: ["read"] };
+};
+
+/** Whether variable values and credentials at `target` are hidden from this member. */
+export const secretsHiddenAt = async (
+	ctx: RbacCtx,
+	target: ScopeRef,
+): Promise<boolean> => {
+	const orgId = ctx.session.activeOrganizationId;
+	const row = await memberFor(ctx);
+	if (isPrivileged(row)) return false;
+	const applicable = applicableBindings(
+		await bindingsFor(row.userId, orgId),
+		await ancestry(target),
+	);
+	const roles = await rolesFor(
+		applicable.map((b) => b.role),
+		row,
+		orgId,
+	);
+	return !!missing(secretReads(target), roles, legacyOverrides(row));
+};
+
+/** Flags for the scope of a check that already passed elsewhere (list endpoints). */
+export const noteSecretAccess = async (
+	ctx: RbacCtx,
+	target: ScopeRef,
+): Promise<void> => {
+	if (!ctx.abhashRedact || ctx.abhashRedact.secrets) return;
+	if (await secretsHiddenAt(ctx, target)) ctx.abhashRedact.secrets = true;
+};
+
+/**
+ * The permission flags the UI reads, as "may this member do X anywhere".
+ * Organization-level resources come from the organization role. Scoped ones
+ * come only from role bindings (an "@org" binding stands for the organization
+ * role), because a scoped check never consults the organization role
+ * directly: a member with no binding that grants an action cannot do it
+ * anywhere, so the flag must say so.
+ */
+export const flagsFrom = (input: {
+	privileged: boolean;
+	orgRoles: Role[];
+	bindingRoles: Role[];
+	overrides: Record<string, Set<string>>;
+}): Record<string, Record<string, boolean>> => {
+	const result: Record<string, Record<string, boolean>> = {};
+	for (const [resource, actions] of Object.entries(statements)) {
+		result[resource] = {};
+		const scoped = SCOPED_RESOURCES.has(resource) && !input.privileged;
+		for (const action of actions) {
+			result[resource][action] =
+				(input.privileged && enterpriseOnlyResources.has(resource)) ||
+				grantedBy(
+					scoped ? input.bindingRoles : input.orgRoles,
+					input.overrides,
+					resource,
+					action,
+				);
+		}
+	}
+	return result;
 };
 
 export const resolvePermissions = async (ctx: RbacCtx) => {
@@ -245,28 +336,16 @@ export const resolvePermissions = async (ctx: RbacCtx) => {
 	const row = await memberFor(ctx);
 	const privileged = isPrivileged(row);
 	const bindings = privileged ? [] : await bindingsFor(row.userId, orgId);
-	const orgRoles = await rolesFor([row.role], row, orgId);
-	const allRoles = await rolesFor(
-		[row.role, ...bindings.map((b) => b.role)],
-		row,
-		orgId,
-	);
-	const overrides = legacyOverrides(row);
-	const result: Record<string, Record<string, boolean>> = {};
-	for (const [resource, actions] of Object.entries(statements)) {
-		result[resource] = {};
-		for (const action of actions) {
-			result[resource][action] =
-				(privileged && enterpriseOnlyResources.has(resource)) ||
-				grantedBy(
-					SCOPED_RESOURCES.has(resource) && !privileged ? allRoles : orgRoles,
-					overrides,
-					resource,
-					action,
-				);
-		}
-	}
-	return result;
+	return flagsFrom({
+		privileged,
+		orgRoles: await rolesFor([row.role], row, orgId),
+		bindingRoles: await rolesFor(
+			bindings.map((b) => b.role),
+			row,
+			orgId,
+		),
+		overrides: legacyOverrides(row),
+	});
 };
 
 /**
@@ -349,4 +428,4 @@ export const grantCreator = async (
 		.onConflictDoNothing();
 };
 
-export type { Binding };
+export type { Binding, Role };

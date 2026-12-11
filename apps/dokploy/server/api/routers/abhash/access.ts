@@ -12,14 +12,21 @@ import {
 	server,
 	session,
 } from "@dokploy/server/db/schema";
-import { setSetting } from "@dokploy/server/services/abhash/flags";
 import {
-	ancestry,
+	isFlagEnabled,
+	setSetting,
+} from "@dokploy/server/services/abhash/flags";
+import {
 	BINDING_ROLES,
 	explainAccess,
+	previewAccessChange,
 	rbacV2Enabled,
 	syncAllLegacyBindings,
 } from "@dokploy/server/services/abhash/rbac";
+import {
+	assertBindingRole,
+	assertScopeInOrg,
+} from "@dokploy/server/services/abhash/rbac/validate";
 import {
 	reactivateUser,
 	suspendUser,
@@ -60,58 +67,6 @@ const ownerOnly = (role: string) => {
 		throw new TRPCError({
 			code: "FORBIDDEN",
 			message: "Only the organization owner can change this",
-		});
-	}
-};
-
-/** Rejects a scope that does not exist or belongs to another organization. */
-const assertScopeInOrg = async (
-	organizationId: string,
-	type: z.infer<typeof scopeType>,
-	id: string,
-) => {
-	if (type === "organization") return;
-	let ok = false;
-	if (type === "project" || type === "environment" || type === "service") {
-		const chain = await ancestry({ type, id });
-		const projectId = chain.find((ref) => ref.type === "project")?.id;
-		// ancestry() only reaches the project when the target exists.
-		if (projectId && (type === "project" || chain.length > 2)) {
-			const p = await db.query.projects.findFirst({
-				where: eq(projects.projectId, projectId),
-				columns: { organizationId: true },
-			});
-			ok = p?.organizationId === organizationId;
-		}
-	} else if (type === "server") {
-		const s = await db.query.server.findFirst({
-			where: eq(server.serverId, id),
-			columns: { organizationId: true },
-		});
-		ok = s?.organizationId === organizationId;
-	} else {
-		const g = await db.query.gitProvider.findFirst({
-			where: eq(gitProvider.gitProviderId, id),
-			columns: { organizationId: true },
-		});
-		ok = g?.organizationId === organizationId;
-	}
-	if (!ok) throw notFound("Scope");
-};
-
-const assertBindingRole = async (organizationId: string, role: string) => {
-	if (role in BINDING_ROLES) return;
-	const custom = await db.query.organizationRole.findFirst({
-		where: and(
-			eq(organizationRole.organizationId, organizationId),
-			eq(organizationRole.role, role),
-		),
-		columns: { id: true },
-	});
-	if (!custom) {
-		throw new TRPCError({
-			code: "BAD_REQUEST",
-			message: `Unknown role "${role}"`,
 		});
 	}
 };
@@ -322,6 +277,40 @@ const teamsRouter = createTRPCRouter({
 		}),
 });
 
+const LEGACY_COLUMNS = {
+	project: "accessedProjects",
+	environment: "accessedEnvironments",
+	service: "accessedServices",
+	server: "accessedServers",
+	gitProvider: "accessedGitProviders",
+} as const;
+
+/**
+ * Carried-over access is mirrored from the member's legacy lists, and the
+ * mirror is rebuilt whenever they change. Revoking it must edit the list too,
+ * or the next sync would bring it back.
+ */
+const dropFromLegacyList = async (
+	organizationId: string,
+	userId: string,
+	type: z.infer<typeof scopeType>,
+	scopeId: string,
+) => {
+	if (type === "organization") return;
+	const column = LEGACY_COLUMNS[type];
+	const row = await db.query.member.findFirst({
+		where: and(
+			eq(member.organizationId, organizationId),
+			eq(member.userId, userId),
+		),
+	});
+	if (!row) return;
+	await db
+		.update(member)
+		.set({ [column]: row[column].filter((id) => id !== scopeId) })
+		.where(eq(member.id, row.id));
+};
+
 const bindingsRouter = createTRPCRouter({
 	list: withPermission("member", "read")
 		.input(
@@ -410,6 +399,14 @@ const bindingsRouter = createTRPCRouter({
 				)
 				.returning();
 			if (!binding) throw notFound("Grant");
+			if (binding.source === "legacy" && binding.subjectType === "user") {
+				await dropFromLegacyList(
+					ctx.session.activeOrganizationId,
+					binding.subjectId,
+					binding.scopeType,
+					binding.scopeId,
+				);
+			}
 			await audit(ctx, {
 				action: "delete",
 				resourceType: "roleBinding",
@@ -710,10 +707,95 @@ const membersRouter = createTRPCRouter({
 		}),
 });
 
+/** Projects with their environments and services, for naming scopes. */
+const loadProjectTree = async (organizationId: string, projectId?: string) => {
+	const projectRows = await db.query.projects.findMany({
+		where: projectId
+			? and(
+					eq(projects.organizationId, organizationId),
+					eq(projects.projectId, projectId),
+				)
+			: eq(projects.organizationId, organizationId),
+		columns: { projectId: true, name: true },
+		with: {
+			environments: {
+				columns: { environmentId: true, name: true },
+				with: {
+					applications: { columns: { applicationId: true, name: true } },
+					compose: { columns: { composeId: true, name: true } },
+					postgres: { columns: { postgresId: true, name: true } },
+					mysql: { columns: { mysqlId: true, name: true } },
+					mariadb: { columns: { mariadbId: true, name: true } },
+					mongo: { columns: { mongoId: true, name: true } },
+					redis: { columns: { redisId: true, name: true } },
+					libsql: { columns: { libsqlId: true, name: true } },
+				},
+			},
+		},
+		orderBy: (p, { asc }) => [asc(p.name)],
+	});
+	return projectRows.map((p) => ({
+		id: p.projectId,
+		name: p.name,
+		environments: p.environments.map((e) => ({
+			id: e.environmentId,
+			name: e.name,
+			services: [
+				...e.applications.map((s) => ({
+					id: s.applicationId,
+					name: s.name,
+					type: "application",
+				})),
+				...e.compose.map((s) => ({
+					id: s.composeId,
+					name: s.name,
+					type: "compose",
+				})),
+				...e.postgres.map((s) => ({
+					id: s.postgresId,
+					name: s.name,
+					type: "postgres",
+				})),
+				...e.mysql.map((s) => ({
+					id: s.mysqlId,
+					name: s.name,
+					type: "mysql",
+				})),
+				...e.mariadb.map((s) => ({
+					id: s.mariadbId,
+					name: s.name,
+					type: "mariadb",
+				})),
+				...e.mongo.map((s) => ({
+					id: s.mongoId,
+					name: s.name,
+					type: "mongo",
+				})),
+				...e.redis.map((s) => ({
+					id: s.redisId,
+					name: s.name,
+					type: "redis",
+				})),
+				...e.libsql.map((s) => ({
+					id: s.libsqlId,
+					name: s.name,
+					type: "libsql",
+				})),
+			],
+		})),
+	}));
+};
+
 export const abhashAccessRouter = createTRPCRouter({
 	status: protectedProcedure.query(async () => ({
 		rbacV2: await rbacV2Enabled(),
+		flagsApplied: await isFlagEnabled("rbac.v2.flags"),
 	})),
+
+	/** Who gains or loses what when the pending switch is applied. */
+	preview: adminProcedure.query(({ ctx }) =>
+		previewAccessChange(ctx.session.activeOrganizationId),
+	),
 
 	setEnabled: adminProcedure
 		.input(z.object({ enabled: z.boolean() }))
@@ -723,6 +805,8 @@ export const abhashAccessRouter = createTRPCRouter({
 			// Mirror the legacy lists first, so nobody loses or gains access at
 			// the moment the new engine takes over.
 			if (input.enabled) mirrored = await syncAllLegacyBindings();
+			// The preview the owner saw before turning it on covered the flags too.
+			if (input.enabled) await setSetting("rbac.v2.flags", true, ctx.user.id);
 			await setSetting("rbac.v2", input.enabled, ctx.user.id);
 			await audit(ctx, {
 				action: "update",
@@ -731,6 +815,135 @@ export const abhashAccessRouter = createTRPCRouter({
 				metadata: { enabled: input.enabled, mirroredMembers: mirrored },
 			});
 			return { enabled: input.enabled, mirroredMembers: mirrored };
+		}),
+
+	/**
+	 * Makes the permission flags follow role bindings on an install that
+	 * turned the engine on before they did (see FORK.md, R5).
+	 */
+	applyFlags: adminProcedure.mutation(async ({ ctx }) => {
+		ownerOnly(ctx.user.role);
+		if (!(await rbacV2Enabled())) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: "Turn on per-project access first",
+			});
+		}
+		const preview = await previewAccessChange(ctx.session.activeOrganizationId);
+		await setSetting("rbac.v2.flags", true, ctx.user.id);
+		await audit(ctx, {
+			action: "update",
+			resourceType: "featureFlag",
+			resourceName: "rbac.v2.flags",
+			metadata: { enabled: true, changedMembers: preview.members.length },
+		});
+		return { changedMembers: preview.members.length };
+	}),
+
+	/** Everyone who can reach a project, and through which grant. */
+	projectAccess: withPermission("member", "read")
+		.input(z.object({ projectId: z.string() }))
+		.query(async ({ ctx, input }) => {
+			const orgId = ctx.session.activeOrganizationId;
+			const [project] = await loadProjectTree(orgId, input.projectId);
+			if (!project) throw notFound("Project");
+			const names = new Map<string, string>([
+				[`project:${project.id}`, project.name],
+			]);
+			for (const e of project.environments) {
+				names.set(`environment:${e.id}`, e.name);
+				for (const svc of e.services) {
+					names.set(`service:${svc.id}`, `${e.name} / ${svc.name}`);
+				}
+			}
+			const [rows, teams, bindingRows, engine] = await Promise.all([
+				db.query.member.findMany({
+					where: eq(member.organizationId, orgId),
+					with: {
+						user: {
+							columns: {
+								id: true,
+								firstName: true,
+								lastName: true,
+								email: true,
+								image: true,
+							},
+						},
+					},
+				}),
+				db.query.abhashTeam.findMany({
+					where: eq(abhashTeam.organizationId, orgId),
+					columns: { id: true, name: true },
+					with: { members: { columns: { userId: true } } },
+				}),
+				db.query.abhashRoleBinding.findMany({
+					where: eq(abhashRoleBinding.organizationId, orgId),
+					orderBy: (b, { asc }) => [asc(b.createdAt)],
+				}),
+				rbacV2Enabled(),
+			]);
+			const people = new Map(
+				rows.map((r) => [
+					r.userId,
+					{
+						userId: r.userId,
+						name: displayName(r.user),
+						email: r.user.email,
+						image: r.user.image,
+						role: r.role,
+					},
+				]),
+			);
+			const teamById = new Map(teams.map((t) => [t.id, t]));
+			const grants = bindingRows
+				.filter(
+					(b) =>
+						b.scopeType === "organization" ||
+						names.has(`${b.scopeType}:${b.scopeId}`),
+				)
+				.map((b) => {
+					const team =
+						b.subjectType === "team" ? teamById.get(b.subjectId) : null;
+					const person =
+						b.subjectType === "user" ? people.get(b.subjectId) : null;
+					return {
+						id: b.id,
+						subjectType: b.subjectType,
+						subjectId: b.subjectId,
+						subjectName: team?.name ?? person?.name ?? "",
+						subjectEmail: person?.email ?? null,
+						teamSize: team?.members.length ?? null,
+						role: b.role,
+						scopeType: b.scopeType,
+						scopeId: b.scopeId,
+						scopeName:
+							b.scopeType === "organization"
+								? "Every project"
+								: (names.get(`${b.scopeType}:${b.scopeId}`) ?? ""),
+						inherit: b.inherit,
+						source: b.source,
+					};
+				})
+				.filter((g) => g.subjectName || g.subjectEmail);
+			return {
+				engine,
+				project: { id: project.id, name: project.name },
+				admins: rows
+					.filter((r) => r.role === "owner" || r.role === "admin")
+					.map((r) => people.get(r.userId)!),
+				grants,
+				// What the legacy engine reads while per-project access is off.
+				legacy: engine
+					? []
+					: rows
+							.filter(
+								(r) =>
+									r.role !== "owner" &&
+									r.role !== "admin" &&
+									r.accessedProjects.includes(project.id),
+							)
+							.map((r) => people.get(r.userId)!),
+			};
 		}),
 
 	roles: withPermission("member", "read").query(async ({ ctx }) => {
@@ -757,27 +970,8 @@ export const abhashAccessRouter = createTRPCRouter({
 
 	scopes: adminProcedure.query(async ({ ctx }) => {
 		const orgId = ctx.session.activeOrganizationId;
-		const [projectRows, servers, providers] = await Promise.all([
-			db.query.projects.findMany({
-				where: eq(projects.organizationId, orgId),
-				columns: { projectId: true, name: true },
-				with: {
-					environments: {
-						columns: { environmentId: true, name: true },
-						with: {
-							applications: { columns: { applicationId: true, name: true } },
-							compose: { columns: { composeId: true, name: true } },
-							postgres: { columns: { postgresId: true, name: true } },
-							mysql: { columns: { mysqlId: true, name: true } },
-							mariadb: { columns: { mariadbId: true, name: true } },
-							mongo: { columns: { mongoId: true, name: true } },
-							redis: { columns: { redisId: true, name: true } },
-							libsql: { columns: { libsqlId: true, name: true } },
-						},
-					},
-				},
-				orderBy: (p, { asc }) => [asc(p.name)],
-			}),
+		const [projectTree, servers, providers] = await Promise.all([
+			loadProjectTree(orgId),
 			db.query.server.findMany({
 				where: eq(server.organizationId, orgId),
 				columns: { serverId: true, name: true },
@@ -788,56 +982,7 @@ export const abhashAccessRouter = createTRPCRouter({
 			}),
 		]);
 		return {
-			projects: projectRows.map((p) => ({
-				id: p.projectId,
-				name: p.name,
-				environments: p.environments.map((e) => ({
-					id: e.environmentId,
-					name: e.name,
-					services: [
-						...e.applications.map((s) => ({
-							id: s.applicationId,
-							name: s.name,
-							type: "application",
-						})),
-						...e.compose.map((s) => ({
-							id: s.composeId,
-							name: s.name,
-							type: "compose",
-						})),
-						...e.postgres.map((s) => ({
-							id: s.postgresId,
-							name: s.name,
-							type: "postgres",
-						})),
-						...e.mysql.map((s) => ({
-							id: s.mysqlId,
-							name: s.name,
-							type: "mysql",
-						})),
-						...e.mariadb.map((s) => ({
-							id: s.mariadbId,
-							name: s.name,
-							type: "mariadb",
-						})),
-						...e.mongo.map((s) => ({
-							id: s.mongoId,
-							name: s.name,
-							type: "mongo",
-						})),
-						...e.redis.map((s) => ({
-							id: s.redisId,
-							name: s.name,
-							type: "redis",
-						})),
-						...e.libsql.map((s) => ({
-							id: s.libsqlId,
-							name: s.name,
-							type: "libsql",
-						})),
-					],
-				})),
-			})),
+			projects: projectTree,
 			servers: servers.map((s) => ({ id: s.serverId, name: s.name })),
 			gitProviders: providers.map((g) => ({
 				id: g.gitProviderId,

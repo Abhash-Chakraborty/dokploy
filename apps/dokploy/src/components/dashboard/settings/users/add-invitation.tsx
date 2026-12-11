@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -30,6 +31,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import {
 	Select,
 	SelectContent,
@@ -49,11 +51,20 @@ const addInvitation = z
 			.email({ message: "Invalid email" }),
 		role: z.string().min(1, "Role is required"),
 		notificationId: z.string().optional(),
+		accessRole: z.string().optional(),
+		accessScopes: z.array(z.string()).optional(),
 		password: z.string().optional(),
 		confirmPassword: z.string().optional(),
 	})
 	.superRefine((value, ctx) => {
 		if (value.mode !== "credentials") {
+			if (value.accessRole && !value.accessScopes?.length) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: "Pick at least one project or environment",
+					path: ["accessScopes"],
+				});
+			}
 			return;
 		}
 
@@ -113,6 +124,16 @@ export const AddInvitation = () => {
 		api.user.createUserWithCredentials.useMutation();
 	const { data: customRoles } = api.customRole.all.useQuery();
 	const { data: activeOrganization } = api.organization.active.useQuery();
+	const { data: me } = api.user.get.useQuery();
+	const { data: accessStatus } = api.access.status.useQuery();
+	const canGrant =
+		!!accessStatus?.rbacV2 && (me?.role === "owner" || me?.role === "admin");
+	const { data: bindingRoles } = api.access.roles.useQuery(undefined, {
+		enabled: open && canGrant,
+	});
+	const { data: scopes } = api.access.scopes.useQuery(undefined, {
+		enabled: open && canGrant,
+	});
 	const [error, setError] = useState<string | null>(null);
 
 	const form = useForm<AddInvitation>({
@@ -121,6 +142,8 @@ export const AddInvitation = () => {
 			email: "",
 			role: "member",
 			notificationId: "",
+			accessRole: "",
+			accessScopes: [],
 			password: "",
 			confirmPassword: "",
 		},
@@ -128,6 +151,7 @@ export const AddInvitation = () => {
 	});
 
 	const mode = form.watch("mode");
+	const accessRole = form.watch("accessRole");
 
 	useEffect(() => {
 		if (!open) {
@@ -160,6 +184,25 @@ export const AddInvitation = () => {
 		}
 	}, [form, activeOrganization?.defaultRole]);
 
+	// A whole project already covers its environments.
+	const toScopes = (keys: string[]) => {
+		const projectOf = new Map(
+			scopes?.projects.flatMap((p) =>
+				p.environments.map((e) => [e.id, p.id] as const),
+			) ?? [],
+		);
+		return keys
+			.map((key) => {
+				const [type, id = ""] = key.split(":");
+				return { type: type as "project" | "environment", id };
+			})
+			.filter(
+				(scope) =>
+					scope.type === "project" ||
+					!keys.includes(`project:${projectOf.get(scope.id)}`),
+			);
+	};
+
 	const onSubmit = async (data: AddInvitation) => {
 		setError(null);
 
@@ -176,6 +219,13 @@ export const AddInvitation = () => {
 				const result = await inviteMember({
 					email: data.email.toLowerCase(),
 					role: data.role,
+					access:
+						canGrant && data.accessRole && data.accessScopes?.length
+							? {
+									role: data.accessRole,
+									scopes: toScopes(data.accessScopes),
+								}
+							: undefined,
 				});
 
 				if (!isCloud && data.notificationId) {
@@ -319,6 +369,131 @@ export const AddInvitation = () => {
 								);
 							}}
 						/>
+
+						{canGrant && mode === "invitation" && (
+							<FormField
+								control={form.control}
+								name="accessRole"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>Project access</FormLabel>
+										<Select
+											onValueChange={(value) =>
+												field.onChange(value === "none" ? "" : value)
+											}
+											value={field.value || "none"}
+										>
+											<FormControl>
+												<SelectTrigger>
+													<SelectValue />
+												</SelectTrigger>
+											</FormControl>
+											<SelectContent>
+												<SelectItem value="none">None for now</SelectItem>
+												{bindingRoles?.map((role) => (
+													<SelectItem key={role.role} value={role.role}>
+														{role.label}
+														{!role.builtin && " (custom)"}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+										<FormDescription>
+											Granted on the projects or environments below when they
+											accept.
+										</FormDescription>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+						)}
+
+						{canGrant && mode === "invitation" && accessRole && (
+							<FormField
+								control={form.control}
+								name="accessScopes"
+								render={({ field }) => {
+									const selected = new Set(field.value ?? []);
+									const toggle = (key: string, on: boolean) => {
+										const next = new Set(selected);
+										if (on) next.add(key);
+										else next.delete(key);
+										field.onChange([...next]);
+									};
+									return (
+										<FormItem>
+											<FormLabel>Where</FormLabel>
+											<div className="max-h-56 overflow-y-auto rounded-md border">
+												{scopes?.projects.length ? (
+													<ul className="divide-y divide-border/60">
+														{scopes.projects.map((project) => {
+															const projectKey = `project:${project.id}`;
+															const wholeProject = selected.has(projectKey);
+															return (
+																<li key={project.id} className="px-3 py-2">
+																	<div className="flex items-center gap-2 text-sm">
+																		<Checkbox
+																			id={`invite-${projectKey}`}
+																			checked={wholeProject}
+																			onCheckedChange={(on) =>
+																				toggle(projectKey, on === true)
+																			}
+																		/>
+																		<Label
+																			htmlFor={`invite-${projectKey}`}
+																			className="truncate font-normal"
+																		>
+																			{project.name}
+																		</Label>
+																	</div>
+																	{!wholeProject &&
+																		project.environments.length > 1 && (
+																			<div className="flex flex-wrap gap-x-4 gap-y-1 pt-1.5 pl-6">
+																				{project.environments.map((env) => {
+																					const envKey = `environment:${env.id}`;
+																					return (
+																						<div
+																							key={env.id}
+																							className="flex items-center gap-2"
+																						>
+																							<Checkbox
+																								id={`invite-${envKey}`}
+																								checked={selected.has(envKey)}
+																								onCheckedChange={(on) =>
+																									toggle(envKey, on === true)
+																								}
+																							/>
+																							<Label
+																								htmlFor={`invite-${envKey}`}
+																								className="text-xs font-normal text-muted-foreground"
+																							>
+																								{env.name}
+																							</Label>
+																						</div>
+																					);
+																				})}
+																			</div>
+																		)}
+																</li>
+															);
+														})}
+													</ul>
+												) : (
+													<p className="px-3 py-2 text-sm text-muted-foreground">
+														No projects yet.
+													</p>
+												)}
+											</div>
+											<FormDescription>
+												A project includes its environments and services. Pick
+												single environments to limit it.
+											</FormDescription>
+											<FormMessage />
+										</FormItem>
+									);
+								}}
+							/>
+						)}
 
 						{!isCloud &&
 							mode === "invitation" &&

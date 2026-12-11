@@ -4,6 +4,7 @@ import { abhashSettings } from "../../db/schema";
 
 export type AbhashFlag =
 	| "rbac.v2"
+	| "rbac.v2.flags"
 	| "sso.enabled"
 	| "scim.enabled"
 	| "jobs.enabled"

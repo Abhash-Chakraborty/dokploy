@@ -7,6 +7,12 @@ import {
 	withInstanceOwnerLock,
 } from "@dokploy/server/index";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
+import {
+	dropInviteGrants,
+	inviteGrantsFor,
+	saveInviteGrants,
+	validateInviteGrants,
+} from "@dokploy/server/services/abhash/invite-grants";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, exists } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -368,11 +374,26 @@ export const organizationRouter = createTRPCRouter({
 			z.object({
 				email: z.string().email(),
 				role: z.string().min(1),
+				// Granted per project or environment when the invite is accepted.
+				access: z
+					.object({
+						role: z.string().min(1),
+						scopes: z
+							.array(
+								z.object({
+									type: z.enum(["project", "environment"]),
+									id: z.string().min(1),
+								}),
+							)
+							.max(100),
+					})
+					.optional(),
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
 			const orgId = ctx.session.activeOrganizationId;
 			const email = input.email.toLowerCase();
+			if (input.access) await validateInviteGrants(orgId, input.access);
 
 			if (IS_CLOUD) {
 				await assertMemberLimit(orgId);
@@ -463,6 +484,9 @@ export const organizationRouter = createTRPCRouter({
 					inviterId: ctx.user.id,
 				})
 				.returning();
+			if (created && input.access) {
+				await saveInviteGrants(created.id, input.access, ctx.user.id);
+			}
 
 			if (IS_CLOUD && created) {
 				const host =
@@ -487,16 +511,24 @@ export const organizationRouter = createTRPCRouter({
 				action: "create",
 				resourceType: "organization",
 				resourceName: email,
-				metadata: { type: "inviteMember", role: input.role },
+				metadata: {
+					type: "inviteMember",
+					role: input.role,
+					access: input.access ?? null,
+				},
 			});
 			return created;
 		}),
 
 	allInvitations: withPermission("member", "create").query(async ({ ctx }) => {
-		return await db.query.invitation.findMany({
+		const rows = await db.query.invitation.findMany({
 			where: eq(invitation.organizationId, ctx.session.activeOrganizationId),
 			orderBy: [desc(invitation.status), desc(invitation.expiresAt)],
 		});
+		const grants = await inviteGrantsFor(
+			rows.filter((r) => r.status === "pending").map((r) => r.id),
+		);
+		return rows.map((r) => ({ ...r, access: grants.get(r.id) ?? null }));
 	}),
 	removeInvitation: withPermission("member", "create")
 		.use(requireSensitiveVerification)
@@ -525,6 +557,7 @@ export const organizationRouter = createTRPCRouter({
 			const result = await db
 				.delete(invitation)
 				.where(eq(invitation.id, input.invitationId));
+			await dropInviteGrants(input.invitationId);
 			await audit(ctx, {
 				action: "delete",
 				resourceType: "organization",

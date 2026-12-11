@@ -162,6 +162,9 @@ const redactValue = (
 	return value;
 };
 
+/** The same masking for a person whose role may not read variables at a scope. */
+export const redactSecrets = <T>(data: T): T => redactValue(data, "", 0) as T;
+
 /**
  * Everything a tool hands the assistant's model goes through this, whoever
  * is signed in: field-level masking as for agents, plus credentials found

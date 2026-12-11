@@ -10,6 +10,10 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import {
+	checkSettingsAccess,
+	noteSecretAccessAt,
+} from "@dokploy/server/services/abhash/rbac";
+import {
 	addNewEnvironment,
 	checkEnvironmentAccess,
 	checkEnvironmentCreationPermission,
@@ -106,6 +110,10 @@ export const environmentRouter = createTRPCRouter({
 						message: "You are not allowed to access this environment",
 					});
 				}
+				await noteSecretAccessAt(ctx, {
+					type: "environment",
+					id: environment.environmentId,
+				});
 
 				const filteredEnvironment = filterEnvironmentServices(
 					environment,
@@ -152,6 +160,11 @@ export const environmentRouter = createTRPCRouter({
 							filterEnvironmentServices(environment, accessedServices),
 						);
 
+					// Each environment carries its project, variables included.
+					await noteSecretAccessAt(ctx, {
+						type: "project",
+						id: input.projectId,
+					});
 					return filteredEnvironments;
 				}
 
@@ -219,6 +232,10 @@ export const environmentRouter = createTRPCRouter({
 				const { environmentId, ...updateData } = input;
 
 				await checkEnvironmentAccess(ctx, environmentId, "read");
+				await checkSettingsAccess(ctx, {
+					type: "environment",
+					id: environmentId,
+				});
 
 				if (updateData.env !== undefined) {
 					await checkPermission(ctx, { environmentEnvVars: ["write"] });

@@ -23,6 +23,7 @@ import {
 	type Actor,
 	checkKeyPolicy,
 	redactForActor,
+	redactSecrets,
 	resolveActor,
 } from "@dokploy/server/services/abhash/agents";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
@@ -331,6 +332,20 @@ const abhashActorGuard = t.middleware(async ({ ctx, path, type, next }) => {
 });
 
 /**
+ * Scoped access checks flip `abhashRedact.secrets` when the caller passed but
+ * may not read variables at that target (a Viewer or Deployer grant). The
+ * holder is an object so the flag survives tRPC copying ctx between layers.
+ */
+const abhashSecretGuard = t.middleware(async ({ type, next }) => {
+	if (type === "subscription") return next();
+	const abhashRedact = { secrets: false };
+	const result = await next({ ctx: { abhashRedact } });
+	return result.ok && abhashRedact.secrets
+		? { ...result, data: redactSecrets(result.data) }
+		: result;
+});
+
+/**
  * Protected (authenticated) procedure
  *
  * If you want a query or mutation to ONLY be accessible to logged in users, use this. It verifies
@@ -353,7 +368,8 @@ export const protectedProcedure = planProcedure
 				// session: { ...ctx.session, user: ctx.user },
 			},
 		});
-	});
+	})
+	.use(abhashSecretGuard);
 
 export const cliProcedure = planProcedure
 	.use(defaultMutationRateLimit)

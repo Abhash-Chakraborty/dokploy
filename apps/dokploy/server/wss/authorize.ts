@@ -1,6 +1,8 @@
 import { getAccessibleServerIds } from "@dokploy/server";
+import { rbacV2Enabled } from "@dokploy/server/services/abhash/rbac";
 import {
 	checkServiceAccess,
+	checkServicePermissionAndAccess,
 	findMemberByUserId,
 	hasPermission,
 } from "@dokploy/server/services/permission";
@@ -24,6 +26,7 @@ export const canAccessDockerOverWss = async (
 	session: WssSession,
 	serverId?: string | null,
 	serviceId?: string | null,
+	purpose: "read" | "shell" = "read",
 ): Promise<boolean> => {
 	if (!user || !session?.activeOrganizationId) return false;
 
@@ -38,6 +41,14 @@ export const canAccessDockerOverWss = async (
 	if (serviceId) {
 		try {
 			await checkServiceAccess(ctx, serviceId, "read");
+			// A shell in the container can read its environment, which a
+			// Viewer or Deployer grant must not. The legacy engine never
+			// separated the two.
+			if (purpose === "shell" && (await rbacV2Enabled())) {
+				await checkServicePermissionAndAccess(ctx, serviceId, {
+					envVars: ["read"],
+				});
+			}
 			return true;
 		} catch {
 			return false;

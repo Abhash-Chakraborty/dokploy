@@ -25,7 +25,7 @@ import {
 	ownerRole,
 	statements,
 } from "../lib/access-control";
-import { rbacV2, rbacV2Enabled } from "./abhash/rbac";
+import { rbacV2, rbacV2Enabled, rbacV2FlagsEnabled } from "./abhash/rbac";
 
 type Statements = typeof statements;
 type Resource = keyof Statements;
@@ -190,6 +190,9 @@ const getLegacyOverrides = (
 export const resolvePermissions = async (
 	ctx: PermissionCtx,
 ): Promise<ResolvedPermissions> => {
+	if (await rbacV2FlagsEnabled()) {
+		return (await rbacV2.resolvePermissions(ctx)) as ResolvedPermissions;
+	}
 	const userId = ctx.user.id;
 	const organizationId = ctx.session.activeOrganizationId;
 	const memberRecord = await findMemberByUserId(userId, organizationId);
@@ -325,9 +328,6 @@ export const checkProjectAccess = async (
 ) => {
 	if (await rbacV2Enabled()) {
 		return rbacV2.checkProjectAccess(ctx, action, projectId);
-	}
-	if (await rbacV2Enabled()) {
-		return (await rbacV2.resolvePermissions(ctx)) as ResolvedPermissions;
 	}
 	const userId = ctx.user.id;
 	const organizationId = ctx.session.activeOrganizationId;

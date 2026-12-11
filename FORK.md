@@ -204,7 +204,18 @@ All under Settings. Each capability is off until the owner turns it on.
   (Viewer, Developer, Project admin, or a custom role) for people and
   teams. Existing access carries over exactly when the engine is turned on
   (`abhash_role_binding`, `services/abhash/rbac`). Suspend and reactivate
-  members; role pinning; an effective-access explainer.
+  members; role pinning; an effective-access explainer. A Deployer role
+  deploys, restarts, stops and reads logs, and sees no variable values or
+  credentials (responses are masked when a scoped check finds no
+  variable read). Invitations can carry a role on projects or
+  environments, applied on acceptance (`services/abhash/invite-grants.ts`,
+  kept in `abhash_settings`). A project's People button lists and edits
+  who can reach it.
+- The permission flags the UI reads follow role bindings only after the
+  owner reviews who that changes and applies it (`rbac.v2.flags`; turning
+  the engine on sets it too). Before R5 they always came from the legacy
+  role, because the delegation meant for `resolvePermissions` had landed,
+  unreachable, inside `checkProjectAccess`.
 - **Authentication**: login methods enforced by the server; single sign-on
   with Authentik or any OpenID Connect provider, with organization role and
   teams taken from IdP groups on every sign-in; enforce SSO with an owner
