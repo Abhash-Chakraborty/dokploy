@@ -2,6 +2,10 @@ import {
 	BUILD_TOKEN_REGEX,
 	isSafeBuildPath,
 } from "@dokploy/server/db/schema/utils";
+import {
+	type RuntimePortSource,
+	withRuntimePort,
+} from "@dokploy/server/services/abhash/builds/runtime-port";
 import { resolveServiceNetworks } from "@dokploy/server/services/network";
 import { findRegistryByIdWithCredentials } from "@dokploy/server/services/registry";
 import type { InferResultType } from "@dokploy/server/types/with";
@@ -168,10 +172,17 @@ export const mechanizeDockerContainer = async (
 
 	const bindsMount = generateBindMounts(mounts);
 	const filesMount = generateFileMounts(appName, application);
-	const envVariables = prepareEnvironmentVariables(
-		env,
-		application.environment.project.env,
-		application.environment.env,
+	const envVariables = withRuntimePort(
+		prepareEnvironmentVariables(
+			env,
+			application.environment.project.env,
+			application.environment.env,
+		),
+		{
+			sourceType: application.sourceType,
+			buildType: application.buildType,
+			domains: (application as Partial<RuntimePortSource>).domains,
+		},
 	);
 
 	const image = await getImageName(application);

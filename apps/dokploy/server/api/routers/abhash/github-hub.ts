@@ -63,6 +63,7 @@ const deployInput = repoInput.extend({
 			host: z.string().trim().min(1).max(253),
 			port: z.number().int().min(1).max(65535),
 			https: z.boolean().default(true),
+			createDnsRecord: z.boolean().optional(),
 		})
 		.optional(),
 	deployNow: z.boolean().default(true),
@@ -199,6 +200,7 @@ const deployRepository = async (
 			https: input.domain.https,
 			certificateType: input.domain.https ? "letsencrypt" : "none",
 			customCertResolver: "",
+			createDnsRecord: input.domain.createDnsRecord,
 		});
 	if (input.deployNow)
 		await caller.application.deploy({ applicationId: app.applicationId });
