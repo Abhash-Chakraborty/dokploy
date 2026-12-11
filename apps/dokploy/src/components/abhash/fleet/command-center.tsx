@@ -11,7 +11,7 @@ import {
 	ShieldAlert,
 	Terminal,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
 	Stat,
@@ -51,6 +51,9 @@ import { Switch } from "~/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
+
+// Not a value a user can give a tag.
+const ALL_TAGS = "\u0000all";
 
 type Fleet = RouterOutputs["fleet"]["list"];
 type Row = Fleet["servers"][number];
@@ -223,7 +226,7 @@ export const CommandCenter = () => {
 	});
 	const [filter, setFilter] = useState("");
 	const [status, setStatus] = useState<Health | "all">("all");
-	const [tag, setTag] = useState("all");
+	const [tag, setTag] = useState(ALL_TAGS);
 	const [sort, setSort] = useState<SortKey>("name");
 	const run = api.fleet.run.useMutation();
 	const refresh = api.fleet.refresh.useMutation();
@@ -236,6 +239,10 @@ export const CommandCenter = () => {
 			].sort((a, b) => a.localeCompare(b)),
 		[data],
 	);
+	// A tag removed elsewhere would otherwise filter out every server.
+	useEffect(() => {
+		if (tag !== ALL_TAGS && !tags.includes(tag)) setTag(ALL_TAGS);
+	}, [tag, tags]);
 
 	const servers = useMemo(() => {
 		const needle = filter.trim().toLowerCase();
@@ -246,7 +253,7 @@ export const CommandCenter = () => {
 			.filter(
 				(server) =>
 					(status === "all" || healthOf(server) === status) &&
-					(tag === "all" || (server.meta?.tags ?? []).includes(tag)) &&
+					(tag === ALL_TAGS || (server.meta?.tags ?? []).includes(tag)) &&
 					(!needle ||
 						[server.name, server.ipAddress, ...(server.meta?.tags ?? [])]
 							.join(" ")
@@ -417,7 +424,7 @@ export const CommandCenter = () => {
 							<SelectValue placeholder="All tags" />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="all">All tags</SelectItem>
+							<SelectItem value={ALL_TAGS}>All tags</SelectItem>
 							{tags.map((entry) => (
 								<SelectItem key={entry} value={entry}>
 									{entry}

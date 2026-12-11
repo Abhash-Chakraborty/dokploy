@@ -134,7 +134,7 @@ export const BackupJobs = () => {
 				hints={[
 					"Add an S3 destination under Storage.",
 					"Choose New backup and pick a database, a volume or Dokploy itself.",
-					"Run a restore drill under Snapshots and drills to prove it works.",
+					"Test a restore once from the database's Backups tab to prove it works.",
 				]}
 			/>
 		);

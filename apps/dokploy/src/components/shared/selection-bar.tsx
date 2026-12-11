@@ -91,6 +91,9 @@ function useMainBox() {
 	return box;
 }
 
+const OPEN_DIALOG =
+	"[role=dialog][data-state=open],[role=alertdialog][data-state=open]";
+
 export function SelectionBar({
 	selection,
 	noun = "item",
@@ -116,8 +119,13 @@ export function SelectionBar({
 			setMounted(true);
 			return;
 		}
-		const t = window.setTimeout(() => setMounted(false), 220);
-		return () => window.clearTimeout(t);
+		// A dialog opened from the bar (Duplicate, Run command) lives in the
+		// bar's tree; if a refresh empties the selection, keep it mounted until
+		// that dialog closes so its form isn't thrown away.
+		const t = window.setInterval(() => {
+			if (!document.querySelector(OPEN_DIALOG)) setMounted(false);
+		}, 220);
+		return () => window.clearInterval(t);
 	}, [open]);
 
 	useEffect(() => {
@@ -145,6 +153,7 @@ export function SelectionBar({
 		>
 			<div
 				data-state={open ? "open" : "closed"}
+				inert={!open}
 				className="t-selection-bar pointer-events-auto max-w-full"
 			>
 				<GlassButtonGroup

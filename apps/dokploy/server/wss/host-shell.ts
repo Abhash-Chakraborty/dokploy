@@ -36,6 +36,15 @@ export const openHostShellThroughDocker = async (
 	cols: number,
 	rows: number,
 ) => {
+	// In development the panel may run on a production host; only a sandbox
+	// Docker daemon (DOCKER_HOST, set by the sandbox script) is fair game.
+	if (process.env.NODE_ENV !== "production" && !process.env.DOCKER_HOST) {
+		ws.send(
+			"The host shell is off in development unless DOCKER_HOST points at a sandbox daemon.\r\n",
+		);
+		ws.close(1011, "Host shell is off in development");
+		return;
+	}
 	const name = `dokploy-host-shell-${randomBytes(4).toString("hex")}`;
 	const image = await panelImage();
 	const shell = spawn(

@@ -87,10 +87,7 @@ describe("docker cleanup keeps a stopped dokploy-traefik", () => {
 			string
 		>[]) {
 			const calls = runWithFakeDocker(script!, states);
-			expect(calls.slice(0, 2)).toEqual([
-				"container prune --force",
-				"network prune --force",
-			]);
+			expect(calls[0]).toBe("container prune --force");
 			expect(calls).not.toContain("system prune --all --force");
 		}
 	});

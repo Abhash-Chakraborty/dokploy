@@ -685,9 +685,15 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	/* A short stagger reads as one motion; past six tiles it only delays content. */
-	.t-tile-enter:nth-child(2) { animation-delay: 24ms; }
-	.t-tile-enter:nth-child(3) { animation-delay: 48ms; }
-	.t-tile-enter:nth-child(n + 4) { animation-delay: 72ms; }
+	.t-tile-enter:nth-child(2) {
+		animation-delay: 24ms;
+	}
+	.t-tile-enter:nth-child(3) {
+		animation-delay: 48ms;
+	}
+	.t-tile-enter:nth-child(n + 4) {
+		animation-delay: 72ms;
+	}
 
 	/* Press lands at once; release springs back with one small overshoot. Colours stay quick. */
 	.t-press {
@@ -750,6 +756,12 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		}
 	}
 
+	@keyframes t-fade-out {
+		to {
+			opacity: 0;
+		}
+	}
+
 	@keyframes t-fade-in {
 		from {
 			opacity: 0;
@@ -757,9 +769,11 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.t-selection-bar,
-		.t-selection-bar[data-state="closed"] {
+		.t-selection-bar {
 			animation-name: t-fade-in;
+		}
+		.t-selection-bar[data-state="closed"] {
+			animation-name: t-fade-out;
 		}
 	}
 
@@ -813,9 +827,15 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		border-color: var(--border);
 	}
 
-	[data-bento] > [data-slot="card"]:nth-child(2) { animation-delay: 24ms; }
-	[data-bento] > [data-slot="card"]:nth-child(3) { animation-delay: 48ms; }
-	[data-bento] > [data-slot="card"]:nth-child(n + 4) { animation-delay: 72ms; }
+	[data-bento] > [data-slot="card"]:nth-child(2) {
+		animation-delay: 24ms;
+	}
+	[data-bento] > [data-slot="card"]:nth-child(3) {
+		animation-delay: 48ms;
+	}
+	[data-bento] > [data-slot="card"]:nth-child(n + 4) {
+		animation-delay: 72ms;
+	}
 
 	@media (prefers-reduced-motion: reduce) {
 		[data-bento] > [data-slot="card"] {

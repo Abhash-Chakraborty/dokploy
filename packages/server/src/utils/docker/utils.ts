@@ -203,9 +203,7 @@ fi
 `;
 
 const commandsFor = (policy: CleanupPolicy) => ({
-	containers: skipIfTraefikStopped(
-		"docker container prune --force && docker network prune --force",
-	),
+	containers: skipIfTraefikStopped("docker container prune --force"),
 	images: safeImagePrune(policy),
 	volumes: "docker volume prune --all --force",
 	builders: buildCachePrune(policy),

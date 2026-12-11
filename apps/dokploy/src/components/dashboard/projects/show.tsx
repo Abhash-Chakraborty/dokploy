@@ -273,11 +273,18 @@ export const ShowProjects = () => {
 						hints={
 							data?.length
 								? undefined
-								: [
-										"Create a project, or import one from a Dokploy export.",
-										"Add an application from a Git repository, a Docker image or a template.",
-										"Deploy it, then add a domain and environment variables.",
-									]
+								: permissions?.project.create
+									? [
+											canTransfer
+												? "Create a project, or import one from a Dokploy export."
+												: "Create a project with New project.",
+											"Add an application from a Git repository, a Docker image or a template.",
+											"Deploy it, then add a domain and environment variables.",
+										]
+									: [
+											"Ask an admin to create a project or give you access to one.",
+											"Projects shared with you appear here.",
+										]
 						}
 					/>
 				) : (

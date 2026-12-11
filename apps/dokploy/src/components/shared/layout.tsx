@@ -177,6 +177,14 @@ export function FormActions({
 	);
 }
 
+// Border, padding, radius and background belong to the dashed box, not the
+// outer grid cell, so callers' overrides such as "border-0 p-0" still apply.
+const boxClasses = (className?: string) =>
+	className
+		?.split(/\s+/)
+		.filter((c) => /^(?:[\w-]+:)*(?:border|rounded|bg-|p[xytrbl]?-)/.test(c))
+		.join(" ") ?? "";
+
 export function EmptyState({
 	icon: Icon,
 	title,
@@ -195,7 +203,14 @@ export function EmptyState({
 }) {
 	return (
 		<div className={cn("@container/empty min-w-0", className)}>
-			<div className="grid min-w-0 items-center gap-6 rounded-xl border border-dashed border-border px-4 py-4 @2xl/empty:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @2xl/empty:px-6 @2xl/empty:py-6">
+			<div
+				className={cn(
+					"grid min-w-0 items-center gap-6 rounded-xl border border-dashed border-border px-4 py-4 @2xl/empty:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]",
+					!/(?:^|\s|:)p[xytrbl]?-/.test(boxClasses(className)) &&
+						"@2xl/empty:px-6 @2xl/empty:py-6",
+					boxClasses(className),
+				)}
+			>
 				<div className="flex min-w-0 items-start gap-3">
 					{Icon && (
 						<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground @2xl/empty:size-10">
