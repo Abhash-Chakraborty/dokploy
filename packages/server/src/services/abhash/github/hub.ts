@@ -23,7 +23,7 @@ const appClient = (p: Provider) =>
 		baseUrl: deriveGithubApiUrl(p.githubUrl),
 	});
 
-export const installationClient = (p: Provider) =>
+const installationClient = (p: Provider) =>
 	new Octokit({
 		authStrategy: createAppAuth,
 		auth: {
