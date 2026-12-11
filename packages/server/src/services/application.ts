@@ -40,6 +40,7 @@ import {
 	currentImageId,
 	removeSupersededImage,
 } from "./abhash/cleanup/service-cleanup";
+import { startDeployStatus } from "./abhash/github/commit-status";
 import { getDokployUrl } from "./admin";
 import {
 	createDeployment,
@@ -185,20 +186,31 @@ export const updateApplicationStatus = async (
 	return application;
 };
 
+/** A one-off "deploy without cache" reuses the app's own Clean cache switch. */
+const withoutCache = <T extends { cleanCache: boolean | null }>(
+	application: T,
+	noCache: boolean,
+): T => (noCache ? { ...application, cleanCache: true } : application);
+
 export const deployApplication = async ({
 	applicationId,
 	titleLog = "Manual deployment",
 	descriptionLog = "",
 	buildTarget,
 	buildNote,
+	noCache = false,
 }: {
 	applicationId: string;
 	titleLog: string;
 	descriptionLog: string;
 	buildTarget?: string;
 	buildNote?: string;
+	noCache?: boolean;
 }) => {
-	const application = await findApplicationById(applicationId);
+	const application = withoutCache(
+		await findApplicationById(applicationId),
+		noCache,
+	);
 	const serverId = buildServerFor(application, buildTarget);
 	const applicationEntity = {
 		...application,
@@ -211,6 +223,7 @@ export const deployApplication = async ({
 		title: titleLog,
 		description: descriptionLog,
 	});
+	const commitStatus = startDeployStatus(application, buildLink);
 
 	try {
 		const buildTargetKey = serverId ?? HOST_TARGET;
@@ -260,6 +273,7 @@ export const deployApplication = async ({
 		);
 		await updateDeploymentStatus(deployment.deploymentId, "done");
 		await updateApplicationStatus(applicationId, "done");
+		commitStatus.finish(true);
 
 		await sendBuildSuccessNotifications({
 			projectName: application.environment.project.name,
@@ -279,6 +293,7 @@ export const deployApplication = async ({
 		await writeDeploymentErrorLog(deployment, serverId, error);
 		await updateDeploymentStatus(deployment.deploymentId, "error");
 		await updateApplicationStatus(applicationId, "error");
+		commitStatus.finish(false);
 
 		await sendBuildErrorNotifications({
 			projectName: application.environment.project.name,
@@ -315,14 +330,19 @@ export const rebuildApplication = async ({
 	descriptionLog = "",
 	buildTarget,
 	buildNote,
+	noCache = false,
 }: {
 	applicationId: string;
 	titleLog: string;
 	descriptionLog: string;
 	buildTarget?: string;
 	buildNote?: string;
+	noCache?: boolean;
 }) => {
-	const application = await findApplicationById(applicationId);
+	const application = withoutCache(
+		await findApplicationById(applicationId),
+		noCache,
+	);
 	const serverId = buildServerFor(application, buildTarget);
 	const buildLink = `${await getDokployUrl()}/dashboard/project/${application.environment.projectId}/environment/${application.environmentId}/services/application/${application.applicationId}?tab=deployments`;
 

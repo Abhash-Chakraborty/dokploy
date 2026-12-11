@@ -1,4 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { Workflow } from "lucide-react";
 import { HostRoles } from "~/components/abhash/builds/host-roles";
 import { RECORD_SPAN } from "~/components/dashboard/settings/record-tile";
 import { BuildsConcurrency } from "~/components/dashboard/settings/servers/actions/builds-concurrency";
@@ -36,6 +37,8 @@ const tileClass = cn(
 
 function Page() {
 	const { data: servers } = api.server.all.useQuery();
+	const { data: user } = api.user.get.useQuery();
+	const isAdmin = user?.role === "owner" || user?.role === "admin";
 
 	return (
 		<PageContainer>
@@ -43,12 +46,22 @@ function Page() {
 				title="Builds"
 				description="How many deployments may build at the same time on each server. Builds of the same service always run one after another."
 				actions={
-					<InfoTooltip
-						variant="warning"
-						side="left"
-						label="What raising this costs"
-						content="Each concurrent build runs its own builder and image build, so raising this multiplies CPU, memory and disk use on the server. Set it to what the machine can actually handle: too high and builds exhaust memory and fail."
-					/>
+					<>
+						{isAdmin && (
+							<Button asChild variant="outline" size="sm">
+								<Link to="/dashboard/settings/ci-runners">
+									<Workflow className="size-4" />
+									CI runners
+								</Link>
+							</Button>
+						)}
+						<InfoTooltip
+							variant="warning"
+							side="left"
+							label="What raising this costs"
+							content="Each concurrent build runs its own builder and image build, so raising this multiplies CPU, memory and disk use on the server. Set it to what the machine can actually handle: too high and builds exhaust memory and fail."
+						/>
+					</>
 				}
 			/>
 			<Bento>

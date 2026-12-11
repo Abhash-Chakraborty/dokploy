@@ -17,6 +17,8 @@ interface Props {
 	children?: React.ReactNode;
 	disabled?: boolean;
 	type?: "default" | "destructive";
+	/** Options shown between the question and the buttons. */
+	extra?: React.ReactNode;
 }
 
 export const DialogAction = ({
@@ -26,6 +28,7 @@ export const DialogAction = ({
 	title,
 	disabled,
 	type,
+	extra,
 }: Props) => {
 	return (
 		<AlertDialog>
@@ -39,6 +42,7 @@ export const DialogAction = ({
 						{description ?? "This action cannot be undone."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
+				{extra}
 				<AlertDialogFooter>
 					<AlertDialogCancel>Cancel</AlertDialogCancel>
 					<AlertDialogAction

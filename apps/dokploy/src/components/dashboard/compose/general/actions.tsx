@@ -1,6 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Ban, CheckCircle2, RefreshCcw, Rocket, Terminal } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { NoCacheOption } from "~/components/abhash/builds/no-cache-option";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
@@ -30,6 +32,12 @@ export const ComposeActions = ({ composeId }: Props) => {
 	const { mutateAsync: update } = api.compose.update.useMutation();
 	const { mutateAsync: deploy } = api.compose.deploy.useMutation();
 	const { mutateAsync: redeploy } = api.compose.redeploy.useMutation();
+	const [noCache, setNoCache] = useState(false);
+	// Only `docker compose` builds here; a stack deploys prebuilt images.
+	const noCacheOption = (id: string) =>
+		data?.composeType === "docker-compose" && !data.command?.trim() ? (
+			<NoCacheOption id={id} checked={noCache} onCheckedChange={setNoCache} />
+		) : undefined;
 	const { mutateAsync: start, isPending: isStarting } =
 		api.compose.start.useMutation();
 	const { mutateAsync: stop, isPending: isStopping } =
@@ -42,9 +50,13 @@ export const ComposeActions = ({ composeId }: Props) => {
 						title="Deploy compose"
 						description="Are you sure you want to deploy this compose?"
 						type="default"
+						extra={noCacheOption("compose-deploy-no-cache")}
 						onClick={async () => {
+							const once = noCache;
+							setNoCache(false);
 							await deploy({
 								composeId: composeId,
+								noCache: once || undefined,
 							})
 								.then(() => {
 									toast.success("Compose deployed successfully");
@@ -87,9 +99,13 @@ export const ComposeActions = ({ composeId }: Props) => {
 						title="Rebuild compose"
 						description="Are you sure you want to rebuild this compose?"
 						type="default"
+						extra={noCacheOption("compose-rebuild-no-cache")}
 						onClick={async () => {
+							const once = noCache;
+							setNoCache(false);
 							await redeploy({
 								composeId: composeId,
+								noCache: once || undefined,
 							})
 								.then(() => {
 									toast.success("Compose rebuilt successfully");

@@ -56,6 +56,7 @@ import {
 	User,
 	Users,
 	Waypoints,
+	Workflow,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -450,6 +451,14 @@ const MENU: Menu = {
 					icon: Boxes,
 					isEnabled: ({ permissions, isCloud }) =>
 						!!(permissions?.server.read && !isCloud),
+				},
+				{
+					title: "CI runners",
+					url: "/dashboard/settings/ci-runners",
+					description: "GitHub Actions jobs on your build servers.",
+					icon: Workflow,
+					isEnabled: ({ auth, isCloud }) =>
+						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
 				},
 				{
 					title: "Ansible",
