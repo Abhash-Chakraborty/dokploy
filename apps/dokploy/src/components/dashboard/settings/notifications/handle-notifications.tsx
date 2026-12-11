@@ -23,6 +23,7 @@ import {
 	TelegramIcon,
 } from "~/components/icons/notification-icons";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -61,6 +62,9 @@ const notificationBaseSchema = z.object({
 	serverThreshold: z.boolean().default(false),
 	containerHealth: z.boolean().default(false),
 	userLogin: z.boolean().default(false),
+	scheduleFailure: z.boolean().default(false),
+	projectScope: z.enum(["all", "some"]).default("all"),
+	projectIds: z.array(z.string()).default([]),
 });
 
 export const notificationSchema = z.discriminatedUnion("type", [
@@ -239,6 +243,17 @@ export const notificationsMap = {
 
 export type NotificationSchema = z.infer<typeof notificationSchema>;
 
+const scopeValues = (notification: {
+	scheduleFailure: boolean;
+	projectIds: string[] | null;
+}) => ({
+	scheduleFailure: notification.scheduleFailure,
+	projectScope: notification.projectIds?.length
+		? ("some" as const)
+		: ("all" as const),
+	projectIds: notification.projectIds ?? [],
+});
+
 interface Props {
 	notificationId?: string;
 }
@@ -247,6 +262,9 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 	const utils = api.useUtils();
 	const [visible, setVisible] = useState(false);
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const { data: projects } = api.project.all.useQuery(undefined, {
+		enabled: visible,
+	});
 
 	const { data: notification } = api.notification.one.useQuery(
 		{
@@ -326,6 +344,8 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 			webhookUrl: "",
 			channel: "",
 			name: "",
+			projectScope: "all",
+			projectIds: [],
 		},
 		resolver: zodResolver(notificationSchema),
 	});
@@ -368,6 +388,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					type: notification.notificationType,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "telegram") {
@@ -386,6 +407,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "discord") {
@@ -403,6 +425,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "email") {
@@ -424,6 +447,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "resend") {
@@ -442,6 +466,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "gotify") {
@@ -461,6 +486,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 				});
 			} else if (notification.notificationType === "ntfy") {
 				form.reset({
@@ -479,6 +505,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "mattermost") {
@@ -497,6 +524,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "lark") {
@@ -513,6 +541,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					volumeBackup: notification.volumeBackup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "teams") {
@@ -529,6 +558,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "custom") {
@@ -553,6 +583,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			} else if (notification.notificationType === "pushover") {
@@ -573,6 +604,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					dockerCleanup: notification.dockerCleanup,
 					serverThreshold: notification.serverThreshold,
 					containerHealth: notification.containerHealth,
+					...scopeValues(notification),
 					userLogin: notification.userLogin,
 				});
 			}
@@ -608,7 +640,18 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 			serverThreshold,
 			containerHealth,
 			userLogin,
+			scheduleFailure,
+			projectScope,
+			projectIds,
 		} = data;
+		if (projectScope === "some" && projectIds.length === 0) {
+			form.setError("projectIds", { message: "Pick at least one project" });
+			return;
+		}
+		const scope = {
+			scheduleFailure,
+			projectIds: projectScope === "some" ? projectIds : null,
+		};
 		let promise: Promise<unknown> | null = null;
 		if (data.type === "slack") {
 			promise = slackMutation.mutateAsync({
@@ -626,6 +669,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				notificationId: notificationId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "telegram") {
@@ -645,6 +689,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				telegramId: notification?.telegramId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "discord") {
@@ -663,6 +708,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				discordId: notification?.discordId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "email") {
@@ -685,6 +731,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				emailId: notification?.emailId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "resend") {
@@ -704,6 +751,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				resendId: notification?.resendId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "gotify") {
@@ -722,6 +770,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				decoration: data.decoration,
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				notificationId: notificationId || "",
 				gotifyId: notification?.gotifyId || "",
 			});
@@ -741,6 +790,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				dockerCleanup: dockerCleanup,
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				notificationId: notificationId || "",
 				ntfyId: notification?.ntfyId || "",
 			});
@@ -761,6 +811,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				mattermostId: notification?.mattermostId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "lark") {
@@ -778,6 +829,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				larkId: notification?.larkId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "teams") {
@@ -795,6 +847,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				teamsId: notification?.teamsId || "",
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 			});
 		} else if (data.type === "custom") {
@@ -823,6 +876,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				dockerCleanup: dockerCleanup,
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 				notificationId: notificationId || "",
 				customId: notification?.customId || "",
@@ -848,6 +902,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				dockerCleanup: dockerCleanup,
 				serverThreshold: serverThreshold,
 				containerHealth: containerHealth,
+				...scope,
 				userLogin: userLogin,
 				notificationId: notificationId || "",
 				pushoverId: notification?.pushoverId || "",
@@ -863,6 +918,8 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 					form.reset({
 						type: "slack",
 						webhookUrl: "",
+						projectScope: "all",
+						projectIds: [],
 					});
 					setVisible(false);
 					await utils.notification.all.invalidate();
@@ -2070,6 +2127,28 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 
 								<FormField
 									control={form.control}
+									name="scheduleFailure"
+									render={({ field }) => (
+										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
+											<div className="space-y-0.5">
+												<FormLabel>Schedule failed</FormLabel>
+												<FormDescription>
+													Trigger the action when a scheduled job exits with an
+													error.
+												</FormDescription>
+											</div>
+											<FormControl>
+												<Switch
+													checked={field.value}
+													onCheckedChange={field.onChange}
+												/>
+											</FormControl>
+										</FormItem>
+									)}
+								/>
+
+								<FormField
+									control={form.control}
 									name="userLogin"
 									render={({ field }) => (
 										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
@@ -2090,6 +2169,101 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 									)}
 								/>
 							</div>
+						</div>
+
+						<div className="flex flex-col gap-4">
+							<FormField
+								control={form.control}
+								name="projectScope"
+								render={({ field }) => (
+									<FormItem className="space-y-3">
+										<FormLabel className="text-base font-semibold leading-none tracking-tight">
+											Projects
+										</FormLabel>
+										<FormDescription>
+											Deploy, build, backup, crash loop and schedule alerts from
+											other projects skip this channel.
+										</FormDescription>
+										<FormControl>
+											<RadioGroup
+												value={field.value}
+												onValueChange={field.onChange}
+												className="flex flex-row gap-6"
+											>
+												<div className="flex items-center gap-2">
+													<RadioGroupItem
+														value="all"
+														id="notification-scope-all"
+													/>
+													<Label
+														htmlFor="notification-scope-all"
+														className="font-normal cursor-pointer"
+													>
+														All projects
+													</Label>
+												</div>
+												<div className="flex items-center gap-2">
+													<RadioGroupItem
+														value="some"
+														id="notification-scope-some"
+													/>
+													<Label
+														htmlFor="notification-scope-some"
+														className="font-normal cursor-pointer"
+													>
+														Only these
+													</Label>
+												</div>
+											</RadioGroup>
+										</FormControl>
+									</FormItem>
+								)}
+							/>
+							{form.watch("projectScope") === "some" && (
+								<FormField
+									control={form.control}
+									name="projectIds"
+									render={({ field }) => {
+										const selected = field.value ?? [];
+										return (
+											<FormItem>
+												<div className="grid sm:grid-cols-2 md:grid-cols-3 gap-2">
+													{projects?.map((project) => (
+														<div
+															key={project.projectId}
+															className="flex items-center gap-2"
+														>
+															<Checkbox
+																id={`notification-project-${project.projectId}`}
+																checked={selected.includes(project.projectId)}
+																onCheckedChange={(checked) =>
+																	field.onChange(
+																		checked
+																			? [...selected, project.projectId]
+																			: selected.filter(
+																					(id) => id !== project.projectId,
+																				),
+																	)
+																}
+															/>
+															<Label
+																htmlFor={`notification-project-${project.projectId}`}
+																className="font-normal cursor-pointer"
+															>
+																{project.name}
+															</Label>
+														</div>
+													))}
+												</div>
+												{projects?.length === 0 && (
+													<FormDescription>No projects yet.</FormDescription>
+												)}
+												<FormMessage />
+											</FormItem>
+										);
+									}}
+								/>
+							)}
 						</div>
 					</form>
 

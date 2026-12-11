@@ -1688,6 +1688,13 @@
       "when": 1796987608664,
       "tag": "0240_abhash_vault_r6",
       "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "7",
+      "when": 1797030250310,
+      "tag": "0241_abhash_notify_scope",
+      "breakpoints": true
     }
   ]
 }

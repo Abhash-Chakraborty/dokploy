@@ -281,6 +281,7 @@ export const deployApplication = async ({
 			applicationType: "application",
 			buildLink,
 			organizationId: application.environment.project.organizationId,
+			projectId: application.environment.projectId,
 			domains: application.domains,
 			environmentName: application.environment.name,
 		});
@@ -302,6 +303,7 @@ export const deployApplication = async ({
 			errorMessage,
 			buildLink,
 			organizationId: application.environment.project.organizationId,
+			projectId: application.environment.projectId,
 		});
 
 		throw error;
@@ -384,6 +386,7 @@ export const rebuildApplication = async ({
 			applicationType: "application",
 			buildLink,
 			organizationId: application.environment.project.organizationId,
+			projectId: application.environment.projectId,
 			domains: application.domains,
 			environmentName: application.environment.name,
 		});

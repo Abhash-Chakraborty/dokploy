@@ -147,6 +147,8 @@ export * from "./utils/notifications/container-health";
 export * from "./utils/notifications/database-backup";
 export * from "./utils/notifications/docker-cleanup";
 export * from "./utils/notifications/dokploy-restart";
+export * from "./utils/notifications/schedule-failure";
+export * from "./utils/notifications/scope";
 export * from "./utils/notifications/server-threshold";
 export * from "./utils/notifications/user-login";
 export * from "./utils/notifications/utils";
