@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { EdgeForwardingSwitch } from "~/components/abhash/edge/edge-forwarding-switch";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Button } from "~/components/ui/button";
@@ -364,6 +365,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 						)}
 					/>
 				</form>
+				{serverId && <EdgeForwardingSwitch serverId={serverId} />}
 
 				<DialogFooter>
 					<Button

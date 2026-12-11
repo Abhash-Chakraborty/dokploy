@@ -12,6 +12,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { type apiCreateDomain, domains } from "../db/schema";
+import { getPlatformDefaults } from "./abhash/platform-defaults";
 import { findApplicationById } from "./application";
 import { detectCDNProvider } from "./cdn";
 import { findServerById } from "./server";
@@ -52,6 +53,9 @@ export const generateTraefikMeDomain = async (
 	_userId: string,
 	serverId?: string,
 ) => {
+	const { baseDomain } = await getPlatformDefaults();
+	if (baseDomain) return baseDomainHost(appName, baseDomain);
+
 	if (serverId) {
 		const server = await findServerById(serverId);
 		return generateRandomDomain({
@@ -71,6 +75,15 @@ export const generateTraefikMeDomain = async (
 		serverIp: settings?.serverIp || "",
 		projectName: appName,
 	});
+};
+
+export const baseDomainHost = (appName: string, baseDomain: string) => {
+	const label = appName
+		.toLowerCase()
+		.replace(/[^a-z0-9-]+/g, "-")
+		.slice(0, 63)
+		.replace(/^-+|-+$/g, "");
+	return `${label || "app"}.${baseDomain}`;
 };
 
 export const generateWildcardDomain = (
