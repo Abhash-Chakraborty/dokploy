@@ -124,6 +124,11 @@ export function ShowQueueTable(props: { embedded?: boolean }) {
 										</TableCell>
 										<TableCell>
 											<StatusLabel status={row.state} />
+											{row.heldBecause && (
+												<p className="mt-0.5 text-xs text-status-restarting">
+													Waiting: {row.heldBecause}
+												</p>
+											)}
 										</TableCell>
 										<TableCell className="hidden text-right text-xs text-muted-foreground tabular-nums lg:table-cell">
 											{formatTs(row.timestamp)}
@@ -137,7 +142,10 @@ export function ShowQueueTable(props: { embedded?: boolean }) {
 										<TableCell
 											className={`hidden max-w-[200px] truncate text-xs md:table-cell ${row.failedReason ? "text-destructive" : "text-muted-foreground"}`}
 										>
-											{row.failedReason ?? "—"}
+											{row.failedReason ??
+												(typeof row.data?.buildNote === "string"
+													? row.data.buildNote
+													: "—")}
 										</TableCell>
 										<TableCell className="pr-0">
 											<div className="flex items-center justify-end gap-1">

@@ -60,11 +60,11 @@ export const findOrganizationServerId = async (
 		return null;
 	}
 	const server = await db.query.server.findFirst({
-		where: (fields, { eq, and, isNotNull }) =>
+		where: (fields, { eq, ne, and, isNotNull }) =>
 			and(
 				eq(fields.serverId, serverId),
 				eq(fields.organizationId, organizationId),
-				eq(fields.serverType, "deploy"),
+				ne(fields.serverType, "build"),
 				isNotNull(fields.sshKeyId),
 				...(IS_CLOUD ? [eq(fields.serverStatus, "active")] : []),
 			),

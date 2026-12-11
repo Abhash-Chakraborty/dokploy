@@ -127,7 +127,7 @@ export const ShowServers = () => {
 	const probed = (value: ReactNode) =>
 		isProbing ? <Skeleton className="my-1.5 h-5 w-14" /> : value;
 	const buildServers = servers.filter(
-		(server) => server.serverType === "build",
+		(server) => server.serverType !== "deploy",
 	).length;
 
 	const summary = [
@@ -581,9 +581,11 @@ export const ShowServers = () => {
 													{!server.sshKeyId ? " · no SSH key" : ""}
 												</>,
 												<>
-													{server.serverType === "build" && (
+													{server.serverType !== "deploy" && (
 														<Badge variant="secondary" className="text-[10px]">
-															build
+															{server.serverType === "both"
+																? "build + deploy"
+																: "build"}
 														</Badge>
 													)}
 													{isCloud && server.serverStatus !== "active" && (

@@ -42,6 +42,11 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { assertAppNameAccess } from "@dokploy/server/services/abhash/app-access";
+import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
+import {
+	cleanupDeletedApp,
+	cleanupStoppedService,
+} from "@dokploy/server/services/abhash/cleanup/service-cleanup";
 import { canEditDeployGitSource } from "@dokploy/server/services/git-provider";
 import {
 	addNewService,
@@ -103,6 +108,7 @@ export const applicationRouter = createTRPCRouter({
 	create: protectedProcedure
 		.input(apiCreateApplication)
 		.mutation(async ({ input, ctx }) => {
+			await assertHostRunsServices(input.serverId);
 			try {
 				const environment = await findEnvironmentById(input.environmentId);
 				const project = await findProjectById(environment.projectId);
@@ -431,6 +437,14 @@ export const applicationRouter = createTRPCRouter({
 					await removeTraefikConfig(application.appName, application.serverId),
 				async () =>
 					await removeService(application?.appName, application.serverId),
+				async () =>
+					await cleanupDeletedApp({
+						appName: application.appName,
+						serverId: application.serverId,
+						buildServerId: application.buildServerId,
+						buildPlacement: application.buildPlacement,
+						organizationId: application.environment.project.organizationId,
+					}),
 			];
 
 			for (const operation of cleanupOperations) {
@@ -460,6 +474,7 @@ export const applicationRouter = createTRPCRouter({
 			} else {
 				await stopService(service.appName);
 			}
+			void cleanupStoppedService(service.appName, service.serverId);
 			await updateApplicationStatus(input.applicationId, "idle");
 			await audit(ctx, {
 				action: "stop",

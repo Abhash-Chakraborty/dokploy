@@ -24,6 +24,7 @@ import {
 	updateMySqlById,
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
+import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
 import {
 	addNewService,
 	assertNoTraefikLabels,
@@ -64,6 +65,7 @@ export const mysqlRouter = createTRPCRouter({
 	create: protectedProcedure
 		.input(apiCreateMySql)
 		.mutation(async ({ input, ctx }) => {
+			await assertHostRunsServices(input.serverId);
 			try {
 				const environment = await findEnvironmentById(input.environmentId);
 				const project = await findProjectById(environment.projectId);

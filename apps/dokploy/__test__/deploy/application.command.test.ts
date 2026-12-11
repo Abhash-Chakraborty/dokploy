@@ -263,7 +263,9 @@ describe("deployApplication - Command Generation Tests", () => {
 		const execCalls = vi.mocked(execProcess.execAsync).mock.calls;
 		expect(execCalls.length).toBeGreaterThan(0);
 
-		const fullCommand = execCalls[0]?.[0];
+		const fullCommand = execCalls
+			.map(([command]) => String(command))
+			.find((command) => command.includes("set -e"));
 		expect(fullCommand).toContain("set -e");
 		expect(fullCommand).toContain("git clone");
 		expect(fullCommand).toContain("nixpacks build");
@@ -280,7 +282,9 @@ describe("deployApplication - Command Generation Tests", () => {
 		});
 
 		const execCalls = vi.mocked(execProcess.execAsync).mock.calls;
-		const fullCommand = execCalls[0]?.[0];
+		const fullCommand = execCalls
+			.map(([command]) => String(command))
+			.find((command) => command.includes("set -e"));
 
 		expect(fullCommand).toContain(">> /tmp/test-deployment.log 2>&1");
 	});

@@ -8,7 +8,7 @@ export type ConnectTokenPayload = {
 	sshKeyId: string;
 	userId: string;
 	expiresAt: number;
-	serverType: "deploy" | "build";
+	serverType: "deploy" | "build" | "both";
 	enableDockerCleanup: boolean;
 	onboarding?: boolean;
 };
@@ -30,12 +30,14 @@ const sign = (body: string, privateKey: string) =>
 		.subarray(0, 16)
 		.toString("base64url");
 
+const ROLE_CODE = { deploy: "d", build: "b", both: "x" } as const;
+
 const encodePayload = (payload: ConnectTokenPayload) =>
 	[
 		payload.sshKeyId,
 		payload.userId,
 		payload.expiresAt.toString(36),
-		`${payload.serverType === "build" ? "b" : "d"}${payload.enableDockerCleanup ? 1 : 0}${payload.onboarding ? "o" : ""}`,
+		`${ROLE_CODE[payload.serverType]}${payload.enableDockerCleanup ? 1 : 0}${payload.onboarding ? "o" : ""}`,
 	].join(".");
 
 export const createConnectToken = (
@@ -59,12 +61,13 @@ export const decodeConnectToken = (
 		string,
 	];
 	if (!ID_PATTERN.test(sshKeyId) || !ID_PATTERN.test(userId)) return null;
-	if (!/^[0-9a-z]+$/.test(expires) || !/^[db][01]o?$/.test(flags)) return null;
+	if (!/^[0-9a-z]+$/.test(expires) || !/^[dbx][01]o?$/.test(flags)) return null;
 	return {
 		sshKeyId,
 		userId,
 		expiresAt: Number.parseInt(expires, 36),
-		serverType: flags[0] === "b" ? "build" : "deploy",
+		serverType:
+			flags[0] === "b" ? "build" : flags[0] === "x" ? "both" : "deploy",
 		enableDockerCleanup: flags[1] === "1",
 		...(flags[2] === "o" && { onboarding: true }),
 	};

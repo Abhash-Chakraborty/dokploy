@@ -29,4 +29,8 @@ type DeployJob =
 			serverId?: string;
 	  };
 
-export type DeploymentJob = DeployJob;
+export type DeploymentJob = DeployJob & {
+	/** Server id, or the host's partition key, chosen when the job was queued. */
+	buildTarget?: string;
+	buildNote?: string;
+};

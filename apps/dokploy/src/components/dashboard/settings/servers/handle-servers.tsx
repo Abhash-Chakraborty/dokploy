@@ -55,7 +55,7 @@ const Schema = z.object({
 	sshKeyId: z.string().min(1, {
 		message: "SSH Key is required",
 	}),
-	serverType: z.enum(["deploy", "build"]).default("deploy"),
+	serverType: z.enum(["deploy", "build", "both"]).default("deploy"),
 	enableDockerCleanup: z.boolean().default(true),
 });
 
@@ -222,15 +222,18 @@ export const HandleServers = ({ serverId, children }: Props) => {
 											<SelectValue placeholder="Select a server type" />
 										</SelectTrigger>
 										<SelectContent>
-											<SelectItem value="deploy">Deploy Server</SelectItem>
-											<SelectItem value="build">Build Server</SelectItem>
+											<SelectItem value="deploy">Deploy</SelectItem>
+											<SelectItem value="build">Build</SelectItem>
+											<SelectItem value="both">Build and deploy</SelectItem>
 										</SelectContent>
 									</Select>
 									<FormMessage />
 									<FormDescription>
 										{serverTypeValue === "deploy"
 											? "Runs deployed services."
-											: "Builds images without hosting workloads."}
+											: serverTypeValue === "build"
+												? "Builds images and never runs services, so it can't be picked as a deploy target."
+												: "Runs services and also builds images for other servers."}
 									</FormDescription>
 								</FormItem>
 							);

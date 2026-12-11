@@ -59,6 +59,7 @@ export type QueueJobRow = {
 	processedOn?: number;
 	finishedOn?: number;
 	failedReason?: string;
+	heldBecause?: string;
 	state: string;
 };
 

@@ -18,6 +18,7 @@ const baseApp: ApplicationNested = {
 	giteaBranch: "",
 	buildServerId: "",
 	buildRegistryId: "",
+	buildPlacement: null,
 	buildRegistry: null,
 	giteaBuildPath: "",
 	giteaId: "",

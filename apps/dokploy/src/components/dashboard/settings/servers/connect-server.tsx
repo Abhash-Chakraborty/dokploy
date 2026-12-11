@@ -33,7 +33,7 @@ import { api } from "~/utils/api";
 const Schema = z.object({
 	name: z.string().trim().min(1, { message: "Name is required" }).max(100),
 	description: z.string().max(200).optional(),
-	serverType: z.enum(["deploy", "build"]).default("deploy"),
+	serverType: z.enum(["deploy", "build", "both"]).default("deploy"),
 	enableDockerCleanup: z.boolean().default(true),
 	runSetup: z.boolean().default(false),
 });
@@ -270,8 +270,9 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 								</SelectTrigger>
 								<SelectContent>
 									<SelectGroup>
-										<SelectItem value="deploy">Deploy Server</SelectItem>
-										<SelectItem value="build">Build Server</SelectItem>
+										<SelectItem value="deploy">Deploy</SelectItem>
+										<SelectItem value="build">Build</SelectItem>
+										<SelectItem value="both">Build and deploy</SelectItem>
 									</SelectGroup>
 								</SelectContent>
 							</Select>
@@ -281,6 +282,11 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 									Deploy servers are used to run your applications, databases,
 									and services. They handle the deployment and execution of your
 									projects.
+								</AlertBlock>
+							) : field.value === "both" ? (
+								<AlertBlock type="info" className="mt-2">
+									Runs your services and also builds images for other servers.
+									Builds wait when its disk or memory is nearly full.
 								</AlertBlock>
 							) : (
 								<AlertBlock type="info" className="mt-2">
