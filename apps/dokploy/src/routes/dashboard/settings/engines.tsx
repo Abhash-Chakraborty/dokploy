@@ -12,6 +12,6 @@ export const Route = createFileRoute("/dashboard/settings/engines")({
 	loader: async ({ context }) => {
 		await context.trpc.engines.catalog.prefetch();
 	},
-	head: ({ matches }) => pageTitle(matches, "Databases and services"),
+	head: ({ matches }) => pageTitle(matches, "Service catalogue"),
 	component: EnginesPage,
 });

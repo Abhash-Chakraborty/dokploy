@@ -1,66 +1,17 @@
 "use client";
 
 import { Link, useRouterState } from "@tanstack/react-router";
-import type { inferRouterOutputs } from "@trpc/server";
 import {
-	Activity,
 	ArrowLeft,
-	BarChartHorizontalBigIcon,
 	Bell,
-	BlocksIcon,
-	BookIcon,
 	Bot,
-	BotIcon,
-	Box,
-	Boxes,
-	Building2,
-	CalendarClock,
-	ChartLine,
-	ChevronRight,
 	ChevronsUpDown,
-	ClipboardList,
-	Cloud,
-	CreditCard,
-	DatabaseBackup,
-	FileLock,
-	FileSearch,
-	Folder,
-	Forward,
-	GalleryVerticalEnd,
-	GitBranch,
-	Globe,
-	HeartHandshake,
-	HeartPulse,
-	House,
-	KeyRound,
-	Layers,
-	LayoutGrid,
-	Lock,
-	LockKeyhole,
-	Logs,
-	type LucideIcon,
-	Network,
-	Package,
-	Palette,
-	Rocket,
-	ScrollText,
 	Search,
-	Server,
-	Settings,
-	ShieldCheck,
-	SlidersHorizontal,
-	SquareTerminal,
 	Star,
-	Tags,
 	Trash2,
-	User,
-	Users,
-	Waypoints,
-	Workflow,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { AppRouter } from "@/server/api/root";
 import { TruncateTooltip } from "~/components/shared/truncate-tooltip";
 import {
 	Breadcrumb,
@@ -69,11 +20,6 @@ import {
 	BreadcrumbList,
 	BreadcrumbSeparator,
 } from "~/components/ui/breadcrumb";
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "~/components/ui/collapsible";
 import {
 	Command,
 	CommandEmpty,
@@ -107,22 +53,26 @@ import {
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
-	SidebarMenuSub,
-	SidebarMenuSubButton,
-	SidebarMenuSubItem,
 	SidebarProvider,
 	SidebarRail,
 	SidebarTrigger,
 	useSidebar,
 } from "~/components/ui/sidebar";
 import { authClient } from "~/lib/auth-client";
+import { useScrollStrip } from "~/lib/use-scroll-strip";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { DialogAction } from "../shared/dialog-action";
 import { Logo } from "../shared/logo";
 import { Button } from "../ui/button";
-import { TimeBadge } from "../ui/time-badge";
 import { HeaderSlotProvider, useHeaderSlotHost } from "./header-slot";
+import {
+	createMenuForAuthUser,
+	isActiveRoute,
+	type NavGroup,
+	type NavLink,
+} from "./nav-menu";
+import { isMac, openAssistant, openSearch } from "./shell-events";
 import { UserNav } from "./user-nav";
 
 // Rarely opened, and they pull in the form, billing and markdown libraries:
@@ -150,599 +100,6 @@ const AddOrganization = lazy(() =>
 const UpdateServerButton = lazy(() =>
 	import("./update-server").then((m) => ({ default: m.UpdateServerButton })),
 );
-
-// The types of the queries we are going to use
-type AuthQueryOutput = inferRouterOutputs<AppRouter>["user"]["get"];
-type PermissionsOutput =
-	inferRouterOutputs<AppRouter>["user"]["getPermissions"];
-
-type EnabledOpts = {
-	auth?: AuthQueryOutput;
-	permissions?: PermissionsOutput;
-	isCloud: boolean;
-};
-
-type SingleNavItem = {
-	isSingle?: true;
-	title: string;
-	url: string;
-	icon?: LucideIcon;
-	/** Shown on hover, so a page's purpose is legible without opening it. */
-	description?: string;
-	isEnabled?: (opts: EnabledOpts) => boolean;
-};
-
-// NavItem type
-// Consists of a single item or a group of items
-// If `isSingle` is true or undefined, the item is a single item
-// If `isSingle` is false, the item is a group of items
-type NavItem =
-	| SingleNavItem
-	| {
-			isSingle: false;
-			title: string;
-			icon: LucideIcon;
-			items: SingleNavItem[];
-			isEnabled?: (opts: EnabledOpts) => boolean;
-	  };
-
-// ExternalLink type
-// Represents an external link item (used for the help section)
-type ExternalLink = {
-	name: string;
-	url: string;
-	icon: React.ComponentType<{ className?: string }>;
-	isEnabled?: (opts: EnabledOpts) => boolean;
-};
-
-// Menu type
-// Consists of home, settings, and help items
-type Menu = {
-	home: NavItem[];
-	settings: NavItem[];
-	help: ExternalLink[];
-};
-
-// Menu items
-// Consists of unfiltered home, settings, and help items
-// The items are filtered based on the user's role and permissions
-// The `isEnabled` function is called to determine if the item should be displayed
-const MENU: Menu = {
-	home: [
-		{
-			isSingle: true,
-			title: "Home",
-			url: "/dashboard/home",
-			icon: House,
-		},
-		{
-			isSingle: true,
-			title: "Projects",
-			url: "/dashboard/projects",
-			icon: Folder,
-		},
-		{
-			isSingle: true,
-			title: "Deployments",
-			url: "/dashboard/deployments",
-			icon: Rocket,
-			isEnabled: ({ permissions }) => !!permissions?.deployment.read,
-		},
-		{
-			isSingle: true,
-			title: "Repositories",
-			url: "/dashboard/repositories",
-			icon: GitBranch,
-			isEnabled: ({ permissions }) => !!permissions?.gitProviders.read,
-		},
-		{
-			isSingle: true,
-			title: "Backups",
-			url: "/dashboard/backups",
-			icon: DatabaseBackup,
-			isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
-		},
-		{
-			isSingle: true,
-			title: "Vault",
-			url: "/dashboard/vault",
-			icon: Lock,
-			isEnabled: ({ isCloud }) => !isCloud,
-		},
-		{
-			isSingle: true,
-			title: "Schedules",
-			url: "/dashboard/schedules",
-			icon: CalendarClock,
-			// Matches the schedule.read gate the page and router enforce; the
-			// previous organization.update gate showed the entry to custom roles
-			// that the page then bounced.
-			isEnabled: ({ permissions }) => !!permissions?.schedule.read,
-		},
-		{
-			isSingle: true,
-			title: "Sandboxes",
-			url: "/dashboard/sandboxes",
-			icon: Box,
-			isEnabled: ({ permissions }) => !!permissions?.sandbox.read,
-		},
-		{
-			isSingle: false,
-			title: "Observe",
-			icon: ChartLine,
-			items: [
-				{
-					title: "Inventory",
-					url: "/dashboard/overview",
-					icon: LayoutGrid,
-					// Only enabled for users with access to services
-					isEnabled: ({ permissions }) => !!permissions?.service.read,
-				},
-				{
-					title: "Monitoring",
-					url: "/dashboard/monitoring",
-					icon: BarChartHorizontalBigIcon,
-					// Only enabled in non-cloud environments (product decision) and if user has monitoring.read and docker.read
-					isEnabled: ({ isCloud, permissions }) =>
-						!isCloud &&
-						!!permissions?.monitoring.read &&
-						!!permissions?.docker.read,
-				},
-				{
-					title: "Analytics",
-					url: "/dashboard/analytics",
-					icon: ChartLine,
-					isEnabled: ({ permissions }) => !!permissions?.service.read,
-				},
-				{
-					title: "Logs",
-					url: "/dashboard/logs",
-					icon: FileSearch,
-					isEnabled: ({ permissions }) => !!permissions?.service.read,
-				},
-				{
-					title: "System Health",
-					url: "/dashboard/system-health",
-					icon: HeartPulse,
-					// Composes existing docker/server probes, so gate on the same reads
-					isEnabled: ({ isCloud, permissions }) =>
-						!isCloud && !!permissions?.docker.read,
-				},
-				{
-					title: "Requests",
-					url: "/dashboard/requests",
-					icon: Forward,
-					// Only enabled for users with access to Docker in non-cloud environments
-					isEnabled: ({ permissions, isCloud }) =>
-						!!(permissions?.docker.read && !isCloud),
-				},
-			],
-		},
-		{
-			isSingle: false,
-			title: "Infrastructure",
-			icon: BlocksIcon,
-			items: [
-				{
-					title: "Servers",
-					url: "/dashboard/servers",
-					icon: Server,
-					isEnabled: ({ permissions }) => !!permissions?.server.read,
-				},
-				{
-					title: "Docker",
-					url: "/dashboard/docker",
-					icon: BlocksIcon,
-					// Only enabled for users with access to Docker
-					isEnabled: ({ permissions }) => !!permissions?.docker.read,
-				},
-				{
-					title: "Traefik File System",
-					url: "/dashboard/traefik",
-					icon: GalleryVerticalEnd,
-					// Only enabled for users with access to Traefik files
-					isEnabled: ({ permissions }) => !!permissions?.traefikFiles.read,
-				},
-				{
-					title: "Terminal",
-					url: "/dashboard/terminals",
-					icon: SquareTerminal,
-					// Same permission the terminal WebSocket enforces.
-					isEnabled: ({ permissions }) => !!permissions?.server.terminal,
-				},
-			],
-		},
-		{
-			isSingle: true,
-			title: "Settings",
-			url: "/dashboard/settings/profile",
-			description: "Your name, avatar and password.",
-			icon: Settings,
-		},
-	],
-	settings: [
-		{
-			isSingle: false,
-			title: "Account",
-			icon: User,
-			items: [
-				{ title: "Profile", url: "/dashboard/settings/profile", icon: User },
-				{
-					title: "Security",
-					url: "/dashboard/settings/devices",
-					description: "Active sessions, two-factor and passkeys.",
-					icon: ShieldCheck,
-				},
-			],
-		},
-		{
-			isSingle: false,
-			title: "Organization",
-			icon: Building2,
-			items: [
-				{
-					title: "Members & access",
-					url: "/dashboard/settings/users",
-					description: "Invite people and choose what each role may do.",
-					icon: Users,
-					isEnabled: ({ permissions }) => !!permissions?.member.read,
-				},
-				{
-					title: "Authentication",
-					url: "/dashboard/settings/authentication",
-					description: "Which sign-in methods are allowed, and single sign-on.",
-					icon: LockKeyhole,
-					isEnabled: ({ auth, isCloud }) =>
-						!!(auth?.role === "owner" || auth?.role === "admin") && !isCloud,
-				},
-				{
-					title: "Agents",
-					url: "/dashboard/settings/agents",
-					description:
-						"The assistant's rules, and service accounts with scoped API keys.",
-					icon: Bot,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
-				},
-				{
-					title: "Audit log",
-					url: "/dashboard/settings/audit-logs",
-					description: "Who changed what, and when.",
-					icon: ClipboardList,
-					isEnabled: ({ permissions }) => !!permissions?.auditLog.read,
-				},
-				{
-					title: "Whitelabeling",
-					url: "/dashboard/settings/whitelabeling",
-					description: "Your own name, logo and colours on this dashboard.",
-					icon: Palette,
-					isEnabled: ({ auth, isCloud }) =>
-						!!(auth?.role === "owner" && !isCloud),
-				},
-				{
-					title: "Billing",
-					url: "/dashboard/settings/billing",
-					description: "Plan and payment method.",
-					icon: CreditCard,
-					isEnabled: ({ auth, isCloud }) =>
-						!!(auth?.role === "owner" && isCloud),
-				},
-			],
-		},
-		{
-			isSingle: false,
-			title: "Platform",
-			icon: Server,
-			items: [
-				{
-					title: "Dokploy server",
-					url: "/dashboard/settings/server",
-					description:
-						"Health, disk and resource use of the machine running Dokploy.",
-					icon: Activity,
-					isEnabled: ({ permissions, isCloud }) =>
-						!!(permissions?.organization.update && !isCloud),
-				},
-				{
-					title: "Defaults",
-					url: "/dashboard/settings/defaults",
-					description:
-						"Images, refresh rates and timeouts Dokploy uses when you don't pick one.",
-					icon: SlidersHorizontal,
-					isEnabled: ({ auth, isCloud }) =>
-						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
-				},
-				{
-					title: "Builds",
-					url: "/dashboard/settings/deployments",
-					description: "Build concurrency and the queue of running builds.",
-					icon: Boxes,
-					isEnabled: ({ permissions, isCloud }) =>
-						!!(permissions?.server.read && !isCloud),
-				},
-				{
-					title: "CI runners",
-					url: "/dashboard/settings/ci-runners",
-					description: "GitHub Actions jobs on your build servers.",
-					icon: Workflow,
-					isEnabled: ({ auth, isCloud }) =>
-						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
-				},
-				{
-					title: "Ansible",
-					url: "/dashboard/settings/ansible",
-					description: "Playbooks that set up and patch your servers.",
-					icon: ScrollText,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
-				},
-				{
-					title: "Firewall",
-					url: "/dashboard/settings/firewall",
-					description: "Rules applied to your servers, and drift from them.",
-					icon: ShieldCheck,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
-				},
-				{
-					title: "Secure network",
-					url: "/dashboard/settings/secure-network",
-					description: "One private mesh network across your servers.",
-					icon: Network,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
-				},
-			],
-		},
-		{
-			isSingle: false,
-			title: "Networking",
-			icon: Globe,
-			items: [
-				{
-					title: "Tunnels",
-					url: "/dashboard/settings/tunnels",
-					description:
-						"Reach a host with no public IP through Cloudflare's edge.",
-					icon: Cloud,
-					isEnabled: ({ auth }) =>
-						auth?.role === "owner" || auth?.role === "admin",
-				},
-				{
-					title: "Certificates",
-					url: "/dashboard/settings/certificates",
-					description: "TLS certificates Traefik serves for your domains.",
-					icon: FileLock,
-					isEnabled: ({ permissions }) => !!permissions?.certificate.read,
-				},
-				{
-					title: "DNS providers",
-					url: "/dashboard/settings/dns",
-					description:
-						"Let Dokploy create a domain's DNS record instead of you.",
-					icon: Globe,
-					isEnabled: ({ permissions }) => !!permissions?.dnsProvider.read,
-				},
-				{
-					title: "Middlewares",
-					url: "/dashboard/settings/middlewares",
-					description:
-						"Rate limits, allowlists and passwords in front of your domains, per project or everywhere.",
-					icon: Layers,
-					isEnabled: ({ auth }) =>
-						auth?.role === "owner" || auth?.role === "admin",
-				},
-			],
-		},
-		{
-			isSingle: false,
-			title: "Sources & Secrets",
-			icon: KeyRound,
-			items: [
-				{
-					title: "Git providers",
-					url: "/dashboard/settings/git-providers",
-					description: "GitHub, GitLab and others Dokploy deploys from.",
-					icon: GitBranch,
-					isEnabled: ({ permissions }) => !!permissions?.gitProviders.read,
-				},
-				{
-					title: "Registries",
-					url: "/dashboard/settings/registry",
-					description: "Container registries to pull from and push to.",
-					icon: Package,
-					isEnabled: ({ permissions }) => !!permissions?.registry.read,
-				},
-				{
-					title: "SSH keys",
-					url: "/dashboard/settings/ssh-keys",
-					description: "Keys used to reach your servers.",
-					icon: KeyRound,
-					isEnabled: ({ permissions }) => !!permissions?.sshKeys.read,
-				},
-			],
-		},
-		{
-			isSingle: false,
-			title: "Integrations",
-			icon: Waypoints,
-			items: [
-				{
-					title: "Databases and services",
-					url: "/dashboard/settings/engines",
-					description: "Run more database and service types as managed stacks.",
-					icon: Boxes,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
-				},
-				{
-					title: "Notifications",
-					url: "/dashboard/settings/notifications",
-					description:
-						"Where Dokploy sends alerts, and the SMTP used for invitations.",
-					icon: Bell,
-					isEnabled: ({ permissions }) => !!permissions?.notification.read,
-				},
-				{
-					title: "Log drains",
-					url: "/dashboard/settings/log-drains",
-					description: "Ship container logs off the host before they are lost.",
-					icon: Waypoints,
-					isEnabled: ({ auth }) =>
-						auth?.role === "owner" || auth?.role === "admin",
-				},
-				{
-					title: "Logs & Metrics",
-					url: "/dashboard/settings/logs-and-metrics",
-					description:
-						"Send logs and metrics to an external observability provider.",
-					icon: Logs,
-					isEnabled: ({ permissions }) => !!permissions?.telemetryProvider.read,
-				},
-				{
-					title: "AI provider",
-					url: "/dashboard/settings/ai",
-					description: "The model provider and key used by the assistant.",
-					icon: BotIcon,
-					isEnabled: ({ permissions }) =>
-						!!(
-							permissions?.ai.read ||
-							permissions?.ai.create ||
-							permissions?.ai.update ||
-							permissions?.ai.delete
-						),
-				},
-				{
-					title: "Tags",
-					url: "/dashboard/settings/tags",
-					description: "Labels for grouping projects and services.",
-					icon: Tags,
-					isEnabled: ({ permissions }) => !!permissions?.tag.read,
-				},
-			],
-		},
-	],
-
-	help: [
-		{
-			name: "Documentation",
-			url: "https://docs.dokploy.com/docs/core",
-			icon: BookIcon,
-		},
-		{
-			name: "Support",
-			url: "https://github.com/Abhash-Chakraborty/dokploy/issues",
-			icon: HeartHandshake,
-		},
-	],
-} as const;
-
-/**
- * Creates a menu based on the current user's role and permissions
- * @returns a menu object with the home, settings, and help items
- */
-export function createMenuForAuthUser(opts: {
-	auth?: AuthQueryOutput;
-	permissions?: PermissionsOutput;
-	isCloud: boolean;
-	whitelabeling?: {
-		docsUrl?: string | null;
-		supportUrl?: string | null;
-	} | null;
-}): Menu {
-	const filterEnabled = <
-		T extends {
-			isEnabled?: (o: EnabledOpts) => boolean;
-		},
-	>(
-		items: readonly T[],
-	): T[] =>
-		items.filter((item) =>
-			!item.isEnabled
-				? true
-				: item.isEnabled({
-						auth: opts.auth,
-						permissions: opts.permissions,
-						isCloud: opts.isCloud,
-					}),
-		) as T[];
-	const filterNavigation = (items: readonly NavItem[]): NavItem[] =>
-		filterEnabled(items).reduce<NavItem[]>((result, item) => {
-			if (item.isSingle !== false) {
-				result.push(item);
-				return result;
-			}
-			const enabledItems = filterEnabled(item.items);
-			if (enabledItems.length) result.push({ ...item, items: enabledItems });
-			return result;
-		}, []);
-
-	// Apply whitelabeling URL overrides to help items
-	const helpItems = filterEnabled(MENU.help).map((item) => {
-		if (opts.whitelabeling?.docsUrl && item.name === "Documentation") {
-			return { ...item, url: opts.whitelabeling.docsUrl };
-		}
-		if (opts.whitelabeling?.supportUrl && item.name === "Support") {
-			return { ...item, url: opts.whitelabeling.supportUrl };
-		}
-		return item;
-	});
-
-	return {
-		home: filterNavigation(MENU.home),
-		settings: filterNavigation(MENU.settings),
-		help: helpItems,
-	};
-}
-
-/**
- * Determines if an item url is active based on the current pathname
- * @returns true if the item url is active, false otherwise
- */
-function isActiveRoute(opts: {
-	/** The url of the item. Usually obtained from `item.url` */
-	itemUrl: string;
-	/** The current pathname. Usually obtained from the router state */
-	pathname: string;
-}): boolean {
-	const normalizedItemUrl = opts.itemUrl?.replace("/projects", "/project");
-	const normalizedPathname = opts.pathname?.replace("/projects", "/project");
-
-	if (!normalizedPathname) return false;
-
-	if (normalizedPathname === normalizedItemUrl) return true;
-
-	if (normalizedPathname.startsWith(normalizedItemUrl)) {
-		const nextChar = normalizedPathname.charAt(normalizedItemUrl.length);
-		return nextChar === "/";
-	}
-
-	return false;
-}
-
-/**
- * Finds the active nav item based on the current pathname
- * @returns the active nav item with `SingleNavItem` type or undefined if none is active
- */
-function findActiveNavItem(
-	navItems: NavItem[],
-	pathname: string,
-): SingleNavItem | undefined {
-	const found = navItems.find((item) =>
-		item.isSingle !== false
-			? // The current item is single, so check if the item url is active
-				isActiveRoute({ itemUrl: item.url, pathname })
-			: // The current item is not single, so check if any of the sub items are active
-				item.items.some((item) =>
-					isActiveRoute({ itemUrl: item.url, pathname }),
-				),
-	);
-
-	if (found?.isSingle !== false) {
-		// The found item is single, so return it
-		return found;
-	}
-
-	// The found item is not single, so find the active sub item
-	return found?.items.find((item) =>
-		isActiveRoute({ itemUrl: item.url, pathname }),
-	);
-}
 
 interface Props {
 	children: React.ReactNode;
@@ -1151,53 +508,74 @@ function MobileCloser() {
 	return null;
 }
 
-type SettingsNavGroup = { title: string; items: SingleNavItem[] };
-
-function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
-	if (item.isSingle !== false) {
-		const isActive = isActiveRoute({ itemUrl: item.url, pathname });
-		return (
-			<SidebarMenuItem>
-				<SidebarMenuButton asChild tooltip={item.title} isActive={isActive}>
-					<Link to={item.url}>
-						{item.icon && <item.icon />}
-						<span>{item.title}</span>
-					</Link>
-				</SidebarMenuButton>
-			</SidebarMenuItem>
-		);
-	}
-	const isActive = item.items.some((sub) =>
-		isActiveRoute({ itemUrl: sub.url, pathname }),
-	);
+function NavEntry({ item, isActive }: { item: NavLink; isActive: boolean }) {
 	return (
-		<Collapsible asChild defaultOpen={isActive} className="group/collapsible">
-			<SidebarMenuItem>
-				<CollapsibleTrigger asChild>
-					<SidebarMenuButton tooltip={item.title}>
-						<item.icon />
-						<span>{item.title}</span>
-						<ChevronRight className="ml-auto text-muted-foreground transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-					</SidebarMenuButton>
-				</CollapsibleTrigger>
-				<CollapsibleContent>
-					<SidebarMenuSub>
-						{item.items.map((sub) => (
-							<SidebarMenuSubItem key={sub.title}>
-								<SidebarMenuSubButton
-									asChild
-									isActive={isActiveRoute({ itemUrl: sub.url, pathname })}
-								>
-									<Link to={sub.url} title={sub.description}>
-										<span>{sub.title}</span>
-									</Link>
-								</SidebarMenuSubButton>
-							</SidebarMenuSubItem>
-						))}
-					</SidebarMenuSub>
-				</CollapsibleContent>
-			</SidebarMenuItem>
-		</Collapsible>
+		<SidebarMenuItem>
+			<SidebarMenuButton asChild tooltip={item.title} isActive={isActive}>
+				<Link to={item.url} title={item.description}>
+					<item.icon />
+					<span>{item.title}</span>
+				</Link>
+			</SidebarMenuButton>
+		</SidebarMenuItem>
+	);
+}
+
+function SearchButton() {
+	const [shortcut, setShortcut] = useState("Ctrl K");
+	useEffect(() => setShortcut(isMac() ? "⌘K" : "Ctrl K"), []);
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton
+				tooltip={`Search (${shortcut})`}
+				onClick={openSearch}
+				className="text-muted-foreground"
+			>
+				<Search />
+				<span>Search</span>
+				<kbd className="ml-auto rounded border bg-background px-1.5 font-sans text-[10px] leading-4 text-muted-foreground group-data-[collapsible=icon]:hidden">
+					{shortcut}
+				</kbd>
+			</SidebarMenuButton>
+		</SidebarMenuItem>
+	);
+}
+
+/** Server and health pages share one tab row instead of a sidebar group each. */
+function ServersTabRow({
+	items,
+	pathname,
+}: {
+	items: NavLink[];
+	pathname: string;
+}) {
+	const navRef = useRef<HTMLElement>(null);
+	useScrollStrip(navRef, '[aria-current="page"]');
+	return (
+		<nav
+			ref={navRef}
+			aria-label="Servers"
+			className="no-scrollbar scroll-fade-x -mx-1 flex shrink-0 gap-1 overflow-x-auto border-b px-1 pb-px"
+		>
+			{items.map((item) => {
+				const isActive = isActiveRoute(item.url, pathname);
+				return (
+					<Link
+						key={item.url}
+						to={item.url}
+						title={item.description}
+						aria-current={isActive ? "page" : undefined}
+						className={cn(
+							"relative -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-2 py-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground",
+							isActive && "border-foreground text-foreground",
+						)}
+					>
+						<item.icon className="size-4" />
+						{item.title}
+					</Link>
+				);
+			})}
+		</nav>
 	);
 }
 
@@ -1209,7 +587,7 @@ function SettingsSidebarNav({
 	groups,
 	pathname,
 }: {
-	groups: SettingsNavGroup[];
+	groups: NavGroup[];
 	pathname: string;
 }) {
 	const [query, setQuery] = useState("");
@@ -1219,7 +597,7 @@ function SettingsSidebarNav({
 				.map((group) => ({
 					...group,
 					items: group.items.filter((item) =>
-						`${group.title} ${item.title} ${item.description ?? ""}`
+						`${group.title} ${item.title} ${item.description ?? ""} ${item.keywords ?? ""}`
 							.toLowerCase()
 							.includes(q),
 					),
@@ -1256,18 +634,11 @@ function SettingsSidebarNav({
 					<SidebarGroupLabel>{group.title}</SidebarGroupLabel>
 					<SidebarMenu>
 						{group.items.map((item) => (
-							<SidebarMenuItem key={item.url}>
-								<SidebarMenuButton
-									asChild
-									tooltip={item.title}
-									isActive={isActiveRoute({ itemUrl: item.url, pathname })}
-								>
-									<Link to={item.url} title={item.description}>
-										{item.icon && <item.icon />}
-										<span>{item.title}</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
+							<NavEntry
+								key={item.url}
+								item={item}
+								isActive={isActiveRoute(item.url, pathname)}
+							/>
 						))}
 					</SidebarMenu>
 				</SidebarGroup>
@@ -1309,32 +680,29 @@ export default function Page({ children }: Props) {
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 
-	const { home: filteredHome, settings: filteredSettings } =
-		createMenuForAuthUser({
-			auth,
-			permissions,
-			isCloud: !!isCloud,
-			whitelabeling,
-		});
+	const menu = createMenuForAuthUser({
+		auth,
+		permissions,
+		isCloud: !!isCloud,
+	});
+	const headerSlot = useHeaderSlotHost();
 
+	const settingsItems = menu.settings.flatMap((group) => group.items);
+	const activeSetting = settingsItems.find((item) =>
+		isActiveRoute(item.url, pathname),
+	);
+	const isSettings = !!activeSetting;
+	const activeServerPage = menu.servers.find((item) =>
+		isActiveRoute(item.url, pathname),
+	);
+	const serversEntry = menu.home.find((item) => item.title === "Servers");
 	// Settings first: the home menu's "Settings" entry also points at a
 	// settings page and would otherwise win.
-	const activeItem = findActiveNavItem(
-		[...filteredSettings, ...filteredHome],
-		pathname,
-	);
-	// The sidebar never swaps: service sections are tabs on the service page,
-	// and settings sections are listed inside the settings pages.
-	const visibleNavigation = filteredHome;
-	const headerSlot = useHeaderSlotHost();
-	const settingsGroups: SettingsNavGroup[] = filteredSettings.map((item) =>
-		item.isSingle === false
-			? { title: item.title, items: item.items }
-			: { title: item.title, items: [item] },
-	);
-	const isSettings = settingsGroups.some((group) =>
-		group.items.some((item) => isActiveRoute({ itemUrl: item.url, pathname })),
-	);
+	const activeItem =
+		activeSetting ??
+		(activeServerPage && serversEntry) ??
+		menu.home.find((item) => isActiveRoute(item.url, pathname)) ??
+		menu.other.find((item) => isActiveRoute(item.url, pathname));
 	if (!isSettings && pathname) lastPageOutsideSettings = pathname;
 
 	if (!isLoaded) {
@@ -1365,31 +733,41 @@ export default function Page({ children }: Props) {
 				</SidebarHeader>
 				<SidebarContent>
 					{isSettings ? (
-						<SettingsSidebarNav groups={settingsGroups} pathname={pathname} />
+						<SettingsSidebarNav groups={menu.settings} pathname={pathname} />
 					) : (
 						<SidebarGroup>
 							<SidebarMenu>
-								{visibleNavigation.map((item) => (
-									<NavEntry key={item.title} item={item} pathname={pathname} />
+								<SearchButton />
+								{menu.home.map((item) => (
+									<NavEntry
+										key={item.title}
+										item={item}
+										isActive={item === activeItem}
+									/>
 								))}
+							</SidebarMenu>
+						</SidebarGroup>
+					)}
+					{/* In the scrolling list, so a long settings menu is never covered. */}
+					{!isCloud && (
+						<SidebarGroup className="mt-auto">
+							<SidebarMenu className="gap-0.5">
+								<Suspense>
+									{permissions?.organization.update && (
+										<SidebarMenuItem>
+											<UpdateServerButton />
+										</SidebarMenuItem>
+									)}
+									<SidebarMenuItem>
+										<ActivityButton />
+									</SidebarMenuItem>
+								</Suspense>
 							</SidebarMenu>
 						</SidebarGroup>
 					)}
 				</SidebarContent>
 				<SidebarFooter className="gap-1">
 					<SidebarMenu className="gap-0.5">
-						<Suspense>
-							{!isCloud && permissions?.organization.update && (
-								<SidebarMenuItem>
-									<UpdateServerButton />
-								</SidebarMenuItem>
-							)}
-							{!isCloud && (
-								<SidebarMenuItem>
-									<ActivityButton />
-								</SidebarMenuItem>
-							)}
-						</Suspense>
 						<SidebarMenuItem>
 							<UserNav />
 						</SidebarMenuItem>
@@ -1425,31 +803,59 @@ export default function Page({ children }: Props) {
 								<BreadcrumbList className="flex-nowrap text-[13px]">
 									{isSettings && (
 										<>
-											<BreadcrumbItem>
+											<BreadcrumbItem className="max-sm:hidden">
 												<BreadcrumbLink asChild>
 													<Link to="/dashboard/settings/profile">Settings</Link>
 												</BreadcrumbLink>
 											</BreadcrumbItem>
-											<BreadcrumbSeparator />
+											<BreadcrumbSeparator className="max-sm:hidden" />
 										</>
 									)}
-									<BreadcrumbItem>
-										<BreadcrumbLink asChild className="text-foreground">
-											<Link to={activeItem?.url || "/"}>
-												{activeItem?.title}
+									<BreadcrumbItem className="min-w-0">
+										<BreadcrumbLink
+											asChild
+											className="truncate text-foreground"
+										>
+											<Link
+												to={activeServerPage?.url || activeItem?.url || "/"}
+											>
+												{activeServerPage?.title ?? activeItem?.title}
 											</Link>
 										</BreadcrumbLink>
 									</BreadcrumbItem>
 								</BreadcrumbList>
 							</Breadcrumb>
 						)}
-						{!isCloud && <TimeBadge />}
+						<div className="-mr-1.5 flex shrink-0 items-center gap-0.5">
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								className="text-muted-foreground md:hidden"
+								aria-label="Search"
+								onClick={openSearch}
+							>
+								<Search className="size-4" />
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								className="text-muted-foreground"
+								aria-label="Open the assistant"
+								title="Assistant"
+								onClick={openAssistant}
+							>
+								<Bot className="size-4" />
+							</Button>
+						</div>
 					</header>
 					<main
 						className={cn(
 							"flex w-full min-w-0 flex-1 flex-col overflow-x-hidden px-4 pt-2 pb-10 sm:px-6",
 						)}
 					>
+						{activeServerPage && menu.servers.length > 1 && (
+							<ServersTabRow items={menu.servers} pathname={pathname} />
+						)}
 						<div
 							key={pageKey(pathname)}
 							className="t-route flex w-full min-w-0 flex-1 flex-col"
