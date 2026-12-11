@@ -7,6 +7,12 @@ import type { Compose } from "@dokploy/server/services/compose";
 import type { ContainerInfo, ResourceRequirements } from "dockerode";
 import { parse } from "dotenv";
 import { quote } from "shell-quote";
+import {
+	buildCachePrune,
+	type CleanupPolicy,
+	safeImagePrune,
+} from "../../services/abhash/cleanup/smart-prune";
+import { getPlatformDefaults } from "../../services/abhash/platform-defaults";
 import type { ApplicationNested } from "../builders";
 import type { LibsqlNested } from "../databases/libsql";
 import type { MariadbNested } from "../databases/mariadb";
@@ -190,23 +196,33 @@ echo "Execution completed."
 // A stopped Traefik must stay startable; keeping its container also keeps its image from `image prune --all`.
 const skipIfTraefikStopped = (command: string) => `
 if docker container inspect --format '{{.State.Running}}' dokploy-traefik dokploy-traefik-previous dokploy-traefik-next 2>/dev/null | grep -q false; then
-    echo "Skipping '${command}': dokploy-traefik is stopped"
+    echo "Skipping this cleanup step: dokploy-traefik is stopped"
 else
     ${command}
 fi
 `;
 
-const cleanupCommands = {
-	containers: skipIfTraefikStopped("docker container prune --force"),
-	images: "docker image prune --all --force",
+const commandsFor = (policy: CleanupPolicy) => ({
+	containers: skipIfTraefikStopped(
+		"docker container prune --force && docker network prune --force",
+	),
+	images: safeImagePrune(policy),
 	volumes: "docker volume prune --all --force",
-	builders: "docker builder prune --all --force",
-	system: skipIfTraefikStopped("docker system prune --all --force"),
-};
+	builders: buildCachePrune(policy),
+	// Never a volume, and never the image of a stopped service.
+	system: skipIfTraefikStopped(
+		`docker container prune --force && docker network prune --force\n${safeImagePrune(policy)}\n${buildCachePrune(policy)}`,
+	),
+});
+
+type CleanupKey = keyof ReturnType<typeof commandsFor>;
+
+const loadCleanupCommands = async () =>
+	commandsFor((await getPlatformDefaults()).cleanup);
 
 export const cleanupContainers = async (serverId?: string) => {
 	try {
-		const command = cleanupCommands.containers;
+		const command = (await loadCleanupCommands()).containers;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -222,7 +238,7 @@ export const cleanupContainers = async (serverId?: string) => {
 
 export const cleanupImages = async (serverId?: string) => {
 	try {
-		const command = cleanupCommands.images;
+		const command = (await loadCleanupCommands()).images;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -236,7 +252,7 @@ export const cleanupImages = async (serverId?: string) => {
 
 export const cleanupVolumes = async (serverId?: string) => {
 	try {
-		const command = cleanupCommands.volumes;
+		const command = (await loadCleanupCommands()).volumes;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -252,7 +268,7 @@ export const cleanupVolumes = async (serverId?: string) => {
 
 export const cleanupBuilders = async (serverId?: string) => {
 	try {
-		const command = cleanupCommands.builders;
+		const command = (await loadCleanupCommands()).builders;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -268,7 +284,7 @@ export const cleanupBuilders = async (serverId?: string) => {
 
 export const cleanupSystem = async (serverId?: string) => {
 	try {
-		const command = cleanupCommands.system;
+		const command = (await loadCleanupCommands()).system;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -376,13 +392,12 @@ export const getBuildCache = async (
  *
  * https://github.com/Dokploy/dokploy/pull/3267
  */
-const excludedCleanupAllCommands: (keyof typeof cleanupCommands)[] = [
-	"volumes",
-];
+// "system" repeats the other steps in one go, so a full cleanup skips it.
+const excludedCleanupAllCommands: CleanupKey[] = ["volumes", "system"];
 
 export const cleanupAll = async (serverId?: string) => {
-	for (const [key, command] of Object.entries(cleanupCommands) as [
-		keyof typeof cleanupCommands,
+	for (const [key, command] of Object.entries(await loadCleanupCommands()) as [
+		CleanupKey,
 		string,
 	][]) {
 		if (excludedCleanupAllCommands.includes(key)) continue;
@@ -404,12 +419,7 @@ export const cleanupAll = async (serverId?: string) => {
 
 export const cleanupAllBackground = async (serverId?: string) => {
 	Promise.allSettled(
-		(
-			Object.entries(cleanupCommands) as [
-				keyof typeof cleanupCommands,
-				string,
-			][]
-		)
+		(Object.entries(await loadCleanupCommands()) as [CleanupKey, string][])
 			.filter(([key]) => !excludedCleanupAllCommands.includes(key))
 			.map(async ([, command]) => {
 				if (serverId) {

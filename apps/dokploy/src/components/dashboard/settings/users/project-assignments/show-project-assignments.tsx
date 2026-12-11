@@ -131,8 +131,11 @@ export const ShowProjectAssignments = () => {
 					</div>
 					<ResourceActions
 						projects={projects}
+						visible={visible}
+						includeContainers={!isFiltering}
 						members={members}
 						selection={selection}
+						onSelectionChange={setSelection}
 						onDone={() => setSelection(emptySelection())}
 					/>
 					{visible.length === 0 ? (

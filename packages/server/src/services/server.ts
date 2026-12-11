@@ -8,6 +8,7 @@ import {
 } from "@dokploy/server/db/schema";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
 import { rbacV2, rbacV2Enabled } from "@dokploy/server/services/abhash/rbac";
+import { forgetElevation } from "@dokploy/server/services/abhash/ssh/elevate";
 import { isNotCloudServer } from "@dokploy/server/services/cloud-server";
 import { getWebServerSettings } from "@dokploy/server/services/web-server-settings";
 import { TRPCError } from "@trpc/server";
@@ -288,6 +289,7 @@ export const updateServerById = async (
 		.where(eq(server.serverId, serverId))
 		.returning()
 		.then((res) => res[0]);
+	forgetElevation(serverId);
 
 	return result;
 };

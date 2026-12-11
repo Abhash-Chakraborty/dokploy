@@ -6,7 +6,7 @@ import { AttachAddon } from "@xterm/addon-attach";
 import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { useTheme } from "next-themes";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { fixMacOsAltKeys } from "~/lib/terminal-keyboard";
+import { attachTerminalKeys } from "~/lib/terminal-keyboard";
 
 interface Props {
 	id: string;
@@ -37,6 +37,7 @@ export const DockerTerminal: React.FC<Props> = ({
 		let term: Terminal | null = null;
 		let ws: WebSocket | null = null;
 		let resizeObserver: ResizeObserver | null = null;
+		let detachKeys: (() => void) | undefined;
 
 		// Deferred a frame so React StrictMode's dev-only phantom mount+cleanup
 		// (which runs synchronously, before anything paints) never creates a
@@ -77,7 +78,8 @@ export const DockerTerminal: React.FC<Props> = ({
 			const addonFit = new FitAddon();
 			const clipboardAddon = new ClipboardAddon();
 			term.loadAddon(clipboardAddon);
-			fixMacOsAltKeys(term);
+			if (termRef.current)
+				detachKeys = attachTerminalKeys(term, termRef.current);
 			// @ts-expect-error
 			term.open(termRef.current);
 			term.loadAddon(addonFit);
@@ -108,6 +110,7 @@ export const DockerTerminal: React.FC<Props> = ({
 			cancelAnimationFrame(frame);
 			resizeObserver?.disconnect();
 			ws?.close();
+			detachKeys?.();
 			term?.dispose();
 		};
 	}, [containerId, activeWay, id]);

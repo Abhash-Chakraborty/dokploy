@@ -71,6 +71,8 @@ interface DfOutput {
 	BuildCache?: DfBuildCache[];
 }
 
+const SERVICES_MARK = "---dokploy-services---";
+
 const toCount = (value: string | undefined) => {
 	const parsed = Number.parseInt(value ?? "", 10);
 	// Docker reports "N/A" for images whose container count it can't determine;
@@ -114,14 +116,22 @@ const imageRef = (image: DfImage) => {
 export const getPrunePreview = async (
 	serverId?: string | null,
 ): Promise<PrunePreview> => {
-	const command = 'docker system df -v --format "{{json .}}"';
+	const command = `docker system df -v --format "{{json .}}"; echo "${SERVICES_MARK}"; docker service ls -q 2>/dev/null | xargs -r docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>/dev/null || true`;
 
 	let parsed: DfOutput;
+	let serviceImages = new Set<string>();
 	try {
 		const { stdout } = serverId
 			? await execAsyncRemote(serverId, command)
 			: await execAsync(command);
-		parsed = JSON.parse(stdout.trim());
+		const [df = "", services = ""] = stdout.split(SERVICES_MARK);
+		parsed = JSON.parse(df.trim());
+		serviceImages = new Set(
+			services
+				.split("\n")
+				.map((line) => line.trim().replace(/@sha256:.*/, ""))
+				.filter(Boolean),
+		);
 	} catch (error) {
 		return {
 			scopes: [],
@@ -147,11 +157,16 @@ export const getPrunePreview = async (
 			})),
 	);
 
-	// `docker image prune --all` removes images with no container attached.
+	// Unused images go, but a stopped service (scaled to zero, so without a
+	// container) keeps its image so it can start again.
 	const images = build(
 		"images",
 		(parsed.Images ?? [])
-			.filter((entry) => toCount(entry.Containers) === 0)
+			.filter(
+				(entry) =>
+					toCount(entry.Containers) === 0 &&
+					!serviceImages.has(imageRef(entry)),
+			)
 			.map((entry) => ({
 				name: imageRef(entry),
 				detail: entry.CreatedSince
@@ -176,7 +191,7 @@ export const getPrunePreview = async (
 			})),
 	);
 
-	// `docker builder prune --all` clears cache that isn't currently in use.
+	// Build cache is trimmed by age and size; this lists everything not in use.
 	const builders = build(
 		"builders",
 		(parsed.BuildCache ?? [])

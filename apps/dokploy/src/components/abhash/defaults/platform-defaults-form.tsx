@@ -30,6 +30,30 @@ const REFRESH: [keyof Defaults["refresh"], string, string][] = [
 	["logsSeconds", "Live views", "Container pickers and request logs."],
 ];
 
+const CLEANUP: [keyof Defaults["cleanup"], string, string, string, number][] = [
+	[
+		"imageAgeHours",
+		"Keep unused images for",
+		"hours",
+		"Older images that no service or container uses are removed. Images of stopped services are always kept.",
+		1,
+	],
+	[
+		"buildCacheGb",
+		"Build cache size",
+		"GB",
+		"Cache beyond this is trimmed, oldest first. 0 clears it on every cleanup.",
+		0,
+	],
+	[
+		"buildCacheAgeHours",
+		"Keep build cache for",
+		"hours",
+		"Layers not used for this long are dropped even under the size cap.",
+		1,
+	],
+];
+
 const DESCRIPTION =
 	"Values Dokploy uses when you don't pick one. Changing them affects new things only, never what is already running.";
 
@@ -56,11 +80,13 @@ const Seconds = ({
 	min,
 	value,
 	onChange,
+	unit = "seconds",
 }: {
 	id: string;
 	min: number;
 	value: number;
 	onChange: (value: string) => void;
+	unit?: string;
 }) => (
 	<div className="flex items-center gap-2 [&>div]:w-24">
 		<Input
@@ -71,7 +97,7 @@ const Seconds = ({
 			value={value}
 			onChange={(event) => onChange(event.target.value)}
 		/>
-		<span className="text-[13px] text-muted-foreground">seconds</span>
+		<span className="text-[13px] text-muted-foreground">{unit}</span>
 	</div>
 );
 
@@ -168,6 +194,31 @@ export const PlatformDefaultsForm = () => {
 							/>
 						</Field>
 					</div>
+				</Tile>
+
+				<Tile
+					span={12}
+					title="Cleanup"
+					description="How much every Docker cleanup keeps, scheduled or run by hand, on every server. Volumes are never touched."
+				>
+					<FormGrid className="@5xl/bento:grid-cols-3">
+						{CLEANUP.map(([key, label, unit, hint, min]) => (
+							<Field key={key} id={`cleanup-${key}`} label={label} hint={hint}>
+								<Seconds
+									id={`cleanup-${key}`}
+									min={min}
+									unit={unit}
+									value={draft.cleanup[key]}
+									onChange={(value) =>
+										setDraft({
+											...draft,
+											cleanup: { ...draft.cleanup, [key]: number(value) },
+										})
+									}
+								/>
+							</Field>
+						))}
+					</FormGrid>
 				</Tile>
 
 				<Tile

@@ -270,6 +270,15 @@ export const ShowProjects = () => {
 								? "Try another name or clear the tag filter."
 								: "A project groups the apps, databases and stacks that belong together."
 						}
+						hints={
+							data?.length
+								? undefined
+								: [
+										"Create a project, or import one from a Dokploy export.",
+										"Add an application from a Git repository, a Docker image or a template.",
+										"Deploy it, then add a domain and environment variables.",
+									]
+						}
 					/>
 				) : (
 					<Bento>

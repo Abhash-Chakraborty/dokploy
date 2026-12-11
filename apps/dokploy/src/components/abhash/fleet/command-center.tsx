@@ -3,6 +3,7 @@ import { formatDistanceToNow } from "date-fns";
 import {
 	AlertTriangle,
 	Brush,
+	PackageCheck,
 	Play,
 	RefreshCw,
 	Search,
@@ -20,6 +21,11 @@ import {
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Bento, EmptyState, Tile } from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
+import {
+	SelectionAction,
+	SelectionBar,
+	useSelection,
+} from "~/components/shared/selection-bar";
 import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -42,6 +48,7 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
 
@@ -60,6 +67,18 @@ const HEALTH: Record<
 	offline: { label: "offline", variant: "red" },
 	unknown: { label: "unknown", variant: "outline" },
 };
+
+const HEALTH_ORDER: Health[] = ["online", "degraded", "offline", "unknown"];
+
+/** Problems first when sorting by status. */
+const HEALTH_RANK: Record<Health, number> = {
+	offline: 0,
+	degraded: 1,
+	unknown: 2,
+	online: 3,
+};
+
+type SortKey = "name" | "status" | "lastSeen";
 
 /** Commands that can take a server out, typed out to confirm. */
 const DANGEROUS =
@@ -88,10 +107,10 @@ const RunCommand = ({
 
 	return (
 		<>
-			<Button disabled={selected.length === 0} onClick={() => setOpen(true)}>
+			<SelectionAction onClick={() => setOpen(true)}>
 				<Terminal className="size-4" />
-				Run command
-			</Button>
+				Run command on {selected.length}
+			</SelectionAction>
 			<Dialog open={open} onOpenChange={setOpen}>
 				<DialogContent className="sm:max-w-2xl">
 					<DialogHeader>
@@ -202,23 +221,55 @@ export const CommandCenter = () => {
 	const { data, isLoading } = api.fleet.list.useQuery(undefined, {
 		refetchInterval: 30_000,
 	});
-	const [selected, setSelected] = useState<string[]>([]);
 	const [filter, setFilter] = useState("");
+	const [status, setStatus] = useState<Health | "all">("all");
+	const [tag, setTag] = useState("all");
+	const [sort, setSort] = useState<SortKey>("name");
 	const run = api.fleet.run.useMutation();
 	const refresh = api.fleet.refresh.useMutation();
 	const acceptKey = api.fleet.acceptHostKey.useMutation();
 
+	const tags = useMemo(
+		() =>
+			[
+				...new Set((data?.servers ?? []).flatMap((s) => s.meta?.tags ?? [])),
+			].sort((a, b) => a.localeCompare(b)),
+		[data],
+	);
+
 	const servers = useMemo(() => {
 		const needle = filter.trim().toLowerCase();
-		return (data?.servers ?? []).filter((server) =>
-			needle
-				? [server.name, server.ipAddress, ...(server.meta?.tags ?? [])]
-						.join(" ")
-						.toLowerCase()
-						.includes(needle)
-				: true,
-		);
-	}, [data, filter]);
+		const healthOf = (server: Row) => server.meta?.health ?? "unknown";
+		const seenAt = (server: Row) =>
+			server.meta?.lastSeenAt ? new Date(server.meta.lastSeenAt).getTime() : 0;
+		return (data?.servers ?? [])
+			.filter(
+				(server) =>
+					(status === "all" || healthOf(server) === status) &&
+					(tag === "all" || (server.meta?.tags ?? []).includes(tag)) &&
+					(!needle ||
+						[server.name, server.ipAddress, ...(server.meta?.tags ?? [])]
+							.join(" ")
+							.toLowerCase()
+							.includes(needle)),
+			)
+			.sort((a, b) => {
+				if (sort === "status") {
+					const byHealth = HEALTH_RANK[healthOf(a)] - HEALTH_RANK[healthOf(b)];
+					if (byHealth !== 0) return byHealth;
+				}
+				if (sort === "lastSeen") {
+					const bySeen = seenAt(b) - seenAt(a);
+					if (bySeen !== 0) return bySeen;
+				}
+				return a.name.localeCompare(b.name);
+			});
+	}, [data, filter, status, tag, sort]);
+
+	const selection = useSelection(
+		useMemo(() => servers.map((server) => server.serverId), [servers]),
+	);
+	const selected = selection.selected;
 
 	const counts = useMemo(() => {
 		const all = data?.servers ?? [];
@@ -290,7 +341,6 @@ export const CommandCenter = () => {
 						>
 							<RefreshCw className="size-4" />
 						</Button>
-						<RunCommand servers={servers} selected={selected} />
 					</div>
 				}
 			/>
@@ -327,7 +377,7 @@ export const CommandCenter = () => {
 			) : null}
 
 			<div className="flex flex-wrap items-center gap-2">
-				<div className="relative w-full sm:w-56">
+				<div className="relative w-full sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1">
 					<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						value={filter}
@@ -337,29 +387,76 @@ export const CommandCenter = () => {
 						onChange={(event) => setFilter(event.target.value)}
 					/>
 				</div>
-				{/* Bulk actions appear only once something is selected. */}
-				{selected.length > 0 && (
-					<>
-						<span className="px-1 text-sm text-muted-foreground tabular-nums">
-							{selected.length} selected
-						</span>
-						<Button variant="outline" size="sm" onClick={() => act("cleanup")}>
-							<Brush className="size-4" />
-							Reclaim disk
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => act("patch", { batchSize: 1, reboot: true })}
+				<Tabs
+					value={status}
+					onValueChange={(value) => setStatus(value as Health | "all")}
+					className="max-w-full"
+				>
+					<TabsList
+						variant="segmented"
+						aria-label="Filter by status"
+						className="max-w-full justify-start overflow-x-auto no-scrollbar"
+					>
+						<TabsTrigger value="all">All</TabsTrigger>
+						{HEALTH_ORDER.map((health) => (
+							<TabsTrigger key={health} value={health} className="capitalize">
+								{health}
+								<span className="tabular-nums text-muted-foreground">
+									{counts[health]}
+								</span>
+							</TabsTrigger>
+						))}
+					</TabsList>
+				</Tabs>
+				{tags.length > 0 && (
+					<Select value={tag} onValueChange={setTag}>
+						<SelectTrigger
+							className="w-auto min-w-32"
+							aria-label="Filter by tag"
 						>
-							Patch
-						</Button>
-						<Button variant="ghost" size="sm" onClick={() => setSelected([])}>
-							Clear
-						</Button>
-					</>
+							<SelectValue placeholder="All tags" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">All tags</SelectItem>
+							{tags.map((entry) => (
+								<SelectItem key={entry} value={entry}>
+									{entry}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				)}
+				<Select
+					value={sort}
+					onValueChange={(value) => setSort(value as SortKey)}
+				>
+					<SelectTrigger
+						className="w-auto min-w-36 sm:ml-auto"
+						aria-label="Sort servers"
+					>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value="name">Name</SelectItem>
+						<SelectItem value="status">Status</SelectItem>
+						<SelectItem value="lastSeen">Last seen</SelectItem>
+					</SelectContent>
+				</Select>
 			</div>
+
+			<SelectionBar selection={selection} noun="server">
+				<SelectionAction onClick={() => act("cleanup")}>
+					<Brush className="size-4" />
+					Reclaim disk
+				</SelectionAction>
+				<SelectionAction
+					onClick={() => act("patch", { batchSize: 1, reboot: true })}
+				>
+					<PackageCheck className="size-4" />
+					Patch
+				</SelectionAction>
+				<RunCommand servers={servers} selected={selected} />
+			</SelectionBar>
 
 			{isLoading ? (
 				<Bento>
@@ -382,8 +479,8 @@ export const CommandCenter = () => {
 				) : (
 					<EmptyState
 						icon={Search}
-						title="No servers match the filter"
-						description="Try another name, address or tag."
+						title="No servers match the filters"
+						description="Try another name, address, status or tag."
 					/>
 				)
 			) : null}
@@ -401,13 +498,9 @@ export const CommandCenter = () => {
 								title={
 									<span className="flex min-w-0 items-center gap-2.5">
 										<Checkbox
-											checked={selected.includes(server.serverId)}
+											checked={selection.isSelected(server.serverId)}
 											onCheckedChange={(checked) =>
-												setSelected(
-													checked
-														? [...selected, server.serverId]
-														: selected.filter((id) => id !== server.serverId),
-												)
+												selection.toggle(server.serverId, checked === true)
 											}
 											aria-label={`Select ${server.name}`}
 										/>
