@@ -1286,6 +1286,9 @@ importers:
       toml:
         specifier: 5.0.1
         version: 5.0.1
+      tweetnacl:
+        specifier: 0.14.5
+        version: 0.14.5
       undici:
         specifier: '>=6.29.1 <7.0.0'
         version: 6.29.1

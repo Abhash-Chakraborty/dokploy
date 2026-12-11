@@ -14,6 +14,9 @@ export const vaultProviderType = pgEnum("VaultProviderType", [
 	"azure",
 	"scaleway",
 	"phase",
+	"onepassword",
+	"bitwarden",
+	"vaultwarden",
 ]);
 
 export const hashicorpVaultConfigSchema = z.object({
@@ -89,6 +92,29 @@ export const phaseVaultConfigSchema = z.object({
 	apiUrl: z.string().url().default("https://api.phase.dev"),
 });
 
+export const onePasswordVaultConfigSchema = z.object({
+	providerType: z.literal("onepassword"),
+	connectUrl: z.string().url(),
+	token: z.string().min(1),
+});
+
+export const bitwardenVaultConfigSchema = z.object({
+	providerType: z.literal("bitwarden"),
+	accessToken: z.string().min(1),
+	identityUrl: z.string().url().default("https://identity.bitwarden.com"),
+	apiUrl: z.string().url().default("https://api.bitwarden.com"),
+	projectId: z.string().optional(),
+});
+
+export const vaultwardenVaultConfigSchema = z.object({
+	providerType: z.literal("vaultwarden"),
+	serverUrl: z.string().url(),
+	clientId: z.string().min(1),
+	clientSecret: z.string().min(1),
+	email: z.string().min(1),
+	masterPassword: z.string().min(1),
+});
+
 export const vaultProviderConfigSchema = z.discriminatedUnion("providerType", [
 	hashicorpVaultConfigSchema,
 	infisicalVaultConfigSchema,
@@ -98,6 +124,9 @@ export const vaultProviderConfigSchema = z.discriminatedUnion("providerType", [
 	azureVaultConfigSchema,
 	scalewayVaultConfigSchema,
 	phaseVaultConfigSchema,
+	onePasswordVaultConfigSchema,
+	bitwardenVaultConfigSchema,
+	vaultwardenVaultConfigSchema,
 ]);
 
 export type VaultProviderConfig = z.infer<typeof vaultProviderConfigSchema>;

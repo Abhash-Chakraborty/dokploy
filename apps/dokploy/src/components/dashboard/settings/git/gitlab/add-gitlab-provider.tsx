@@ -1,6 +1,6 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -54,7 +54,11 @@ const Schema = z.object({
 
 type Schema = z.infer<typeof Schema>;
 
-export const AddGitlabProvider = () => {
+export const AddGitlabProvider = ({
+	trigger,
+}: {
+	trigger?: ReactNode;
+} = {}) => {
 	const utils = api.useUtils();
 	const [isOpen, setIsOpen] = useState(false);
 	const url = useUrl();
@@ -113,10 +117,12 @@ export const AddGitlabProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button variant="outline">
-					<GitlabIcon />
-					<span>GitLab</span>
-				</Button>
+				{trigger ?? (
+					<Button variant="outline">
+						<GitlabIcon />
+						<span>GitLab</span>
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl  ">
 				<DialogHeader>

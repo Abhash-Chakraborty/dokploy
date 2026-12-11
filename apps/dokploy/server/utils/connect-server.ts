@@ -2,12 +2,14 @@ import { open } from "node:fs/promises";
 import {
 	type ConnectTokenPayload,
 	captureEvent,
+	clearConnectFailure,
 	createServer,
 	decodeConnectToken,
 	findAllDeploymentsByServerId,
 	findPlanServersByUserId,
 	findUserById,
 	IS_CLOUD,
+	recordConnectFailure,
 	serverSetup,
 	verifyConnectToken,
 } from "@dokploy/server";
@@ -136,6 +138,13 @@ export const registerConnectedServer = async ({
 }): Promise<{ status: number; message: string; serverId?: string }> => {
 	const resolved = await resolveConnectToken(token);
 	if (resolved.status !== "valid") {
+		const keyId = decodeConnectToken(token)?.sshKeyId;
+		if (resolved.status === "expired" && keyId) {
+			recordConnectFailure(
+				keyId,
+				"The command expired before the server registered.",
+			);
+		}
 		return resolved.status === "expired"
 			? {
 					status: 410,
@@ -146,14 +155,33 @@ export const registerConnectedServer = async ({
 					message: "This command is not valid. Generate a new one in Dokploy.",
 				};
 	}
+	const { payload, sshKey } = resolved;
+	const result = await registerVerified({ payload, sshKey, ipAddress, setup });
+	if (result.status === 200) clearConnectFailure(sshKey.sshKeyId);
+	// A second run of a command that worked must not mark the join as failed.
+	else if (result.status !== 409) {
+		recordConnectFailure(sshKey.sshKeyId, result.message);
+	}
+	return result;
+};
+
+const registerVerified = async ({
+	payload,
+	sshKey,
+	ipAddress,
+	setup,
+}: {
+	payload: ConnectTokenPayload;
+	sshKey: typeof sshKeys.$inferSelect;
+	ipAddress: string | null;
+	setup: boolean;
+}): Promise<{ status: number; message: string; serverId?: string }> => {
 	if (!ipAddress) {
 		return {
 			status: 400,
 			message: "Could not detect this server's IP address.",
 		};
 	}
-
-	const { payload, sshKey } = resolved;
 	const organizationId = sshKey.organizationId;
 	let member: Awaited<ReturnType<typeof findMemberByUserId>>;
 	try {
@@ -236,7 +264,7 @@ export const registerConnectedServer = async ({
 				description: sshKey.description ?? "",
 				ipAddress,
 				port: 22,
-				username: "root",
+				username: payload.sshUser ?? "root",
 				sshKeyId: sshKey.sshKeyId,
 				serverType: payload.serverType,
 				enableDockerCleanup: payload.enableDockerCleanup,
@@ -265,4 +293,13 @@ export const registerConnectedServer = async ({
 		message: `Server "${newServer.name.replace(/\p{Cc}/gu, "")}" is connected. ${setup ? "Dokploy is installing Docker and the rest of its requirements now. Go back to Dokploy to follow the progress." : "Go back to Dokploy to complete the setup."}`,
 		serverId: newServer.serverId,
 	};
+};
+
+export const reportConnectFailure = async (token: string, message: string) => {
+	const resolved = await resolveConnectToken(token);
+	// Expired tokens may still report: the UI explains why nothing arrived.
+	const keyId = decodeConnectToken(token)?.sshKeyId;
+	if (resolved.status === "invalid" || !keyId) return false;
+	recordConnectFailure(keyId, message || "The command failed on the server.");
+	return true;
 };

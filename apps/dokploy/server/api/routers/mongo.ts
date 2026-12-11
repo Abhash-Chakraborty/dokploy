@@ -528,6 +528,8 @@ export const mongoRouter = createTRPCRouter({
 		.mutation(async ({ input, ctx }) => {
 			await checkServicePermissionAndAccess(ctx, input.mongoId, {
 				deployment: ["create"],
+				// Rebuilding deletes the data volumes.
+				volume: ["delete"],
 			});
 
 			await rebuildDatabase(input.mongoId, "mongo");

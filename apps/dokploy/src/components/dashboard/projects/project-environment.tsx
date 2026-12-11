@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { SecretPicker } from "~/components/abhash/vault/secret-picker";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
@@ -162,13 +163,22 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 										<FormItem>
 											<div className="flex items-center justify-between">
 												<FormLabel>Environment variables</FormLabel>
-												<VaultImportDialog
-													projectId={projectId}
-													currentEnv={field.value ?? ""}
-													onImport={(next) =>
-														form.setValue("env", next, { shouldDirty: true })
-													}
-												/>
+												<div className="flex flex-wrap items-center justify-end gap-2">
+													<SecretPicker
+														projectId={projectId}
+														currentEnv={field.value ?? ""}
+														onImport={(next) =>
+															form.setValue("env", next, { shouldDirty: true })
+														}
+													/>
+													<VaultImportDialog
+														projectId={projectId}
+														currentEnv={field.value ?? ""}
+														onImport={(next) =>
+															form.setValue("env", next, { shouldDirty: true })
+														}
+													/>
+												</div>
 											</div>
 											<FormControl>
 												<CodeEditor

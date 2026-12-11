@@ -62,6 +62,27 @@ export const viewerRole = pick({
 	tag: ["read"],
 });
 
+/**
+ * Ships what is in scope: deploy, redeploy, start, stop, restart, cancel and
+ * read logs. Nothing that creates, deletes or reconfigures, and no
+ * environment variables or credentials.
+ */
+export const deployerRole = pick({
+	project: [],
+	environment: ["read"],
+	service: ["read"],
+	deployment: ["read", "create", "cancel"],
+	domain: ["read"],
+	volume: ["read"],
+	backup: ["read"],
+	volumeBackup: ["read"],
+	schedule: ["read"],
+	logs: ["read"],
+	monitoring: ["read"],
+	server: ["read"],
+	tag: ["read"],
+});
+
 /** Builds and ships what is in scope; cannot delete the project or shell into hosts. */
 export const developerRole = pick({
 	environment: ["create", "read"],
@@ -113,6 +134,7 @@ export const scopeAdminRole = pick({
 
 export const BINDING_ROLES = {
 	viewer: { role: viewerRole, label: "Viewer" },
+	deployer: { role: deployerRole, label: "Deployer" },
 	developer: { role: developerRole, label: "Developer" },
 	"project-admin": { role: scopeAdminRole, label: "Project admin" },
 } as const;
@@ -126,22 +148,31 @@ const ORG_ROLES: Record<string, Role> = {
 export const isBuiltinRoleName = (name: string) =>
 	name in ORG_ROLES || name in BINDING_ROLES || name === ORG_ROLE;
 
-/** Resolves a role name (built-in or the organization's custom role). */
+/**
+ * Resolves a role name. The organization's own custom role wins over a
+ * built-in binding role of the same name: it may predate the built-in (a
+ * custom "deployer" existed before Deployer shipped), and the legacy engine
+ * resolves a member's role that way. With `orgRole`, the name is a member's
+ * organization role, which is never a built-in binding role.
+ */
 export const loadRole = async (
 	name: string,
 	organizationId: string,
+	opts: { orgRole?: boolean } = {},
 ): Promise<Role | null> => {
 	if (ORG_ROLES[name]) return ORG_ROLES[name];
-	if (name in BINDING_ROLES) {
-		return BINDING_ROLES[name as keyof typeof BINDING_ROLES].role;
-	}
 	const rows = await db.query.organizationRole.findMany({
 		where: and(
 			eq(organizationRole.organizationId, organizationId),
 			eq(organizationRole.role, name),
 		),
 	});
-	if (rows.length === 0) return null;
+	if (rows.length === 0) {
+		if (!opts.orgRole && name in BINDING_ROLES) {
+			return BINDING_ROLES[name as keyof typeof BINDING_ROLES].role;
+		}
+		return null;
+	}
 	const merged: Record<string, Set<string>> = {};
 	for (const row of rows) {
 		for (const [resource, actions] of Object.entries(

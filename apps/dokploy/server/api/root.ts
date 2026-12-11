@@ -2,8 +2,10 @@ import { createTRPCRouter } from "../api/trpc";
 import { abhashAccessRouter } from "./routers/abhash/access";
 import { abhashAgentsRouter } from "./routers/abhash/agents";
 import { abhashAnsibleRouter } from "./routers/abhash/ansible";
+import { abhashAssistantRouter } from "./routers/abhash/assistant";
 import { abhashAuditLogRouter } from "./routers/abhash/audit-log";
 import { abhashBackupsRouter } from "./routers/abhash/backups";
+import { abhashCiRouter } from "./routers/abhash/ci";
 import { abhashCloudflareCacheRouter } from "./routers/abhash/cloudflare-cache";
 import { abhashCustomRoleRouter } from "./routers/abhash/custom-role";
 import { abhashEnginesRouter } from "./routers/abhash/engines";
@@ -16,6 +18,7 @@ import { abhashJobsRouter } from "./routers/abhash/jobs";
 import { abhashLicenseKeyRouter } from "./routers/abhash/license-key";
 import { abhashLiveRouter } from "./routers/abhash/live";
 import { abhashLocalTerminalRouter } from "./routers/abhash/local-terminal";
+import { abhashLogsRouter } from "./routers/abhash/logs";
 import { abhashMeshRouter } from "./routers/abhash/mesh";
 import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
@@ -137,9 +140,11 @@ export const appRouter = createTRPCRouter({
 	organization: organizationRouter,
 	licenseKey: abhashLicenseKeyRouter,
 	localTerminal: abhashLocalTerminalRouter,
+	abhashLogs: abhashLogsRouter,
 	githubHub: abhashGithubHubRouter,
 	cloudflareCache: abhashCloudflareCacheRouter,
 	platformDefaults: abhashPlatformDefaultsRouter,
+	ci: abhashCiRouter,
 	hostAccess: abhashHostAccessRouter,
 	live: abhashLiveRouter,
 	// SSO, SCIM and forward-auth are unmounted in this fork: their UI was
@@ -156,6 +161,7 @@ export const appRouter = createTRPCRouter({
 	forwardAuth: abhashForwardAuthRouter,
 	auditLog: abhashAuditLogRouter,
 	abhashJobs: abhashJobsRouter,
+	assistant: abhashAssistantRouter,
 	vault: abhashVaultRouter,
 	agents: abhashAgentsRouter,
 	ansible: abhashAnsibleRouter,

@@ -36,11 +36,15 @@ export const explainAccess = async (
 	const grants: Record<string, { action: string; via: string[] }[]> = {};
 	const roleCache = new Map<string, Awaited<ReturnType<typeof loadRole>>>();
 	const role = async (name: string) => {
-		const resolved = name === ORG_ROLE ? row.role : name;
-		if (!roleCache.has(resolved)) {
-			roleCache.set(resolved, await loadRole(resolved, organizationId));
+		if (!roleCache.has(name)) {
+			roleCache.set(
+				name,
+				name === ORG_ROLE
+					? await loadRole(row.role, organizationId, { orgRole: true })
+					: await loadRole(name, organizationId),
+			);
 		}
-		return roleCache.get(resolved) ?? null;
+		return roleCache.get(name) ?? null;
 	};
 
 	for (const [resource, actions] of Object.entries(statements)) {

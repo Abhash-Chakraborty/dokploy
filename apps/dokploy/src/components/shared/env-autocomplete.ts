@@ -64,6 +64,16 @@ export const useEnvCompletionSource = ({
 	environmentId,
 }: Options = {}) => {
 	const { data: allProviders } = api.vaultProvider.all.useQuery();
+	const { data: vaultSecrets } = api.vault.forScope.useQuery(
+		{ projectId, environmentId },
+		{ staleTime: 30_000 },
+	);
+	const { data: organizationVariables } =
+		api.vault.organizationVariables.useQuery(undefined, {
+			staleTime: 30_000,
+		});
+	const secretNames = vaultSecrets?.secrets.map((secret) => secret.name);
+	const organizationKeys = organizationVariables?.keys;
 	const utils = api.useUtils();
 	const providers = projectId
 		? allProviders?.filter((provider) =>
@@ -121,6 +131,25 @@ export const useEnvCompletionSource = ({
 				};
 			}
 
+			const named: [RegExp, string, string[] | undefined][] = [
+				[/^secret\.([^}\n]*)$/, "secret.", secretNames],
+				// Organization variables resolve in every layer, shared ones included.
+				[/^organization\.([^}\n]*)$/, "organization.", organizationKeys],
+			];
+			for (const [regex, prefix, keys] of named) {
+				if (regex.test(inner)) {
+					return {
+						from: innerFrom + prefix.length,
+						options: (keys ?? []).map((key) => ({
+							label: key,
+							type: "variable",
+							apply: applyAndClose,
+						})),
+						validFor: /^[A-Za-z0-9_]*$/,
+					};
+				}
+			}
+
 			if (includeShared) {
 				const shared: [RegExp, string, string | null | undefined][] = [
 					[/^project\.([^}\n]*)$/, "project.", projectEnv],
@@ -159,6 +188,22 @@ export const useEnvCompletionSource = ({
 						},
 					);
 				}
+				if (organizationKeys?.length) {
+					options.push({
+						label: "organization.",
+						type: "namespace",
+						info: "Shared organization variables",
+						apply: applyAndContinue,
+					});
+				}
+				if (vaultSecrets?.enabled) {
+					options.push({
+						label: "secret.",
+						type: "namespace",
+						info: "Secrets in the Dokploy vault",
+						apply: applyAndContinue,
+					});
+				}
 				options.push({
 					label: "vault.",
 					type: "namespace",
@@ -185,6 +230,9 @@ export const useEnvCompletionSource = ({
 		},
 		[
 			providers,
+			secretNames,
+			organizationKeys,
+			vaultSecrets?.enabled,
 			projectEnv,
 			environmentEnv,
 			includeShared,

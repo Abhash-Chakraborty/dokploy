@@ -1,6 +1,6 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -57,7 +57,7 @@ const Schema = z.object({
 
 type Schema = z.infer<typeof Schema>;
 
-export const AddGiteaProvider = () => {
+export const AddGiteaProvider = ({ trigger }: { trigger?: ReactNode } = {}) => {
 	const [isOpen, setIsOpen] = useState(false);
 
 	const urlObj = useUrl();
@@ -127,10 +127,12 @@ export const AddGiteaProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button variant="outline">
-					<GiteaIcon />
-					<span>Gitea</span>
-				</Button>
+				{trigger ?? (
+					<Button variant="outline">
+						<GiteaIcon />
+						<span>Gitea</span>
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>

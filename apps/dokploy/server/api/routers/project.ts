@@ -34,6 +34,11 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import {
+	checkSettingsAccess,
+	maskHiddenEnv,
+	noteSecretAccessAt,
+} from "@dokploy/server/services/abhash/rbac";
+import {
 	reassignResources,
 	setServicesAssignedTo,
 } from "@dokploy/server/services/assignment";
@@ -144,6 +149,10 @@ export const projectRouter = createTRPCRouter({
 						message: "You don't have access to this project",
 					});
 				}
+				await noteSecretAccessAt(ctx, {
+					type: "project",
+					id: input.projectId,
+				});
 
 				const project = await db.query.projects.findFirst({
 					where: and(
@@ -258,7 +267,7 @@ export const projectRouter = createTRPCRouter({
 							sql`, `,
 						)})`;
 
-			return await db.query.projects.findMany({
+			const rows = await db.query.projects.findMany({
 				where: and(
 					sql`${projects.projectId} IN (${sql.join(
 						accessedProjects.map((projectId) => sql`${projectId}`),
@@ -371,6 +380,10 @@ export const projectRouter = createTRPCRouter({
 				},
 				orderBy: desc(projects.createdAt),
 			});
+			return maskHiddenEnv(ctx, rows, (row) => ({
+				type: "project",
+				id: row.projectId,
+			}));
 		}
 
 		return await db.query.projects.findMany({
@@ -826,6 +839,10 @@ export const projectRouter = createTRPCRouter({
 							message: "You don't have access to this project",
 						});
 					}
+					await checkSettingsAccess(ctx, {
+						type: "project",
+						id: input.projectId,
+					});
 				}
 
 				if (input.env !== undefined) {

@@ -25,6 +25,9 @@ const SENSITIVE_FIELDS: Record<VaultProviderConfig["providerType"], string[]> =
 		azure: ["clientSecret"],
 		scaleway: ["secretKey"],
 		phase: ["token"],
+		onepassword: ["token"],
+		bitwarden: ["accessToken"],
+		vaultwarden: ["clientSecret", "masterPassword"],
 	};
 
 export const maskVaultProviderConfig = (

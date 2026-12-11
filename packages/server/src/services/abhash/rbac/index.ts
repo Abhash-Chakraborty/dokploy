@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../../db";
 import { abhashRoleBinding, member } from "../../../db/schema";
 import type { BindingScope } from "../../../db/schema/abhash-rbac";
+import { maskEnvText } from "../agents/redact";
 import { isFlagEnabled } from "../flags";
 import {
 	accessibleIds,
@@ -9,12 +10,23 @@ import {
 	checkScoped,
 	findMemberWithAccess,
 	grantCreator,
+	noteSecretAccess,
 	type RbacCtx,
 	resolvePermissions,
+	secretsHiddenAt,
 } from "./resolver";
 import { ORG_ROLE } from "./roles";
+import type { ScopeRef } from "./scope";
 
 export const rbacV2Enabled = () => isFlagEnabled("rbac.v2");
+
+/**
+ * The permission flags the UI reads follow role bindings only once the owner
+ * has seen what that changes (Settings > Members & access). Turning the
+ * engine on applies it at the same time.
+ */
+export const rbacV2FlagsEnabled = async (): Promise<boolean> =>
+	(await rbacV2Enabled()) && (await isFlagEnabled("rbac.v2.flags"));
 
 type Permissions = Record<string, readonly string[]>;
 
@@ -111,6 +123,59 @@ export const rbacV2 = {
 		grantCreator(ctx, scopeType, id),
 
 	accessibleIds,
+
+	noteSecretAccess,
+
+	secretsHiddenAt,
+};
+
+/**
+ * Marks the response for masking when the caller may not read variable
+ * values at `target`. Used by list and page endpoints that check access
+ * through the member's lists rather than a scoped check. The legacy engine
+ * never hid them, so this does nothing while it is in charge.
+ */
+export const noteSecretAccessAt = async (
+	ctx: RbacCtx,
+	target: ScopeRef,
+): Promise<void> => {
+	if (await rbacV2Enabled()) await noteSecretAccess(ctx, target);
+};
+
+/** Masks `env` on rows whose scope the caller may not read variables in. */
+export const maskHiddenEnv = async <T extends { env?: string | null }>(
+	ctx: RbacCtx,
+	rows: T[],
+	targetOf: (row: T) => ScopeRef,
+): Promise<T[]> => {
+	if (!(await rbacV2Enabled())) return rows;
+	return Promise.all(
+		rows.map(async (row) =>
+			row.env && (await secretsHiddenAt(ctx, targetOf(row)))
+				? { ...row, env: maskEnvText(row.env) }
+				: row,
+		),
+	);
+};
+
+/**
+ * A project's or environment's own settings (name, description, shared
+ * variables) need write access to its shared variables there. The legacy
+ * engine checked this organization-wide; the router keeps doing that.
+ */
+export const checkSettingsAccess = async (
+	ctx: RbacCtx,
+	target: { type: "project" | "environment"; id: string },
+): Promise<void> => {
+	if (!(await rbacV2Enabled())) return;
+	await checkScoped(
+		ctx,
+		target,
+		target.type === "project"
+			? { projectEnvVars: ["write"] }
+			: { environmentEnvVars: ["write"] },
+		`You can't change this ${target.type}'s settings`,
+	);
 };
 
 const LEGACY_SCOPES: [keyof typeof member.$inferSelect, BindingScope][] = [
@@ -199,6 +264,14 @@ export const syncAllLegacyBindings = async () => {
 };
 
 export { explainAccess } from "./explain";
+export {
+	type AccessPreview,
+	type MemberChange,
+	memberChanges,
+	type PreviewMode,
+	previewAccessChange,
+	type ScopeChange,
+} from "./preview";
 export { BINDING_ROLES, ORG_ROLE } from "./roles";
 export { ancestry } from "./scope";
-export type { RbacCtx };
+export type { RbacCtx, ScopeRef };

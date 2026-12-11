@@ -1,5 +1,6 @@
 import type { appRouter } from "@/server/api/root";
 import { ABHASH_TOOLS } from "./abhash-tools";
+import { CICD_TOOLS } from "./cicd-tools";
 
 type Caller = ReturnType<(typeof appRouter)["createCaller"]>;
 
@@ -17,6 +18,11 @@ export interface McpTool {
 		properties: Record<string, unknown>;
 		required?: string[];
 	};
+	/**
+	 * Returns credential values by design. Never offered to the assistant's
+	 * model, whatever the policy says.
+	 */
+	revealsSecrets?: boolean;
 	run: (caller: Caller, args: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -227,7 +233,7 @@ export const TOOLS: McpTool[] = [
 ];
 
 // The read-only tools above plus the fork's, which also change things.
-TOOLS.push(...ABHASH_TOOLS);
+TOOLS.push(...ABHASH_TOOLS, ...CICD_TOOLS);
 for (const tool of TOOLS) {
 	tool.annotations ??= { readOnlyHint: true };
 }

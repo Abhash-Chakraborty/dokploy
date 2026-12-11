@@ -528,6 +528,8 @@ export const mysqlRouter = createTRPCRouter({
 		.mutation(async ({ input, ctx }) => {
 			await checkServicePermissionAndAccess(ctx, input.mysqlId, {
 				deployment: ["create"],
+				// Rebuilding deletes the data volumes.
+				volume: ["delete"],
 			});
 
 			await rebuildDatabase(input.mysqlId, "mysql");

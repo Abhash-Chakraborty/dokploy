@@ -23,6 +23,7 @@ import {
 	CreditCard,
 	DatabaseBackup,
 	FileLock,
+	FileSearch,
 	Folder,
 	Forward,
 	GalleryVerticalEnd,
@@ -45,7 +46,6 @@ import {
 	ScrollText,
 	Search,
 	Server,
-	ServerCog,
 	Settings,
 	ShieldCheck,
 	SlidersHorizontal,
@@ -56,6 +56,7 @@ import {
 	User,
 	Users,
 	Waypoints,
+	Workflow,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -229,8 +230,8 @@ const MENU: Menu = {
 		},
 		{
 			isSingle: true,
-			title: "GitHub",
-			url: "/dashboard/github",
+			title: "Repositories",
+			url: "/dashboard/repositories",
 			icon: GitBranch,
 			isEnabled: ({ permissions }) => !!permissions?.gitProviders.read,
 		},
@@ -240,6 +241,13 @@ const MENU: Menu = {
 			url: "/dashboard/backups",
 			icon: DatabaseBackup,
 			isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
+		},
+		{
+			isSingle: true,
+			title: "Vault",
+			url: "/dashboard/vault",
+			icon: Lock,
+			isEnabled: ({ isCloud }) => !isCloud,
 		},
 		{
 			isSingle: true,
@@ -287,6 +295,12 @@ const MENU: Menu = {
 					isEnabled: ({ permissions }) => !!permissions?.service.read,
 				},
 				{
+					title: "Logs",
+					url: "/dashboard/logs",
+					icon: FileSearch,
+					isEnabled: ({ permissions }) => !!permissions?.service.read,
+				},
+				{
 					title: "System Health",
 					url: "/dashboard/system-health",
 					icon: HeartPulse,
@@ -311,7 +325,7 @@ const MENU: Menu = {
 			items: [
 				{
 					title: "Servers",
-					url: "/dashboard/settings/servers",
+					url: "/dashboard/servers",
 					icon: Server,
 					isEnabled: ({ permissions }) => !!permissions?.server.read,
 				},
@@ -335,12 +349,6 @@ const MENU: Menu = {
 					icon: SquareTerminal,
 					// Same permission the terminal WebSocket enforces.
 					isEnabled: ({ permissions }) => !!permissions?.server.terminal,
-				},
-				{
-					title: "Command centre",
-					url: "/dashboard/command-center",
-					icon: ServerCog,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
 				},
 			],
 		},
@@ -391,7 +399,7 @@ const MENU: Menu = {
 					title: "Agents",
 					url: "/dashboard/settings/agents",
 					description:
-						"Service accounts with scoped API keys. They never see secret values.",
+						"The assistant's rules, and service accounts with scoped API keys.",
 					icon: Bot,
 					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
 				},
@@ -450,6 +458,14 @@ const MENU: Menu = {
 					icon: Boxes,
 					isEnabled: ({ permissions, isCloud }) =>
 						!!(permissions?.server.read && !isCloud),
+				},
+				{
+					title: "CI runners",
+					url: "/dashboard/settings/ci-runners",
+					description: "GitHub Actions jobs on your build servers.",
+					icon: Workflow,
+					isEnabled: ({ auth, isCloud }) =>
+						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
 				},
 				{
 					title: "Ansible",
@@ -539,14 +555,6 @@ const MENU: Menu = {
 					description: "Keys used to reach your servers.",
 					icon: KeyRound,
 					isEnabled: ({ permissions }) => !!permissions?.sshKeys.read,
-				},
-				{
-					title: "Secrets",
-					url: "/dashboard/settings/vault",
-					description:
-						"Dokploy's own encrypted store, plus any external secret manager you connect.",
-					icon: Lock,
-					isEnabled: ({ isCloud }) => !isCloud,
 				},
 			],
 		},

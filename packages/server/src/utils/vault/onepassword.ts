@@ -1,0 +1,160 @@
+import type { onePasswordVaultConfigSchema } from "@dokploy/server/db/schema";
+import type { z } from "zod";
+import { type VaultClient, vaultFetch } from "./types";
+
+type OnePasswordConfig = z.infer<typeof onePasswordVaultConfigSchema>;
+
+type Named = { id: string; name?: string; title?: string };
+type ItemField = {
+	id: string;
+	label?: string;
+	value?: string;
+	section?: { id: string };
+};
+type Item = {
+	id: string;
+	title: string;
+	fields?: ItemField[];
+	sections?: { id: string; label?: string }[];
+};
+
+/** op://vault/item/field or op://vault/item/section/field, as the op CLI writes them. */
+export const parseOnePasswordRef = (raw: string) => {
+	const parts = raw.replace(/^op:\/\//, "").split("/");
+	if (parts.length !== 3 && parts.length !== 4) {
+		throw new Error(
+			`Invalid 1Password reference "${raw}": expected vault/item/field or vault/item/section/field`,
+		);
+	}
+	const [vault, item, ...rest] = parts as string[];
+	const field = rest.at(-1) as string;
+	const section = rest.length === 2 ? rest[0] : undefined;
+	if (!vault || !item || !field) {
+		throw new Error(`Invalid 1Password reference "${raw}"`);
+	}
+	return { vault, item, section, field };
+};
+
+const baseUrl = (config: OnePasswordConfig) =>
+	config.connectUrl.replace(/\/+$/, "");
+
+const get = async <T>(config: OnePasswordConfig, path: string): Promise<T> => {
+	const response = await vaultFetch(`${baseUrl(config)}${path}`, {
+		headers: { Authorization: `Bearer ${config.token}` },
+	});
+	if (!response.ok) {
+		const reason =
+			response.status === 401
+				? "the token was refused"
+				: `status ${response.status}`;
+		throw new Error(
+			`1Password Connect: ${path.split("?")[0]} failed (${reason})`,
+		);
+	}
+	return (await response.json()) as T;
+};
+
+const filter = (field: string, value: string) =>
+	`?filter=${encodeURIComponent(`${field} eq "${value.replace(/"/g, '\\"')}"`)}`;
+
+const findVault = async (config: OnePasswordConfig, nameOrId: string) => {
+	const byName = await get<Named[]>(
+		config,
+		`/v1/vaults${filter("name", nameOrId)}`,
+	);
+	if (byName[0]) return byName[0].id;
+	const all = await get<Named[]>(config, "/v1/vaults");
+	const match = all.find((vault) => vault.id === nameOrId);
+	if (!match) throw new Error(`1Password: no vault named "${nameOrId}"`);
+	return match.id;
+};
+
+const findItem = async (
+	config: OnePasswordConfig,
+	vaultId: string,
+	titleOrId: string,
+) => {
+	const byTitle = await get<Named[]>(
+		config,
+		`/v1/vaults/${vaultId}/items${filter("title", titleOrId)}`,
+	);
+	if (byTitle.length > 1) {
+		throw new Error(
+			`1Password: ${byTitle.length} items are titled "${titleOrId}"; use the item id`,
+		);
+	}
+	const id = byTitle[0]?.id ?? titleOrId;
+	return get<Item>(
+		config,
+		`/v1/vaults/${vaultId}/items/${encodeURIComponent(id)}`,
+	);
+};
+
+export const pickOnePasswordField = (
+	item: Item,
+	fieldName: string,
+	sectionName?: string,
+) => {
+	const sectionIds = sectionName
+		? (item.sections ?? [])
+				.filter((s) => s.id === sectionName || s.label === sectionName)
+				.map((s) => s.id)
+		: null;
+	const candidates = (item.fields ?? []).filter(
+		(f) =>
+			(f.label === fieldName || f.id === fieldName) &&
+			(!sectionIds || (f.section && sectionIds.includes(f.section.id))),
+	);
+	return candidates[0]?.value;
+};
+
+export const onePasswordClient: VaultClient<OnePasswordConfig> = {
+	async getSecrets(config, refs) {
+		const vaults = new Map<string, string>();
+		const items = new Map<string, Item>();
+		const result: Record<string, string> = {};
+		for (const ref of refs) {
+			const parsed = parseOnePasswordRef(ref);
+			let vaultId = vaults.get(parsed.vault);
+			if (!vaultId) {
+				vaultId = await findVault(config, parsed.vault);
+				vaults.set(parsed.vault, vaultId);
+			}
+			const itemKey = `${vaultId}/${parsed.item}`;
+			let item = items.get(itemKey);
+			if (!item) {
+				item = await findItem(config, vaultId, parsed.item);
+				items.set(itemKey, item);
+			}
+			const value = pickOnePasswordField(item, parsed.field, parsed.section);
+			if (value !== undefined) result[ref] = value;
+		}
+		return result;
+	},
+
+	async testConnection(config) {
+		await get<Named[]>(config, "/v1/vaults");
+	},
+
+	async listSecretNames(config) {
+		const MAX_ITEMS = 50;
+		const names: string[] = [];
+		let fetched = 0;
+		for (const vault of await get<Named[]>(config, "/v1/vaults")) {
+			const list = await get<Named[]>(config, `/v1/vaults/${vault.id}/items`);
+			for (const summary of list) {
+				if (fetched >= MAX_ITEMS) return names;
+				fetched++;
+				const item = await get<Item>(
+					config,
+					`/v1/vaults/${vault.id}/items/${summary.id}`,
+				).catch(() => null);
+				for (const field of item?.fields ?? []) {
+					if (!field.label || !field.value) continue;
+					names.push(`${vault.name}/${item?.title}/${field.label}`);
+				}
+			}
+		}
+		return names;
+	},
+};

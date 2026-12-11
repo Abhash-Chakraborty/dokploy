@@ -4,18 +4,40 @@ import { type VaultClient, vaultFetch } from "./types";
 
 type HashicorpConfig = z.infer<typeof hashicorpVaultConfigSchema>;
 
-const parseRef = (ref: string) => {
-	const separatorIndex = ref.lastIndexOf(":");
+/**
+ * path:field, or hcv://<mount>/<path>#<field> to name the KV v2 mount in the
+ * reference instead of the provider settings.
+ */
+export const parseHashicorpRef = (ref: string) => {
+	if (ref.startsWith("hcv://")) {
+		const rest = ref.slice("hcv://".length);
+		const hash = rest.lastIndexOf("#");
+		const slash = rest.indexOf("/");
+		if (hash <= 0 || slash <= 0 || slash > hash || hash === rest.length - 1) {
+			throw new Error(
+				`Invalid HashiCorp Vault reference "${ref}": expected hcv://<mount>/<path>#<key>`,
+			);
+		}
+		return {
+			mount: rest.slice(0, slash),
+			path: rest.slice(slash + 1, hash),
+			field: rest.slice(hash + 1),
+		};
+	}
+	const separatorIndex = Math.max(ref.lastIndexOf(":"), ref.lastIndexOf("#"));
 	if (separatorIndex <= 0 || separatorIndex === ref.length - 1) {
 		throw new Error(
 			`Invalid HashiCorp Vault reference "${ref}": expected format <path>:<field> (e.g. myapp/prod:DB_PASSWORD)`,
 		);
 	}
 	return {
+		mount: undefined as string | undefined,
 		path: ref.slice(0, separatorIndex),
 		field: ref.slice(separatorIndex + 1),
 	};
 };
+
+const parseRef = parseHashicorpRef;
 
 const buildHeaders = (config: HashicorpConfig) => {
 	const headers: Record<string, string> = {
@@ -32,8 +54,12 @@ const baseUrl = (config: HashicorpConfig) => config.url.replace(/\/+$/, "");
 const encodePath = (path: string) =>
 	path.split("/").map(encodeURIComponent).join("/");
 
-const readSecret = async (config: HashicorpConfig, path: string) => {
-	const url = `${baseUrl(config)}/v1/${encodeURIComponent(config.mount)}/data/${encodePath(path)}`;
+const readSecret = async (
+	config: HashicorpConfig,
+	path: string,
+	mount = config.mount,
+) => {
+	const url = `${baseUrl(config)}/v1/${encodeURIComponent(mount)}/data/${encodePath(path)}`;
 	const response = await vaultFetch(url, { headers: buildHeaders(config) });
 
 	if (!response.ok) {
@@ -52,14 +78,16 @@ export const hashicorpClient: VaultClient<HashicorpConfig> = {
 	async getSecrets(config, refs) {
 		const byPath = new Map<string, string[]>();
 		for (const ref of refs) {
-			const { path } = parseRef(ref);
-			byPath.set(path, [...(byPath.get(path) ?? []), ref]);
+			const { path, mount } = parseRef(ref);
+			const key = `${mount ?? config.mount}\n${path}`;
+			byPath.set(key, [...(byPath.get(key) ?? []), ref]);
 		}
 
 		const result: Record<string, string> = {};
 		await Promise.all(
-			[...byPath.entries()].map(async ([path, pathRefs]) => {
-				const data = await readSecret(config, path);
+			[...byPath.entries()].map(async ([key, pathRefs]) => {
+				const [mount, path] = key.split("\n") as [string, string];
+				const data = await readSecret(config, path, mount);
 				for (const ref of pathRefs) {
 					const { field } = parseRef(ref);
 					const value = data[field];

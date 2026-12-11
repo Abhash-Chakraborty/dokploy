@@ -375,7 +375,7 @@ export const ShowImages = ({ serverId }: Props) => {
 								placeholder="Search by repository, tag or id..."
 								value={globalFilter}
 								onChange={(e) => setGlobalFilter(e.target.value)}
-								className="max-w-xs"
+								className="min-w-48 max-w-xs flex-1"
 							/>
 						</div>
 						<div className="overflow-hidden rounded-lg border border-border">

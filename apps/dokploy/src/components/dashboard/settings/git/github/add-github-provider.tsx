@@ -1,5 +1,9 @@
+import {
+	GITHUB_APP_EVENTS,
+	GITHUB_APP_PERMISSIONS,
+} from "@dokploy/server/services/abhash/github/app-grants";
 import { format } from "date-fns";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
 import { Button } from "~/components/ui/button";
 import { CardContent } from "~/components/ui/card";
@@ -15,14 +19,20 @@ import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
 import { DEFAULT_GITHUB_URL, resolveGithubBaseUrl } from "~/utils/github-utils";
 
-export const AddGithubProvider = () => {
+export const AddGithubProvider = ({
+	trigger,
+	defaultOrganization = false,
+}: {
+	trigger?: ReactNode;
+	defaultOrganization?: boolean;
+} = {}) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const { data: activeOrganization } = api.organization.active.useQuery();
 
 	const { data: session } = api.user.session.useQuery();
 	const { data } = api.user.get.useQuery();
 	const [manifest, setManifest] = useState("");
-	const [isOrganization, setIsOrganization] = useState(false);
+	const [isOrganization, setIsOrganization] = useState(defaultOrganization);
 	const [organizationName, setOrganization] = useState("");
 	const [githubUrl, setGithubUrl] = useState(DEFAULT_GITHUB_URL);
 
@@ -43,13 +53,8 @@ export const AddGithubProvider = () => {
 				callback_urls: [`${origin}/api/providers/github/setup`],
 				public: false,
 				request_oauth_on_install: true,
-				default_permissions: {
-					contents: "read",
-					metadata: "read",
-					emails: "read",
-					pull_requests: "write",
-				},
-				default_events: ["pull_request", "push"],
+				default_permissions: GITHUB_APP_PERMISSIONS,
+				default_events: GITHUB_APP_EVENTS,
 			},
 			null,
 			4,
@@ -61,10 +66,12 @@ export const AddGithubProvider = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button variant="outline">
-					<GithubIcon className="fill-current text-current" />
-					<span>GitHub</span>
-				</Button>
+				{trigger ?? (
+					<Button variant="outline">
+						<GithubIcon className="fill-current text-current" />
+						<span>GitHub</span>
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl ">
 				<DialogHeader>
@@ -102,19 +109,29 @@ export const AddGithubProvider = () => {
 									)}
 								</div>
 
-								<div className="flex flex-row gap-4">
-									<span>Organization?</span>
+								<div className="flex items-start justify-between gap-4 rounded-xl border p-3">
+									<div className="flex flex-col gap-1">
+										<span className="text-sm">
+											Create it under an organization
+										</span>
+										<span className="text-muted-foreground text-xs">
+											The app then belongs to the organization, not your
+											personal account. You need to be an owner there.
+										</span>
+									</div>
 									<Switch
 										checked={isOrganization}
 										onCheckedChange={(checked) => setIsOrganization(checked)}
+										aria-label="Create it under an organization"
 									/>
 								</div>
 
 								{isOrganization && (
 									<Input
 										required
-										placeholder="Organization name"
-										onChange={(e) => setOrganization(e.target.value)}
+										placeholder="Organization name, as in github.com/<name>"
+										value={organizationName}
+										onChange={(e) => setOrganization(e.target.value.trim())}
 									/>
 								)}
 							</div>

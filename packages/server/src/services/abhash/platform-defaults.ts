@@ -56,6 +56,12 @@ export const platformDefaultsSchema = z.object({
 				.default(168),
 		})
 		.prefault({}),
+	logs: z
+		.object({
+			// How long Dokploy keeps its own server log.
+			retentionDays: z.number().int().min(1).max(365).default(14),
+		})
+		.prefault({}),
 });
 
 export type PlatformDefaults = z.infer<typeof platformDefaultsSchema>;

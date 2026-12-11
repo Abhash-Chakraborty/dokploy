@@ -10,7 +10,10 @@ export const Route = createFileRoute("/dashboard/settings/agents")({
 		}
 	},
 	loader: async ({ context }) => {
-		await context.trpc.agents.list.prefetch();
+		await Promise.all([
+			context.trpc.agents.list.prefetch(),
+			context.trpc.assistant.policy.get.prefetch(),
+		]);
 	},
 	head: ({ matches }) => pageTitle(matches, "Agents"),
 	component: AgentsSettings,

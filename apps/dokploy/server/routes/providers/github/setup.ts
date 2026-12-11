@@ -98,7 +98,7 @@ export default async function handler(
 				session.activeOrganizationId,
 				user.id,
 			);
-			return redirect(res, 307, "/dashboard/github");
+			return redirect(res, 307, "/dashboard/repositories");
 		}
 
 		await db

@@ -13,12 +13,19 @@ import {
 } from "@dokploy/server/services/abhash/agents";
 import {
 	findPolicy,
+	getRetentionMap,
+	getStorageOverview,
+	gfsTiersSchema,
 	initRepository,
 	listSnapshots,
+	measureStorage,
 	recoveryWindow,
 	removeBackupSchedules,
+	setJobRetention,
+	setStoragePrice,
 	syncBackupSchedule,
 	syncDrillSchedule,
+	syncStorageSchedule,
 	turnOffWal,
 } from "@dokploy/server/services/abhash/backups";
 import { listBackupJobs } from "@dokploy/server/services/abhash/backups/catalog";
@@ -72,6 +79,85 @@ export const abhashBackupsRouter = createTRPCRouter({
 	jobs: adminProcedure.query(({ ctx }) =>
 		listBackupJobs(ctx.session.activeOrganizationId),
 	),
+
+	/** Grandfather-father-son tiers of the S3 jobs that have them. */
+	retention: adminProcedure.query(async ({ ctx }) => {
+		const [jobs, map] = await Promise.all([
+			listBackupJobs(ctx.session.activeOrganizationId),
+			getRetentionMap(),
+		]);
+		return Object.fromEntries(
+			jobs.filter((job) => map[job.id]).map((job) => [job.id, map[job.id]]),
+		);
+	}),
+
+	setRetention: adminProcedure
+		.input(
+			z.object({
+				jobId: z.string().min(1),
+				tiers: gfsTiersSchema.nullable(),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const jobs = await listBackupJobs(ctx.session.activeOrganizationId);
+			const job = jobs.find((entry) => entry.id === input.jobId);
+			if (!job || job.run.engine === "restic") {
+				throw new TRPCError({ code: "NOT_FOUND" });
+			}
+			await setJobRetention(input.jobId, input.tiers, ctx.user.id);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "backup",
+				resourceId: job.id,
+				resourceName: `retention for ${job.name}`,
+			});
+			return { ok: true };
+		}),
+
+	storage: adminProcedure.query(({ ctx }) =>
+		getStorageOverview(ctx.session.activeOrganizationId),
+	),
+
+	measureStorage: adminProcedure.mutation(async ({ ctx }) => {
+		const organizationId = ctx.session.activeOrganizationId;
+		try {
+			await measureStorage(organizationId);
+		} catch (error) {
+			throw asTrpc(error);
+		}
+		// Needs the job engine; without it the tab is measured by hand.
+		await syncStorageSchedule(organizationId).catch(() => false);
+		return getStorageOverview(organizationId);
+	}),
+
+	setStoragePrice: adminProcedure
+		.input(
+			z.object({
+				destinationKey: z.string().regex(/^(s3|restic):[\w-]+$/),
+				pricePerGb: z.number().min(0).max(1000).nullable(),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const overview = await getStorageOverview(organizationId);
+			const destination = overview.destinations.find(
+				(entry) => entry.key === input.destinationKey,
+			);
+			if (!destination) throw new TRPCError({ code: "NOT_FOUND" });
+			await setStoragePrice(
+				organizationId,
+				input.destinationKey,
+				input.pricePerGb,
+				ctx.user.id,
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "destination",
+				resourceId: input.destinationKey,
+				resourceName: `storage price for ${destination.name}`,
+			});
+			return { ok: true };
+		}),
 	overview: adminProcedure.query(async ({ ctx }) => {
 		const organizationId = ctx.session.activeOrganizationId;
 		const [repositories, policies, drills] = await Promise.all([

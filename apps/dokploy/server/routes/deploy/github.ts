@@ -11,6 +11,7 @@ import {
 	shouldDeploy,
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
+import { handleWorkflowJob } from "@dokploy/server/services/abhash/ci/service";
 import { Webhooks } from "@octokit/webhooks";
 import { and, eq } from "drizzle-orm";
 import { applications, compose, github } from "@/server/db/schema";
@@ -92,6 +93,21 @@ export default async function handler(
 
 	if (req.headers["x-github-event"] === "ping") {
 		sendJson(res, 200, { message: "Ping received, webhook is active" });
+		return;
+	}
+
+	if (req.headers["x-github-event"] === "workflow_job") {
+		if (IS_CLOUD) {
+			sendJson(res, 200, { message: "CI runners are self-hosted only" });
+			return;
+		}
+		try {
+			const result = await handleWorkflowJob(githubResult.githubId, githubBody);
+			sendJson(res, result.status, { message: result.message });
+		} catch (error) {
+			console.error("[ci] workflow_job webhook failed", error);
+			sendJson(res, 500, { message: "Couldn't handle the workflow job" });
+		}
 		return;
 	}
 

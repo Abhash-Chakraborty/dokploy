@@ -450,6 +450,7 @@ export const composeRouter = createTRPCRouter({
 				server: !!compose.serverId,
 				serverId: compose.serverId ?? undefined,
 				freshVolumes: input.freshVolumes,
+				noCache: input.noCache,
 			};
 
 			if (IS_CLOUD && compose.serverId) {
@@ -500,6 +501,7 @@ export const composeRouter = createTRPCRouter({
 				server: !!compose.serverId,
 				serverId: compose.serverId ?? undefined,
 				freshVolumes: input.freshVolumes,
+				noCache: input.noCache,
 			};
 			if (IS_CLOUD && compose.serverId) {
 				deploy(jobData).catch((error) => {

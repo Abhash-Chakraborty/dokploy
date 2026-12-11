@@ -40,6 +40,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { KEEP_DOCKER_ENV } from "../utils/process/docker-env";
+import { startDeployStatus } from "./abhash/github/commit-status";
 import { getDokployUrl } from "./admin";
 import {
 	createDeploymentCompose,
@@ -237,11 +238,13 @@ export const deployCompose = async ({
 	titleLog = "Manual deployment",
 	descriptionLog = "",
 	freshVolumes = false,
+	noCache = false,
 }: {
 	composeId: string;
 	titleLog: string;
 	descriptionLog: string;
 	freshVolumes?: boolean;
+	noCache?: boolean;
 }) => {
 	const compose = await findComposeById(composeId);
 
@@ -253,6 +256,7 @@ export const deployCompose = async ({
 		title: titleLog,
 		description: descriptionLog,
 	});
+	const commitStatus = startDeployStatus(compose, buildLink);
 
 	try {
 		const entity = {
@@ -311,7 +315,7 @@ export const deployCompose = async ({
 			deployment.logPath,
 		);
 		command = "set -e;";
-		command += await getBuildComposeCommand(entity);
+		command += await getBuildComposeCommand(entity, { noCache });
 		commandWithLog = `(${command}) >> ${deployment.logPath} 2>&1`;
 		if (compose.serverId) {
 			await execAsyncRemote(compose.serverId, commandWithLog);
@@ -323,6 +327,7 @@ export const deployCompose = async ({
 		await updateCompose(composeId, {
 			composeStatus: "done",
 		});
+		commitStatus.finish(true);
 
 		await sendBuildSuccessNotifications({
 			projectName: compose.environment.project.name,
@@ -344,6 +349,7 @@ export const deployCompose = async ({
 		await updateCompose(composeId, {
 			composeStatus: "error",
 		});
+		commitStatus.finish(false);
 		await sendBuildErrorNotifications({
 			projectName: compose.environment.project.name,
 			applicationName: compose.name,
@@ -374,11 +380,13 @@ export const rebuildCompose = async ({
 	titleLog = "Rebuild deployment",
 	descriptionLog = "",
 	freshVolumes = false,
+	noCache = false,
 }: {
 	composeId: string;
 	titleLog: string;
 	descriptionLog: string;
 	freshVolumes?: boolean;
+	noCache?: boolean;
 }) => {
 	const compose = await findComposeById(composeId);
 
@@ -432,7 +440,7 @@ export const rebuildCompose = async ({
 			deployment.logPath,
 		);
 		command = "set -e;";
-		command += await getBuildComposeCommand(compose);
+		command += await getBuildComposeCommand(compose, { noCache });
 		commandWithLog = `(${command}) >> ${deployment.logPath} 2>&1`;
 		if (compose.serverId) {
 			await execAsyncRemote(compose.serverId, commandWithLog);

@@ -400,7 +400,7 @@ export const ShowNetworks = ({ serverId }: Props) => {
 								placeholder="Search by name, subnet, gateway..."
 								value={globalFilter}
 								onChange={(e) => setGlobalFilter(e.target.value)}
-								className="max-w-xs"
+								className="min-w-48 max-w-xs flex-1"
 							/>
 							<Select value={driverFilter} onValueChange={setDriverFilter}>
 								<SelectTrigger className="w-[150px]">

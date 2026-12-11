@@ -169,6 +169,11 @@ export const apiGenerateConnectCommand = z.object({
 	serverType: z.enum(["deploy", "build", "both"]).default("deploy"),
 	enableDockerCleanup: z.boolean().default(true),
 	onboarding: z.boolean().default(false),
+	sshUser: z
+		.string()
+		.trim()
+		.regex(/^[a-z_][a-z0-9_-]{0,31}$/, "Use a valid Linux user name")
+		.default("root"),
 });
 
 export const apiFindOneServer = z.object({

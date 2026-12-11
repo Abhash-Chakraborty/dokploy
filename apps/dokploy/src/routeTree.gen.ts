@@ -25,16 +25,20 @@ import { Route as DashboardDeploymentsRouteImport } from './routes/dashboard/dep
 import { Route as DashboardDockerRouteImport } from './routes/dashboard/docker'
 import { Route as DashboardGithubRouteImport } from './routes/dashboard/github'
 import { Route as DashboardHomeRouteImport } from './routes/dashboard/home'
+import { Route as DashboardLogsRouteImport } from './routes/dashboard/logs'
 import { Route as DashboardMonitoringRouteImport } from './routes/dashboard/monitoring'
 import { Route as DashboardNetworksRouteImport } from './routes/dashboard/networks'
 import { Route as DashboardOverviewRouteImport } from './routes/dashboard/overview'
 import { Route as DashboardProjectsRouteImport } from './routes/dashboard/projects'
+import { Route as DashboardRepositoriesRouteImport } from './routes/dashboard/repositories'
 import { Route as DashboardRequestsRouteImport } from './routes/dashboard/requests'
 import { Route as DashboardSchedulesRouteImport } from './routes/dashboard/schedules'
+import { Route as DashboardServersRouteImport } from './routes/dashboard/servers'
 import { Route as DashboardSwarmRouteImport } from './routes/dashboard/swarm'
 import { Route as DashboardSystemHealthRouteImport } from './routes/dashboard/system-health'
 import { Route as DashboardTerminalsRouteImport } from './routes/dashboard/terminals'
 import { Route as DashboardTraefikRouteImport } from './routes/dashboard/traefik'
+import { Route as DashboardVaultRouteImport } from './routes/dashboard/vault'
 import { Route as DashboardSandboxesIndexRouteImport } from './routes/dashboard/sandboxes/index'
 import { Route as DashboardSandboxesSandboxIdRouteImport } from './routes/dashboard/sandboxes/$sandboxId'
 import { Route as DashboardSettingsAgentsRouteImport } from './routes/dashboard/settings/agents'
@@ -46,6 +50,7 @@ import { Route as DashboardSettingsBackupHealthRouteImport } from './routes/dash
 import { Route as DashboardSettingsBackupsRouteImport } from './routes/dashboard/settings/backups'
 import { Route as DashboardSettingsBillingRouteImport } from './routes/dashboard/settings/billing'
 import { Route as DashboardSettingsCertificatesRouteImport } from './routes/dashboard/settings/certificates'
+import { Route as DashboardSettingsCiRunnersRouteImport } from './routes/dashboard/settings/ci-runners'
 import { Route as DashboardSettingsDefaultsRouteImport } from './routes/dashboard/settings/defaults'
 import { Route as DashboardSettingsDeploymentsRouteImport } from './routes/dashboard/settings/deployments'
 import { Route as DashboardSettingsDestinationsRouteImport } from './routes/dashboard/settings/destinations'
@@ -166,6 +171,11 @@ const DashboardHomeRoute = DashboardHomeRouteImport.update({
   path: '/home',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardLogsRoute = DashboardLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardMonitoringRoute = DashboardMonitoringRouteImport.update({
   id: '/monitoring',
   path: '/monitoring',
@@ -186,6 +196,11 @@ const DashboardProjectsRoute = DashboardProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardRepositoriesRoute = DashboardRepositoriesRouteImport.update({
+  id: '/repositories',
+  path: '/repositories',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardRequestsRoute = DashboardRequestsRouteImport.update({
   id: '/requests',
   path: '/requests',
@@ -194,6 +209,11 @@ const DashboardRequestsRoute = DashboardRequestsRouteImport.update({
 const DashboardSchedulesRoute = DashboardSchedulesRouteImport.update({
   id: '/schedules',
   path: '/schedules',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardServersRoute = DashboardServersRouteImport.update({
+  id: '/servers',
+  path: '/servers',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSwarmRoute = DashboardSwarmRouteImport.update({
@@ -214,6 +234,11 @@ const DashboardTerminalsRoute = DashboardTerminalsRouteImport.update({
 const DashboardTraefikRoute = DashboardTraefikRouteImport.update({
   id: '/traefik',
   path: '/traefik',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardVaultRoute = DashboardVaultRouteImport.update({
+  id: '/vault',
+  path: '/vault',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSandboxesIndexRoute = DashboardSandboxesIndexRouteImport.update({
@@ -277,6 +302,12 @@ const DashboardSettingsCertificatesRoute =
   DashboardSettingsCertificatesRouteImport.update({
     id: '/settings/certificates',
     path: '/settings/certificates',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
+const DashboardSettingsCiRunnersRoute =
+  DashboardSettingsCiRunnersRouteImport.update({
+    id: '/settings/ci-runners',
+    path: '/settings/ci-runners',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
 const DashboardSettingsDefaultsRoute =
@@ -537,16 +568,20 @@ export interface FileRoutesByFullPath {
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
   '/dashboard/home': typeof DashboardHomeRoute
+  '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
+  '/dashboard/servers': typeof DashboardServersRoute
   '/dashboard/swarm': typeof DashboardSwarmRoute
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
+  '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
   '/dashboard/settings/ai': typeof DashboardSettingsAiRoute
@@ -557,6 +592,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/backups': typeof DashboardSettingsBackupsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
+  '/dashboard/settings/ci-runners': typeof DashboardSettingsCiRunnersRoute
   '/dashboard/settings/defaults': typeof DashboardSettingsDefaultsRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
@@ -614,16 +650,20 @@ export interface FileRoutesByTo {
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
   '/dashboard/home': typeof DashboardHomeRoute
+  '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
+  '/dashboard/servers': typeof DashboardServersRoute
   '/dashboard/swarm': typeof DashboardSwarmRoute
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
+  '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
   '/dashboard/settings/ai': typeof DashboardSettingsAiRoute
@@ -634,6 +674,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/backups': typeof DashboardSettingsBackupsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
+  '/dashboard/settings/ci-runners': typeof DashboardSettingsCiRunnersRoute
   '/dashboard/settings/defaults': typeof DashboardSettingsDefaultsRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
@@ -692,16 +733,20 @@ export interface FileRoutesById {
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
   '/dashboard/home': typeof DashboardHomeRoute
+  '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
+  '/dashboard/servers': typeof DashboardServersRoute
   '/dashboard/swarm': typeof DashboardSwarmRoute
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
+  '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
   '/dashboard/settings/ai': typeof DashboardSettingsAiRoute
@@ -712,6 +757,7 @@ export interface FileRoutesById {
   '/dashboard/settings/backups': typeof DashboardSettingsBackupsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
+  '/dashboard/settings/ci-runners': typeof DashboardSettingsCiRunnersRoute
   '/dashboard/settings/defaults': typeof DashboardSettingsDefaultsRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
@@ -771,16 +817,20 @@ export interface FileRouteTypes {
     | '/dashboard/docker'
     | '/dashboard/github'
     | '/dashboard/home'
+    | '/dashboard/logs'
     | '/dashboard/monitoring'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
+    | '/dashboard/servers'
     | '/dashboard/swarm'
     | '/dashboard/system-health'
     | '/dashboard/terminals'
     | '/dashboard/traefik'
+    | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
     | '/dashboard/settings/ai'
@@ -791,6 +841,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/backups'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
+    | '/dashboard/settings/ci-runners'
     | '/dashboard/settings/defaults'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
@@ -848,16 +899,20 @@ export interface FileRouteTypes {
     | '/dashboard/docker'
     | '/dashboard/github'
     | '/dashboard/home'
+    | '/dashboard/logs'
     | '/dashboard/monitoring'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
+    | '/dashboard/servers'
     | '/dashboard/swarm'
     | '/dashboard/system-health'
     | '/dashboard/terminals'
     | '/dashboard/traefik'
+    | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
     | '/dashboard/settings/ai'
@@ -868,6 +923,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/backups'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
+    | '/dashboard/settings/ci-runners'
     | '/dashboard/settings/defaults'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
@@ -925,16 +981,20 @@ export interface FileRouteTypes {
     | '/dashboard/docker'
     | '/dashboard/github'
     | '/dashboard/home'
+    | '/dashboard/logs'
     | '/dashboard/monitoring'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
+    | '/dashboard/servers'
     | '/dashboard/swarm'
     | '/dashboard/system-health'
     | '/dashboard/terminals'
     | '/dashboard/traefik'
+    | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
     | '/dashboard/settings/ai'
@@ -945,6 +1005,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/backups'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
+    | '/dashboard/settings/ci-runners'
     | '/dashboard/settings/defaults'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
@@ -1112,6 +1173,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardHomeRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/logs': {
+      id: '/dashboard/logs'
+      path: '/logs'
+      fullPath: '/dashboard/logs'
+      preLoaderRoute: typeof DashboardLogsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/monitoring': {
       id: '/dashboard/monitoring'
       path: '/monitoring'
@@ -1140,6 +1208,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardProjectsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/repositories': {
+      id: '/dashboard/repositories'
+      path: '/repositories'
+      fullPath: '/dashboard/repositories'
+      preLoaderRoute: typeof DashboardRepositoriesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/requests': {
       id: '/dashboard/requests'
       path: '/requests'
@@ -1152,6 +1227,13 @@ declare module '@tanstack/react-router' {
       path: '/schedules'
       fullPath: '/dashboard/schedules'
       preLoaderRoute: typeof DashboardSchedulesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/servers': {
+      id: '/dashboard/servers'
+      path: '/servers'
+      fullPath: '/dashboard/servers'
+      preLoaderRoute: typeof DashboardServersRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/swarm': {
@@ -1180,6 +1262,13 @@ declare module '@tanstack/react-router' {
       path: '/traefik'
       fullPath: '/dashboard/traefik'
       preLoaderRoute: typeof DashboardTraefikRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/vault': {
+      id: '/dashboard/vault'
+      path: '/vault'
+      fullPath: '/dashboard/vault'
+      preLoaderRoute: typeof DashboardVaultRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/sandboxes/': {
@@ -1257,6 +1346,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/certificates'
       fullPath: '/dashboard/settings/certificates'
       preLoaderRoute: typeof DashboardSettingsCertificatesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/settings/ci-runners': {
+      id: '/dashboard/settings/ci-runners'
+      path: '/settings/ci-runners'
+      fullPath: '/dashboard/settings/ci-runners'
+      preLoaderRoute: typeof DashboardSettingsCiRunnersRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/settings/defaults': {
@@ -1536,16 +1632,20 @@ interface DashboardRouteRouteChildren {
   DashboardDockerRoute: typeof DashboardDockerRoute
   DashboardGithubRoute: typeof DashboardGithubRoute
   DashboardHomeRoute: typeof DashboardHomeRoute
+  DashboardLogsRoute: typeof DashboardLogsRoute
   DashboardMonitoringRoute: typeof DashboardMonitoringRoute
   DashboardNetworksRoute: typeof DashboardNetworksRoute
   DashboardOverviewRoute: typeof DashboardOverviewRoute
   DashboardProjectsRoute: typeof DashboardProjectsRoute
+  DashboardRepositoriesRoute: typeof DashboardRepositoriesRoute
   DashboardRequestsRoute: typeof DashboardRequestsRoute
   DashboardSchedulesRoute: typeof DashboardSchedulesRoute
+  DashboardServersRoute: typeof DashboardServersRoute
   DashboardSwarmRoute: typeof DashboardSwarmRoute
   DashboardSystemHealthRoute: typeof DashboardSystemHealthRoute
   DashboardTerminalsRoute: typeof DashboardTerminalsRoute
   DashboardTraefikRoute: typeof DashboardTraefikRoute
+  DashboardVaultRoute: typeof DashboardVaultRoute
   DashboardSandboxesSandboxIdRoute: typeof DashboardSandboxesSandboxIdRoute
   DashboardSettingsAgentsRoute: typeof DashboardSettingsAgentsRoute
   DashboardSettingsAiRoute: typeof DashboardSettingsAiRoute
@@ -1556,6 +1656,7 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsBackupsRoute: typeof DashboardSettingsBackupsRoute
   DashboardSettingsBillingRoute: typeof DashboardSettingsBillingRoute
   DashboardSettingsCertificatesRoute: typeof DashboardSettingsCertificatesRoute
+  DashboardSettingsCiRunnersRoute: typeof DashboardSettingsCiRunnersRoute
   DashboardSettingsDefaultsRoute: typeof DashboardSettingsDefaultsRoute
   DashboardSettingsDeploymentsRoute: typeof DashboardSettingsDeploymentsRoute
   DashboardSettingsDestinationsRoute: typeof DashboardSettingsDestinationsRoute
@@ -1605,16 +1706,20 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardDockerRoute: DashboardDockerRoute,
   DashboardGithubRoute: DashboardGithubRoute,
   DashboardHomeRoute: DashboardHomeRoute,
+  DashboardLogsRoute: DashboardLogsRoute,
   DashboardMonitoringRoute: DashboardMonitoringRoute,
   DashboardNetworksRoute: DashboardNetworksRoute,
   DashboardOverviewRoute: DashboardOverviewRoute,
   DashboardProjectsRoute: DashboardProjectsRoute,
+  DashboardRepositoriesRoute: DashboardRepositoriesRoute,
   DashboardRequestsRoute: DashboardRequestsRoute,
   DashboardSchedulesRoute: DashboardSchedulesRoute,
+  DashboardServersRoute: DashboardServersRoute,
   DashboardSwarmRoute: DashboardSwarmRoute,
   DashboardSystemHealthRoute: DashboardSystemHealthRoute,
   DashboardTerminalsRoute: DashboardTerminalsRoute,
   DashboardTraefikRoute: DashboardTraefikRoute,
+  DashboardVaultRoute: DashboardVaultRoute,
   DashboardSandboxesSandboxIdRoute: DashboardSandboxesSandboxIdRoute,
   DashboardSettingsAgentsRoute: DashboardSettingsAgentsRoute,
   DashboardSettingsAiRoute: DashboardSettingsAiRoute,
@@ -1625,6 +1730,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsBackupsRoute: DashboardSettingsBackupsRoute,
   DashboardSettingsBillingRoute: DashboardSettingsBillingRoute,
   DashboardSettingsCertificatesRoute: DashboardSettingsCertificatesRoute,
+  DashboardSettingsCiRunnersRoute: DashboardSettingsCiRunnersRoute,
   DashboardSettingsDefaultsRoute: DashboardSettingsDefaultsRoute,
   DashboardSettingsDeploymentsRoute: DashboardSettingsDeploymentsRoute,
   DashboardSettingsDestinationsRoute: DashboardSettingsDestinationsRoute,
