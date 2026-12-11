@@ -136,15 +136,26 @@ export const findSecretReferences = async (
 		with: {
 			environments: {
 				columns: { environmentId: true, name: true, env: true },
+				// Only the columns read below. Loading whole rows packs every column
+				// into one json_build_array, and applications has more than the 100
+				// arguments Postgres allows, so the whole query would fail.
 				with: {
-					applications: true,
-					compose: true,
-					postgres: true,
-					mysql: true,
-					mariadb: true,
-					mongo: true,
-					redis: true,
-					libsql: true,
+					applications: {
+						columns: {
+							applicationId: true,
+							name: true,
+							env: true,
+							buildArgs: true,
+							buildSecrets: true,
+						},
+					},
+					compose: { columns: { composeId: true, name: true, env: true } },
+					postgres: { columns: { postgresId: true, name: true, env: true } },
+					mysql: { columns: { mysqlId: true, name: true, env: true } },
+					mariadb: { columns: { mariadbId: true, name: true, env: true } },
+					mongo: { columns: { mongoId: true, name: true, env: true } },
+					redis: { columns: { redisId: true, name: true, env: true } },
+					libsql: { columns: { libsqlId: true, name: true, env: true } },
 				},
 			},
 		},
