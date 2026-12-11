@@ -44,6 +44,22 @@ const servicesOf = (projects: Project[] | undefined): FoundService[] =>
 		),
 	);
 
+// cmdk's default fuzzy match lets "stor" hit any value containing s, t, o
+// and r in order; match whole words by prefix or substring instead.
+export function searchScore(value: string, search: string) {
+	const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return 1;
+	const haystack = value.toLowerCase();
+	const tokens = haystack.split(/[\s/._-]+/);
+	let score = 0;
+	for (const word of words) {
+		if (tokens.some((token) => token.startsWith(word))) score += 2;
+		else if (haystack.includes(word)) score += 1;
+		else return 0;
+	}
+	return score / (words.length * 2);
+}
+
 const PageItem = ({
 	item,
 	group,
@@ -54,7 +70,7 @@ const PageItem = ({
 	onSelect: (url: string) => void;
 }) => (
 	<CommandItem
-		value={`${group} ${item.title} ${item.keywords ?? ""} ${item.url}`}
+		value={`${item.title} ${item.keywords ?? ""} ${group}`}
 		onSelect={() => onSelect(item.url)}
 	>
 		<item.icon className="text-muted-foreground" />
@@ -107,6 +123,7 @@ const SearchCommandDialog = ({
 			onOpenChange={setOpen}
 			title="Search"
 			description="Find a page, project, service, domain or server."
+			filter={searchScore}
 		>
 			<CommandInput
 				placeholder="Search pages, projects, services, domains"

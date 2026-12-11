@@ -35,12 +35,14 @@ function CommandDialog({
 	children,
 	className,
 	showCloseButton = false,
+	filter,
 	...props
 }: React.ComponentProps<typeof Dialog> & {
 	title?: string;
 	description?: string;
 	className?: string;
 	showCloseButton?: boolean;
+	filter?: React.ComponentProps<typeof CommandPrimitive>["filter"];
 }) {
 	return (
 		<Dialog {...props}>
@@ -55,7 +57,7 @@ function CommandDialog({
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>{description}</DialogDescription>
 				</DialogHeader>
-				<Command>{children}</Command>
+				<Command filter={filter}>{children}</Command>
 			</DialogContent>
 		</Dialog>
 	);
