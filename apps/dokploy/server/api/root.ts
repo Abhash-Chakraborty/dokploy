@@ -10,15 +10,16 @@ import { abhashEnginesRouter } from "./routers/abhash/engines";
 import { abhashFirewallRouter } from "./routers/abhash/firewall";
 import { abhashFleetRouter } from "./routers/abhash/fleet";
 import { abhashForwardAuthRouter } from "./routers/abhash/forward-auth";
+import { abhashGithubHubRouter } from "./routers/abhash/github-hub";
 import { abhashHostAccessRouter } from "./routers/abhash/host-access";
 import { abhashJobsRouter } from "./routers/abhash/jobs";
 import { abhashLicenseKeyRouter } from "./routers/abhash/license-key";
 import { abhashLiveRouter } from "./routers/abhash/live";
 import { abhashLocalTerminalRouter } from "./routers/abhash/local-terminal";
 import { abhashMeshRouter } from "./routers/abhash/mesh";
-import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
+import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSsoRouter } from "./routers/abhash/sso";
 import { abhashVaultRouter } from "./routers/abhash/vault";
@@ -136,6 +137,7 @@ export const appRouter = createTRPCRouter({
 	organization: organizationRouter,
 	licenseKey: abhashLicenseKeyRouter,
 	localTerminal: abhashLocalTerminalRouter,
+	githubHub: abhashGithubHubRouter,
 	cloudflareCache: abhashCloudflareCacheRouter,
 	platformDefaults: abhashPlatformDefaultsRouter,
 	hostAccess: abhashHostAccessRouter,
