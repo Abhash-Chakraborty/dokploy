@@ -70,9 +70,13 @@ type AddDestination = z.infer<typeof addDestination>;
 
 interface Props {
 	destinationId?: string;
+	label?: string;
 }
 
-export const HandleDestinations = ({ destinationId }: Props) => {
+export const HandleDestinations = ({
+	destinationId,
+	label = "New destination",
+}: Props) => {
 	const [open, setOpen] = useState(false);
 	const utils = api.useUtils();
 	const { data: servers } = api.server.withSSHKey.useQuery();
@@ -261,7 +265,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						Add destination
+						{label}
 					</Button>
 				)}
 			</DialogTrigger>

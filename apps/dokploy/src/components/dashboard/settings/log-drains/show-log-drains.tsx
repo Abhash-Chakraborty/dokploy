@@ -1,6 +1,13 @@
 import type { LogDrainConfig } from "@dokploy/server/db/schema";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { CircleCheck, Play, Square, Trash2, Waypoints } from "lucide-react";
+import {
+	CircleCheck,
+	Play,
+	Plus,
+	Square,
+	Trash2,
+	Waypoints,
+} from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -152,11 +159,14 @@ const AddLogDrain = ({ onDone }: { onDone: () => void }) => {
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger asChild>
-				<Button>Add log drain</Button>
+				<Button>
+					<Plus className="size-4" />
+					New log drain
+				</Button>
 			</DialogTrigger>
 			<DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Add log drain</DialogTitle>
+					<DialogTitle>New log drain</DialogTitle>
 					<DialogDescription>
 						Ships the logs of every container on a host to an external sink.
 					</DialogDescription>

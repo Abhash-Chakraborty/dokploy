@@ -1,3 +1,4 @@
+import { Link, type LinkProps } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
@@ -177,14 +178,6 @@ export function FormActions({
 	);
 }
 
-// Border, padding, radius and background belong to the dashed box, not the
-// outer grid cell, so callers' overrides such as "border-0 p-0" still apply.
-const boxClasses = (className?: string) =>
-	className
-		?.split(/\s+/)
-		.filter((c) => /^(?:[\w-]+:)*(?:border|rounded|bg-|p[xytrbl]?-)/.test(c))
-		.join(" ") ?? "";
-
 export function EmptyState({
 	icon: Icon,
 	title,
@@ -197,89 +190,33 @@ export function EmptyState({
 	title: ReactNode;
 	description?: ReactNode;
 	action?: ReactNode;
-	/** Short next steps, shown as a numbered list once there is room. */
+	/** Short next steps, shown as small text under the description. */
 	hints?: ReactNode[];
 	className?: string;
 }) {
 	return (
-		<div className={cn("@container/empty min-w-0", className)}>
-			<div
-				className={cn(
-					"grid min-w-0 items-center gap-6 rounded-xl border border-dashed border-border px-4 py-4 @2xl/empty:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]",
-					!/(?:^|\s|:)p[xytrbl]?-/.test(boxClasses(className)) &&
-						"@2xl/empty:px-6 @2xl/empty:py-6",
-					boxClasses(className),
+		<div className={cn("flex min-w-0 items-start gap-3 py-3", className)}>
+			{Icon && (
+				<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+					<Icon className="size-4" aria-hidden />
+				</span>
+			)}
+			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+				<p className="text-sm leading-5 font-medium">{title}</p>
+				{description && (
+					<p className="max-w-prose text-[13px] leading-5 text-muted-foreground">
+						{description}
+					</p>
 				)}
-			>
-				<div className="flex min-w-0 items-start gap-3">
-					{Icon && (
-						<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground @2xl/empty:size-10">
-							<Icon className="size-4 @2xl/empty:size-5" aria-hidden />
-						</span>
-					)}
-					<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-						<p className="text-sm leading-5 font-medium @2xl/empty:text-base">
-							{title}
-						</p>
-						{description && (
-							<p className="text-[13px] leading-5 text-muted-foreground">
-								{description}
-							</p>
-						)}
-						{hints && hints.length > 0 && (
-							<ol className="mt-3 hidden flex-col gap-2 @2xl/empty:flex">
-								{hints.map((hint, index) => (
-									<li
-										key={index}
-										className="flex items-start gap-2.5 text-[13px] leading-5 text-muted-foreground"
-									>
-										<span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted font-mono text-[11px] text-foreground tabular-nums">
-											{index + 1}
-										</span>
-										<span className="min-w-0">{hint}</span>
-									</li>
-								))}
-							</ol>
-						)}
-						{action && (
-							<div className="flex flex-wrap gap-2 pt-3">{action}</div>
-						)}
-					</div>
-				</div>
-				<GhostRows />
+				{hints && hints.length > 0 && (
+					<ul className="mt-1 flex max-w-prose flex-col gap-0.5 text-xs leading-5 text-muted-foreground">
+						{hints.map((hint, index) => (
+							<li key={index}>{hint}</li>
+						))}
+					</ul>
+				)}
+				{action && <div className="flex flex-wrap gap-2 pt-2">{action}</div>}
 			</div>
-		</div>
-	);
-}
-
-// A faint picture of the rows this list will hold, so a wide empty page
-// reads as "this fills up" instead of a blank right half.
-function GhostRows() {
-	return (
-		<div
-			aria-hidden
-			className="pointer-events-none hidden min-w-0 flex-col gap-2 select-none [mask-image:linear-gradient(to_bottom,black_30%,transparent)] @2xl/empty:flex"
-		>
-			{[0.9, 0.7, 0.8, 0.6].map((width, row) => (
-				<div
-					key={width}
-					className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5"
-					style={{ opacity: 1 - row * 0.18 }}
-				>
-					<span className="size-6 shrink-0 rounded-md bg-muted" />
-					<span className="flex min-w-0 flex-1 flex-col gap-1.5">
-						<span
-							className="h-2 rounded-full bg-muted-foreground/20"
-							style={{ width: `${width * 60}%` }}
-						/>
-						<span
-							className="h-1.5 rounded-full bg-muted-foreground/10"
-							style={{ width: `${width * 85}%` }}
-						/>
-					</span>
-					<span className="h-4 w-12 shrink-0 rounded-full bg-muted" />
-				</div>
-			))}
 		</div>
 	);
 }
@@ -378,34 +315,52 @@ export function Tile({
 	);
 }
 
+// Compact below the tablet breakpoint so a strip of four never pushes the
+// list under it off a phone screen.
 export function StatTile({
 	label,
 	value,
 	hint,
+	to,
 	className,
 }: {
 	label: ReactNode;
 	value: ReactNode;
 	hint?: ReactNode;
+	to?: LinkProps["to"];
 	className?: string;
 }) {
-	return (
-		<div
-			data-slot="tile"
-			className={cn(
-				"t-tile-enter col-span-1 flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-card/40 px-4 py-3.5 @3xl/bento:col-span-3",
-				className,
-			)}
-		>
-			<span className="truncate text-[13px] text-muted-foreground">
+	const classes = cn(
+		"t-tile-enter col-span-1 flex min-w-0 flex-col gap-0.5 rounded-xl border border-border/70 bg-card/40 px-3 py-2.5 @3xl/bento:col-span-3 @3xl/bento:gap-1 @3xl/bento:px-4 @3xl/bento:py-3.5",
+		to &&
+			"transition-colors duration-100 hover:border-foreground/30 hover:bg-muted/30",
+		className,
+	);
+	const body = (
+		<>
+			<span className="truncate text-xs text-muted-foreground @3xl/bento:text-[13px]">
 				{label}
 			</span>
-			<span className="text-2xl leading-8 font-semibold tracking-tight tabular-nums">
+			<span className="text-lg leading-7 font-semibold tracking-tight tabular-nums @3xl/bento:text-2xl @3xl/bento:leading-8">
 				{value}
 			</span>
 			{hint && (
-				<span className="truncate text-xs text-muted-foreground">{hint}</span>
+				<span className="hidden truncate text-xs text-muted-foreground @3xl/bento:block">
+					{hint}
+				</span>
 			)}
+		</>
+	);
+	if (to) {
+		return (
+			<Link to={to} data-slot="tile" className={classes}>
+				{body}
+			</Link>
+		);
+	}
+	return (
+		<div data-slot="tile" className={classes}>
+			{body}
 		</div>
 	);
 }

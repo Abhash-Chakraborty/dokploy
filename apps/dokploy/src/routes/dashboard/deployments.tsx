@@ -1,16 +1,13 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
 	DeploymentFilters,
 	ShowDeploymentsTable,
 } from "~/components/dashboard/deployments/show-deployments-table";
 import { ShowQueueTable } from "~/components/dashboard/deployments/show-queue-table";
-import { Bento, SPAN } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
-import { TileSkeleton, useShowAfter } from "~/components/shared/skeletons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { pageTitle } from "~/lib/head";
-import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
 
@@ -39,56 +36,6 @@ export const Route = createFileRoute("/dashboard/deployments")({
 
 const DAY_HOURS = 24;
 
-function SummaryTile({
-	label,
-	dot,
-	value,
-	hint,
-	active,
-	onClick,
-}: {
-	label: string;
-	dot: string;
-	value: ReactNode;
-	hint: string;
-	active: boolean;
-	onClick: () => void;
-}) {
-	return (
-		<button
-			type="button"
-			aria-pressed={active}
-			onClick={onClick}
-			className={cn(
-				"t-tile-enter flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-card/40 px-4 py-3.5 text-left transition-colors duration-100 hover:border-foreground/30 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-				SPAN[4],
-				active && "border-foreground/40 bg-muted/40",
-			)}
-		>
-			<span className="flex items-center gap-2 text-[13px] text-muted-foreground">
-				<span className={cn("size-1.5 rounded-full", dot)} aria-hidden />
-				{label}
-			</span>
-			<span className="text-2xl leading-8 font-semibold tracking-tight tabular-nums">
-				{value}
-			</span>
-			<span className="truncate text-xs text-muted-foreground">{hint}</span>
-		</button>
-	);
-}
-
-function SummarySkeleton() {
-	const show = useShowAfter();
-	if (!show) return null;
-	return (
-		<Bento>
-			<TileSkeleton span={4} lines={1} />
-			<TileSkeleton span={4} lines={1} />
-			<TileSkeleton span={4} lines={1} />
-		</Bento>
-	);
-}
-
 function DeploymentsPage() {
 	const { tab: requested } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
@@ -113,10 +60,12 @@ function DeploymentsPage() {
 	};
 
 	const refreshMs = useRefreshInterval("listsSeconds");
-	const { data: deployments, isPending } =
-		api.deployment.allCentralized.useQuery(undefined, {
+	const { data: deployments } = api.deployment.allCentralized.useQuery(
+		undefined,
+		{
 			refetchInterval: refreshMs,
-		});
+		},
+	);
 	const summary = useMemo(() => {
 		if (!deployments) return null;
 		const since = Date.now() - DAY_HOURS * 3_600_000;
@@ -137,57 +86,20 @@ function DeploymentsPage() {
 		navigate({ search: { tab: value }, replace: true });
 	};
 
-	const isActive = (status: string, hours: number | null) =>
-		tab === "deployments" && statusFilter === status && windowHours === hours;
-	// A summary tile is a shortcut for the matching filters; pressing it again
-	// puts the table back to everything.
-	const applySummary = (status: string, hours: number | null) => {
-		const active = isActive(status, hours);
-		setStatusFilter(active ? "all" : status);
-		setWindowHours(active ? null : hours);
-		setTab("deployments");
-	};
+	const description = !summary
+		? "All application and compose deployments in one place."
+		: [
+				summary.running ? `${summary.running} running now` : null,
+				summary.succeeded + summary.failed === 0
+					? "No deployments in the last 24 hours"
+					: `${summary.succeeded} succeeded${summary.failed ? `, ${summary.failed} failed` : ""} in the last 24 hours`,
+			]
+				.filter(Boolean)
+				.join(" · ");
 
 	return (
 		<PageContainer>
-			<PageHeader
-				title="Deployments"
-				description="All application and compose deployments in one place."
-			/>
-			{summary ? (
-				<Bento>
-					<SummaryTile
-						label="Running"
-						dot="bg-status-deploying"
-						value={summary.running}
-						hint="Building or starting now"
-						active={isActive("running", null)}
-						onClick={() => applySummary("running", null)}
-					/>
-					<SummaryTile
-						label="Succeeded"
-						dot="bg-status-running"
-						value={summary.succeeded}
-						hint="In the last 24 hours"
-						active={isActive("done", DAY_HOURS)}
-						onClick={() => applySummary("done", DAY_HOURS)}
-					/>
-					<SummaryTile
-						label="Failed"
-						dot="bg-status-failed"
-						value={
-							<span className={cn(summary.failed > 0 && "text-status-failed")}>
-								{summary.failed}
-							</span>
-						}
-						hint="In the last 24 hours"
-						active={isActive("error", DAY_HOURS)}
-						onClick={() => applySummary("error", DAY_HOURS)}
-					/>
-				</Bento>
-			) : isPending ? (
-				<SummarySkeleton />
-			) : null}
+			<PageHeader title="Deployments" description={description} />
 			<Tabs value={tab} onValueChange={setTab} className="w-full">
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<TabsList>

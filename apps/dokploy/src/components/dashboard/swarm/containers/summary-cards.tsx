@@ -1,5 +1,3 @@
-import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
-
 interface SummaryCardsProps {
 	nodeCount: number;
 	downNodeCount: number;
@@ -15,27 +13,21 @@ export const SummaryCards = ({
 	unscheduledCount,
 	runningContainerCount,
 }: SummaryCardsProps) => (
-	<StatStrip>
-		<Stat
-			label="Swarm nodes"
-			value={nodeCount}
-			caption={
-				downNodeCount > 0 ? (
-					<span className="text-destructive">
-						{downNodeCount} node(s) down or drained
-					</span>
-				) : undefined
-			}
-		/>
-		<Stat
-			label="Services"
-			value={serviceCount}
-			caption={
-				unscheduledCount > 0
-					? `${unscheduledCount} with no running tasks`
-					: undefined
-			}
-		/>
-		<Stat label="Running containers" value={runningContainerCount} />
-	</StatStrip>
+	<p className="text-[13px] text-muted-foreground">
+		{[
+			`${nodeCount} ${nodeCount === 1 ? "node" : "nodes"}`,
+			`${serviceCount} ${serviceCount === 1 ? "service" : "services"}`,
+			`${runningContainerCount} running ${runningContainerCount === 1 ? "container" : "containers"}`,
+			unscheduledCount > 0 ? `${unscheduledCount} with no running tasks` : null,
+		]
+			.filter(Boolean)
+			.join(" · ")}
+		{downNodeCount > 0 && (
+			<span className="text-destructive">
+				{" "}
+				· {downNodeCount} {downNodeCount === 1 ? "node" : "nodes"} down or
+				drained
+			</span>
+		)}
+	</p>
 );
