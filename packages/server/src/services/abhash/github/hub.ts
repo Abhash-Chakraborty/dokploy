@@ -1,0 +1,311 @@
+import { createAppAuth } from "@octokit/auth-app";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { Octokit } from "octokit";
+import { db } from "../../../db";
+import { applications, compose, github } from "../../../db/schema";
+import { deriveGithubApiUrl } from "../../../utils/providers/github";
+import type { Github } from "../../github";
+
+type Provider = Pick<
+	Github,
+	| "githubId"
+	| "githubAppId"
+	| "githubPrivateKey"
+	| "githubInstallationId"
+	| "githubUrl"
+	| "githubAppName"
+>;
+
+const appClient = (p: Provider) =>
+	new Octokit({
+		authStrategy: createAppAuth,
+		auth: { appId: p.githubAppId, privateKey: p.githubPrivateKey },
+		baseUrl: deriveGithubApiUrl(p.githubUrl),
+	});
+
+export const installationClient = (p: Provider) =>
+	new Octokit({
+		authStrategy: createAppAuth,
+		auth: {
+			appId: p.githubAppId,
+			privateKey: p.githubPrivateKey,
+			installationId: p.githubInstallationId,
+		},
+		baseUrl: deriveGithubApiUrl(p.githubUrl),
+	});
+
+export type HubAccount = {
+	githubId: string;
+	login: string;
+	type: string;
+	avatarUrl: string | null;
+	appUrl: string | null;
+};
+
+const TTL_MS = 60_000;
+const accountCache = new Map<string, { at: number; value: HubAccount }>();
+const repoCache = new Map<string, { at: number; value: HubRepo[] }>();
+
+export const forgetHubCache = () => {
+	accountCache.clear();
+	repoCache.clear();
+};
+
+/** The GitHub user or organization an installation belongs to. */
+export const installationAccount = async (
+	p: Provider,
+	installationId = p.githubInstallationId,
+): Promise<HubAccount> => {
+	const key = `${p.githubId}:${installationId}`;
+	const hit = accountCache.get(key);
+	if (hit && Date.now() - hit.at < TTL_MS * 10) return hit.value;
+	const { data } = await appClient(p).rest.apps.getInstallation({
+		installation_id: Number(installationId),
+	});
+	const account = (data.account ?? {}) as {
+		login?: string;
+		slug?: string;
+		type?: string;
+		avatar_url?: string;
+	};
+	const value: HubAccount = {
+		githubId: p.githubId,
+		login: account.login ?? account.slug ?? "unknown",
+		type: account.type ?? "Organization",
+		avatarUrl: account.avatar_url ?? null,
+		appUrl: p.githubAppName,
+	};
+	accountCache.set(key, { at: Date.now(), value });
+	return value;
+};
+
+export type HubRepo = {
+	githubId: string;
+	owner: string;
+	name: string;
+	fullName: string;
+	private: boolean;
+	archived: boolean;
+	defaultBranch: string;
+	description: string | null;
+	language: string | null;
+	pushedAt: string | null;
+	htmlUrl: string;
+};
+
+export const installationRepos = async (p: Provider): Promise<HubRepo[]> => {
+	const hit = repoCache.get(p.githubId);
+	if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
+	const repos = (await installationClient(p).paginate(
+		installationClient(p).rest.apps.listReposAccessibleToInstallation,
+		{ per_page: 100 },
+	)) as unknown as {
+		name: string;
+		full_name: string;
+		owner: { login: string };
+		private: boolean;
+		archived?: boolean;
+		default_branch?: string;
+		description: string | null;
+		language?: string | null;
+		pushed_at?: string | null;
+		html_url: string;
+	}[];
+	const value = repos.map((r) => ({
+		githubId: p.githubId,
+		owner: r.owner.login,
+		name: r.name,
+		fullName: r.full_name,
+		private: r.private,
+		archived: !!r.archived,
+		defaultBranch: r.default_branch ?? "main",
+		description: r.description,
+		language: r.language ?? null,
+		pushedAt: r.pushed_at ?? null,
+		htmlUrl: r.html_url,
+	}));
+	repoCache.set(p.githubId, { at: Date.now(), value });
+	return value;
+};
+
+export type Detected = {
+	kind: "application" | "compose";
+	buildType: "dockerfile" | "railpack" | "nixpacks";
+	composePath?: string;
+	reason: string;
+};
+
+const COMPOSE_FILES = [
+	"compose.yaml",
+	"compose.yml",
+	"docker-compose.yaml",
+	"docker-compose.yml",
+];
+
+/** A first guess at how to run a repository, from the files at its root. */
+export const detectFromFiles = (files: string[]): Detected => {
+	const names = new Set(files.map((f) => f.toLowerCase()));
+	const composeFile = COMPOSE_FILES.find((f) => names.has(f));
+	if (names.has("dockerfile"))
+		return {
+			kind: "application",
+			buildType: "dockerfile",
+			reason: "Found a Dockerfile.",
+		};
+	if (composeFile)
+		return {
+			kind: "compose",
+			buildType: "dockerfile",
+			composePath: `./${files.find((f) => f.toLowerCase() === composeFile)}`,
+			reason: `Found ${composeFile}.`,
+		};
+	return {
+		kind: "application",
+		buildType: "railpack",
+		reason: "No Dockerfile, so Railpack detects the stack and builds it.",
+	};
+};
+
+export const detectRepository = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	branch: string,
+): Promise<Detected> => {
+	const { data } = await installationClient(p).rest.repos.getContent({
+		owner,
+		repo,
+		path: "",
+		ref: branch,
+	});
+	const files = Array.isArray(data) ? data.map((entry) => entry.name) : [];
+	return detectFromFiles(files);
+};
+
+export type Deployed = {
+	type: "application" | "compose";
+	id: string;
+	name: string;
+	environmentId: string;
+	projectId: string;
+};
+
+/** Services in the organization already built from each repository. */
+export const deployedByRepo = async (
+	organizationId: string,
+	githubIds: string[],
+): Promise<Record<string, Deployed[]>> => {
+	if (githubIds.length === 0) return {};
+	const [apps, stacks] = await Promise.all([
+		db.query.applications.findMany({
+			where: and(
+				inArray(applications.githubId, githubIds),
+				isNotNull(applications.repository),
+			),
+			columns: {
+				applicationId: true,
+				name: true,
+				owner: true,
+				repository: true,
+				environmentId: true,
+			},
+			with: { environment: { with: { project: true } } },
+		}),
+		db.query.compose.findMany({
+			where: and(
+				inArray(compose.githubId, githubIds),
+				isNotNull(compose.repository),
+			),
+			columns: {
+				composeId: true,
+				name: true,
+				owner: true,
+				repository: true,
+				environmentId: true,
+			},
+			with: { environment: { with: { project: true } } },
+		}),
+	]);
+	const out: Record<string, Deployed[]> = {};
+	const add = (owner: string | null, repo: string | null, d: Deployed) => {
+		if (!owner || !repo) return;
+		const key = `${owner}/${repo}`.toLowerCase();
+		const list = out[key] ?? [];
+		list.push(d);
+		out[key] = list;
+	};
+	for (const a of apps) {
+		if (a.environment.project.organizationId !== organizationId) continue;
+		add(a.owner, a.repository, {
+			type: "application",
+			id: a.applicationId,
+			name: a.name,
+			environmentId: a.environmentId,
+			projectId: a.environment.projectId,
+		});
+	}
+	for (const c of stacks) {
+		if (c.environment.project.organizationId !== organizationId) continue;
+		add(c.owner, c.repository, {
+			type: "compose",
+			id: c.composeId,
+			name: c.name,
+			environmentId: c.environmentId,
+			projectId: c.environment.projectId,
+		});
+	}
+	return out;
+};
+
+/**
+ * One GitHub App can be installed on several organizations. Each extra
+ * installation gets its own provider row (webhooks find their provider by
+ * installation id), sharing the app's credentials.
+ */
+export const addInstallation = async (
+	sourceGithubId: string,
+	installationId: string,
+	organizationId: string,
+	userId: string,
+) => {
+	const source = await db.query.github.findFirst({
+		where: eq(github.githubId, sourceGithubId),
+		with: { gitProvider: true },
+	});
+	if (!source || source.gitProvider.organizationId !== organizationId)
+		return null;
+	const existing = await db.query.github.findFirst({
+		where: and(
+			eq(github.githubAppId, source.githubAppId ?? -1),
+			eq(github.githubInstallationId, installationId),
+		),
+	});
+	if (existing) return existing;
+	const account = await installationAccount(source, installationId).catch(
+		() => null,
+	);
+	const { createGithub } = await import("../../github");
+	const created = await createGithub(
+		{
+			name: account
+				? `GitHub · ${account.login}`
+				: `${source.gitProvider.name} (2)`,
+			githubAppName: source.githubAppName ?? undefined,
+			githubAppId: source.githubAppId ?? undefined,
+			githubClientId: source.githubClientId ?? undefined,
+			githubClientSecret: source.githubClientSecret ?? undefined,
+			githubWebhookSecret: source.githubWebhookSecret,
+			githubPrivateKey: source.githubPrivateKey ?? undefined,
+			githubUrl: source.githubUrl,
+		},
+		organizationId,
+		userId,
+	);
+	if (!created) return null;
+	await db
+		.update(github)
+		.set({ githubInstallationId: installationId })
+		.where(eq(github.githubId, created.githubId));
+	forgetHubCache();
+	return created;
+};

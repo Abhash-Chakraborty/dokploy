@@ -229,6 +229,13 @@ const MENU: Menu = {
 		},
 		{
 			isSingle: true,
+			title: "GitHub",
+			url: "/dashboard/github",
+			icon: GitBranch,
+			isEnabled: ({ permissions }) => !!permissions?.gitProviders.read,
+		},
+		{
+			isSingle: true,
 			title: "Backups",
 			url: "/dashboard/backups",
 			icon: DatabaseBackup,

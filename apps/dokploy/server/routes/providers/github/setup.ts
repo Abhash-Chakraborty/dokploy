@@ -6,6 +6,7 @@ import {
 	validateRequest,
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
+import { addInstallation } from "@dokploy/server/services/abhash/github/hub";
 import { hasPermission } from "@dokploy/server/services/permission";
 import { eq } from "drizzle-orm";
 import { Octokit } from "octokit";
@@ -84,6 +85,20 @@ export default async function handler(
 			provider.gitProvider.organizationId !== session.activeOrganizationId
 		) {
 			return sendJson(res, 404, { error: "Github provider not found" });
+		}
+
+		if (
+			provider.githubInstallationId &&
+			installationId &&
+			provider.githubInstallationId !== installationId
+		) {
+			await addInstallation(
+				githubId,
+				installationId,
+				session.activeOrganizationId,
+				user.id,
+			);
+			return redirect(res, 307, "/dashboard/github");
 		}
 
 		await db
