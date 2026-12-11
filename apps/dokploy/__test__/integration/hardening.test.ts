@@ -19,6 +19,7 @@ import {
 } from "@dokploy/server/services/abhash/agents/approvals";
 import { setKeyPolicy } from "@dokploy/server/services/abhash/agents/service";
 import { compileRules } from "@dokploy/server/services/abhash/firewall/compile";
+import { setSetting } from "@dokploy/server/services/abhash/flags";
 import { defineJob } from "@dokploy/server/services/abhash/jobs";
 import {
 	assertServerInOrganization,
@@ -297,6 +298,9 @@ describe("an approval", () => {
 	const live = process.env.REDIS_URL?.startsWith("redis://127.0.0.1:")
 		? it
 		: it.skip;
+
+	beforeAll(() => setSetting("jobs.enabled", true));
+	afterAll(() => setSetting("jobs.enabled", false));
 
 	live("granted twice at once runs its job once", async () => {
 		const approval = await createApproval({

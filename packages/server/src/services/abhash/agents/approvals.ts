@@ -2,7 +2,7 @@ import { and, desc, eq, lt } from "drizzle-orm";
 import { db } from "../../../db";
 import { abhashApproval } from "../../../db/schema";
 import { createAuditLog } from "../audit-log";
-import { enqueueJob } from "../jobs/queue";
+import { assertJobsEnabled, enqueueJob } from "../jobs/queue";
 import { getJobDefinition } from "../jobs/registry";
 import { emitEvent } from "../webhooks";
 import type { Actor } from "./actor";
@@ -125,6 +125,8 @@ export const decideApproval = async (input: {
 }) => {
 	const approval = await getApproval(input.organizationId, input.id);
 	if (!approval) throw new Error("Approval not found");
+	// Checked before the claim, so the request stays pending for later.
+	if (input.approve && approval.status === "pending") await assertJobsEnabled();
 	const decided = {
 		decidedBy: input.decidedBy.id,
 		decidedAt: new Date(),
@@ -201,6 +203,7 @@ export const enqueueJobForActor = async (
 ) => {
 	const definition = getJobDefinition(type);
 	if (!definition) throw new Error(`Unknown job type: ${type}`);
+	await assertJobsEnabled();
 	const parsed = definition.input.parse(input);
 	const destructive =
 		typeof definition.destructive === "function"

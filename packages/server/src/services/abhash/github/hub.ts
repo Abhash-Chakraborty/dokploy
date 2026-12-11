@@ -135,6 +135,36 @@ export type Detected = {
 	reason: string;
 };
 
+export type DetectedRepository = Detected & {
+	port: number | null;
+	envKeys: string[];
+};
+
+const ENV_EXAMPLES = [".env.example", ".env.sample"];
+
+/** The port from the last EXPOSE line, which belongs to the final stage. */
+export const exposedPort = (dockerfile: string): number | null => {
+	let port: number | null = null;
+	for (const line of dockerfile.split("\n")) {
+		const match = /^\s*EXPOSE\s+(\d+)/i.exec(line);
+		const value = match?.[1] ? Number(match[1]) : Number.NaN;
+		if (value >= 1 && value <= 65535) port = value;
+	}
+	return port;
+};
+
+export const envExampleKeys = (text: string): string[] => {
+	const keys: string[] = [];
+	for (const raw of text.split("\n")) {
+		const line = raw.trim().replace(/^export\s+/, "");
+		if (!line || line.startsWith("#")) continue;
+		const key = line.split("=")[0]?.trim() ?? "";
+		if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !keys.includes(key))
+			keys.push(key);
+	}
+	return keys;
+};
+
 const COMPOSE_FILES = [
 	"compose.yaml",
 	"compose.yml",
@@ -171,15 +201,45 @@ export const detectRepository = async (
 	owner: string,
 	repo: string,
 	branch: string,
-): Promise<Detected> => {
-	const { data } = await installationClient(p).rest.repos.getContent({
+): Promise<DetectedRepository> => {
+	const client = installationClient(p);
+	const { data } = await client.rest.repos.getContent({
 		owner,
 		repo,
 		path: "",
 		ref: branch,
 	});
 	const files = Array.isArray(data) ? data.map((entry) => entry.name) : [];
-	return detectFromFiles(files);
+	const detected = detectFromFiles(files);
+	const readFile = async (path: string) => {
+		try {
+			const { data: file } = await client.rest.repos.getContent({
+				owner,
+				repo,
+				path,
+				ref: branch,
+			});
+			return !Array.isArray(file) && file.type === "file" && "content" in file
+				? Buffer.from(file.content, "base64").toString("utf8")
+				: null;
+		} catch {
+			return null;
+		}
+	};
+	const dockerfile =
+		detected.buildType === "dockerfile" && detected.kind === "application"
+			? files.find((f) => f.toLowerCase() === "dockerfile")
+			: undefined;
+	const envExample = files.find((f) => ENV_EXAMPLES.includes(f.toLowerCase()));
+	const [dockerfileText, envText] = await Promise.all([
+		dockerfile ? readFile(dockerfile) : null,
+		envExample ? readFile(envExample) : null,
+	]);
+	return {
+		...detected,
+		port: dockerfileText ? exposedPort(dockerfileText) : null,
+		envKeys: envText ? envExampleKeys(envText) : [],
+	};
 };
 
 export type Deployed = {

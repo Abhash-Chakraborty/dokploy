@@ -20,6 +20,7 @@ import {
 	FleetBulkActions,
 	useApplyBaseline,
 } from "~/components/abhash/fleet/fleet-actions";
+import { JobsOffBanner } from "~/components/abhash/jobs/jobs-off-banner";
 import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import {
@@ -673,6 +674,9 @@ export const ShowServers = () => {
 						</Select>
 					)}
 				</div>
+			)}
+			{isAdmin && selection.selected.length > 0 && (
+				<JobsOffBanner feature="Fleet actions" />
 			)}
 			{isAdmin && (
 				<SelectionBar selection={selection} noun="server">

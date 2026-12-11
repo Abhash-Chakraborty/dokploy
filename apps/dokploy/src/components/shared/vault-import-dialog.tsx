@@ -29,7 +29,30 @@ interface Props {
 	environmentId?: string;
 	currentEnv: string;
 	onImport: (nextEnv: string) => void;
+	/** When set, the dialog is opened from outside and renders no trigger. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
+
+export const useVaultImportProviders = (
+	projectId?: string,
+	environmentId?: string,
+) => {
+	const { data: allProviders } = api.vaultProvider.all.useQuery();
+	return useMemo(
+		() =>
+			(allProviders ?? []).filter((provider) =>
+				provider.assignments?.some(
+					(assignment) =>
+						assignment.projectId === projectId &&
+						(assignment.environmentIds.length === 0 ||
+							!environmentId ||
+							assignment.environmentIds.includes(environmentId)),
+				),
+			),
+		[allProviders, projectId, environmentId],
+	);
+};
 
 const normalizeSecretName = (secretName: string) => {
 	const normalized = secretName
@@ -74,26 +97,21 @@ export const VaultImportDialog = ({
 	environmentId,
 	currentEnv,
 	onImport,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const controlled = open !== undefined;
+	const isOpen = controlled ? open : ownOpen;
+	const setIsOpen = (next: boolean) => {
+		if (controlled) onOpenChange?.(next);
+		else setOwnOpen(next);
+	};
 	const [vaultProviderId, setVaultProviderId] = useState<string | undefined>();
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [keyOverrides, setKeyOverrides] = useState<Record<string, string>>({});
 
-	const { data: allProviders } = api.vaultProvider.all.useQuery();
-	const providers = useMemo(
-		() =>
-			(allProviders ?? []).filter((provider) =>
-				provider.assignments?.some(
-					(assignment) =>
-						assignment.projectId === projectId &&
-						(assignment.environmentIds.length === 0 ||
-							!environmentId ||
-							assignment.environmentIds.includes(environmentId)),
-				),
-			),
-		[allProviders, projectId, environmentId],
-	);
+	const providers = useVaultImportProviders(projectId, environmentId);
 
 	const activeProviderId = vaultProviderId ?? providers[0]?.vaultProviderId;
 	const activeProvider = providers.find(
@@ -180,12 +198,14 @@ export const VaultImportDialog = ({
 
 	return (
 		<Dialog open={isOpen} onOpenChange={handleOpenChange}>
-			<DialogTrigger asChild>
-				<Button type="button" variant="outline" size="sm">
-					<DownloadIcon className="mr-2 size-4" />
-					Import from Vault
-				</Button>
-			</DialogTrigger>
+			{!controlled && (
+				<DialogTrigger asChild>
+					<Button type="button" variant="outline" size="sm">
+						<DownloadIcon className="mr-2 size-4" />
+						Import from Vault
+					</Button>
+				</DialogTrigger>
+			)}
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>Import secrets from vault</DialogTitle>
