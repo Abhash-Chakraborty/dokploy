@@ -1,3 +1,8 @@
+import {
+	MASK,
+	restoreMaskedEnv,
+} from "@dokploy/server/services/abhash/agents/redact";
+import { findApplicationById } from "@dokploy/server/services/application";
 import type { McpTool } from "./tools";
 
 const str = (value: unknown, name: string) => {
@@ -73,14 +78,23 @@ export const ABHASH_TOOLS: McpTool[] = [
 			},
 			required: ["applicationId", "env"],
 		},
-		run: async (caller, args) =>
-			caller.application.saveEnvironment({
-				applicationId: str(args.applicationId, "applicationId"),
-				env: str(args.env, "env"),
-				buildArgs: null,
-				buildSecrets: null,
-				createEnvFile: false,
-			} as never),
+		run: async (caller, args) => {
+			const applicationId = str(args.applicationId, "applicationId");
+			const env = str(args.env, "env");
+			// The caller checks access first. The stored row is read directly
+			// because the caller's copy is masked, and writing masks or nulls
+			// back would wipe build secrets and masked variables. None of it is
+			// returned.
+			await caller.application.one({ applicationId });
+			const current = await findApplicationById(applicationId);
+			return caller.application.saveEnvironment({
+				applicationId,
+				env: env.includes(MASK) ? restoreMaskedEnv(env, current.env) : env,
+				buildArgs: current.buildArgs,
+				buildSecrets: current.buildSecrets,
+				createEnvFile: current.createEnvFile,
+			} as never);
+		},
 	},
 	{
 		name: "list_secrets",
@@ -117,10 +131,16 @@ export const ABHASH_TOOLS: McpTool[] = [
 			},
 			required: ["name", "value"],
 		},
-		run: async (caller, args) =>
-			caller.vault.create({
+		run: async (caller, args) => {
+			const value = str(args.value, "value");
+			if (value.includes(MASK)) {
+				throw new Error(
+					"That value is a mask, not a secret. Ask the user for the real value.",
+				);
+			}
+			return caller.vault.create({
 				name: str(args.name, "name"),
-				value: str(args.value, "value"),
+				value,
 				description: optionalStr(args.description) ?? "",
 				tags: [],
 				expiresAt: null,
@@ -128,7 +148,8 @@ export const ABHASH_TOOLS: McpTool[] = [
 				scopeType:
 					(optionalStr(args.scopeType) as "organization") ?? "organization",
 				scopeId: optionalStr(args.scopeId),
-			}),
+			});
+		},
 	},
 	{
 		name: "list_jobs",

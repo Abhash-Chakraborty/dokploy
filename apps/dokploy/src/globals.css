@@ -850,3 +850,59 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		grid-column: 1 / -1;
 	}
 }
+
+/* The assistant panel's edge turns while a reply or an action is running.
+   A registered angle lets the conic gradient itself rotate, and the mask
+   keeps only a 2px ring so the content underneath never moves. */
+@property --assistant-edge-angle {
+	syntax: "<angle>";
+	inherits: false;
+	initial-value: 0deg;
+}
+
+@layer components {
+	.assistant-edge::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: 60;
+		padding: 2px;
+		border-radius: inherit;
+		pointer-events: none;
+		background: conic-gradient(
+			from var(--assistant-edge-angle),
+			oklch(0.7 0.19 25),
+			oklch(0.78 0.16 75),
+			oklch(0.76 0.17 145),
+			oklch(0.72 0.14 215),
+			oklch(0.62 0.2 275),
+			oklch(0.68 0.22 330),
+			oklch(0.7 0.19 25)
+		);
+		mask:
+			linear-gradient(#000 0 0) content-box exclude,
+			linear-gradient(#000 0 0);
+		opacity: 0;
+		transition: opacity 100ms ease-out;
+	}
+
+	.assistant-edge[data-working="true"]::after {
+		opacity: 1;
+		transition-duration: 160ms;
+		animation: assistant-edge-turn 2.4s linear infinite;
+	}
+
+	@keyframes assistant-edge-turn {
+		to {
+			--assistant-edge-angle: 360deg;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.assistant-edge[data-working="true"]::after {
+			animation: none;
+			opacity: 0.5;
+			transition: none;
+		}
+	}
+}
