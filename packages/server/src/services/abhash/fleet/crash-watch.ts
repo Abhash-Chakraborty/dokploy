@@ -50,6 +50,7 @@ const SERVICE_TABLES = [
 interface ResolvedService {
 	name: string;
 	project: string;
+	projectId: string;
 	environment: string;
 	organizationId: string;
 	path: string;
@@ -75,6 +76,7 @@ const resolveService = async (
 			return {
 				name: row.name,
 				project: environment.project.name,
+				projectId: environment.projectId,
 				environment: environment.name,
 				organizationId: environment.project.organizationId,
 				path: `/dashboard/project/${environment.projectId}/environment/${environment.environmentId}/services/${type}/${id}`,
@@ -138,6 +140,7 @@ const toAlert = async (
 			serverName: target.name,
 			service: resolved?.name ?? loop.group.label,
 			project: resolved?.project,
+			projectId: resolved?.projectId,
 			environment: resolved?.environment,
 			detail: loop.detail,
 			failures: loop.failures,

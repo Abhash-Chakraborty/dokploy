@@ -1,6 +1,6 @@
 import { db } from "@dokploy/server/db";
 import { notifications } from "@dokploy/server/db/schema";
-import { and, eq } from "drizzle-orm";
+import { channelsFor } from "./scope";
 import {
 	sendCustomNotification,
 	sendDiscordNotification,
@@ -21,6 +21,7 @@ export interface ContainerHealthAlert {
 	/** Dokploy's name for the service, or the raw container/service name. */
 	service: string;
 	project?: string;
+	projectId?: string;
 	environment?: string;
 	detail: string;
 	failures: number;
@@ -53,9 +54,10 @@ export const sendContainerHealthNotifications = async (
 	const plain = facts.map((f) => `${f.name}: ${f.value}`).join("\n");
 
 	const list = await db.query.notifications.findMany({
-		where: and(
-			eq(notifications.containerHealth, true),
-			eq(notifications.organizationId, organizationId),
+		where: channelsFor(
+			notifications.containerHealth,
+			organizationId,
+			alert.projectId ?? null,
 		),
 		with: {
 			email: true,

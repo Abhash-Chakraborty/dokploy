@@ -39,6 +39,16 @@ export const ShowNotifications = () => {
 	const { mutateAsync, isPending: isRemoving } =
 		api.notification.remove.useMutation();
 	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: projects } = api.project.all.useQuery();
+	const scopeLabel = (projectIds: string[] | null) => {
+		if (!projectIds?.length) return "All projects";
+		return (
+			projects
+				?.filter((project) => projectIds.includes(project.projectId))
+				.map((project) => project.name)
+				.join(", ") || "Only some projects"
+		);
+	};
 
 	return (
 		<PageContainer>
@@ -77,8 +87,12 @@ export const ShowNotifications = () => {
 							}
 							title={notification.name}
 							meta={
-								<span className="capitalize">
-									{notification.notificationType}
+								<span className="truncate">
+									<span className="capitalize">
+										{notification.notificationType}
+									</span>
+									{" · "}
+									{scopeLabel(notification.projectIds)}
 								</span>
 							}
 							actions={

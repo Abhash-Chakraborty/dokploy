@@ -45,6 +45,25 @@ const getProjectName = (
 	return "Unknown Project";
 };
 
+const getProjectId = (
+	volumeBackup: Awaited<ReturnType<typeof findVolumeBackupById>>,
+): string | null => {
+	const services = [
+		volumeBackup.application,
+		volumeBackup.compose,
+		volumeBackup.postgres,
+		volumeBackup.mysql,
+		volumeBackup.mariadb,
+		volumeBackup.mongo,
+		volumeBackup.redis,
+		volumeBackup.libsql,
+	];
+	return (
+		services.find((service) => service?.environment?.projectId)?.environment
+			.projectId ?? null
+	);
+};
+
 const getOrganizationId = (
 	volumeBackup: Awaited<ReturnType<typeof findVolumeBackupById>>,
 ): string => {
@@ -128,6 +147,7 @@ export const runVolumeBackup = async (volumeBackupId: string) => {
 		volumeBackup.application?.serverId || volumeBackup.compose?.serverId;
 	const projectName = getProjectName(volumeBackup);
 	const organizationId = getOrganizationId(volumeBackup);
+	const projectId = getProjectId(volumeBackup);
 	await findDestinationByIdForOrganization(
 		volumeBackup.destinationId,
 		organizationId,
@@ -165,6 +185,7 @@ export const runVolumeBackup = async (volumeBackupId: string) => {
 				serviceType: mappedServiceType,
 				type: "success",
 				organizationId,
+				projectId,
 			});
 		} catch (notificationError) {
 			console.error(
@@ -189,6 +210,7 @@ export const runVolumeBackup = async (volumeBackupId: string) => {
 				serviceType: mappedServiceType,
 				type: "error",
 				organizationId,
+				projectId,
 				errorMessage: error instanceof Error ? error.message : String(error),
 			});
 		} catch (notificationError) {

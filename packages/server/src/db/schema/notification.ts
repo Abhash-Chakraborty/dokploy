@@ -44,6 +44,9 @@ export const notifications = pgTable("notification", {
 	serverThreshold: boolean("serverThreshold").notNull().default(false),
 	containerHealth: boolean("containerHealth").notNull().default(false),
 	userLogin: boolean("userLogin").notNull().default(false),
+	scheduleFailure: boolean("scheduleFailure").notNull().default(false),
+	// Null or empty means the channel hears about every project.
+	projectIds: text("projectIds").array(),
 	notificationType: notificationType("notificationType").notNull(),
 	createdAt: text("createdAt")
 		.notNull()
@@ -266,6 +269,12 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 
 export const notificationsSchema = createInsertSchema(notifications);
 
+// Optional so API clients written before these fields existed keep working.
+const notificationScope = {
+	scheduleFailure: z.boolean().optional(),
+	projectIds: z.array(z.string().min(1)).nullish(),
+};
+
 export const apiCreateSlack = notificationsSchema
 	.pick({
 		appBuildError: true,
@@ -284,7 +293,8 @@ export const apiCreateSlack = notificationsSchema
 		webhookUrl: z.string().min(1),
 		channel: z.string(),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateSlack = apiCreateSlack.partial().extend({
 	notificationId: z.string().min(1),
@@ -316,7 +326,8 @@ export const apiCreateTelegram = notificationsSchema
 		chatId: z.string().min(1),
 		messageThreadId: z.string(),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateTelegram = apiCreateTelegram.partial().extend({
 	notificationId: z.string().min(1),
@@ -348,7 +359,8 @@ export const apiCreateDiscord = notificationsSchema
 		webhookUrl: z.string().min(1),
 		decoration: z.boolean(),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateDiscord = apiCreateDiscord.partial().extend({
 	notificationId: z.string().min(1),
@@ -386,7 +398,8 @@ export const apiCreateEmail = notificationsSchema
 		fromAddress: z.string().min(1),
 		toAddresses: z.array(z.string()).min(1),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateEmail = apiCreateEmail.partial().extend({
 	notificationId: z.string().min(1),
@@ -422,7 +435,8 @@ export const apiCreateResend = notificationsSchema
 		fromAddress: z.string().min(1),
 		toAddresses: z.array(z.string()).min(1),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateResend = apiCreateResend.partial().extend({
 	notificationId: z.string().min(1),
@@ -455,7 +469,8 @@ export const apiCreateGotify = notificationsSchema
 		priority: z.number().min(1),
 		decoration: z.boolean(),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateGotify = apiCreateGotify.partial().extend({
 	notificationId: z.string().min(1),
@@ -492,7 +507,8 @@ export const apiCreateNtfy = notificationsSchema
 		accessToken: z.string().optional(),
 		priority: z.number().min(1),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateNtfy = apiCreateNtfy.partial().extend({
 	notificationId: z.string().min(1),
@@ -539,7 +555,8 @@ export const apiCreateMattermost = notificationsSchema
 		serverThreshold: true,
 		containerHealth: true,
 		userLogin: true,
-	});
+	})
+	.extend(notificationScope);
 
 export const apiUpdateMattermost = apiCreateMattermost.partial().extend({
 	notificationId: z.string().min(1),
@@ -579,6 +596,7 @@ export const apiCreateCustom = notificationsSchema
 	.extend({
 		endpoint: z.string().min(1),
 		headers: z.record(z.string(), z.string()).optional(),
+		...notificationScope,
 	});
 
 export const apiUpdateCustom = apiCreateCustom.partial().extend({
@@ -609,7 +627,8 @@ export const apiCreateLark = notificationsSchema
 	.extend({
 		webhookUrl: z.string().min(1),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateLark = apiCreateLark.partial().extend({
 	notificationId: z.string().min(1),
@@ -638,7 +657,8 @@ export const apiCreateTeams = notificationsSchema
 	.extend({
 		webhookUrl: z.string().min(1),
 	})
-	.required();
+	.required()
+	.extend(notificationScope);
 
 export const apiUpdateTeams = apiCreateTeams.partial().extend({
 	notificationId: z.string().min(1),
@@ -670,6 +690,7 @@ export const apiCreatePushover = notificationsSchema
 		priority: z.number().min(-2).max(2).default(0),
 		retry: z.number().min(30).nullish(),
 		expire: z.number().min(1).max(10800).nullish(),
+		...notificationScope,
 	})
 	.refine(
 		(data) =>
@@ -700,6 +721,7 @@ export const apiUpdatePushover = z.object({
 	serverThreshold: z.boolean().optional(),
 	containerHealth: z.boolean().optional(),
 	userLogin: z.boolean().optional(),
+	...notificationScope,
 });
 
 export const apiTestPushoverConnection = z

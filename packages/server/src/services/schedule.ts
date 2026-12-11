@@ -115,6 +115,7 @@ export const findScheduleById = async (scheduleId: string) => {
 				columns: {
 					applicationId: true,
 					appName: true,
+					name: true,
 					serverId: true,
 				},
 				with: {

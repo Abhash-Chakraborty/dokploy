@@ -2,6 +2,8 @@ import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { IS_CLOUD, paths } from "@dokploy/server/constants";
 import type { Schedule } from "@dokploy/server/db/schema/schedule";
+import { redactText } from "@dokploy/server/services/abhash/agents/redact";
+import { getDokployUrl } from "@dokploy/server/services/admin";
 import {
 	createDeploymentSchedule,
 	updateDeployment,
@@ -14,7 +16,9 @@ import {
 import { scheduledJobs, scheduleJob as scheduleJobNode } from "node-schedule";
 import { quote } from "shell-quote";
 import { getComposeContainer, getServiceContainer } from "../docker/utils";
-import { execAsyncRemote } from "../process/execAsync";
+import { formatBuildLogTail } from "../notifications/build-error-message";
+import { sendScheduleFailureNotifications } from "../notifications/schedule-failure";
+import { execAsync, execAsyncRemote } from "../process/execAsync";
 import { spawnAsync } from "../process/spawnAsync";
 
 export const scheduleJob = (schedule: Schedule) => {
@@ -129,6 +133,7 @@ export const runCommand = async (scheduleId: string) => {
 						);
 						writeStream.end();
 						await updateDeploymentStatus(deployment.deploymentId, "error");
+						await notifyScheduleFailure(schedule, deployment.logPath);
 						return { ...deployment, status: "error" as const };
 					}
 					writeStream.write(
@@ -206,6 +211,91 @@ export const runCommand = async (scheduleId: string) => {
 		return { ...deployment, status: "done" as const };
 	} catch {
 		await updateDeploymentStatus(deployment.deploymentId, "error");
+		await notifyScheduleFailure(schedule, deployment.logPath);
 		return { ...deployment, status: "error" as const };
+	}
+};
+
+const FAILURE_TAIL_LINES = 20;
+
+const readLogTail = async (logPath: string, serverId: string | null) => {
+	try {
+		const command = `tail -n ${FAILURE_TAIL_LINES} ${quote([logPath])}`;
+		const { stdout } = serverId
+			? await execAsyncRemote(serverId, command)
+			: await execAsync(command);
+		return formatBuildLogTail(stdout, FAILURE_TAIL_LINES);
+	} catch {
+		return "";
+	}
+};
+
+const describeScheduleTarget = (
+	schedule: Awaited<ReturnType<typeof findScheduleById>>,
+) => {
+	const { application, compose, server } = schedule;
+	if (application) {
+		const { environment } = application;
+		return {
+			serviceName: application.name,
+			project: environment.project,
+			serverId: application.serverId,
+			path: `/dashboard/project/${environment.projectId}/environment/${environment.environmentId}/services/application/${application.applicationId}?tab=schedules`,
+		};
+	}
+	if (compose) {
+		const { environment } = compose;
+		return {
+			serviceName: schedule.serviceName
+				? `${compose.name} (${schedule.serviceName})`
+				: compose.name,
+			project: environment.project,
+			serverId: compose.serverId,
+			path: `/dashboard/project/${environment.projectId}/environment/${environment.environmentId}/services/compose/${compose.composeId}?tab=schedules`,
+		};
+	}
+	if (server) {
+		return {
+			serviceName: server.name,
+			project: null,
+			serverId: server.serverId,
+			path: `/dashboard/schedules?serverId=${server.serverId}`,
+		};
+	}
+	return {
+		serviceName: "Dokploy server",
+		project: null,
+		serverId: null,
+		path: "/dashboard/schedules",
+	};
+};
+
+// A failed alert must never turn a recorded failure into a thrown error.
+const notifyScheduleFailure = async (
+	schedule: Awaited<ReturnType<typeof findScheduleById>>,
+	logPath: string,
+) => {
+	try {
+		const target = describeScheduleTarget(schedule);
+		const organizationId =
+			target.project?.organizationId ??
+			schedule.server?.organizationId ??
+			schedule.organizationId;
+		if (!organizationId) return;
+		const output = await readLogTail(logPath, target.serverId);
+		await sendScheduleFailureNotifications({
+			scheduleName: schedule.name,
+			serviceName: target.serviceName,
+			projectName: target.project?.name ?? null,
+			output: redactText(output) || "No output was recorded.",
+			scheduleLink: `${await getDokployUrl()}${target.path}`,
+			organizationId,
+			projectId: target.project?.projectId ?? null,
+		});
+	} catch (error) {
+		console.error(
+			`Schedule ${schedule.scheduleId} failure alert failed:`,
+			error,
+		);
 	}
 };
