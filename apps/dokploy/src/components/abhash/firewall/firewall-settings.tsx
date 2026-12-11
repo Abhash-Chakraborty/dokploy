@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Plus, Server, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { JobsOffBanner } from "~/components/abhash/jobs/jobs-off-banner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import {
 	Bento,
@@ -317,6 +318,7 @@ export const FirewallSettings = () => {
 				description="Rules derived per server, applied with an automatic rollback."
 				actions={hasServers ? <AddRule servers={servers} /> : undefined}
 			/>
+			<JobsOffBanner feature="Firewall applies" />
 
 			{data && !hasServers && (
 				<EmptyState

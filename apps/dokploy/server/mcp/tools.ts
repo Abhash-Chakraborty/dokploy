@@ -28,6 +28,13 @@ export interface McpTool {
 
 const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 
+const num = (value: unknown, fallback: number, min: number, max: number) =>
+	typeof value === "number" && Number.isFinite(value)
+		? Math.min(Math.max(Math.round(value), min), max)
+		: fallback;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const required = (value: unknown, name: string) => {
 	const asString = str(value);
 	if (!asString)
@@ -144,7 +151,7 @@ export const TOOLS: McpTool[] = [
 	{
 		name: "list_deployments",
 		description:
-			"Recent deployments for an application or compose stack, newest first. Use this to see whether a deploy succeeded and when.",
+			"Recent deployments for an application or compose stack, newest first, with status and error message. Use this to see whether a deploy succeeded and when.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -154,16 +161,120 @@ export const TOOLS: McpTool[] = [
 					enum: ["application", "compose"],
 					description: "Which kind of service the id refers to.",
 				},
+				limit: {
+					type: "number",
+					description: "How many to return, 1 to 50. Defaults to 10.",
+				},
 			},
 			required: ["id", "type"],
 		},
 		run: async (caller, args) => {
 			const id = required(args.id, "id");
 			const type = required(args.type, "type");
-			if (type === "compose") {
-				return caller.deployment.allByCompose({ composeId: id });
+			const limit = num(args.limit, 10, 1, 50);
+			const list =
+				type === "compose"
+					? await caller.deployment.allByCompose({ composeId: id })
+					: await caller.deployment.all({ applicationId: id });
+			return Array.isArray(list) ? list.slice(0, limit) : list;
+		},
+	},
+	{
+		name: "get_deployment_log",
+		description:
+			"The build and deploy log of one deployment, last lines only. Read this when a deployment ends in error.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				deploymentId: {
+					type: "string",
+					description: "Deployment from list_deployments.",
+				},
+				tail: {
+					type: "number",
+					description: "Lines from the end, 1 to 2000. Defaults to 200.",
+				},
+			},
+			required: ["deploymentId"],
+		},
+		run: async (caller, args) =>
+			caller.deployment.readLogs({
+				deploymentId: required(args.deploymentId, "deploymentId"),
+				tail: num(args.tail, 200, 1, 2000),
+			}),
+	},
+	{
+		name: "wait_for_deployment",
+		description:
+			"Waits for a deployment to finish, checking every 3 seconds, and returns its final status and error message. Gives up after the timeout and reports it still running.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				deploymentId: {
+					type: "string",
+					description:
+						"Deployment from deploy_application or list_deployments.",
+				},
+				timeoutSeconds: {
+					type: "number",
+					description: "How long to wait, up to 600. Defaults to 300.",
+				},
+			},
+			required: ["deploymentId"],
+		},
+		run: async (caller, args) => {
+			const deploymentId = required(args.deploymentId, "deploymentId");
+			const deadline =
+				Date.now() + num(args.timeoutSeconds, 300, 1, 600) * 1000;
+			let row = await caller.abhashLogs.deploymentStatus({ deploymentId });
+			while (row.status === "running" && Date.now() < deadline) {
+				await sleep(3_000);
+				row = await caller.abhashLogs.deploymentStatus({ deploymentId });
 			}
-			return caller.deployment.all({ applicationId: id });
+			return {
+				deploymentId,
+				status: row.status,
+				finished: row.status !== "running",
+				errorMessage: row.errorMessage,
+				startedAt: row.startedAt,
+				finishedAt: row.finishedAt,
+				...(row.status === "error"
+					? { hint: "Read the log with get_deployment_log." }
+					: {}),
+			};
+		},
+	},
+	{
+		name: "read_service_logs",
+		description:
+			"Recent container logs of a running application or compose stack (every container of the stack). Use it when a deploy succeeded but the service misbehaves.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "applicationId or composeId." },
+				type: {
+					type: "string",
+					enum: ["application", "compose"],
+					description: "Which kind of service the id refers to.",
+				},
+				tail: {
+					type: "number",
+					description: "Lines to return, 1 to 2000. Defaults to 200.",
+				},
+			},
+			required: ["id"],
+		},
+		run: async (caller, args) => {
+			const result = await caller.abhashLogs.containers({
+				kind: str(args.type) === "compose" ? "compose" : "application",
+				serviceId: required(args.id, "id"),
+				limit: num(args.tail, 200, 1, 2000),
+			});
+			return (result?.lines ?? []).map((line) =>
+				[line.time, line.source && `[${line.source}]`, line.message]
+					.filter(Boolean)
+					.join(" "),
+			);
 		},
 	},
 	{

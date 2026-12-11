@@ -57,6 +57,15 @@ const deployInput = repoInput.extend({
 	environmentId: z.string().optional(),
 	serverId: z.string().nullable().optional(),
 	name: z.string().min(1).max(100),
+	env: z.string().max(100_000).optional(),
+	domain: z
+		.object({
+			host: z.string().trim().min(1).max(253),
+			port: z.number().int().min(1).max(65535),
+			https: z.boolean().default(true),
+		})
+		.optional(),
+	deployNow: z.boolean().default(true),
 });
 
 const projectOf = async (environmentId: string) =>
@@ -72,6 +81,7 @@ type DeployResult = {
 	id: string;
 	environmentId: string;
 	projectId: string | undefined;
+	deployed: boolean;
 };
 
 // The explicit return type keeps this router's type from depending on
@@ -128,12 +138,19 @@ const deployRepository = async (
 			triggerType: "push",
 			autoDeploy: true,
 		});
-		await caller.compose.deploy({ composeId: stack.composeId });
+		if (input.env?.trim())
+			await caller.compose.saveEnvironment({
+				composeId: stack.composeId,
+				env: input.env,
+			});
+		if (input.deployNow)
+			await caller.compose.deploy({ composeId: stack.composeId });
 		return {
 			type: "compose" as const,
 			id: stack.composeId,
 			environmentId,
 			projectId: projectId ?? (await projectOf(environmentId)),
+			deployed: input.deployNow,
 		};
 	}
 
@@ -164,12 +181,33 @@ const deployRepository = async (
 		publishDirectory: app.publishDirectory,
 		isStaticSpa: app.isStaticSpa,
 	});
-	await caller.application.deploy({ applicationId: app.applicationId });
+	if (input.env?.trim())
+		await caller.application.saveEnvironment({
+			applicationId: app.applicationId,
+			env: input.env,
+			buildArgs: app.buildArgs ?? "",
+			buildSecrets: app.buildSecrets ?? "",
+			createEnvFile: app.createEnvFile,
+		});
+	if (input.domain)
+		await caller.domain.create({
+			applicationId: app.applicationId,
+			domainType: "application",
+			host: input.domain.host,
+			port: input.domain.port,
+			path: "/",
+			https: input.domain.https,
+			certificateType: input.domain.https ? "letsencrypt" : "none",
+			customCertResolver: "",
+		});
+	if (input.deployNow)
+		await caller.application.deploy({ applicationId: app.applicationId });
 	return {
 		type: "application" as const,
 		id: app.applicationId,
 		environmentId,
 		projectId: projectId ?? (await projectOf(environmentId)),
+		deployed: input.deployNow,
 	};
 };
 

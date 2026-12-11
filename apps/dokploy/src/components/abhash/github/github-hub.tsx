@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { SecretPicker } from "~/components/abhash/vault/secret-picker";
 import { AddBitbucketProvider } from "~/components/dashboard/settings/git/bitbucket/add-bitbucket-provider";
 import { AddGiteaProvider } from "~/components/dashboard/settings/git/gitea/add-gitea-provider";
 import { AddGithubProvider } from "~/components/dashboard/settings/git/github/add-github-provider";
@@ -24,6 +25,7 @@ import {
 import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
@@ -41,6 +43,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "~/components/ui/sheet";
+import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 
@@ -310,19 +313,43 @@ function DeploySheet({
 	const [branch, setBranch] = useState("");
 	const [name, setName] = useState("");
 	const [projectId, setProjectId] = useState(NEW_PROJECT);
+	const [environmentId, setEnvironmentId] = useState("");
 	const [serverId, setServerId] = useState(HOST);
 	const [kind, setKind] = useState<"application" | "compose">("application");
 	const [buildType, setBuildType] = useState<
 		"dockerfile" | "railpack" | "nixpacks"
 	>("railpack");
+	const [env, setEnv] = useState("");
+	const [envTouched, setEnvTouched] = useState(false);
+	const [host, setHost] = useState("");
+	const [port, setPort] = useState("");
+	const [https, setHttps] = useState(true);
+	const [deployNow, setDeployNow] = useState(true);
 
 	useEffect(() => {
 		if (!repo) return;
 		setBranch(repo.defaultBranch);
 		setName(repo.name);
 		setProjectId(NEW_PROJECT);
+		setEnvironmentId("");
 		setServerId(HOST);
+		setEnv("");
+		setEnvTouched(false);
+		setHost("");
+		setPort("");
+		setHttps(true);
+		setDeployNow(true);
 	}, [repo]);
+
+	const environments =
+		projects?.find((p) => p.projectId === projectId)?.environments ?? [];
+	const pickProject = (id: string) => {
+		setProjectId(id);
+		const envs = projects?.find((p) => p.projectId === id)?.environments ?? [];
+		setEnvironmentId(
+			(envs.find((e) => e.isDefault) ?? envs[0])?.environmentId ?? "",
+		);
+	};
 
 	const detect = api.githubHub.detect.useQuery(
 		{
@@ -338,17 +365,30 @@ function DeploySheet({
 		if (!detect.data) return;
 		setKind(detect.data.kind);
 		setBuildType(detect.data.buildType);
+		if (detect.data.port) setPort(String(detect.data.port));
 	}, [detect.data]);
+
+	useEffect(() => {
+		if (!detect.data || envTouched) return;
+		setEnv(detect.data.envKeys.map((key) => `${key}=`).join("\n"));
+	}, [detect.data, envTouched]);
+
+	const portNumber = port ? Number(port) : 3000;
+	const domainValid =
+		!host.trim() ||
+		(Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535);
 
 	const deploy = api.githubHub.deploy.useMutation({
 		onSuccess: async (result) => {
-			toast.success(`Deploying ${name}`);
+			toast.success(result.deployed ? `Deploying ${name}` : `Created ${name}`);
 			await utils.githubHub.overview.invalidate();
 			onClose();
 			if (result.projectId)
 				navigate({
 					to: `/dashboard/project/${result.projectId}/environment/${result.environmentId}/services/${result.type}/${result.id}`,
-					search: { tab: "deployments" } as never,
+					search: {
+						tab: result.deployed ? "deployments" : "general",
+					} as never,
 				});
 		},
 		onError: (error) => toast.error(error.message),
@@ -367,7 +407,15 @@ function DeploySheet({
 			name,
 			projectId: projectId === NEW_PROJECT ? undefined : projectId,
 			projectName: projectId === NEW_PROJECT ? repo.name : undefined,
+			environmentId:
+				projectId === NEW_PROJECT ? undefined : environmentId || undefined,
 			serverId: serverId === HOST ? null : serverId,
+			env: env.trim() ? env : undefined,
+			domain:
+				kind === "application" && host.trim()
+					? { host: host.trim(), port: portNumber, https }
+					: undefined,
+			deployNow,
 		});
 	};
 
@@ -435,7 +483,7 @@ function DeploySheet({
 						</Select>
 					</Field>
 					<Field label="Project">
-						<Select value={projectId} onValueChange={setProjectId}>
+						<Select value={projectId} onValueChange={pickProject}>
 							<SelectTrigger>
 								<SelectValue />
 							</SelectTrigger>
@@ -451,6 +499,22 @@ function DeploySheet({
 							</SelectContent>
 						</Select>
 					</Field>
+					{projectId !== NEW_PROJECT && environments.length > 0 && (
+						<Field label="Environment">
+							<Select value={environmentId} onValueChange={setEnvironmentId}>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{environments.map((e) => (
+										<SelectItem key={e.environmentId} value={e.environmentId}>
+											{e.name}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</Field>
+					)}
 					<Field label="Server">
 						<Select value={serverId} onValueChange={setServerId}>
 							<SelectTrigger>
@@ -466,19 +530,103 @@ function DeploySheet({
 							</SelectContent>
 						</Select>
 					</Field>
+					<div className="flex flex-col gap-2">
+						<div className="flex items-center justify-between gap-2">
+							<Label htmlFor="deploy-env">Environment variables</Label>
+							<SecretPicker
+								label="Insert Vault secret"
+								projectId={projectId === NEW_PROJECT ? undefined : projectId}
+								environmentId={
+									projectId === NEW_PROJECT ? undefined : environmentId
+								}
+								currentEnv={env}
+								onImport={(next) => {
+									setEnv(next);
+									setEnvTouched(true);
+								}}
+							/>
+						</div>
+						<Textarea
+							id="deploy-env"
+							value={env}
+							rows={5}
+							spellCheck={false}
+							placeholder={"DATABASE_URL=\nPORT=3000"}
+							className="font-mono text-xs"
+							onChange={(e) => {
+								setEnv(e.target.value);
+								setEnvTouched(true);
+							}}
+						/>
+						{detect.data && detect.data.envKeys.length > 0 && (
+							<p className="text-muted-foreground text-xs">
+								Keys from the repository's .env example. Fill in the values.
+							</p>
+						)}
+					</div>
+					{kind === "application" && (
+						<div className="flex flex-col gap-2">
+							<Label htmlFor="deploy-host">Domain</Label>
+							<div className="flex gap-2">
+								<Input
+									id="deploy-host"
+									value={host}
+									placeholder="app.example.com"
+									className="min-w-0 flex-1"
+									onChange={(e) => setHost(e.target.value)}
+								/>
+								<Input
+									aria-label="Container port"
+									inputMode="numeric"
+									value={port}
+									placeholder="3000"
+									className="w-20"
+									onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
+								/>
+							</div>
+							{host.trim() && (
+								<Label className="flex items-center gap-2 font-normal">
+									<Checkbox
+										checked={https}
+										onCheckedChange={(v) => setHttps(v === true)}
+									/>
+									HTTPS with a Let's Encrypt certificate
+								</Label>
+							)}
+							<p className="text-muted-foreground text-xs">
+								Optional. The port is the one the app listens on
+								{detect.data?.port ? ", read from the Dockerfile" : ""}.
+							</p>
+						</div>
+					)}
 				</div>
-				<SheetFooter>
+				<SheetFooter className="gap-3">
+					<Label className="flex items-center gap-2 font-normal">
+						<Checkbox
+							checked={deployNow}
+							onCheckedChange={(v) => setDeployNow(v === true)}
+						/>
+						Deploy now
+					</Label>
 					<Button
 						onClick={submit}
-						disabled={!name || !branch || deploy.isPending}
+						disabled={
+							!name ||
+							!branch ||
+							deploy.isPending ||
+							!domainValid ||
+							(projectId !== NEW_PROJECT && !environmentId)
+						}
 						className="w-full"
 					>
 						{deploy.isPending ? (
 							<Loader2 className="size-4 animate-spin" />
-						) : (
+						) : deployNow ? (
 							<Rocket className="size-4" />
+						) : (
+							<Plus className="size-4" />
 						)}
-						Deploy
+						{deployNow ? "Deploy" : "Create service"}
 					</Button>
 				</SheetFooter>
 			</SheetContent>

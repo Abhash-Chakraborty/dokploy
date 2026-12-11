@@ -25,6 +25,48 @@ const strings = (value: unknown, name: string) => {
 	return value as string[];
 };
 
+/** The newest deployment's id; null when there is none, undefined when unknown. */
+const latestDeploymentId = async (
+	list: () => Promise<unknown>,
+): Promise<string | null | undefined> => {
+	try {
+		const rows = await list();
+		if (!Array.isArray(rows)) return undefined;
+		const first = rows[0] as { deploymentId?: unknown } | undefined;
+		return typeof first?.deploymentId === "string" ? first.deploymentId : null;
+	} catch {
+		return undefined;
+	}
+};
+
+/**
+ * Deploys are queued and the deployment row appears once a worker picks the
+ * job up, so the new id is whatever shows up after the one seen before.
+ */
+const deployAndFindId = async (
+	list: () => Promise<unknown>,
+	deploy: () => Promise<unknown>,
+) => {
+	const before = await latestDeploymentId(list);
+	await deploy();
+	for (let attempt = 0; before !== undefined && attempt < 5; attempt++) {
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		const latest = await latestDeploymentId(list);
+		if (latest === undefined) break;
+		if (latest && latest !== before)
+			return {
+				status: "running",
+				deploymentId: latest,
+				hint: "Follow it with wait_for_deployment.",
+			};
+	}
+	return {
+		status: "queued",
+		deploymentId: null,
+		hint: "It is waiting for a free worker. Find it with list_deployments.",
+	};
+};
+
 /** How a queued job or a pending approval is reported back to the agent. */
 const queued = (result: { jobId: string | null; approvalId: string | null }) =>
 	result.approvalId
@@ -45,7 +87,7 @@ export const ABHASH_TOOLS: McpTool[] = [
 	{
 		name: "deploy_application",
 		description:
-			"Deploy an application. Returns immediately; follow the deployment with list_deployments.",
+			"Deploy an application. Returns the new deploymentId once a worker starts it; follow it with wait_for_deployment.",
 		annotations: { destructiveHint: false, idempotentHint: false },
 		inputSchema: {
 			type: "object",
@@ -62,11 +104,133 @@ export const ABHASH_TOOLS: McpTool[] = [
 			},
 			required: ["applicationId"],
 		},
+		run: async (caller, args) => {
+			const applicationId = str(args.applicationId, "applicationId");
+			return deployAndFindId(
+				() => caller.deployment.all({ applicationId }),
+				() =>
+					caller.application.deploy({
+						applicationId,
+						...(args.noCache === true ? { noCache: true } : {}),
+					}),
+			);
+		},
+	},
+	{
+		name: "deploy_compose",
+		description:
+			"Deploy a compose stack. Returns the new deploymentId once a worker starts it; follow it with wait_for_deployment.",
+		annotations: { destructiveHint: false, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				composeId: { type: "string", description: "Stack to deploy." },
+				noCache: {
+					type: "boolean",
+					description: "Build images without the build cache.",
+				},
+			},
+			required: ["composeId"],
+		},
+		run: async (caller, args) => {
+			const composeId = str(args.composeId, "composeId");
+			return deployAndFindId(
+				() => caller.deployment.allByCompose({ composeId }),
+				() =>
+					caller.compose.deploy({
+						composeId,
+						...(args.noCache === true ? { noCache: true } : {}),
+					}),
+			);
+		},
+	},
+	{
+		name: "rollback",
+		description:
+			"Roll an application back to an earlier deployment's image. The rollbackId is on deployments from list_deployments that kept one.",
+		annotations: { destructiveHint: true, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				rollbackId: {
+					type: "string",
+					description: "rollback.rollbackId of a past deployment.",
+				},
+			},
+			required: ["rollbackId"],
+		},
 		run: async (caller, args) =>
-			caller.application.deploy({
-				applicationId: str(args.applicationId, "applicationId"),
-				...(args.noCache === true ? { noCache: true } : {}),
+			caller.rollback.rollback({
+				rollbackId: str(args.rollbackId, "rollbackId"),
 			}),
+	},
+	{
+		name: "add_domain",
+		description:
+			"Route a hostname to an application or a compose service. HTTPS uses a Let's Encrypt certificate. Compose stacks also need serviceName, the service in the compose file.",
+		annotations: { destructiveHint: false, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				applicationId: {
+					type: "string",
+					description: "Application to route to. Or pass composeId.",
+				},
+				composeId: { type: "string", description: "Stack to route to." },
+				serviceName: {
+					type: "string",
+					description: "Compose service to route to. Compose only.",
+				},
+				host: {
+					type: "string",
+					description: "Hostname, e.g. app.example.com.",
+				},
+				port: {
+					type: "number",
+					description: "Port the container listens on. Defaults to 3000.",
+				},
+				https: {
+					type: "boolean",
+					description: "Serve over HTTPS. Defaults to true.",
+				},
+				path: { type: "string", description: "Path prefix. Defaults to /." },
+			},
+			required: ["host"],
+		},
+		run: async (caller, args) => {
+			const applicationId = optionalStr(args.applicationId);
+			const composeId = applicationId ? undefined : optionalStr(args.composeId);
+			if (!applicationId && !composeId)
+				throw new Error("Pass applicationId or composeId");
+			const https = bool(args.https, true);
+			const port =
+				typeof args.port === "number" && Number.isInteger(args.port)
+					? args.port
+					: 3000;
+			const domain = await caller.domain.create({
+				host: str(args.host, "host"),
+				port,
+				path: optionalStr(args.path) ?? "/",
+				https,
+				certificateType: https ? "letsencrypt" : "none",
+				customCertResolver: "",
+				...(applicationId
+					? { applicationId, domainType: "application" as const }
+					: {
+							composeId,
+							domainType: "compose" as const,
+							serviceName: str(args.serviceName, "serviceName"),
+						}),
+			});
+			return {
+				domainId: domain.domainId,
+				host: domain.host,
+				url: `${https ? "https" : "http"}://${domain.host}${domain.path ?? ""}`,
+				...(composeId
+					? { hint: "Redeploy the stack with deploy_compose to apply it." }
+					: {}),
+			};
+		},
 	},
 	{
 		name: "set_environment_variables",

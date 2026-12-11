@@ -132,4 +132,76 @@ describe("mcp tool registry", () => {
 			applicationId: "app-1",
 		});
 	});
+
+	it("waits for a deployment and reports how it ended", async () => {
+		vi.useFakeTimers();
+		try {
+			const deploymentStatus = vi
+				.fn()
+				.mockResolvedValueOnce({ status: "running" })
+				.mockResolvedValueOnce({
+					status: "error",
+					errorMessage: "build failed",
+				});
+			const pending = TOOLS_BY_NAME.get("wait_for_deployment")?.run(
+				{ abhashLogs: { deploymentStatus } } as never,
+				{ deploymentId: "dep-1", timeoutSeconds: 60 },
+			);
+			await vi.advanceTimersByTimeAsync(3_000);
+			expect(await pending).toMatchObject({
+				status: "error",
+				finished: true,
+				errorMessage: "build failed",
+			});
+			expect(deploymentStatus).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("returns the deployment a deploy started", async () => {
+		vi.useFakeTimers();
+		try {
+			const all = vi
+				.fn()
+				.mockResolvedValueOnce([{ deploymentId: "old" }])
+				.mockResolvedValueOnce([
+					{ deploymentId: "new" },
+					{ deploymentId: "old" },
+				]);
+			const deploy = vi.fn().mockResolvedValue(true);
+			const pending = TOOLS_BY_NAME.get("deploy_application")?.run(
+				{ deployment: { all }, application: { deploy } } as never,
+				{ applicationId: "app-1" },
+			);
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(await pending).toMatchObject({ deploymentId: "new" });
+			expect(deploy).toHaveBeenCalledWith({ applicationId: "app-1" });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("reads every container of a stack for read_service_logs", async () => {
+		const containers = vi.fn().mockResolvedValue({
+			lines: [{ time: "t", source: "web-1", message: "listening" }],
+			matched: 1,
+		});
+		const result = await TOOLS_BY_NAME.get("read_service_logs")?.run(
+			{ abhashLogs: { containers } } as never,
+			{ id: "cmp-1", type: "compose", tail: 50 },
+		);
+		expect(containers).toHaveBeenCalledWith({
+			kind: "compose",
+			serviceId: "cmp-1",
+			limit: 50,
+		});
+		expect(result).toEqual(["t [web-1] listening"]);
+	});
+
+	it("marks rollback as destructive so the assistant asks first", () => {
+		expect(TOOLS_BY_NAME.get("rollback")?.annotations?.destructiveHint).toBe(
+			true,
+		);
+	});
 });

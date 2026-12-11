@@ -1,4 +1,5 @@
 import { db } from "@dokploy/server/db";
+import { deployments } from "@dokploy/server/db/schema";
 import {
 	LOG_LEVELS,
 	type LogFilter,
@@ -14,10 +15,19 @@ import {
 	getPlatformDefaults,
 	savePlatformDefaults,
 } from "@dokploy/server/services/abhash/platform-defaults";
+import { findDeploymentOwnerById } from "@dokploy/server/services/deployment";
 import { checkServiceAccess } from "@dokploy/server/services/permission";
+import { TRPCError } from "@trpc/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
-import { adminProcedure, createTRPCRouter, withPermission } from "../../trpc";
+import { assertDeploymentAccess } from "@/server/api/utils/deployment-access";
+import {
+	adminProcedure,
+	createTRPCRouter,
+	protectedProcedure,
+	withPermission,
+} from "../../trpc";
 
 const filterInput = z.object({
 	text: z.string().max(200).optional(),
@@ -149,6 +159,37 @@ export const abhashLogsRouter = createTRPCRouter({
 				...toFilter(input),
 				limit: Math.min(input.limit, 200),
 			});
+		}),
+
+	/** One deployment's state, for agents that wait on a deploy. */
+	deploymentStatus: protectedProcedure
+		.input(z.object({ deploymentId: z.string().min(1) }))
+		.query(async ({ ctx, input }) => {
+			await assertDeploymentAccess(
+				ctx,
+				await findDeploymentOwnerById(input.deploymentId),
+				"read",
+			);
+			const row = await db.query.deployments.findFirst({
+				where: eq(deployments.deploymentId, input.deploymentId),
+				columns: {
+					deploymentId: true,
+					title: true,
+					status: true,
+					errorMessage: true,
+					createdAt: true,
+					startedAt: true,
+					finishedAt: true,
+					applicationId: true,
+					composeId: true,
+				},
+			});
+			if (!row)
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "Deployment not found",
+				});
+			return row;
 		}),
 
 	containers: withPermission("service", "read")
