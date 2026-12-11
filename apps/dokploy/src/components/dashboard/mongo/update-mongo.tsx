@@ -1,6 +1,5 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -13,7 +12,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	Form,
@@ -38,10 +36,11 @@ type UpdateMongo = z.infer<typeof updateMongoSchema>;
 
 interface Props {
 	mongoId: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const UpdateMongo = ({ mongoId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+export const UpdateMongo = ({ mongoId, open, onOpenChange }: Props) => {
 	const utils = api.useUtils();
 	const { mutateAsync, error, isError, isPending } =
 		api.mongo.update.useMutation();
@@ -80,7 +79,7 @@ export const UpdateMongo = ({ mongoId }: Props) => {
 				utils.mongo.one.invalidate({
 					mongoId: mongoId,
 				});
-				setIsOpen(false);
+				onOpenChange(false);
 			})
 			.catch(() => {
 				toast.error("Error updating mongo database");
@@ -89,12 +88,7 @@ export const UpdateMongo = ({ mongoId }: Props) => {
 	};
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button variant="ghost" size="icon" aria-label="Edit">
-					<PenBoxIcon className="size-3.5" />
-				</Button>
-			</DialogTrigger>
+		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Edit MongoDB</DialogTitle>

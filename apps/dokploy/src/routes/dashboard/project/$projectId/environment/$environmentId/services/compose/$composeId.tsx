@@ -8,23 +8,24 @@ import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
+import { DeployFailureStrip } from "~/components/abhash/service/deploy-failure-strip";
+import { ServiceMenu } from "~/components/abhash/service/service-menu";
+import { ServiceTabsList } from "~/components/abhash/service/service-tabs";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { AddCommandCompose } from "~/components/dashboard/compose/advanced/add-command";
 import { IsolatedDeploymentTab } from "~/components/dashboard/compose/advanced/add-isolation";
 import { FreshVolumes } from "~/components/dashboard/compose/advanced/fresh-volumes";
 import { ComposeServiceActions } from "~/components/dashboard/compose/containers/compose-service-actions";
-import { DeleteService } from "~/components/dashboard/compose/delete-service";
+import { ComposeActions } from "~/components/dashboard/compose/general/actions";
 import { ShowGeneralCompose } from "~/components/dashboard/compose/general/show";
-import { UpdateCompose } from "~/components/dashboard/compose/update-compose";
 import { AssignComposeNetworks } from "~/components/dashboard/networks/assign-compose-networks";
 import { TabSkeleton } from "~/components/dashboard/shared/service-skeletons";
-import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import { StatusPill, storedState } from "~/components/shared/live-status";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { Tabs, TabsContent } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
@@ -179,22 +180,19 @@ function Service() {
 							logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/compose/${composeId}?tab=logs`}
 							actions={
 								<>
-									{permissions?.service.create && (
-										<UpdateCompose composeId={composeId} />
-									)}
-
-									{permissions?.service.create && (
-										<TransferService
-											id={composeId}
-											type="compose"
-											serverId={data?.serverId}
-										/>
-									)}
-									{permissions?.service.delete && (
-										<DeleteService id={composeId} type="compose" />
-									)}
+									<ComposeActions composeId={composeId} />
+									<ServiceMenu
+										id={composeId}
+										type="compose"
+										serverId={data?.serverId}
+									/>
 								</>
 							}
+						/>
+						<DeployFailureStrip
+							id={composeId}
+							type="compose"
+							serverId={data?.serverId}
 						/>
 					</div>
 					<div className="pt-2">
@@ -219,41 +217,25 @@ function Service() {
 								}}
 							>
 								<div className="flex flex-row items-center w-full">
-									<TabsList>
-										<TabsTrigger value="general">General</TabsTrigger>
-										{permissions?.envVars.read && (
-											<TabsTrigger value="environment">Environment</TabsTrigger>
-										)}
-										{permissions?.domain.read && (
-											<TabsTrigger value="domains">Domains</TabsTrigger>
-										)}
-										{permissions?.deployment.read && (
-											<TabsTrigger value="deployments">Deployments</TabsTrigger>
-										)}
-										{permissions?.service.read && (
-											<TabsTrigger value="containers">Containers</TabsTrigger>
-										)}
-										{(permissions?.service.create ||
-											permissions?.volumeBackup.read) && (
-											<TabsTrigger value="backups">Backups</TabsTrigger>
-										)}
-										{permissions?.schedule.read && (
-											<TabsTrigger value="schedules">Schedules</TabsTrigger>
-										)}
-										{permissions?.logs.read && (
-											<TabsTrigger value="logs">Logs</TabsTrigger>
-										)}
-										{data?.sourceType !== "raw" && (
-											<TabsTrigger value="patches">Patches</TabsTrigger>
-										)}
-										{permissions?.monitoring.read &&
-											((data?.serverId && isCloud) || !data?.server) && (
-												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
-											)}
-										{permissions?.service.create && (
-											<TabsTrigger value="advanced">Advanced</TabsTrigger>
-										)}
-									</TabsList>
+									<ServiceTabsList
+										show={{
+											general: true,
+											environment: permissions?.envVars.read,
+											domains: permissions?.domain.read,
+											deployments: permissions?.deployment.read,
+											containers: permissions?.service.read,
+											backups:
+												permissions?.service.create ||
+												permissions?.volumeBackup.read,
+											schedules: permissions?.schedule.read,
+											logs: permissions?.logs.read,
+											patches: data?.sourceType !== "raw",
+											monitoring:
+												permissions?.monitoring.read &&
+												((data?.serverId && isCloud) || !data?.server),
+											advanced: permissions?.service.create,
+										}}
+									/>
 								</div>
 								<Suspense fallback={<TabSkeleton />}>
 									<TabsContent value="general">

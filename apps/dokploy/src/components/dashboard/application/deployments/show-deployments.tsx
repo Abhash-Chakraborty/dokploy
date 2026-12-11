@@ -1,9 +1,14 @@
 import { formatDistanceToNow } from "date-fns";
 import {
+	Ban,
 	ChevronDown,
+	ChevronRight,
 	ChevronUp,
 	Clock,
+	MoreHorizontal,
+	Paintbrush,
 	RefreshCcw,
+	Scissors,
 	Settings,
 	SquareStackIcon,
 	Trash2,
@@ -37,6 +42,18 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "~/components/ui/collapsible";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "~/components/ui/dropdown-menu";
 import { api, type RouterOutputs } from "~/utils/api";
 import { ShowRollbackSettings } from "../rollbacks/show-rollback-settings";
 import { CancelQueues } from "./cancel-queues";
@@ -114,6 +131,13 @@ export const ShowDeployments = ({
 		isPending: isCancellingCompose,
 	} = api.compose.cancelDeployment.useMutation();
 
+	const [openDialog, setOpenDialog] = useState<
+		"clear" | "kill" | "cancel" | "rollbacks" | null
+	>(null);
+	const dialogProps = (name: NonNullable<typeof openDialog>) => ({
+		open: openDialog === name,
+		onOpenChange: (open: boolean) => setOpenDialog(open ? name : null),
+	});
 	const [url, setUrl] = React.useState("");
 	const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(
 		new Set(),
@@ -173,25 +197,26 @@ export const ShowDeployments = ({
 				<CardDescription>
 					The last 10 deployments of this {type}.
 				</CardDescription>
-				<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
-					{(type === "application" || type === "compose") && (
-						<ClearDeployments id={id} type={type} />
-					)}
-					{(type === "application" || type === "compose") && (
-						<KillBuild id={id} type={type} />
-					)}
-					{(type === "application" || type === "compose") && (
-						<CancelQueues id={id} type={type} />
-					)}
-					{type === "application" && (
-						<ShowRollbackSettings applicationId={id}>
-							<Button variant="outline">
-								<Settings className="size-4" />
-								Rollbacks
-							</Button>
-						</ShowRollbackSettings>
-					)}
-				</CardAction>
+				{(type === "application" || type === "compose") && (
+					<CardAction>
+						<DeploymentsMenu
+							type={type}
+							isCloud={!!isCloud}
+							count={deployments?.length ?? 0}
+							building={deployments?.[0]?.status === "running"}
+							onOpen={setOpenDialog}
+						/>
+						<ClearDeployments id={id} type={type} {...dialogProps("clear")} />
+						<KillBuild id={id} type={type} {...dialogProps("kill")} />
+						<CancelQueues id={id} type={type} {...dialogProps("cancel")} />
+						{type === "application" && (
+							<ShowRollbackSettings
+								applicationId={id}
+								{...dialogProps("rollbacks")}
+							/>
+						)}
+					</CardAction>
+				)}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{stuckDeployment && (type === "application" || type === "compose") && (
@@ -237,23 +262,6 @@ export const ShowDeployments = ({
 						</div>
 					</AlertBlock>
 				)}
-				{refreshToken && (
-					<div className="flex flex-col gap-2">
-						<KeyValueList>
-							<KeyValue label="Webhook URL">
-								<CredentialValue value={webhookUrl}>
-									{(type === "application" || type === "compose") && (
-										<RefreshToken id={id} type={type} />
-									)}
-								</CredentialValue>
-							</KeyValue>
-						</KeyValueList>
-						<p className="text-[13px] text-muted-foreground">
-							Call this URL from your Git provider or registry to redeploy.
-						</p>
-					</div>
-				)}
-
 				{(type === "application" || type === "compose") &&
 					deployments &&
 					deployments.length > 0 && <DeploymentStats rows={deployments} />}
@@ -493,6 +501,28 @@ export const ShowDeployments = ({
 						})}
 					</div>
 				)}
+				{refreshToken && (
+					<Collapsible className="border-t border-border/70 pt-3">
+						<CollapsibleTrigger className="group flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground">
+							<ChevronRight className="size-4 transition-transform duration-150 group-data-[state=open]:rotate-90" />
+							Triggers
+						</CollapsibleTrigger>
+						<CollapsibleContent className="flex flex-col gap-2 pt-3">
+							<KeyValueList>
+								<KeyValue label="Webhook URL">
+									<CredentialValue value={webhookUrl}>
+										{(type === "application" || type === "compose") && (
+											<RefreshToken id={id} type={type} />
+										)}
+									</CredentialValue>
+								</KeyValue>
+							</KeyValueList>
+							<p className="text-[13px] text-muted-foreground">
+								Call this URL from your Git provider or registry to redeploy.
+							</p>
+						</CollapsibleContent>
+					</Collapsible>
+				)}
 				<ShowDeployment
 					serverId={activeLog?.buildServerId || serverId}
 					open={Boolean(activeLog && activeLog.logPath !== null)}
@@ -504,6 +534,85 @@ export const ShowDeployments = ({
 		</Card>
 	);
 };
+
+function DeploymentsMenu({
+	type,
+	isCloud,
+	count,
+	building,
+	onOpen,
+}: {
+	type: "application" | "compose";
+	isCloud: boolean;
+	count: number;
+	building: boolean;
+	onOpen: (dialog: "clear" | "kill" | "cancel" | "rollbacks") => void;
+}) {
+	return (
+		<DropdownMenu modal={false}>
+			<DropdownMenuTrigger asChild>
+				<Button variant="ghost" size="icon" aria-label="Deployment actions">
+					<MoreHorizontal className="size-4" />
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-60">
+				<MenuEntry
+					icon={Paintbrush}
+					label="Clear deployments"
+					reason={count > 1 ? undefined : "Only the active deployment is left"}
+					onSelect={() => onOpen("clear")}
+				/>
+				<MenuEntry
+					icon={Scissors}
+					label="Kill build"
+					reason={building ? undefined : "No build is running"}
+					onSelect={() => onOpen("kill")}
+				/>
+				{!isCloud && (
+					<MenuEntry
+						icon={Ban}
+						label="Cancel queued deploys"
+						onSelect={() => onOpen("cancel")}
+					/>
+				)}
+				{type === "application" && (
+					<>
+						<DropdownMenuSeparator />
+						<MenuEntry
+							icon={Settings}
+							label="Rollback settings"
+							onSelect={() => onOpen("rollbacks")}
+						/>
+					</>
+				)}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+function MenuEntry({
+	icon: Icon,
+	label,
+	reason,
+	onSelect,
+}: {
+	icon: typeof Settings;
+	label: string;
+	reason?: string;
+	onSelect: () => void;
+}) {
+	return (
+		<DropdownMenuItem disabled={!!reason} onSelect={onSelect}>
+			<Icon className="size-4" />
+			<span className="flex flex-col">
+				{label}
+				{reason && (
+					<span className="text-xs text-muted-foreground">{reason}</span>
+				)}
+			</span>
+		</DropdownMenuItem>
+	);
+}
 
 type DeploymentRow = RouterOutputs["deployment"]["allByType"][number];
 

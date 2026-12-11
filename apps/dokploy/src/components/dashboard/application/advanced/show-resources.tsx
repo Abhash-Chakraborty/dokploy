@@ -240,7 +240,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												<NumberInputWithSteps
 													value={field.value}
 													onChange={field.onChange}
-													placeholder="1073741824 (1GB in bytes)"
+													placeholder="No limit"
 													step={MEMORY_STEP_MB}
 													converter={memoryConverter}
 												/>
@@ -274,7 +274,7 @@ export const ShowResources = ({ id, type }: Props) => {
 											<NumberInputWithSteps
 												value={field.value}
 												onChange={field.onChange}
-												placeholder="268435456 (256MB in bytes)"
+												placeholder="None"
 												step={MEMORY_STEP_MB}
 												converter={memoryConverter}
 											/>
@@ -309,7 +309,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												<NumberInputWithSteps
 													value={field.value}
 													onChange={field.onChange}
-													placeholder="2000000000 (2 CPUs)"
+													placeholder="No limit"
 													step={CPU_STEP}
 													converter={cpuConverter}
 												/>
@@ -343,7 +343,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												<NumberInputWithSteps
 													value={field.value}
 													onChange={field.onChange}
-													placeholder="1000000000 (1 CPU)"
+													placeholder="None"
 													step={CPU_STEP}
 													converter={cpuConverter}
 												/>
@@ -380,7 +380,7 @@ export const ShowResources = ({ id, type }: Props) => {
 												<NumberInputWithSteps
 													value={field.value}
 													onChange={field.onChange}
-													placeholder="67108864 (64MB in bytes)"
+													placeholder="Default, 64 MB"
 													step={MEMORY_STEP_MB}
 													converter={memoryConverter}
 												/>

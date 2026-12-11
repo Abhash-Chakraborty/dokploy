@@ -1,4 +1,3 @@
-import { Paintbrush } from "lucide-react";
 import { toast } from "sonner";
 import {
 	AlertDialog,
@@ -9,31 +8,25 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-	AlertDialogTrigger,
 } from "~/components/ui/alert-dialog";
-import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 
 interface Props {
 	id: string;
 	type: "application" | "compose";
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const ClearDeployments = ({ id, type }: Props) => {
+export const ClearDeployments = ({ id, type, open, onOpenChange }: Props) => {
 	const utils = api.useUtils();
-	const { mutateAsync, isPending } =
+	const { mutateAsync } =
 		type === "application"
 			? api.application.clearDeployments.useMutation()
 			: api.compose.clearDeployments.useMutation();
 
 	return (
-		<AlertDialog>
-			<AlertDialogTrigger asChild>
-				<Button variant="outline" className="w-fit" isLoading={isPending}>
-					<Paintbrush className="size-4" />
-					Clear deployments
-				</Button>
-			</AlertDialogTrigger>
+		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>
