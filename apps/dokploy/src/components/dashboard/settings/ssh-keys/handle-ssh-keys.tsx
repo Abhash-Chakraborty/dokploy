@@ -155,7 +155,7 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						New SSH key
+						Add SSH key
 					</Button>
 				)}
 			</DialogTrigger>

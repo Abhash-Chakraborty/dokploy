@@ -1,6 +1,6 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import {
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
+	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	Form,
@@ -56,15 +57,11 @@ type FormValues = z.infer<typeof formSchema>;
 
 interface Props {
 	applicationId: string;
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
+	children?: React.ReactNode;
 }
 
-export const ShowRollbackSettings = ({
-	applicationId,
-	open,
-	onOpenChange,
-}: Props) => {
+export const ShowRollbackSettings = ({ applicationId, children }: Props) => {
+	const [isOpen, setIsOpen] = useState(false);
 	const { data: application, refetch } = api.application.one.useQuery(
 		{
 			applicationId,
@@ -107,7 +104,7 @@ export const ShowRollbackSettings = ({
 		})
 			.then(() => {
 				toast.success("Rollback settings updated");
-				onOpenChange(false);
+				setIsOpen(false);
 				refetch();
 			})
 			.catch(() => {
@@ -116,7 +113,8 @@ export const ShowRollbackSettings = ({
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={isOpen} onOpenChange={setIsOpen}>
+			<DialogTrigger asChild>{children}</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle>Rollback Settings</DialogTitle>

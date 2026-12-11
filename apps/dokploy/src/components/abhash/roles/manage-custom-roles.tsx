@@ -278,7 +278,7 @@ export const ManageCustomRoles = () => {
 					<RoleDialog>
 						<Button>
 							<Plus className="size-4" />
-							New role
+							Create role
 						</Button>
 					</RoleDialog>
 				}

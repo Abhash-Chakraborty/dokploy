@@ -1,4 +1,5 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
+import { PenBoxIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	Form,
@@ -36,11 +38,9 @@ type UpdateLibsql = z.infer<typeof updateLibsqlSchema>;
 
 interface Props {
 	libsqlId: string;
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
 }
 
-export const UpdateLibsql = ({ libsqlId, open, onOpenChange }: Props) => {
+export const UpdateLibsql = ({ libsqlId }: Props) => {
 	const utils = api.useUtils();
 	const { mutateAsync, error, isError, isPending } =
 		api.libsql.update.useMutation();
@@ -87,7 +87,12 @@ export const UpdateLibsql = ({ libsqlId, open, onOpenChange }: Props) => {
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog>
+			<DialogTrigger asChild>
+				<Button variant="ghost" size="icon" aria-label="Edit">
+					<PenBoxIcon className="size-3.5" />
+				</Button>
+			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Edit libSQL</DialogTitle>

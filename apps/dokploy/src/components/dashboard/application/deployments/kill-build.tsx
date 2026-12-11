@@ -1,3 +1,4 @@
+import { Scissors } from "lucide-react";
 import { toast } from "sonner";
 import {
 	AlertDialog,
@@ -8,24 +9,30 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
+	AlertDialogTrigger,
 } from "~/components/ui/alert-dialog";
+import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 
 interface Props {
 	id: string;
 	type: "application" | "compose";
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
 }
 
-export const KillBuild = ({ id, type, open, onOpenChange }: Props) => {
-	const { mutateAsync } =
+export const KillBuild = ({ id, type }: Props) => {
+	const { mutateAsync, isPending } =
 		type === "application"
 			? api.application.killBuild.useMutation()
 			: api.compose.killBuild.useMutation();
 
 	return (
-		<AlertDialog open={open} onOpenChange={onOpenChange}>
+		<AlertDialog>
+			<AlertDialogTrigger asChild>
+				<Button variant="outline" className="w-fit" isLoading={isPending}>
+					<Scissors className="size-4" />
+					Kill build
+				</Button>
+			</AlertDialogTrigger>
 			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>Kill the running build?</AlertDialogTitle>

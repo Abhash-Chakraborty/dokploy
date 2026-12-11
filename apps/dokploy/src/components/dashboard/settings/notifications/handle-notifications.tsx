@@ -894,7 +894,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						New notification
+						Add notification
 					</Button>
 				)}
 			</DialogTrigger>

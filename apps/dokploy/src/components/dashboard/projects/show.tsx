@@ -1,7 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
 	ArrowUpDown,
-	Boxes,
 	FolderInput,
 	MoreHorizontalIcon,
 	Search,
@@ -20,11 +19,7 @@ import {
 	SPAN,
 	type TileSpan,
 } from "~/components/shared/layout";
-import {
-	type ServiceStatus,
-	serviceStatus,
-	useLiveServices,
-} from "~/components/shared/live-status";
+import { useLiveServices } from "~/components/shared/live-status";
 import { PageHeader } from "~/components/shared/page-header";
 import {
 	TileSkeleton,
@@ -217,22 +212,10 @@ export const ShowProjects = () => {
 							: "Create and manage your projects."
 					}
 					actions={
-						permissions?.service.read || permissions?.project.create ? (
+						permissions?.project.create ? (
 							<div className="flex gap-2">
-								{permissions?.service.read && (
-									<Button variant="outline" asChild>
-										<Link to="/dashboard/overview">
-											<Boxes className="size-4" />
-											All services
-										</Link>
-									</Button>
-								)}
-								{permissions?.project.create && (
-									<>
-										{canTransfer && <ImportProject />}
-										<HandleProject />
-									</>
-								)}
+								{canTransfer && <ImportProject />}
+								<HandleProject />
 							</div>
 						) : undefined
 					}
@@ -310,22 +293,20 @@ export const ShowProjects = () => {
 							const services = project.environments.flatMap((env) =>
 								extractServices(env as never),
 							);
-							const tally: Record<ServiceStatus, number> = {
-								never: 0,
-								deploying: 0,
+							const tally = {
 								running: 0,
-								stopped: 0,
+								restarting: 0,
 								failed: 0,
+								stopped: 0,
+								deploying: 0,
 							};
 							for (const service of services) {
 								tally[
-									serviceStatus(
-										liveState(
-											service.appName,
-											service.serverId,
-											service.status,
-										),
-									)
+									liveState(
+										service.appName,
+										service.serverId,
+										service.status,
+									).tone
 								] += 1;
 							}
 							const environment =
@@ -440,16 +421,25 @@ const ServiceTally = ({
 	tally,
 	total,
 }: {
-	tally: Record<ServiceStatus, number>;
+	tally: Record<
+		"running" | "restarting" | "failed" | "stopped" | "deploying",
+		number
+	>;
 	total: number;
 }) => {
 	if (total === 0) return <span className="text-muted-foreground">Empty</span>;
 	const parts = [
 		{
 			key: "failed",
-			label: "failed",
+			label: "down",
 			dot: "bg-status-failed",
 			text: "text-status-failed",
+		},
+		{
+			key: "restarting",
+			label: "restarting",
+			dot: "bg-status-restarting",
+			text: "text-status-restarting",
 		},
 		{
 			key: "deploying",
@@ -462,12 +452,6 @@ const ServiceTally = ({
 			key: "stopped",
 			label: "stopped",
 			dot: "bg-status-stopped",
-			text: "text-muted-foreground",
-		},
-		{
-			key: "never",
-			label: "never deployed",
-			dot: "bg-status-stopped/50",
 			text: "text-muted-foreground",
 		},
 	] as const;

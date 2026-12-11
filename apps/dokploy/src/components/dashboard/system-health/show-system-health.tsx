@@ -10,6 +10,7 @@ import {
 	XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
 import {
@@ -35,7 +36,7 @@ import { useHealthCheckAfterMutation } from "~/hooks/use-health-check-after-muta
 import { api } from "~/utils/api";
 import { ResolveDockerDrift } from "./resolve-docker-drift";
 
-type Verdict = "pass" | "warn" | "fail" | "na" | "unknown";
+type Verdict = "pass" | "warn" | "fail" | "unknown";
 
 /**
  * The severity thresholds already used elsewhere in the panel (fleet overview
@@ -52,7 +53,6 @@ const VERDICT_STYLES: Record<Verdict, string> = {
 	pass: "text-emerald-500",
 	warn: "text-amber-500",
 	fail: "text-destructive",
-	na: "text-muted-foreground",
 	unknown: "text-muted-foreground",
 };
 
@@ -65,13 +65,9 @@ const VerdictBadge = ({
 }) => {
 	const label =
 		labels?.[verdict] ??
-		{
-			pass: "OK",
-			warn: "Warning",
-			fail: "Problem",
-			na: "Not applicable",
-			unknown: "Unknown",
-		}[verdict];
+		{ pass: "OK", warn: "Warning", fail: "Problem", unknown: "Unknown" }[
+			verdict
+		];
 	const variant =
 		verdict === "pass"
 			? "green"
@@ -79,14 +75,8 @@ const VerdictBadge = ({
 				? "red"
 				: verdict === "warn"
 					? "yellow"
-					: verdict === "na"
-						? "outline"
-						: "secondary";
-	return (
-		<Badge variant={variant} className="whitespace-nowrap">
-			{label}
-		</Badge>
-	);
+					: "secondary";
+	return <Badge variant={variant}>{label}</Badge>;
 };
 
 const CheckListSkeleton = ({ rows }: { rows: number }) => (
@@ -164,19 +154,16 @@ const StatusRow = ({
 	label,
 	verdict,
 	detail,
-	raw,
 	action,
 }: {
 	label: string;
 	verdict: Verdict;
 	detail?: string;
-	/** The error as the probe returned it, folded away under the summary. */
-	raw?: string;
 	/** A one-click fix, rendered next to the badge when the check can be fixed. */
 	action?: React.ReactNode;
 }) => (
 	<li className="flex min-h-12 items-start gap-4 border-b border-border/70 py-3 last:border-b-0">
-		<div className="flex w-28 shrink-0 pt-0.5">
+		<div className="flex w-20 shrink-0 pt-0.5">
 			<VerdictBadge verdict={verdict} />
 		</div>
 		<div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -185,16 +172,6 @@ const StatusRow = ({
 				<span className="text-[13px] leading-5 break-words text-muted-foreground">
 					{detail}
 				</span>
-			) : null}
-			{raw && raw !== detail ? (
-				<details className="text-xs text-muted-foreground">
-					<summary className="w-fit cursor-pointer select-none hover:text-foreground">
-						Details
-					</summary>
-					<code className="mt-1 block font-mono break-words whitespace-pre-wrap">
-						{raw}
-					</code>
-				</details>
 			) : null}
 		</div>
 		{action ? <div className="flex shrink-0 items-center">{action}</div> : null}
@@ -227,68 +204,6 @@ const UsageBar = ({
 			) : null}
 		</div>
 	);
-};
-
-type Check = { verdict: Verdict; detail?: string; raw?: string };
-
-const NOT_HERE = /no such (service|container)|not found/i;
-
-/**
- * Postgres and Traefik are probed as the services a standard install creates.
- * When they don't exist on this host they are run some other way, which is not
- * a fault of this panel.
- */
-const infraCheck = (
-	name: string,
-	value: { status: string; message?: string },
-): Check => {
-	if (value.status === "healthy") return { verdict: "pass" };
-	const raw = value.message;
-	const postgres = name === "postgres";
-	if (raw && NOT_HERE.test(raw)) {
-		return {
-			verdict: "na",
-			detail: postgres
-				? "Postgres doesn't run as a Swarm service on this host."
-				: "Traefik isn't managed by this Dokploy instance.",
-			raw,
-		};
-	}
-	return {
-		verdict: "fail",
-		detail: postgres
-			? "Postgres isn't accepting connections."
-			: "Traefik isn't running.",
-		raw,
-	};
-};
-
-const TRAEFIK_CAPABILITIES = new Set(["traefikDashboard", "traefikConfig"]);
-
-const capabilityCheck = (
-	name: string,
-	value: { available: boolean; detail: string },
-	dockerUp: boolean,
-	traefikManaged: boolean,
-): Check => {
-	if (value.available) return { verdict: "pass" };
-	// Without Docker every other probe fails too; only Docker is the problem.
-	if (!dockerUp && name !== "docker") {
-		return { verdict: "na", detail: "Needs a reachable Docker daemon." };
-	}
-	if (
-		(name === "traefik" || TRAEFIK_CAPABILITIES.has(name)) &&
-		!traefikManaged
-	) {
-		return {
-			verdict: "na",
-			detail:
-				name === "traefik"
-					? "Traefik isn't managed by this Dokploy instance."
-					: "Needs a Traefik managed by this Dokploy instance.",
-		};
-	}
-	return { verdict: "fail", detail: value.detail || undefined };
 };
 
 export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
@@ -400,28 +315,19 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 
 	// Only count checks that actually resolved. A loading or failed query is
 	// reported as unknown rather than silently treated as healthy.
-	const dockerUp = capabilities.data?.docker.available ?? false;
-	const traefikManaged = capabilities.data?.traefik.available ?? false;
 	const capabilityEntries = capabilities.data
-		? Object.entries(capabilities.data).map(
-				([name, value]) =>
-					[
-						name,
-						value,
-						capabilityCheck(name, value, dockerUp, traefikManaged),
-					] as const,
-			)
+		? Object.entries(capabilities.data)
 		: [];
 	const infraEntries = infrastructure.data
-		? Object.entries(infrastructure.data).map(
-				([name, value]) => [name, infraCheck(name, value)] as const,
-			)
+		? Object.entries(infrastructure.data)
 		: [];
-	const checks = [
-		...capabilityEntries.map(([, , check]) => check),
-		...infraEntries.map(([, check]) => check),
-	];
-	const failing = checks.filter((check) => check.verdict === "fail").length;
+
+	const passing =
+		capabilityEntries.filter(([, value]) => value.available).length +
+		infraEntries.filter(([, value]) => value.status === "healthy").length;
+	const failing =
+		capabilityEntries.filter(([, value]) => !value.available).length +
+		infraEntries.filter(([, value]) => value.status !== "healthy").length;
 	const unreachableServers = (fleet.data?.servers ?? []).filter(
 		(row) => !row.reachable,
 	).length;
@@ -438,33 +344,7 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 		<>
 			<PageHeader
 				title="System health"
-				description={
-					<span className="flex items-center gap-2">
-						{overall === "pass" ? (
-							<CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-						) : overall === "fail" ? (
-							<XCircle className="size-4 shrink-0 text-destructive" />
-						) : overall === "warn" ? (
-							<AlertTriangle className="size-4 shrink-0 text-amber-500" />
-						) : (
-							<HeartPulse className="size-4 shrink-0" />
-						)}
-						<span>
-							{[
-								overall === "pass"
-									? "All checks pass"
-									: overall === "fail"
-										? `${failing} ${failing === 1 ? "check needs" : "checks need"} attention`
-										: overall === "warn"
-											? `${unreachableServers} ${unreachableServers === 1 ? "server is" : "servers are"} unreachable`
-											: "Running checks",
-								version.data ? `Dokploy ${version.data}` : null,
-							]
-								.filter(Boolean)
-								.join(" · ")}
-						</span>
-					</span>
-				}
+				description="Docker, Traefik, Postgres, storage and fleet reachability in one place."
 				actions={
 					<Button variant="outline" onClick={refreshAll} disabled={anyLoading}>
 						{anyLoading ? (
@@ -478,6 +358,58 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 			/>
 
 			<Bento>
+				<StatStrip>
+					<Stat
+						label="Overall"
+						value={
+							<span className="flex items-center gap-2">
+								{overall === "pass" ? (
+									<CheckCircle2 className="size-5 shrink-0 text-emerald-500" />
+								) : overall === "fail" ? (
+									<XCircle className="size-5 shrink-0 text-destructive" />
+								) : overall === "warn" ? (
+									<AlertTriangle className="size-5 shrink-0 text-amber-500" />
+								) : (
+									<HeartPulse className="size-5 shrink-0 text-muted-foreground" />
+								)}
+								<span className="truncate">
+									{overall === "pass"
+										? "Healthy"
+										: overall === "fail"
+											? "Attention"
+											: overall === "warn"
+												? "Degraded"
+												: "Checking"}
+								</span>
+							</span>
+						}
+						caption={
+							overall === "pass"
+								? "All checks passing"
+								: overall === "fail"
+									? `${failing} ${failing === 1 ? "check needs" : "checks need"} attention`
+									: overall === "warn"
+										? `${unreachableServers} ${unreachableServers === 1 ? "server is" : "servers are"} unreachable`
+										: "Running checks…"
+						}
+					/>
+					<Stat label="Passing" value={passing} caption="Checks" />
+					<Stat
+						label="Failing"
+						value={
+							<span className={failing > 0 ? "text-destructive" : undefined}>
+								{failing}
+							</span>
+						}
+						caption="Checks"
+					/>
+					<Stat
+						label="Dokploy"
+						value={version.data ?? "—"}
+						caption="Running version"
+					/>
+				</StatStrip>
+
 				<HealthSection
 					title="Core services"
 					description="Postgres and Traefik, probed inside their running containers."
@@ -487,13 +419,12 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 					span={4}
 				>
 					<ul className="flex flex-col">
-						{infraEntries.map(([name, check]) => (
+						{infraEntries.map(([name, value]) => (
 							<StatusRow
 								key={name}
 								label={name === "postgres" ? "Postgres" : "Traefik"}
-								verdict={check.verdict}
-								detail={check.detail}
-								raw={check.raw}
+								verdict={value.status === "healthy" ? "pass" : "fail"}
+								detail={"message" in value ? value.message : undefined}
 							/>
 						))}
 					</ul>
@@ -508,7 +439,7 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 					skeleton={<CheckListSkeleton rows={3} />}
 				>
 					<ul className="grid gap-x-6 xl:grid-cols-2 xl:[&>li:nth-last-child(2):nth-child(odd)]:border-b-0">
-						{capabilityEntries.map(([name, value, check]) => (
+						{capabilityEntries.map(([name, value]) => (
 							<StatusRow
 								key={name}
 								label={
@@ -520,13 +451,9 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 										traefikConfig: "Traefik config directory",
 									}[name] ?? name
 								}
-								verdict={check.verdict}
-								detail={check.detail}
-								action={
-									check.verdict === "fail"
-										? remediationFor(value.remediation)
-										: null
-								}
+								verdict={value.available ? "pass" : "fail"}
+								detail={value.detail || undefined}
+								action={remediationFor(value.remediation)}
 							/>
 						))}
 					</ul>

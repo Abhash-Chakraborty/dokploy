@@ -4,6 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLink, Globe } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { COMPOSE_REDEPLOY_TOAST } from "~/components/dashboard/application/domains/redeploy-hint";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { EmptyState } from "~/components/shared/layout";
@@ -124,22 +129,36 @@ export const ShowOverviewDomains = () => {
 		currentPageIndex * pageSize + pageSize,
 	);
 
-	const total = domains?.length ?? 0;
-	const disabled = domains?.filter((domain) => !domain.enabled).length ?? 0;
-	const plainHttp = domains?.filter((domain) => !domain.https).length ?? 0;
-	const projectCount = new Set(domains?.map((domain) => domain.projectId)).size;
-	const summary = [
-		`${total} ${total === 1 ? "domain" : "domains"} in ${projectCount} ${projectCount === 1 ? "project" : "projects"}`,
-		disabled ? `${disabled} disabled` : null,
-		plainHttp ? `${plainHttp} on HTTP` : null,
-	]
-		.filter(Boolean)
-		.join(" · ");
+	const summary = {
+		total: domains?.length ?? 0,
+		enabled: domains?.filter((domain) => domain.enabled).length ?? 0,
+		https: domains?.filter((domain) => domain.https).length ?? 0,
+		projects: new Set(domains?.map((domain) => domain.projectId)).size,
+	};
 
 	return (
 		<div className="flex w-full flex-col gap-4">
-			{!isLoading && (
-				<p className="text-[13px] text-muted-foreground">{summary}</p>
+			{isLoading ? (
+				<StatStripSkeleton />
+			) : (
+				<StatStrip>
+					<Stat
+						label="Domains"
+						value={summary.total}
+						caption={`${summary.projects} ${summary.projects === 1 ? "project" : "projects"}`}
+					/>
+					<Stat
+						label="Enabled"
+						value={summary.enabled}
+						caption={`${summary.total - summary.enabled} disabled`}
+					/>
+					<Stat
+						label="HTTPS"
+						value={summary.https}
+						caption={`${summary.total - summary.https} on HTTP`}
+					/>
+					<Stat label="Ports" value={availablePorts.length} />
+				</StatStrip>
 			)}
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-wrap items-center gap-2">

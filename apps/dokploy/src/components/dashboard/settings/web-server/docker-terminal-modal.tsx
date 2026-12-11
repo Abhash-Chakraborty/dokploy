@@ -36,8 +36,6 @@ interface Props {
 	serverId?: string;
 	appType?: "stack" | "docker-compose";
 	serviceId?: string;
-	open?: boolean;
-	onOpenChange?: (open: boolean) => void;
 }
 
 export const DockerTerminalModal = ({
@@ -46,8 +44,6 @@ export const DockerTerminalModal = ({
 	serverId,
 	appType,
 	serviceId,
-	open,
-	onOpenChange,
 }: Props) => {
 	const { data, isPending } = api.docker.getContainersByAppNameMatch.useQuery(
 		{
@@ -61,9 +57,7 @@ export const DockerTerminalModal = ({
 	);
 
 	const [containerId, setContainerId] = useState<string | undefined>();
-	const [ownOpen, setOwnOpen] = useState(false);
-	const mainDialogOpen = open ?? ownOpen;
-	const setMainDialogOpen = onOpenChange ?? setOwnOpen;
+	const [mainDialogOpen, setMainDialogOpen] = useState(false);
 	const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
 
 	const handleMainDialogOpenChange = (open: boolean) => {
@@ -91,7 +85,7 @@ export const DockerTerminalModal = ({
 
 	return (
 		<Dialog open={mainDialogOpen} onOpenChange={handleMainDialogOpenChange}>
-			{children && <DialogTrigger asChild>{children}</DialogTrigger>}
+			<DialogTrigger asChild>{children}</DialogTrigger>
 			<DialogContent
 				className="max-h-[85vh] sm:max-w-7xl"
 				onEscapeKeyDown={(event) => event.preventDefault()}

@@ -132,7 +132,7 @@ export const HandleTag = ({ tagId, onCreated }: HandleTagProps) => {
 				) : (
 					<Button>
 						<PlusIcon className="h-4 w-4" />
-						New tag
+						Create tag
 					</Button>
 				)}
 			</DialogTrigger>

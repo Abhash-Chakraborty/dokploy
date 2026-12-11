@@ -38,9 +38,6 @@ function Page() {
 		: "secrets";
 	const tab: Tab =
 		wanted === "providers" && !canSeeProviders ? "secrets" : wanted;
-	// While the vault is off the page is just the turn-on card; the other
-	// tabs stay reachable by URL because variables and providers work without it.
-	const offCard = status && !status.enabled && tab === "secrets";
 
 	return (
 		<PageContainer>
@@ -53,39 +50,35 @@ function Page() {
 					) : undefined
 				}
 			/>
-			{offCard ? (
-				<VaultSecrets />
-			) : (
-				<Tabs
-					value={tab}
-					onValueChange={(next) =>
-						navigate({ search: { tab: next }, replace: true })
-					}
-				>
-					<TabsList>
-						<TabsTrigger value="secrets">Secrets</TabsTrigger>
-						<TabsTrigger value="variables">Variables</TabsTrigger>
-						{canSeeProviders && (
-							<TabsTrigger value="providers">Providers</TabsTrigger>
-						)}
-						<TabsTrigger value="settings">Settings</TabsTrigger>
-					</TabsList>
-					<TabsContent value="secrets" className="mt-4">
-						<VaultSecrets />
-					</TabsContent>
-					<TabsContent value="variables" className="mt-4">
-						<OrganizationVariables />
-					</TabsContent>
+			<Tabs
+				value={tab}
+				onValueChange={(next) =>
+					navigate({ search: { tab: next }, replace: true })
+				}
+			>
+				<TabsList>
+					<TabsTrigger value="secrets">Secrets</TabsTrigger>
+					<TabsTrigger value="variables">Variables</TabsTrigger>
 					{canSeeProviders && (
-						<TabsContent value="providers" className="mt-4">
-							<ShowVaultProviders embedded />
-						</TabsContent>
+						<TabsTrigger value="providers">Providers</TabsTrigger>
 					)}
-					<TabsContent value="settings" className="mt-4">
-						<VaultSettingsTab />
+					<TabsTrigger value="settings">Settings</TabsTrigger>
+				</TabsList>
+				<TabsContent value="secrets" className="mt-4">
+					<VaultSecrets />
+				</TabsContent>
+				<TabsContent value="variables" className="mt-4">
+					<OrganizationVariables />
+				</TabsContent>
+				{canSeeProviders && (
+					<TabsContent value="providers" className="mt-4">
+						<ShowVaultProviders embedded />
 					</TabsContent>
-				</Tabs>
-			)}
+				)}
+				<TabsContent value="settings" className="mt-4">
+					<VaultSettingsTab />
+				</TabsContent>
+			</Tabs>
 		</PageContainer>
 	);
 }

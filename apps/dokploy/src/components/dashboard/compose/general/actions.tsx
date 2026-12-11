@@ -1,15 +1,19 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Ban, CheckCircle2, Hammer, Rocket } from "lucide-react";
+import { Ban, CheckCircle2, RefreshCcw, Rocket, Terminal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NoCacheOption } from "~/components/abhash/builds/no-cache-option";
+import { DialogAction } from "~/components/shared/dialog-action";
+import { Button } from "~/components/ui/button";
+import { Switch } from "~/components/ui/switch";
 import {
-	type DeployMenuAction,
-	DeploySplitButton,
-	deployState,
-} from "~/components/abhash/service/deploy-split-button";
-import { DropdownMenuCheckboxItem } from "~/components/ui/dropdown-menu";
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "~/components/ui/tooltip";
 import { api } from "~/utils/api";
+import { DockerTerminalModal } from "../../settings/web-server/docker-terminal-modal";
 
 interface Props {
 	composeId: string;
@@ -25,10 +29,6 @@ export const ComposeActions = ({ composeId }: Props) => {
 		},
 		{ enabled: !!composeId },
 	);
-	const { data: deployments } = api.deployment.allByType.useQuery(
-		{ id: composeId, type: "compose" },
-		{ enabled: !!permissions?.deployment.read },
-	);
 	const { mutateAsync: update } = api.compose.update.useMutation();
 	const { mutateAsync: deploy } = api.compose.deploy.useMutation();
 	const { mutateAsync: redeploy } = api.compose.redeploy.useMutation();
@@ -38,139 +38,192 @@ export const ComposeActions = ({ composeId }: Props) => {
 		data?.composeType === "docker-compose" && !data.command?.trim() ? (
 			<NoCacheOption id={id} checked={noCache} onCheckedChange={setNoCache} />
 		) : undefined;
-	const { mutateAsync: start } = api.compose.start.useMutation();
-	const { mutateAsync: stop } = api.compose.stop.useMutation();
-
-	const state = deployState(data?.composeStatus, deployments);
-
-	const deployAction: DeployMenuAction = {
-		key: "deploy",
-		label: "Deploy",
-		icon: Rocket,
-		title: "Deploy compose",
-		description: "Pull the source code, build it and start the new version.",
-		extra: noCacheOption("compose-deploy-no-cache"),
-		onConfirm: async () => {
-			const once = noCache;
-			setNoCache(false);
-			await deploy({
-				composeId: composeId,
-				noCache: once || undefined,
-			})
-				.then(() => {
-					toast.success("Compose deployed successfully");
-					refetch();
-					navigate({
-						to: "/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId",
-						params: {
-							projectId: data?.environment.projectId ?? "",
-							environmentId: data?.environmentId ?? "",
-							composeId,
-						},
-						search: { tab: "deployments" },
-					});
-				})
-				.catch(() => {
-					toast.error("Error deploying compose");
-				});
-		},
-	};
-
-	const rebuildAction: DeployMenuAction = {
-		key: "rebuild",
-		label: "Rebuild",
-		icon: Hammer,
-		title: "Rebuild compose",
-		description: "Build the current code again without pulling new commits.",
-		extra: noCacheOption("compose-rebuild-no-cache"),
-		onConfirm: async () => {
-			const once = noCache;
-			setNoCache(false);
-			await redeploy({
-				composeId: composeId,
-				noCache: once || undefined,
-			})
-				.then(() => {
-					toast.success("Compose rebuilt successfully");
-					refetch();
-				})
-				.catch(() => {
-					toast.error("Error rebuilding compose");
-				});
-		},
-	};
-
-	const startAction: DeployMenuAction = {
-		key: "start",
-		label: "Start",
-		icon: CheckCircle2,
-		title: "Start compose",
-		description: "Start the last successful build.",
-		onConfirm: async () => {
-			await start({
-				composeId: composeId,
-			})
-				.then(() => {
-					toast.success("Compose started successfully");
-					refetch();
-				})
-				.catch(() => {
-					toast.error("Error starting compose");
-				});
-		},
-	};
-
-	const stopAction: DeployMenuAction = {
-		key: "stop",
-		label: "Stop",
-		icon: Ban,
-		title: "Stop compose",
-		description: "Stop the running containers. Deploy or Start brings it back.",
-		destructive: true,
-		onConfirm: async () => {
-			await stop({
-				composeId: composeId,
-			})
-				.then(() => {
-					toast.success("Compose stopped successfully");
-					refetch();
-				})
-				.catch(() => {
-					toast.error("Error stopping compose");
-				});
-		},
-	};
-
-	// Swarm stacks have no start; a redeploy brings them back.
-	const canStart = data?.composeType === "docker-compose";
-	const actions: DeployMenuAction[] = !canDeploy
-		? []
-		: state === "running" || state === "failed"
-			? [rebuildAction, stopAction]
-			: state === "stopped"
-				? canStart
-					? [startAction, rebuildAction]
-					: [rebuildAction]
-				: [];
-
+	const { mutateAsync: start, isPending: isStarting } =
+		api.compose.start.useMutation();
+	const { mutateAsync: stop, isPending: isStopping } =
+		api.compose.stop.useMutation();
 	return (
-		<DeploySplitButton
-			deploy={canDeploy ? deployAction : undefined}
-			deploying={state === "deploying"}
-			actions={actions}
-			terminal={
-				state === "running" || state === "failed"
-					? {
-							appName: data?.appName || "",
-							serverId: data?.serverId,
-							serviceId: data?.composeId,
-							appType: data?.composeType || "docker-compose",
-						}
-					: undefined
-			}
-			settings={
-				canUpdateService ? (
-					<DropdownMenuCheckboxItem
+		<div className="flex flex-wrap items-center gap-2">
+			<TooltipProvider delayDuration={0} disableHoverableContent={false}>
+				{canDeploy && (
+					<DialogAction
+						title="Deploy compose"
+						description="Are you sure you want to deploy this compose?"
+						type="default"
+						extra={noCacheOption("compose-deploy-no-cache")}
+						onClick={async () => {
+							const once = noCache;
+							setNoCache(false);
+							await deploy({
+								composeId: composeId,
+								noCache: once || undefined,
+							})
+								.then(() => {
+									toast.success("Compose deployed successfully");
+									refetch();
+									navigate({
+										to: "/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId",
+										params: {
+											projectId: data?.environment.projectId ?? "",
+											environmentId: data?.environmentId ?? "",
+											composeId,
+										},
+										search: { tab: "deployments" },
+									});
+								})
+								.catch(() => {
+									toast.error("Error deploying compose");
+								});
+						}}
+					>
+						<Button
+							variant="default"
+							isLoading={data?.composeStatus === "running"}
+						>
+							<Tooltip>
+								<TooltipTrigger asChild>
+									<div className="flex items-center gap-1.5">
+										<Rocket className="size-4" />
+										Deploy
+									</div>
+								</TooltipTrigger>
+								<TooltipContent sideOffset={5} className="z-60">
+									<p>Downloads the source code and performs a complete build</p>
+								</TooltipContent>
+							</Tooltip>
+						</Button>
+					</DialogAction>
+				)}
+				{canDeploy && (
+					<DialogAction
+						title="Rebuild compose"
+						description="Are you sure you want to rebuild this compose?"
+						type="default"
+						extra={noCacheOption("compose-rebuild-no-cache")}
+						onClick={async () => {
+							const once = noCache;
+							setNoCache(false);
+							await redeploy({
+								composeId: composeId,
+								noCache: once || undefined,
+							})
+								.then(() => {
+									toast.success("Compose rebuilt successfully");
+									refetch();
+								})
+								.catch(() => {
+									toast.error("Error rebuilding compose");
+								});
+						}}
+					>
+						<Button
+							variant="secondary"
+							isLoading={data?.composeStatus === "running"}
+						>
+							<Tooltip>
+								<TooltipTrigger asChild>
+									<div className="flex items-center gap-1.5">
+										<RefreshCcw className="size-4" />
+										Rebuild
+									</div>
+								</TooltipTrigger>
+								<TooltipContent sideOffset={5} className="z-60">
+									<p>
+										Rebuilds the compose without downloading the source code
+									</p>
+								</TooltipContent>
+							</Tooltip>
+						</Button>
+					</DialogAction>
+				)}
+				{canDeploy &&
+					(data?.composeType === "docker-compose" &&
+					data?.composeStatus === "idle" ? (
+						<DialogAction
+							title="Start compose"
+							description="Are you sure you want to start this compose?"
+							type="default"
+							onClick={async () => {
+								await start({
+									composeId: composeId,
+								})
+									.then(() => {
+										toast.success("Compose started successfully");
+										refetch();
+									})
+									.catch(() => {
+										toast.error("Error starting compose");
+									});
+							}}
+						>
+							<Button variant="secondary" isLoading={isStarting}>
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<div className="flex items-center gap-1.5">
+											<CheckCircle2 className="size-4" />
+											Start
+										</div>
+									</TooltipTrigger>
+									<TooltipContent sideOffset={5} className="z-60">
+										<p>
+											Start the compose (requires a previous successful build)
+										</p>
+									</TooltipContent>
+								</Tooltip>
+							</Button>
+						</DialogAction>
+					) : (
+						<DialogAction
+							title="Stop compose"
+							description="Are you sure you want to stop this compose?"
+							onClick={async () => {
+								await stop({
+									composeId: composeId,
+								})
+									.then(() => {
+										toast.success("Compose stopped successfully");
+										refetch();
+									})
+									.catch(() => {
+										toast.error("Error stopping compose");
+									});
+							}}
+						>
+							<Button variant="danger" isLoading={isStopping}>
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<div className="flex items-center gap-1.5">
+											<Ban className="size-4" />
+											Stop
+										</div>
+									</TooltipTrigger>
+									<TooltipContent sideOffset={5} className="z-60">
+										<p>Stop the currently running compose</p>
+									</TooltipContent>
+								</Tooltip>
+							</Button>
+						</DialogAction>
+					))}
+			</TooltipProvider>
+			<DockerTerminalModal
+				appName={data?.appName || ""}
+				serverId={data?.serverId || ""}
+				appType={data?.composeType || "docker-compose"}
+				serviceId={data?.composeId}
+			>
+				<Button variant="outline">
+					<Terminal className="size-4" />
+					Open terminal
+				</Button>
+			</DockerTerminalModal>
+			{canUpdateService && (
+				<label
+					htmlFor="autodeploy-switch"
+					className="flex w-full items-center gap-2 border-t border-border/60 pt-3 text-[13px] font-medium"
+				>
+					<Switch
+						id="autodeploy-switch"
+						aria-label="Toggle autodeploy"
 						checked={data?.autoDeploy || false}
 						onCheckedChange={async (enabled) => {
 							await update({
@@ -185,11 +238,10 @@ export const ComposeActions = ({ composeId }: Props) => {
 									toast.error("Error updating autodeploy");
 								});
 						}}
-					>
-						Autodeploy on push
-					</DropdownMenuCheckboxItem>
-				) : undefined
-			}
-		/>
+					/>
+					Autodeploy
+				</label>
+			)}
+		</div>
 	);
 };

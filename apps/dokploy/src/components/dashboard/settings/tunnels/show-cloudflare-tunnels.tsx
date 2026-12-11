@@ -1,5 +1,5 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Activity, Cloud, Play, Plus, Square, Trash2 } from "lucide-react";
+import { Activity, Cloud, Play, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -88,10 +88,7 @@ const AddTunnel = ({ onDone }: { onDone: () => void }) => {
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger asChild>
-				<Button>
-					<Plus className="size-4" />
-					New tunnel
-				</Button>
+				<Button>Add tunnel</Button>
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>

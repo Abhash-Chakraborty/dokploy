@@ -1,3 +1,4 @@
+import { Ban } from "lucide-react";
 import { toast } from "sonner";
 import {
 	AlertDialog,
@@ -8,18 +9,18 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
+	AlertDialogTrigger,
 } from "~/components/ui/alert-dialog";
+import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 
 interface Props {
 	id: string;
 	type: "application" | "compose";
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
 }
 
-export const CancelQueues = ({ id, type, open, onOpenChange }: Props) => {
-	const { mutateAsync } =
+export const CancelQueues = ({ id, type }: Props) => {
+	const { mutateAsync, isPending } =
 		type === "application"
 			? api.application.cleanQueues.useMutation()
 			: api.compose.cleanQueues.useMutation();
@@ -30,7 +31,13 @@ export const CancelQueues = ({ id, type, open, onOpenChange }: Props) => {
 	}
 
 	return (
-		<AlertDialog open={open} onOpenChange={onOpenChange}>
+		<AlertDialog>
+			<AlertDialogTrigger asChild>
+				<Button variant="destructive" className="w-fit" isLoading={isPending}>
+					<Ban className="size-4" />
+					Cancel queues
+				</Button>
+			</AlertDialogTrigger>
 			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>

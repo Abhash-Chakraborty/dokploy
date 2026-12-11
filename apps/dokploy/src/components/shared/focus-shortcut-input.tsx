@@ -8,8 +8,8 @@ export const FocusShortcutInput = (props: Props) => {
 
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			// "/" rather than Ctrl+K, which opens the search palette everywhere.
-			if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+			const isMod = e.metaKey || e.ctrlKey;
+			if (!isMod || e.code !== "KeyK") return;
 
 			const target = e.target as HTMLElement | null;
 			if (target) {

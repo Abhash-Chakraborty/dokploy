@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LinesSkeleton } from "~/components/dashboard/shared/service-skeletons";
@@ -13,11 +13,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "~/components/ui/collapsible";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
@@ -150,20 +145,20 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 					/>
 				</div>
 				{data ? (
-					data.enabled ? (
-						<RequirementList checks={data.checks} />
-					) : (
-						<Collapsible>
-							<CollapsibleTrigger className="group flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
-								<ChevronRight className="size-4 transition-transform duration-150 group-data-[state=open]:rotate-90" />
-								Requirements: {data.checks.filter((check) => check.ok).length}{" "}
-								of {data.checks.length} met
-							</CollapsibleTrigger>
-							<CollapsibleContent className="pt-3">
-								<RequirementList checks={data.checks} />
-							</CollapsibleContent>
-						</Collapsible>
-					)
+					<ul className="flex flex-col gap-2">
+						{data.checks.map((check) => (
+							<li key={check.id} className="flex items-start gap-2 text-sm">
+								{check.ok ? (
+									<CheckCircle2 className="size-4 mt-0.5 shrink-0 text-green-500" />
+								) : (
+									<XCircle className="size-4 mt-0.5 shrink-0 text-red-500" />
+								)}
+								<span className={check.ok ? "text-muted-foreground" : ""}>
+									{check.message}
+								</span>
+							</li>
+						))}
+					</ul>
 				) : (
 					<LinesSkeleton lines={3} />
 				)}
@@ -225,26 +220,3 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 		</Card>
 	);
 };
-
-function RequirementList({
-	checks,
-}: {
-	checks: { id: string; ok: boolean; message: string }[];
-}) {
-	return (
-		<ul className="flex flex-col gap-2">
-			{checks.map((check) => (
-				<li key={check.id} className="flex items-start gap-2 text-sm">
-					{check.ok ? (
-						<CheckCircle2 className="size-4 mt-0.5 shrink-0 text-green-500" />
-					) : (
-						<XCircle className="size-4 mt-0.5 shrink-0 text-red-500" />
-					)}
-					<span className={check.ok ? "text-muted-foreground" : ""}>
-						{check.message}
-					</span>
-				</li>
-			))}
-		</ul>
-	);
-}

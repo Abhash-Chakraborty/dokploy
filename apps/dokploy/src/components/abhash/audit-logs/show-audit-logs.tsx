@@ -1,7 +1,7 @@
 import { formatDistanceToNow } from "date-fns";
 import { Download, RefreshCw, ScrollText, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
@@ -14,6 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -150,20 +151,7 @@ export const ShowAbhashAuditLogs = () => {
 		<PageContainer>
 			<PageHeader
 				title="Audit log"
-				description={
-					summary.data
-						? [
-								`${summary.data.total} ${summary.data.total === 1 ? "event" : "events"}`,
-								`${summary.data.last24Hours} in the last 24 hours`,
-								logs.data &&
-								(search || action !== "all" || resourceType !== "all")
-									? `${logs.data.total} match the filters`
-									: null,
-							]
-								.filter(Boolean)
-								.join(" · ")
-						: "Who changed what in this organization, newest first."
-				}
+				description="Who changed what in this organization, newest first."
 				actions={
 					<>
 						<Button
@@ -184,6 +172,59 @@ export const ShowAbhashAuditLogs = () => {
 					</>
 				}
 			/>
+
+			<Bento>
+				<StatTile
+					label="Total events"
+					value={
+						summary.data ? (
+							summary.data.total
+						) : (
+							<Skeleton className="my-1 h-6 w-12" />
+						)
+					}
+				/>
+				<StatTile
+					label="Last 24 hours"
+					value={
+						summary.data ? (
+							summary.data.last24Hours
+						) : (
+							<Skeleton className="my-1 h-6 w-12" />
+						)
+					}
+				/>
+				<StatTile
+					label="Top action"
+					value={
+						!summary.data ? (
+							<Skeleton className="my-1 h-6 w-20" />
+						) : summary.data.actions[0]?.action ? (
+							<span className="capitalize">
+								{summary.data.actions[0].action}
+							</span>
+						) : (
+							<span className="text-muted-foreground">None</span>
+						)
+					}
+					hint={
+						summary.data?.actions[0]
+							? `${summary.data.actions[0].count} times`
+							: undefined
+					}
+				/>
+				<StatTile
+					label="Matching filters"
+					value={
+						logs.data ? logs.data.total : <Skeleton className="my-1 h-6 w-12" />
+					}
+					hint={
+						search || action !== "all" || resourceType !== "all"
+							? "Filtered"
+							: "All events"
+					}
+				/>
+			</Bento>
 
 			<div className="flex flex-col gap-3">
 				<div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_180px_220px]">

@@ -1,20 +1,14 @@
-import { Link, linkOptions } from "@tanstack/react-router";
+import { Link, type LinkProps, linkOptions } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { Lock, Rocket, Server } from "lucide-react";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import {
 	DeploymentThumb,
 	useDeploymentPreviews,
 } from "~/components/abhash/previews/deployment-previews";
 import { previewSrc } from "~/components/abhash/previews/format";
-import { Bento, EmptyState, StatTile, Tile } from "~/components/shared/layout";
-import {
-	SERVICE_STATUS,
-	type ServiceStatus,
-	StatusPill,
-	serviceStatus,
-	useLiveServices,
-} from "~/components/shared/live-status";
+import { Bento, EmptyState, Tile } from "~/components/shared/layout";
+import { StatusPill, useLiveServices } from "~/components/shared/live-status";
 import { PageHeader } from "~/components/shared/page-header";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
@@ -75,6 +69,50 @@ function getServiceInfo(d: any) {
 	return null;
 }
 
+function Stat({
+	label,
+	value,
+	detail,
+	to,
+}: {
+	label: string;
+	value: ReactNode;
+	detail?: ReactNode;
+	to?: LinkProps["to"];
+}) {
+	const className =
+		"t-tile-enter col-span-1 flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-card/40 px-4 py-3.5 @3xl/bento:col-span-3";
+	const body = (
+		<>
+			<span className="text-[13px] text-muted-foreground">{label}</span>
+			<span className="text-2xl font-semibold tracking-tight tabular-nums">
+				{value}
+			</span>
+			{detail && (
+				<span className="text-xs leading-5 text-muted-foreground">
+					{detail}
+				</span>
+			)}
+		</>
+	);
+
+	if (to) {
+		return (
+			<Link
+				to={to}
+				className={cn(
+					className,
+					"transition-colors duration-100 hover:border-foreground/30 hover:bg-muted/30",
+				)}
+			>
+				{body}
+			</Link>
+		);
+	}
+
+	return <div className={className}>{body}</div>;
+}
+
 export const ShowHome = () => {
 	const { data: homeStats } = api.project.homeStats.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
@@ -115,14 +153,14 @@ export const ShowHome = () => {
 			),
 		[projects, liveState],
 	);
-	const tally: Record<ServiceStatus, number> = {
-		never: 0,
-		deploying: 0,
+	const tally = {
 		running: 0,
-		stopped: 0,
+		restarting: 0,
 		failed: 0,
+		stopped: 0,
+		deploying: 0,
 	};
-	for (const item of attention) tally[serviceStatus(item.state)] += 1;
+	for (const item of attention) tally[item.state.tone] += 1;
 
 	const recentDeployments = useMemo(() => {
 		if (!deployments) return [];
@@ -176,28 +214,42 @@ export const ShowHome = () => {
 		return { value: String(lastCount), delta };
 	}, [deployments]);
 
-	const unhealthy = attention.filter(
-		(item) => serviceStatus(item.state) === "failed",
+	const unhealthy = attention.filter((item) =>
+		["failed", "restarting"].includes(item.state.tone),
 	);
-	const total = attention.length;
-	const headline = !projects
-		? undefined
-		: unhealthy.length > 0
-			? `${plural(unhealthy.length, "service needs", "services need")} attention`
-			: total > 0 && tally.running === total
-				? total === 1
-					? "Your one service is running"
-					: `All ${total} services are running`
-				: tally.running === 0
-					? "Nothing is running yet"
-					: `${tally.running} of ${total} services are running`;
 
-	const healthRows = SERVICE_STATUS.map((entry) => ({
-		key: entry.status,
-		label: entry.label,
-		count: tally[entry.status],
-		dot: entry.dot,
-	}));
+	const healthRows = [
+		{
+			key: "running",
+			label: "Running",
+			count: tally.running,
+			dot: "bg-status-running",
+		},
+		{
+			key: "deploying",
+			label: "Deploying",
+			count: tally.deploying,
+			dot: "bg-status-deploying",
+		},
+		{
+			key: "restarting",
+			label: "Restarting",
+			count: tally.restarting,
+			dot: "bg-status-restarting",
+		},
+		{
+			key: "failed",
+			label: "Failed",
+			count: tally.failed,
+			dot: "bg-status-failed",
+		},
+		{
+			key: "stopped",
+			label: "Stopped",
+			count: tally.stopped,
+			dot: "bg-status-stopped",
+		},
+	];
 	const healthTotal = Math.max(1, attention.length);
 	const latestPreviews = recentDeployments
 		.map((d) => ({
@@ -212,7 +264,11 @@ export const ShowHome = () => {
 		<div className="flex w-full flex-col gap-6">
 			<PageHeader
 				title="Overview"
-				description={headline}
+				description={
+					unhealthy.length > 0
+						? `${unhealthy.length} ${unhealthy.length === 1 ? "service needs" : "services need"} attention`
+						: "Everything you run is up."
+				}
 				actions={
 					<Button asChild variant="secondary">
 						<Link to="/dashboard/projects">All projects</Link>
@@ -221,38 +277,38 @@ export const ShowHome = () => {
 			/>
 
 			<Bento>
-				<StatTile
+				<Stat
 					label="Projects"
 					value={totals.projects}
-					hint={plural(totals.environments, "environment", "environments")}
+					detail={plural(totals.environments, "environment", "environments")}
 					to="/dashboard/projects"
 				/>
-				<StatTile
+				<Stat
 					label="Services"
 					value={totals.services}
-					hint={`${plural(totals.applications, "app", "apps")} · ${totals.compose} compose · ${plural(totals.databases, "database", "databases")}`}
+					detail={`${plural(totals.applications, "app", "apps")} · ${totals.compose} compose · ${plural(totals.databases, "database", "databases")}`}
 				/>
-				<StatTile
+				<Stat
 					label="Deploys this week"
 					value={deployStats.value}
-					hint={deployStats.delta}
+					detail={deployStats.delta}
 					to="/dashboard/deployments"
 				/>
-				<StatTile
+				<Stat
 					label="Running"
 					value={
 						<span className="flex items-baseline gap-2">
 							{tally.running}
 							<span className="text-[13px] font-normal text-muted-foreground">
-								of {total}
+								of {attention.length}
 							</span>
 						</span>
 					}
-					hint={
-						tally.failed > 0 ? (
-							<span className="text-status-failed">{tally.failed} failed</span>
-						) : tally.never > 0 ? (
-							`${tally.never} never deployed`
+					detail={
+						tally.failed + tally.restarting > 0 ? (
+							<span className="text-status-failed">
+								{tally.failed + tally.restarting} down
+							</span>
 						) : (
 							`${tally.stopped} stopped`
 						)
@@ -349,7 +405,7 @@ export const ShowHome = () => {
 				<Tile
 					span={4}
 					title="Service health"
-					description={plural(total, "service", "services")}
+					description={plural(attention.length, "service", "services")}
 				>
 					<div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
 						{healthRows
@@ -366,23 +422,21 @@ export const ShowHome = () => {
 							))}
 					</div>
 					<ul className="flex flex-col">
-						{healthRows
-							.filter((row) => row.count > 0 || row.key === "running")
-							.map((row) => (
-								<li
-									key={row.key}
-									className="flex items-center gap-2 py-1.5 text-[13px]"
-								>
-									<span
-										className={cn("size-1.5 rounded-full", row.dot)}
-										aria-hidden
-									/>
-									<span className="flex-1 text-muted-foreground">
-										{row.label}
-									</span>
-									<span className="tabular-nums">{row.count}</span>
-								</li>
-							))}
+						{healthRows.map((row) => (
+							<li
+								key={row.key}
+								className="flex items-center gap-2 py-1.5 text-[13px]"
+							>
+								<span
+									className={cn("size-1.5 rounded-full", row.dot)}
+									aria-hidden
+								/>
+								<span className="flex-1 text-muted-foreground">
+									{row.label}
+								</span>
+								<span className="tabular-nums">{row.count}</span>
+							</li>
+						))}
 					</ul>
 					{unhealthy.length > 0 && (
 						<div className="flex flex-col gap-1 border-t border-border/60 pt-3">

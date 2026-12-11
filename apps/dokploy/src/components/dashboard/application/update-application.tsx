@@ -1,5 +1,6 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect } from "react";
+import { PenBoxIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	DialogTrigger,
 } from "~/components/ui/dialog";
 import {
 	Form,
@@ -36,15 +38,10 @@ type UpdateApplication = z.infer<typeof updateApplicationSchema>;
 
 interface Props {
 	applicationId: string;
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
 }
 
-export const UpdateApplication = ({
-	applicationId,
-	open,
-	onOpenChange,
-}: Props) => {
+export const UpdateApplication = ({ applicationId }: Props) => {
+	const [isOpen, setIsOpen] = useState(false);
 	const utils = api.useUtils();
 	const { mutateAsync, error, isError, isPending } =
 		api.application.update.useMutation();
@@ -83,7 +80,7 @@ export const UpdateApplication = ({
 				utils.application.one.invalidate({
 					applicationId: applicationId,
 				});
-				onOpenChange(false);
+				setIsOpen(false);
 			})
 			.catch(() => {
 				toast.error("Error updating the Application");
@@ -92,7 +89,12 @@ export const UpdateApplication = ({
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={isOpen} onOpenChange={setIsOpen}>
+			<DialogTrigger asChild>
+				<Button variant="ghost" size="icon" aria-label="Edit">
+					<PenBoxIcon className="size-3.5" />
+				</Button>
+			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Edit application</DialogTitle>
