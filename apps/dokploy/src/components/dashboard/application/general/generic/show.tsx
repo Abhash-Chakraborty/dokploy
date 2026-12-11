@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Loader2, Plug, UploadCloud } from "lucide-react";
+import { Plug, UploadCloud } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { SaveDockerProvider } from "~/components/dashboard/application/general/generic/save-docker-provider";
 import { SaveGitProvider } from "~/components/dashboard/application/general/generic/save-git-provider";
 import { SaveGiteaProvider } from "~/components/dashboard/application/general/generic/save-gitea-provider";
 import { SaveGithubProvider } from "~/components/dashboard/application/general/generic/save-github-provider";
+import { ProviderSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import {
 	BitbucketIcon,
 	DockerIcon,
@@ -74,6 +75,9 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 
 	const [tab, setSab] = useState<TabState>(application?.sourceType || "github");
 
+	// A Docker image has no build step, so the build tile beside this one is gone.
+	const span = application?.sourceType === "docker" ? 12 : 7;
+
 	const isLoading =
 		isLoadingGithub || isLoadingGitlab || isLoadingBitbucket || isLoadingGitea;
 
@@ -93,18 +97,15 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 
 	if (isLoading) {
 		return (
-			<Card>
+			<Card span={span}>
 				<CardHeader>
 					<CardTitle>Provider</CardTitle>
 					<CardDescription>
 						Where this service gets its source code.
 					</CardDescription>
 				</CardHeader>
-				<CardContent>
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						<span>Loading providers...</span>
-					</div>
+				<CardContent className="@container">
+					<ProviderSkeleton />
 				</CardContent>
 			</Card>
 		);
@@ -118,7 +119,7 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 		application.sourceType !== "drop"
 	) {
 		return (
-			<Card>
+			<Card span={span}>
 				<CardHeader>
 					<CardTitle>Provider</CardTitle>
 					<CardDescription>
@@ -136,7 +137,7 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 	}
 
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>Provider</CardTitle>
 				<CardDescription>

@@ -16,9 +16,10 @@ import { RolloutStatus } from "~/components/dashboard/application/rollout-status
 import { UpdateApplication } from "~/components/dashboard/application/update-application";
 import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { AssignNetworks } from "~/components/dashboard/networks/assign-networks";
+import { TabSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -270,9 +271,9 @@ function Service() {
 										)}
 									</TabsList>
 								</div>
-								<Suspense fallback={null}>
+								<Suspense fallback={<TabSkeleton />}>
 									<TabsContent value="general">
-										<div className="flex flex-col gap-4 pt-2.5">
+										<Bento className="pt-2.5">
 											{permissions?.deployment.read && (
 												<ServicePreview
 													serviceId={applicationId}
@@ -283,7 +284,7 @@ function Service() {
 												/>
 											)}
 											<ShowGeneralApplication applicationId={applicationId} />
-										</div>
+										</Bento>
 									</TabsContent>
 									{permissions?.envVars.read && (
 										<TabsContent value="environment">
@@ -413,23 +414,23 @@ function Service() {
 									</TabsContent>
 									{permissions?.service.create && (
 										<TabsContent value="advanced">
-											<div className="flex flex-col gap-4 pt-2.5">
+											<Bento className="pt-2.5">
 												<AddCommand applicationId={applicationId} />
+												<ShowResources id={applicationId} type="application" />
+												<ShowBuildServer applicationId={applicationId} />
 												<ShowHighAvailability applicationId={applicationId} />
 												<ShowClusterSettings
 													id={applicationId}
 													type="application"
 												/>
-												<ShowBuildServer applicationId={applicationId} />
-												<ShowResources id={applicationId} type="application" />
+												<PreviewSettings serviceId={applicationId} />
 												<ShowVolumes id={applicationId} type="application" />
 												<AssignNetworks id={applicationId} type="application" />
+												<ShowPorts applicationId={applicationId} />
 												<ShowRedirects applicationId={applicationId} />
 												<ShowSecurity applicationId={applicationId} />
-												<ShowPorts applicationId={applicationId} />
 												<ShowTraefikConfig applicationId={applicationId} />
-												<PreviewSettings serviceId={applicationId} />
-											</div>
+											</Bento>
 										</TabsContent>
 									)}
 								</Suspense>

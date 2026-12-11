@@ -8,9 +8,10 @@ import {
 	type SortingState,
 	useReactTable,
 } from "@tanstack/react-table";
-import { ArrowUpDown, Loader2, RefreshCw } from "lucide-react";
+import { ArrowUpDown, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -305,14 +306,8 @@ export const ShowDockerEvents = ({ serverId }: Props) => {
 						<TableBody>
 							{isLoading ? (
 								<TableRow>
-									<TableCell
-										colSpan={columns.length}
-										className="h-24 text-center text-muted-foreground"
-									>
-										<div className="flex flex-row items-center justify-center gap-2">
-											<span>Loading events...</span>
-											<Loader2 className="size-4 animate-spin" />
-										</div>
+									<TableCell colSpan={columns.length} className="px-2 py-0">
+										<ListSkeleton rowHeight={49} columns={4} />
 									</TableCell>
 								</TableRow>
 							) : table.getRowModel().rows?.length ? (

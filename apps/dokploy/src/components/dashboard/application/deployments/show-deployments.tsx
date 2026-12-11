@@ -1,8 +1,8 @@
+import { formatDistanceToNow } from "date-fns";
 import {
 	ChevronDown,
 	ChevronUp,
 	Clock,
-	Loader2,
 	RefreshCcw,
 	Settings,
 	SquareStackIcon,
@@ -17,7 +17,14 @@ import {
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, KeyValue, KeyValueList } from "~/components/shared/layout";
+import {
+	Bento,
+	EmptyState,
+	KeyValue,
+	KeyValueList,
+	StatTile,
+} from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { StatusTooltip } from "~/components/shared/status-tooltip";
 import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import { Badge } from "~/components/ui/badge";
@@ -188,7 +195,7 @@ export const ShowDeployments = ({
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{stuckDeployment && (type === "application" || type === "compose") && (
-					<AlertBlock type="warning" className="max-w-3xl">
+					<AlertBlock type="warning">
 						<div className="flex flex-col gap-2">
 							<div>
 								<div className="font-medium text-sm">The build looks stuck</div>
@@ -247,11 +254,12 @@ export const ShowDeployments = ({
 					</div>
 				)}
 
+				{(type === "application" || type === "compose") &&
+					deployments &&
+					deployments.length > 0 && <DeploymentStats rows={deployments} />}
+
 				{isLoadingDeployments ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading deployments...
-					</div>
+					<ListSkeleton rowHeight={76} />
 				) : deployments?.length === 0 ? (
 					<EmptyState
 						icon={SquareStackIcon}
@@ -496,3 +504,73 @@ export const ShowDeployments = ({
 		</Card>
 	);
 };
+
+type DeploymentRow = RouterOutputs["deployment"]["allByType"][number];
+
+const STATUS_LABEL: Record<string, string> = {
+	done: "Succeeded",
+	error: "Failed",
+	running: "Running",
+	cancelled: "Cancelled",
+};
+
+const secondsBetween = (row: DeploymentRow) =>
+	row.startedAt && row.finishedAt
+		? Math.floor(
+				(new Date(row.finishedAt).getTime() -
+					new Date(row.startedAt).getTime()) /
+					1000,
+			)
+		: null;
+
+// Everything here is counted from the deployments already listed below, so
+// the tiles and the list never disagree.
+function DeploymentStats({ rows }: { rows: DeploymentRow[] }) {
+	const latest = rows[0];
+	const succeeded = rows.filter((row) => row.status === "done").length;
+	const failed = rows.filter((row) => row.status === "error").length;
+	const durations = rows
+		.filter((row) => row.status === "done")
+		.map(secondsBetween)
+		.filter((seconds): seconds is number => seconds !== null);
+	const average = durations.length
+		? Math.round(
+				durations.reduce((sum, value) => sum + value, 0) / durations.length,
+			)
+		: null;
+	const scope = `Last ${rows.length} deployment${rows.length === 1 ? "" : "s"}`;
+	return (
+		<Bento>
+			<StatTile
+				label="Latest"
+				value={
+					latest ? (
+						<span className="capitalize">
+							{STATUS_LABEL[latest.status ?? ""] ?? latest.status}
+						</span>
+					) : (
+						"None"
+					)
+				}
+				hint={
+					latest
+						? formatDistanceToNow(new Date(latest.createdAt), {
+								addSuffix: true,
+							})
+						: undefined
+				}
+			/>
+			<StatTile label="Succeeded" value={succeeded} hint={scope} />
+			<StatTile label="Failed" value={failed} hint={scope} />
+			<StatTile
+				label="Average build"
+				value={average === null ? "None" : formatDuration(average)}
+				hint={
+					durations.length
+						? `Over ${durations.length} successful build${durations.length === 1 ? "" : "s"}`
+						: "No finished builds yet"
+				}
+			/>
+		</Bento>
+	);
+}

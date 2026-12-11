@@ -6,8 +6,15 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { FormActions, FormGrid, Section } from "~/components/shared/layout";
+import {
+	Bento,
+	FormGrid,
+	SPAN,
+	Tile,
+	type TileSpan,
+} from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
+import { useShowAfter } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	Form,
@@ -19,6 +26,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { api } from "~/utils/api";
@@ -104,17 +112,20 @@ const TOGGLES: { name: Toggle; label: string; hint: string }[] = [
 	{
 		name: "dualModeBranding",
 		label: "Separate light-mode images",
-		hint: "Use the light-mode logos and favicon below when the light theme is on.",
+		hint: "Use the light-mode logos and favicon when the light theme is on.",
 	},
 ];
 
 const SECTIONS: {
 	title: string;
 	description: string;
+	span: TileSpan;
+	toggles?: Toggle[];
 	fields: { name: Field; label: string; placeholder?: string; hint?: string }[];
 }[] = [
 	{
 		title: "Identity",
+		span: 4,
 		description: "Name and description shown in the browser and link previews.",
 		fields: [
 			{ name: "appName", label: "App name", placeholder: "Dokploy" },
@@ -127,6 +138,8 @@ const SECTIONS: {
 	},
 	{
 		title: "Images",
+		span: 8,
+		toggles: ["dualModeBranding"],
 		description: "Absolute URLs, or paths served from this instance.",
 		fields: [
 			{
@@ -161,6 +174,8 @@ const SECTIONS: {
 	},
 	{
 		title: "Sign-in page",
+		span: 7,
+		toggles: ["hideCommunityLinks", "hideLoginGradient"],
 		description:
 			"Also used on the register, invitation and password reset pages.",
 		fields: [
@@ -185,6 +200,7 @@ const SECTIONS: {
 	},
 	{
 		title: "Help links",
+		span: 5,
 		description: "Where the Docs and Support entries in the user menu point.",
 		fields: [
 			{ name: "docsUrl", label: "Documentation URL" },
@@ -203,11 +219,12 @@ const SECTIONS: {
 	},
 	{
 		title: "Error page and footer",
+		span: 12,
 		description: "Text for the error page and the dashboard footer.",
 		fields: [
 			{ name: "errorPageTitle", label: "Error page title" },
-			{ name: "errorPageDescription", label: "Error page description" },
 			{ name: "footerText", label: "Footer text" },
+			{ name: "errorPageDescription", label: "Error page description" },
 		],
 	},
 ];
@@ -290,123 +307,165 @@ export const WhitelabelingForm = () => {
 					</DialogAction>
 				}
 			/>
-			<Form {...form}>
-				<form
-					onSubmit={form.handleSubmit(onSubmit)}
-					className="flex flex-col gap-6"
-				>
-					{SECTIONS.map((section) => (
-						<Section
-							key={section.title}
-							title={section.title}
-							description={section.description}
-						>
-							<FormGrid>
-								{section.fields.map((field) => {
-									const long =
-										field.name === "errorPageDescription" ||
-										field.name === "appDescription" ||
-										field.name === "passwordResetGuide";
-									return (
-										<FormField
-											key={field.name}
-											control={form.control}
-											name={field.name}
-											render={({ field: input }) => (
-												<FormItem
-													className={
-														long ? "space-y-1.5 lg:col-span-2" : "space-y-1.5"
-													}
-												>
-													<FormLabel>{field.label}</FormLabel>
-													<FormControl>
-														{long ? (
-															<Textarea
-																{...input}
-																placeholder={field.placeholder}
-																disabled={isLoading}
-															/>
-														) : (
-															<Input
-																{...input}
-																placeholder={field.placeholder}
-																disabled={isLoading}
-															/>
-														)}
-													</FormControl>
-													{field.hint && (
-														<FormDescription className="text-[13px]">
-															{field.hint}
-														</FormDescription>
+			{isLoading && !data ? (
+				<WhitelabelingSkeleton />
+			) : (
+				<Form {...form}>
+					<form onSubmit={form.handleSubmit(onSubmit)}>
+						<Bento>
+							{SECTIONS.map((section) => (
+								<Tile
+									key={section.title}
+									span={section.span}
+									title={section.title}
+									description={section.description}
+								>
+									<FormGrid>
+										{section.fields.map((field) => {
+											const long =
+												field.name === "errorPageDescription" ||
+												field.name === "appDescription" ||
+												field.name === "passwordResetGuide";
+											return (
+												<FormField
+													key={field.name}
+													control={form.control}
+													name={field.name}
+													render={({ field: input }) => (
+														<FormItem
+															className={
+																long
+																	? "space-y-1.5 col-span-full"
+																	: "space-y-1.5"
+															}
+														>
+															<FormLabel>{field.label}</FormLabel>
+															<FormControl>
+																{long ? (
+																	<Textarea
+																		{...input}
+																		placeholder={field.placeholder}
+																		disabled={isLoading}
+																	/>
+																) : (
+																	<Input
+																		{...input}
+																		placeholder={field.placeholder}
+																		disabled={isLoading}
+																	/>
+																)}
+															</FormControl>
+															{field.hint && (
+																<FormDescription className="text-[13px]">
+																	{field.hint}
+																</FormDescription>
+															)}
+															<FormMessage />
+														</FormItem>
 													)}
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									);
-								})}
-							</FormGrid>
-							{section.title === "Sign-in page" && (
-								<div className="flex max-w-3xl flex-col divide-y divide-border/60">
-									{TOGGLES.map((toggle) => (
-										<FormField
-											key={toggle.name}
-											control={form.control}
-											name={toggle.name}
-											render={({ field: input }) => (
-												<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-3">
-													<div className="flex min-w-0 flex-col gap-0.5">
-														<FormLabel>{toggle.label}</FormLabel>
-														<FormDescription className="text-[13px]">
-															{toggle.hint}
-														</FormDescription>
-													</div>
-													<FormControl>
-														<Switch
-															checked={input.value}
-															onCheckedChange={input.onChange}
-															disabled={isLoading}
-														/>
-													</FormControl>
-												</FormItem>
-											)}
-										/>
-									))}
-								</div>
-							)}
-						</Section>
-					))}
-
-					<Section
-						title="Custom CSS"
-						description="Injected on every page, including sign-in."
-					>
-						<FormField
-							control={form.control}
-							name="customCss"
-							render={({ field }) => (
-								<FormItem className="max-w-[960px]">
-									<FormControl>
-										<CodeEditor
-											language="css"
-											value={field.value}
-											onChange={field.onChange}
-											className="h-64 font-mono"
-											placeholder=":root { --primary: 221 83% 53%; }"
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-						<FormActions>
-							<Button type="submit" isLoading={isSaving} disabled={isLoading}>
-								Save branding
-							</Button>
-						</FormActions>
-					</Section>
-				</form>
-			</Form>
+												/>
+											);
+										})}
+									</FormGrid>
+									{section.toggles && (
+										<div className="flex flex-col divide-y divide-border/60 border-t border-border/60">
+											{TOGGLES.filter((toggle) =>
+												section.toggles?.includes(toggle.name),
+											).map((toggle) => (
+												<FormField
+													key={toggle.name}
+													control={form.control}
+													name={toggle.name}
+													render={({ field: input }) => (
+														<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-3">
+															<div className="flex min-w-0 flex-col gap-0.5">
+																<FormLabel>{toggle.label}</FormLabel>
+																<FormDescription className="text-[13px]">
+																	{toggle.hint}
+																</FormDescription>
+															</div>
+															<FormControl>
+																<Switch
+																	checked={input.value}
+																	onCheckedChange={input.onChange}
+																	disabled={isLoading}
+																/>
+															</FormControl>
+														</FormItem>
+													)}
+												/>
+											))}
+										</div>
+									)}
+								</Tile>
+							))}
+							<Tile
+								span={12}
+								title="Custom CSS"
+								description="Injected on every page, including sign-in."
+								footer={
+									<Button
+										type="submit"
+										isLoading={isSaving}
+										disabled={isLoading}
+									>
+										Save branding
+									</Button>
+								}
+							>
+								<FormField
+									control={form.control}
+									name="customCss"
+									render={({ field }) => (
+										<FormItem>
+											<FormControl>
+												<CodeEditor
+													language="css"
+													value={field.value}
+													onChange={field.onChange}
+													className="h-64 font-mono"
+													placeholder=":root { --primary: 221 83% 53%; }"
+												/>
+											</FormControl>
+											<FormMessage />
+										</FormItem>
+									)}
+								/>
+							</Tile>
+						</Bento>
+					</form>
+				</Form>
+			)}
 		</>
 	);
 };
+
+function WhitelabelingSkeleton() {
+	const show = useShowAfter();
+	if (!show) return <div aria-busy className="min-h-96" />;
+	return (
+		<Bento>
+			<span className="sr-only" role="status">
+				Loading branding
+			</span>
+			{SECTIONS.map((section) => (
+				<div
+					key={section.title}
+					aria-hidden
+					className={`flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 p-4 sm:p-5 ${SPAN[section.span]}`}
+				>
+					<Skeleton className="h-4 w-28" />
+					<Skeleton className="h-3 w-56 max-w-full opacity-70" />
+					<div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-4">
+						{section.fields.map((field) => (
+							<div key={field.name} className="flex flex-col gap-2">
+								<Skeleton className="h-3.5 w-24" />
+								<Skeleton className="h-9 w-full" />
+							</div>
+						))}
+					</div>
+				</div>
+			))}
+		</Bento>
+	);
+}

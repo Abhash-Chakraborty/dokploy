@@ -2,8 +2,8 @@ import { PenLine, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section } from "~/components/shared/layout";
-import { Badge } from "~/components/ui/badge";
+import { EmptyState, SectionHeader, Tile } from "~/components/shared/layout";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
@@ -270,20 +270,22 @@ export const ManageCustomRoles = () => {
 	const remove = api.customRole.remove.useMutation();
 
 	return (
-		<Section
-			title="Custom roles"
-			description="Roles beyond Owner, Admin and Member, with exactly the permissions you choose."
-			actions={
-				<RoleDialog>
-					<Button>
-						<Plus className="size-4" />
-						Create role
-					</Button>
-				</RoleDialog>
-			}
-		>
+		<>
+			<SectionHeader
+				title="Custom roles"
+				description="Roles beyond Owner, Admin and Member, with exactly the permissions you choose."
+				actions={
+					<RoleDialog>
+						<Button>
+							<Plus className="size-4" />
+							Create role
+						</Button>
+					</RoleDialog>
+				}
+				className="pt-2"
+			/>
 			{isLoading ? (
-				<p className="text-sm text-muted-foreground">Loading roles…</p>
+				[0, 1, 2].map((tile) => <TileSkeleton key={tile} span={4} lines={1} />)
 			) : !roles?.length ? (
 				<EmptyState
 					icon={ShieldCheck}
@@ -291,24 +293,14 @@ export const ManageCustomRoles = () => {
 					description="Create one when Admin is too much and Member too little, such as a release manager who can only deploy."
 				/>
 			) : (
-				<ul className="divide-y divide-border/70 border-y border-border/70">
-					{roles.map((role) => (
-						<li
-							key={role.role}
-							className="flex min-h-14 items-center gap-4 py-2.5"
-						>
-							<div className="min-w-0 flex-1">
-								<div className="flex items-center gap-2">
-									<span className="truncate font-medium">{role.role}</span>
-									<Badge variant="secondary">
-										{role.memberCount} member{role.memberCount === 1 ? "" : "s"}
-									</Badge>
-								</div>
-								<p className="truncate text-[13px] text-muted-foreground">
-									{summarize(role.permissions)}
-								</p>
-							</div>
-							<div className="flex shrink-0 items-center">
+				roles.map((role) => (
+					<Tile
+						key={role.role}
+						span={4}
+						title={<span className="block truncate">{role.role}</span>}
+						description={`${role.memberCount} member${role.memberCount === 1 ? "" : "s"}`}
+						actions={
+							<>
 								<RoleDialog initial={role}>
 									<Button variant="ghost" size="icon" aria-label="Edit role">
 										<PenLine className="size-4" />
@@ -337,11 +329,15 @@ export const ManageCustomRoles = () => {
 										<Trash2 className="size-4" />
 									</Button>
 								</DialogAction>
-							</div>
-						</li>
-					))}
-				</ul>
+							</>
+						}
+					>
+						<p className="line-clamp-2 text-[13px] text-muted-foreground">
+							{summarize(role.permissions)}
+						</p>
+					</Tile>
+				))
 			)}
-		</Section>
+		</>
 	);
 };

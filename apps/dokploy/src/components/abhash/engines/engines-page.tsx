@@ -4,11 +4,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { FormGrid, Section } from "~/components/shared/layout";
+import {
+	Bento,
+	FormGrid,
+	SectionHeader,
+	Tile,
+} from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -220,7 +225,8 @@ const DatabaseTools = () => {
 	);
 
 	return (
-		<Section
+		<Tile
+			span={12}
 			title="Users, databases and extensions"
 			description="Databases, users and Postgres extensions on services you already run."
 		>
@@ -262,7 +268,7 @@ const DatabaseTools = () => {
 			</FormGrid>
 
 			{data && (
-				<div className="grid max-w-[960px] gap-6 sm:grid-cols-3">
+				<div className="grid gap-6 sm:grid-cols-3">
 					<div className="flex flex-col gap-1.5">
 						<p className="text-[13px] font-medium">Databases</p>
 						<ul className="flex flex-col gap-1 text-[13px] text-muted-foreground">
@@ -392,7 +398,7 @@ const DatabaseTools = () => {
 					)}
 				</div>
 			)}
-		</Section>
+		</Tile>
 	);
 };
 
@@ -461,12 +467,13 @@ export const EnginesPage = () => {
 				description="Extra engines for caching, search, queues and storage, set up for you."
 			/>
 
-			{services && services.length > 0 && (
-				<Section
-					title="Added by you"
-					description="Stacks created from this catalogue."
-				>
-					<ul className="divide-y divide-border/70 border-y border-border/70">
+			<Bento>
+				{services && services.length > 0 && (
+					<>
+						<SectionHeader
+							title="Added by you"
+							description="Stacks created from this catalogue."
+						/>
 						{services.map((service) => {
 							const env = service.stack?.environment;
 							const params =
@@ -478,100 +485,106 @@ export const EnginesPage = () => {
 										}
 									: null;
 							return (
-								<li
+								<Tile
 									key={service.id}
-									className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1 py-2 text-sm md:grid-cols-[minmax(0,16rem)_10rem_minmax(0,1fr)_6rem_auto]"
-								>
-									{params ? (
-										<Link
-											to="/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId"
-											params={params}
-											className="truncate font-medium hover:underline"
+									span={4}
+									title={
+										params ? (
+											<Link
+												to="/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId"
+												params={params}
+												className="hover:underline"
+											>
+												{service.stack?.name}
+											</Link>
+										) : (
+											service.stack?.name
+										)
+									}
+									description={
+										env ? `${env.project?.name} / ${env.name}` : undefined
+									}
+									actions={
+										<DialogAction
+											title="Stop managing this service?"
+											description="The stack keeps running; it just leaves this list. Delete the stack from its project to remove it."
+											type="destructive"
+											onClick={async () => {
+												await forget
+													.mutateAsync({ id: service.id })
+													.then(async () => {
+														await utils.engines.list.invalidate();
+													})
+													.catch(fail);
+											}}
 										>
-											{service.stack?.name}
-										</Link>
-									) : (
-										<span className="truncate font-medium">
-											{service.stack?.name}
-										</span>
-									)}
-									<span className="hidden md:block">
-										<Badge variant="outline">
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												aria-label="Stop managing"
+												title="Stop managing"
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									}
+								>
+									<div className="flex flex-wrap items-center gap-2 text-[13px]">
+										<span className="text-muted-foreground">
 											{service.engine} {service.version}
-										</Badge>
-									</span>
-									<span className="hidden truncate text-[13px] text-muted-foreground md:block">
-										{env ? `${env.project?.name} / ${env.name}` : ""}
-									</span>
-									<span>
+										</span>
 										<Badge
 											variant={statusVariant(service.stack?.composeStatus)}
 										>
 											{service.stack?.composeStatus ?? "idle"}
 										</Badge>
-									</span>
-									<DialogAction
-										title="Stop managing this service?"
-										description="The stack keeps running; it just leaves this list. Delete the stack from its project to remove it."
-										type="destructive"
-										onClick={async () => {
-											await forget
-												.mutateAsync({ id: service.id })
-												.then(async () => {
-													await utils.engines.list.invalidate();
-												})
-												.catch(fail);
-										}}
-									>
-										<Button
-											variant="ghost"
-											size="icon-sm"
-											aria-label="Stop managing"
-											title="Stop managing"
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								</li>
+									</div>
+								</Tile>
 							);
 						})}
-					</ul>
-				</Section>
-			)}
+						<SectionHeader title="Catalogue" className="pt-2" />
+					</>
+				)}
 
-			{groups.map((group) => (
-				<Section key={group.id} title={group.label} description={group.hint}>
-					<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-						{group.engines.map((engine) => (
-							<Card key={engine.id} variant="tile" className="gap-2 p-4">
-								<div className="flex items-center justify-between gap-2">
-									<span className="font-medium">{engine.label}</span>
-									<Button
-										variant="outline"
-										size="sm"
-										aria-label={`Add ${engine.label}`}
-										onClick={() => setChosen(engine)}
-									>
-										<Plus className="size-4" />
-										Add
-									</Button>
-								</div>
-								<p className="text-[13px] text-muted-foreground">
-									{engine.description}
-								</p>
-								<p className="text-[13px]">
-									<span className="font-medium">Good for: </span>
-									<span className="text-muted-foreground">{engine.useFor}</span>
-								</p>
-							</Card>
-						))}
-					</div>
-				</Section>
-			))}
+				{!catalog &&
+					[0, 1, 2, 3, 4, 5].map((tile) => (
+						<TileSkeleton key={tile} span={4} lines={3} />
+					))}
+
+				{groups.flatMap((group) =>
+					group.engines.map((engine) => (
+						<Tile
+							key={engine.id}
+							span={4}
+							title={engine.label}
+							description={group.label}
+							actions={
+								<Button
+									variant="outline"
+									size="sm"
+									aria-label={`Add ${engine.label}`}
+									onClick={() => setChosen(engine)}
+								>
+									<Plus className="size-4" />
+									Add
+								</Button>
+							}
+						>
+							<p className="text-[13px] text-muted-foreground">
+								{engine.description}
+							</p>
+							<p className="text-[13px]">
+								<span className="font-medium">Good for: </span>
+								<span className="text-muted-foreground">{engine.useFor}</span>
+							</p>
+						</Tile>
+					)),
+				)}
+
+				<DatabaseTools />
+			</Bento>
 
 			<CreateService engine={chosen} onDone={() => setChosen(null)} />
-
-			<DatabaseTools />
 		</PageContainer>
 	);
 };

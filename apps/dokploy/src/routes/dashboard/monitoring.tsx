@@ -1,7 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
+import { ChartSkeleton } from "~/components/dashboard/analytics/observe-ui";
 import { ContainerFreeMonitoring } from "~/components/dashboard/monitoring/free/container/show-free-container-monitoring";
 import { ShowPaidMonitoring } from "~/components/dashboard/monitoring/paid/servers/show-paid-monitoring";
+import { Bento } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { api } from "~/utils/api";
@@ -39,10 +40,14 @@ function Dashboard() {
 				description="Live container and server metrics."
 			/>
 			{isPending ? (
-				<div className="flex min-h-[50vh] items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading metrics
-				</div>
+				<Bento>
+					<ChartSkeleton meter />
+					<ChartSkeleton meter />
+					<ChartSkeleton meter />
+					<ChartSkeleton />
+					<ChartSkeleton />
+					<ChartSkeleton />
+				</Bento>
 			) : toggleMonitoring ? (
 				<ShowPaidMonitoring
 					BASE_URL={

@@ -1,8 +1,9 @@
 import copy from "copy-to-clipboard";
 import { format, isPast } from "date-fns";
-import { Loader2, MoreHorizontal, Users } from "lucide-react";
+import { MoreHorizontal, Users } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -41,10 +42,7 @@ export const ShowInvitations = () => {
 			/>
 			<div>
 				{isPending ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading…
-					</div>
+					<ListSkeleton rowHeight={56} />
 				) : (
 					<>
 						{data?.length === 0 ? (

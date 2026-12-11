@@ -18,10 +18,10 @@ import {
 	ChevronRight,
 	CircuitBoard,
 	GlobeIcon,
-	Loader2,
 	Rocket,
 	SearchX,
 	Server,
+	X,
 } from "lucide-react";
 import { createContext, useContext, useMemo, useState } from "react";
 import type { AppRouter } from "@/server/api/root";
@@ -31,6 +31,7 @@ import {
 } from "~/components/abhash/previews/deployment-previews";
 import type { PreviewRow } from "~/components/abhash/previews/format";
 import { EmptyState } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -130,6 +131,9 @@ export interface DeploymentFilterState {
 	setStatusFilter: (v: string) => void;
 	typeFilter: string;
 	setTypeFilter: (v: string) => void;
+	/** Only deployments created in the last N hours; null or omitted for all. */
+	windowHours?: number | null;
+	setWindowHours?: (v: number | null) => void;
 }
 
 /**
@@ -144,9 +148,23 @@ export function DeploymentFilters({
 	setStatusFilter,
 	typeFilter,
 	setTypeFilter,
+	windowHours,
+	setWindowHours,
 }: DeploymentFilterState) {
 	return (
 		<div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+			{windowHours && setWindowHours && (
+				<Button
+					variant="secondary"
+					size="sm"
+					className="shrink-0"
+					onClick={() => setWindowHours(null)}
+					aria-label={`Show all time, not just the last ${windowHours} hours`}
+				>
+					Last {windowHours} hours
+					<X className="size-3.5" />
+				</Button>
+			)}
 			<Input
 				placeholder="Search deployments"
 				aria-label="Search deployments"
@@ -205,6 +223,7 @@ export function ShowDeploymentsTable({
 	const setGlobalFilter = filters?.setGlobalFilter ?? setInternalGlobalFilter;
 	const statusFilter = filters?.statusFilter ?? internalStatusFilter;
 	const typeFilter = filters?.typeFilter ?? internalTypeFilter;
+	const windowHours = filters?.windowHours ?? null;
 	const [pagination, setPagination] = useState<PaginationState>({
 		pageIndex: 0,
 		pageSize: 50,
@@ -218,6 +237,10 @@ export function ShowDeploymentsTable({
 	const filteredData = useMemo(() => {
 		if (!deploymentsList) return [];
 		let list = deploymentsList;
+		if (windowHours) {
+			const since = Date.now() - windowHours * 3_600_000;
+			list = list.filter((d) => new Date(d.createdAt).getTime() >= since);
+		}
 		if (statusFilter !== "all") {
 			list = list.filter((d) => d.status === statusFilter);
 		}
@@ -249,7 +272,7 @@ export function ShowDeploymentsTable({
 			});
 		}
 		return list;
-	}, [deploymentsList, statusFilter, typeFilter, globalFilter]);
+	}, [deploymentsList, statusFilter, typeFilter, globalFilter, windowHours]);
 
 	const columns = useMemo(
 		() => [
@@ -485,16 +508,13 @@ export function ShowDeploymentsTable({
 			)}
 			<div>
 				{isLoading ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading deployments…
-					</div>
+					<ListSkeleton rowHeight={57} columns={4} />
 				) : filteredData.length === 0 ? (
 					deploymentsList?.length ? (
 						<EmptyState
 							icon={SearchX}
 							title="No deployments match"
-							description="Try another search, or set status and type back to all."
+							description="Try another search, or set status, type and time back to all."
 						/>
 					) : (
 						<EmptyState

@@ -19,6 +19,7 @@ import {
 	CardTitle,
 } from "~/components/ui/card";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/utils/api";
 import { CreateFileDialog } from "./create-file-dialog";
 
@@ -329,8 +330,20 @@ export const PatchEditor = ({ id, type, repoPath, onClose }: Props) => {
 									</span>
 								</div>
 								{isDirLoading ? (
-									<div className="flex items-center justify-center py-8">
-										<Loader2 className="h-6 w-6 animate-spin" />
+									<div
+										aria-hidden
+										className="flex flex-col gap-2.5 px-2 py-1.5"
+									>
+										{[70, 55, 80, 45, 62, 50, 74].map((width, row) => (
+											<Skeleton
+												key={row}
+												className="h-3.5"
+												style={{
+													width: `${width}%`,
+													marginLeft: row % 3 === 1 ? 16 : 0,
+												}}
+											/>
+										))}
 									</div>
 								) : directories ? (
 									renderTree(directories)
@@ -344,8 +357,14 @@ export const PatchEditor = ({ id, type, repoPath, onClose }: Props) => {
 					</div>
 					<div className="h-full overflow-hidden relative">
 						{isFileLoading ? (
-							<div className="flex items-center justify-center h-full">
-								<Loader2 className="h-6 w-6 animate-spin" />
+							<div aria-hidden className="flex flex-col gap-2.5 p-4">
+								{[48, 72, 64, 36, 80, 58, 42, 66].map((width, line) => (
+									<Skeleton
+										key={line}
+										className="h-3.5"
+										style={{ width: `${width}%` }}
+									/>
+								))}
 							</div>
 						) : selectedFile ? (
 							<CodeEditor

@@ -1,10 +1,11 @@
-import { Loader2, Package, Trash2 } from "lucide-react";
+import { Package, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../../record-tile";
 import { HandleRegistry } from "./handle-registry";
 
 export const ShowRegistry = () => {
@@ -22,10 +23,7 @@ export const ShowRegistry = () => {
 			/>
 
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<RecordGridSkeleton />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={Package}
@@ -34,58 +32,56 @@ export const ShowRegistry = () => {
 					action={permissions?.registry.create ? <HandleRegistry /> : undefined}
 				/>
 			) : (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<Bento>
 					{data?.map((registry) => (
-						<div
+						<RecordTile
 							key={registry.registryId}
-							className="flex min-h-14 items-center justify-between gap-4 py-2"
-						>
-							<div className="flex min-w-0 flex-col gap-0.5">
-								<span className="truncate text-sm font-medium">
-									{registry.registryName}
-								</span>
-								{registry.registryUrl && (
-									<span className="truncate font-mono text-[13px] text-muted-foreground">
-										{registry.registryUrl}
-									</span>
-								)}
-							</div>
-
-							<div className="flex shrink-0 items-center gap-1">
-								<HandleRegistry registryId={registry.registryId} />
-								{permissions?.registry.delete && (
-									<DialogAction
-										title="Delete registry"
-										description="Are you sure you want to delete this registry configuration?"
-										type="destructive"
-										onClick={async () => {
-											await mutateAsync({ registryId: registry.registryId })
-												.then(() => {
-													toast.success(
-														"Registry configuration deleted successfully",
-													);
-													refetch();
-												})
-												.catch(() => {
-													toast.error("Error deleting registry configuration");
-												});
-										}}
-									>
-										<Button
-											aria-label="Delete"
-											variant="ghost"
-											size="icon"
-											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-											isLoading={isRemoving}
+							icon={Package}
+							title={registry.registryName}
+							meta={
+								registry.registryUrl ? (
+									<span className="font-mono">{registry.registryUrl}</span>
+								) : undefined
+							}
+							actions={
+								<>
+									<HandleRegistry registryId={registry.registryId} />
+									{permissions?.registry.delete && (
+										<DialogAction
+											title="Delete registry"
+											description="Are you sure you want to delete this registry configuration?"
+											type="destructive"
+											onClick={async () => {
+												await mutateAsync({ registryId: registry.registryId })
+													.then(() => {
+														toast.success(
+															"Registry configuration deleted successfully",
+														);
+														refetch();
+													})
+													.catch(() => {
+														toast.error(
+															"Error deleting registry configuration",
+														);
+													});
+											}}
 										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								)}
-							</div>
-						</div>
+											<Button
+												aria-label="Delete"
+												variant="ghost"
+												size="icon"
+												className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+												isLoading={isRemoving}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									)}
+								</>
+							}
+						/>
 					))}
-				</div>
+				</Bento>
 			)}
 		</PageContainer>
 	);

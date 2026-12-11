@@ -1,3 +1,4 @@
+import type { TileSpan } from "~/components/shared/layout";
 import { KeyValue, KeyValueList } from "~/components/shared/layout";
 import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import {
@@ -11,19 +12,20 @@ import { api } from "~/utils/api";
 
 interface Props {
 	libsqlId: string;
+	span?: TileSpan;
 }
-export const ShowInternalLibsqlCredentials = ({ libsqlId }: Props) => {
+export const ShowInternalLibsqlCredentials = ({ libsqlId, span }: Props) => {
 	const { data } = api.libsql.one.useQuery({ libsqlId });
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>Internal credentials</CardTitle>
 				<CardDescription>
 					For services on the same Docker network.
 				</CardDescription>
 			</CardHeader>
-			<CardContent>
-				<KeyValueList>
+			<CardContent className="@container">
+				<KeyValueList className="@3xl:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,10rem)_minmax(0,1fr)] @3xl:gap-x-8">
 					<KeyValue label="User">
 						<CredentialValue value={data?.databaseUser} />
 					</KeyValue>

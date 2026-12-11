@@ -3,8 +3,15 @@ import { AlertTriangle, Plus, Server, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section } from "~/components/shared/layout";
+import {
+	Bento,
+	EmptyState,
+	SectionHeader,
+	StatTile,
+	Tile,
+} from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -297,6 +304,11 @@ export const FirewallSettings = () => {
 	const servers = data?.servers ?? [];
 	const rules = data?.rules ?? [];
 	const hasServers = servers.length > 0;
+	const counts = { off: 0, audit: 0, enforce: 0, drifted: 0 };
+	for (const server of servers) {
+		counts[(server.firewall?.mode ?? "off") as Mode] += 1;
+		if (server.firewall?.driftedAt) counts.drifted += 1;
+	}
 
 	return (
 		<PageContainer>
@@ -319,45 +331,65 @@ export const FirewallSettings = () => {
 				/>
 			)}
 
+			{!data && (
+				<Bento>
+					{[0, 1, 2, 3].map((stat) => (
+						<TileSkeleton
+							key={stat}
+							span={3}
+							lines={1}
+							className="col-span-1"
+						/>
+					))}
+					<TileSkeleton span={4} />
+					<TileSkeleton span={4} />
+					<TileSkeleton span={4} />
+				</Bento>
+			)}
+
 			{hasServers && (
-				<Section
-					title="Servers"
-					description="Off leaves the firewall alone, audit only shows the rules, enforce applies them."
-				>
-					<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
-						<div className="hidden grid-cols-[minmax(0,1fr)_8rem_auto] gap-x-4 py-2 text-xs font-medium text-muted-foreground md:grid">
-							<span>Server</span>
-							<span>Mode</span>
-							<span className="sr-only">Actions</span>
-						</div>
-						{servers.map((server) => {
-							const mode = (server.firewall?.mode ?? "off") as Mode;
-							return (
-								<div
-									key={server.serverId}
-									className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_8rem_auto]"
-								>
-									<div className="min-w-0">
-										<div className="flex items-center gap-2">
-											<span className="truncate font-medium">
-												{server.name}
-											</span>
-											{server.firewall?.driftedAt && (
-												<Badge variant="orange">drifted</Badge>
-											)}
-										</div>
-										<p className="truncate text-[13px] text-muted-foreground">
-											{MODE_HELP[mode]}
-											{server.firewall?.appliedAt
-												? ` · applied ${new Date(server.firewall.appliedAt).toLocaleString()}`
-												: ""}
-										</p>
-										{server.firewall?.lastError && (
-											<p className="truncate text-[13px] text-destructive">
-												{server.firewall.lastError}
-											</p>
+				<Bento>
+					<StatTile
+						label="Servers"
+						value={servers.length}
+						hint={`${counts.off} with the firewall off`}
+					/>
+					<StatTile
+						label="Enforcing"
+						value={counts.enforce}
+						hint={`${counts.audit} in audit only`}
+					/>
+					<StatTile
+						label="Drifted"
+						value={counts.drifted}
+						hint="No longer match what was applied"
+					/>
+					<StatTile
+						label="Your rules"
+						value={rules.length}
+						hint="On top of the automatic rules"
+					/>
+					<SectionHeader
+						title="Servers"
+						description="Off leaves the firewall alone, audit only shows the rules, enforce applies them."
+						className="pt-2"
+					/>
+					{servers.map((server) => {
+						const mode = (server.firewall?.mode ?? "off") as Mode;
+						return (
+							<Tile
+								key={server.serverId}
+								span={4}
+								title={
+									<span className="flex min-w-0 items-center gap-2">
+										<span className="truncate">{server.name}</span>
+										{server.firewall?.driftedAt && (
+											<Badge variant="orange">drifted</Badge>
 										)}
-									</div>
+									</span>
+								}
+								description={MODE_HELP[mode]}
+								actions={
 									<Select
 										value={mode}
 										onValueChange={async (value) => {
@@ -373,7 +405,8 @@ export const FirewallSettings = () => {
 										}}
 									>
 										<SelectTrigger
-											className="w-32"
+											className="w-28"
+											size="sm"
 											aria-label={`Firewall mode for ${server.name}`}
 										>
 											<SelectValue />
@@ -384,7 +417,9 @@ export const FirewallSettings = () => {
 											<SelectItem value="enforce">Enforce</SelectItem>
 										</SelectContent>
 									</Select>
-									<div className="flex flex-wrap items-center gap-2 md:justify-end">
+								}
+								footer={
+									<>
 										<Plan server={server} />
 										<Button
 											variant="ghost"
@@ -407,6 +442,7 @@ export const FirewallSettings = () => {
 										</Button>
 										<Button
 											size="sm"
+											className="ml-auto"
 											disabled={mode !== "enforce"}
 											onClick={async () => {
 												await apply
@@ -423,91 +459,101 @@ export const FirewallSettings = () => {
 										>
 											Apply
 										</Button>
-									</div>
-								</div>
-							);
-						})}
-					</div>
-				</Section>
-			)}
-
-			{hasServers && (
-				<Section
-					title="Your rules"
-					description="Added on top of the automatic rules. Apply a server to put changes in place."
-				>
-					{rules.length === 0 ? (
-						<EmptyState
-							icon={ShieldCheck}
-							title="No rules of your own"
-							description="The automatic rules already cover SSH, web traffic and what Dokploy runs. Add a rule for anything else."
-						/>
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow className="hover:bg-transparent">
-									<TableHead className="pl-0">Action</TableHead>
-									<TableHead>Port</TableHead>
-									<TableHead>From</TableHead>
-									<TableHead>Applies to</TableHead>
-									<TableHead className="w-full">Note</TableHead>
-									<TableHead className="pr-0">
-										<span className="sr-only">Actions</span>
-									</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{rules.map((rule) => (
-									<TableRow key={rule.id}>
-										<TableCell className="pl-0">
-											<Badge variant="outline" className="uppercase">
-												{rule.action}
-											</Badge>
-										</TableCell>
-										<TableCell className="font-mono text-xs">
-											{rule.protocol}/{rule.port}
-										</TableCell>
-										<TableCell className="text-muted-foreground">
-											{rule.source.kind === "cidr"
-												? rule.source.value
-												: rule.source.kind}
-										</TableCell>
-										<TableCell className="text-muted-foreground">
-											{rule.chain === "docker" ? "Published port" : "Server"}
-										</TableCell>
-										<TableCell className="max-w-0 truncate text-muted-foreground">
-											{rule.comment}
-										</TableCell>
-										<TableCell className="pr-0 text-right">
-											<DialogAction
-												title="Delete this rule?"
-												description="Apply afterwards to remove it from the server."
-												type="destructive"
-												onClick={async () => {
-													await removeRule
-														.mutateAsync({ id: rule.id })
-														.then(async () => {
-															toast.success("Deleted");
-															await utils.firewall.invalidate();
-														})
-														.catch(fail);
-												}}
-											>
-												<Button
-													variant="danger"
-													size="icon-sm"
-													aria-label="Delete rule"
-												>
-													<Trash2 className="size-4" />
-												</Button>
-											</DialogAction>
-										</TableCell>
+									</>
+								}
+							>
+								<p className="text-[13px] text-muted-foreground">
+									{server.firewall?.appliedAt
+										? `Applied ${new Date(server.firewall.appliedAt).toLocaleString()}`
+										: "Not applied yet"}
+								</p>
+								{server.firewall?.lastError && (
+									<p className="line-clamp-2 text-[13px] text-destructive">
+										{server.firewall.lastError}
+									</p>
+								)}
+							</Tile>
+						);
+					})}
+					<Tile
+						span={12}
+						title="Your rules"
+						description="Added on top of the automatic rules. Apply a server to put changes in place."
+					>
+						{rules.length === 0 ? (
+							<EmptyState
+								icon={ShieldCheck}
+								title="No rules of your own"
+								description="The automatic rules already cover SSH, web traffic and what Dokploy runs. Add a rule for anything else."
+								className="border-0 px-0 py-1"
+							/>
+						) : (
+							<Table>
+								<TableHeader>
+									<TableRow className="hover:bg-transparent">
+										<TableHead className="pl-0">Action</TableHead>
+										<TableHead>Port</TableHead>
+										<TableHead>From</TableHead>
+										<TableHead>Applies to</TableHead>
+										<TableHead className="w-full">Note</TableHead>
+										<TableHead className="pr-0">
+											<span className="sr-only">Actions</span>
+										</TableHead>
 									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					)}
-				</Section>
+								</TableHeader>
+								<TableBody>
+									{rules.map((rule) => (
+										<TableRow key={rule.id}>
+											<TableCell className="pl-0">
+												<Badge variant="outline" className="uppercase">
+													{rule.action}
+												</Badge>
+											</TableCell>
+											<TableCell className="font-mono text-xs">
+												{rule.protocol}/{rule.port}
+											</TableCell>
+											<TableCell className="text-muted-foreground">
+												{rule.source.kind === "cidr"
+													? rule.source.value
+													: rule.source.kind}
+											</TableCell>
+											<TableCell className="text-muted-foreground">
+												{rule.chain === "docker" ? "Published port" : "Server"}
+											</TableCell>
+											<TableCell className="max-w-0 truncate text-muted-foreground">
+												{rule.comment}
+											</TableCell>
+											<TableCell className="pr-0 text-right">
+												<DialogAction
+													title="Delete this rule?"
+													description="Apply afterwards to remove it from the server."
+													type="destructive"
+													onClick={async () => {
+														await removeRule
+															.mutateAsync({ id: rule.id })
+															.then(async () => {
+																toast.success("Deleted");
+																await utils.firewall.invalidate();
+															})
+															.catch(fail);
+													}}
+												>
+													<Button
+														variant="danger"
+														size="icon-sm"
+														aria-label="Delete rule"
+													>
+														<Trash2 className="size-4" />
+													</Button>
+												</DialogAction>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						)}
+					</Tile>
+				</Bento>
 			)}
 		</PageContainer>
 	);

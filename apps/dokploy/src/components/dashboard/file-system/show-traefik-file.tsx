@@ -1,5 +1,4 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -18,6 +17,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Label } from "~/components/ui/label";
+import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/utils/api";
 import { validateAndFormatYAML } from "../application/advanced/traefik/update-traefik-config";
 
@@ -104,11 +104,14 @@ export const ShowTraefikFile = ({ path, serverId }: Props) => {
 				>
 					<div className="flex flex-col overflow-auto">
 						{isLoadingFile ? (
-							<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-								<span className="text-muted-foreground text-lg font-medium">
-									Loading...
-								</span>
-								<Loader2 className="animate-spin size-8 text-muted-foreground" />
+							<div
+								role="status"
+								aria-label="Loading file"
+								className="flex flex-col gap-2"
+							>
+								<Skeleton className="h-4 w-28" />
+								<Skeleton className="h-3.5 w-64 opacity-70" />
+								<Skeleton className="mt-1 h-140 w-full rounded-lg" />
 							</div>
 						) : (
 							<FormField

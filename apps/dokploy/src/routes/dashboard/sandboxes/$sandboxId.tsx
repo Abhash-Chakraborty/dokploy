@@ -12,7 +12,12 @@ import { SandboxStatusBadge } from "~/components/dashboard/sandbox/sandbox-statu
 import { formatExpiresIn } from "~/components/dashboard/sandbox/show-sandboxes";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { KeyValue, KeyValueList, Section } from "~/components/shared/layout";
+import {
+	Bento,
+	KeyValue,
+	KeyValueList,
+	Tile,
+} from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { pageTitle } from "~/lib/head";
@@ -128,8 +133,8 @@ function SandboxPage() {
 					</div>
 				}
 			/>
-			<Section title="Details">
-				<div className="grid gap-x-12 gap-y-2.5 lg:grid-cols-2">
+			<Bento>
+				<Tile span={6} title="Container">
 					<KeyValueList>
 						<Field label="Image" value={data?.image} />
 						<Field label="Template" value={data?.template ?? "custom"} />
@@ -137,7 +142,17 @@ function SandboxPage() {
 						<Field label="Memory" value={`${data?.memoryMb} MB`} />
 						<Field label="PIDs limit" value={data?.pidsLimit} />
 						<Field label="Network" value={data?.networkMode} />
+						<Field
+							label="Container"
+							value={
+								<span className="font-mono text-xs">
+									{data?.containerId?.slice(0, 12) ?? "—"}
+								</span>
+							}
+						/>
 					</KeyValueList>
+				</Tile>
+				<Tile span={6} title="Runtime and lifetime">
 					<KeyValueList>
 						<Field label="Runtime" value={data?.runtime ?? "default"} />
 						<Field label="Workdir" value={data?.workdir} />
@@ -164,24 +179,16 @@ function SandboxPage() {
 							label="Created"
 							value={data ? <DateTooltip date={data.createdAt} /> : "—"}
 						/>
-						<Field
-							label="Container"
-							value={
-								<span className="font-mono text-xs">
-									{data?.containerId?.slice(0, 12) ?? "—"}
-								</span>
-							}
-						/>
 					</KeyValueList>
-				</div>
-			</Section>
-			{permissions?.sandbox.create && (
-				<SandboxConsole
-					sandboxId={sandboxId}
-					enabled={isRunning}
-					workdir={data?.workdir ?? "/"}
-				/>
-			)}
+				</Tile>
+				{permissions?.sandbox.create && (
+					<SandboxConsole
+						sandboxId={sandboxId}
+						enabled={isRunning}
+						workdir={data?.workdir ?? "/"}
+					/>
+				)}
+			</Bento>
 		</PageContainer>
 	);
 }

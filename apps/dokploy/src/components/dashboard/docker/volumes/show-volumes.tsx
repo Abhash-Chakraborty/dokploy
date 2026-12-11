@@ -11,22 +11,21 @@ import {
 	useReactTable,
 } from "@tanstack/react-table";
 import type { inferRouterOutputs } from "@trpc/server";
-import {
-	ArrowUpDown,
-	Eye,
-	FolderOpen,
-	HardDrive,
-	Loader2,
-	Trash2,
-} from "lucide-react";
+import { ArrowUpDown, Eye, FolderOpen, HardDrive, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { FilesExplorerModal } from "~/components/dashboard/docker/files/files-explorer-modal";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -38,6 +37,7 @@ import {
 	DialogTrigger,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -68,6 +68,17 @@ const parseSize = (size?: string) => {
 	const match = /^([\d.]+)\s*([a-zA-Z]+)$/.exec(size.trim());
 	if (!match?.[1] || !match[2]) return -1;
 	return Number(match[1]) * (SIZE_UNITS[match[2].toLowerCase()] ?? 1);
+};
+
+const formatTotalSize = (entries: { size?: string | null }[]) => {
+	const bytes = entries.reduce(
+		(sum, entry) => sum + Math.max(0, parseSize(entry.size ?? undefined)),
+		0,
+	);
+	if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+	if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
+	if (bytes >= 1e3) return `${(bytes / 1e3).toFixed(1)} kB`;
+	return `${bytes} B`;
 };
 
 const SortableHeader = ({
@@ -120,10 +131,10 @@ const ShowVolumeConfig = ({
 				{error ? (
 					<AlertBlock type="error">{error.message}</AlertBlock>
 				) : isLoading ? (
-					<div className="flex flex-row gap-2 items-center justify-center py-10 text-sm text-muted-foreground">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
-					</div>
+					<Skeleton
+						aria-label="Loading volume config"
+						className="h-[60vh] max-h-[80vh] w-full rounded-lg"
+					/>
 				) : (
 					<div className="text-wrap rounded-lg p-4 overflow-y-auto text-sm max-h-[80vh] bg-muted/40">
 						<code>
@@ -217,7 +228,7 @@ export const ShowVolumes = ({ serverId }: Props) => {
 					parseSize(sizeByName.get(b.original.Name) ?? undefined),
 				cell: ({ row }) =>
 					isLoadingSizes ? (
-						<Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+						<Skeleton className="h-3.5 w-12" />
 					) : (
 						<span className="text-muted-foreground">
 							{sizeByName.get(row.original.Name) ?? "-"}
@@ -313,10 +324,10 @@ export const ShowVolumes = ({ serverId }: Props) => {
 					description="Docker volumes on the selected server."
 				/>
 				{isLoading ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading
-					</div>
+					<>
+						<StatStripSkeleton count={3} />
+						<ListSkeleton rowHeight={53} columns={5} />
+					</>
 				) : !volumes?.length ? (
 					<EmptyState
 						icon={HardDrive}
@@ -327,6 +338,21 @@ export const ShowVolumes = ({ serverId }: Props) => {
 					/>
 				) : (
 					<>
+						<StatStrip>
+							<Stat label="Volumes" value={volumes.length} />
+							<Stat
+								label="Local driver"
+								value={
+									volumes.filter((volume) => volume.Driver === "local").length
+								}
+								caption={`${volumes.filter((volume) => volume.Driver !== "local").length} on other drivers`}
+							/>
+							<Stat
+								label="Total size"
+								value={isLoadingSizes ? "—" : formatTotalSize(sizes ?? [])}
+								caption="As reported by docker system df"
+							/>
+						</StatStrip>
 						<div className="flex flex-wrap items-center gap-2">
 							<Input
 								placeholder="Search by name..."

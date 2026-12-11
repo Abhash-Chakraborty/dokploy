@@ -3,14 +3,21 @@ import {
 	STRONG_PASSWORD_REGEX,
 } from "@dokploy/server/utils/password-validation";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Loader2, Palette } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Palette } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { FormActions, FormGrid } from "~/components/shared/layout";
+import {
+	Bento,
+	FormActions,
+	FormGrid,
+	SettingRow,
+	Tile,
+} from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Avatar, AvatarFallback } from "~/components/ui/avatar";
 import { Button } from "~/components/ui/button";
 import {
@@ -79,6 +86,7 @@ export const ProfileForm = () => {
 	} = api.user.update.useMutation();
 	const [gravatarHash, setGravatarHash] = useState<string | null>(null);
 	const colorInputRef = useRef<HTMLInputElement>(null);
+	const formId = useId();
 
 	const availableAvatars = useMemo(() => {
 		if (gravatarHash === null) return randomImages;
@@ -159,21 +167,23 @@ export const ProfileForm = () => {
 			<PageHeader
 				title="Profile"
 				description="Your name, email, password and avatar."
-				actions={
-					!data?.user.twoFactorEnabled ? <Enable2FA /> : <Configure2FA />
-				}
 			/>
-			<div className="flex flex-col gap-4">
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				{isPending ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading…
-					</div>
-				) : (
-					<>
-						<Form {...form}>
+			{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+			{isPending ? (
+				<Bento>
+					<TileSkeleton span={8} lines={5} />
+					<TileSkeleton span={4} lines={3} />
+				</Bento>
+			) : (
+				<Form {...form}>
+					<Bento>
+						<Tile
+							span={8}
+							title="Account"
+							description="How you appear to the people you work with."
+						>
 							<form
+								id={formId}
 								onSubmit={form.handleSubmit(onSubmit)}
 								className="flex flex-col gap-4"
 							>
@@ -208,7 +218,7 @@ export const ProfileForm = () => {
 										control={form.control}
 										name="email"
 										render={({ field }) => (
-											<FormItem className="lg:col-span-2 lg:max-w-[472px]">
+											<FormItem className="col-span-full">
 												<FormLabel>Email</FormLabel>
 												<FormControl>
 													<Input placeholder="Email" {...field} />
@@ -219,46 +229,9 @@ export const ProfileForm = () => {
 									/>
 									<FormField
 										control={form.control}
-										name="currentPassword"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Current password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Current password"
-														{...field}
-														value={field.value || ""}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name="password"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Password"
-														{...field}
-														value={field.value || ""}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-
-									<FormField
-										control={form.control}
 										name="image"
 										render={({ field }) => (
-											<FormItem className="lg:col-span-2">
+											<FormItem className="col-span-full">
 												<FormLabel>Avatar</FormLabel>
 												<FormControl>
 													<RadioGroup
@@ -416,7 +389,7 @@ export const ProfileForm = () => {
 											control={form.control}
 											name="allowImpersonation"
 											render={({ field }) => (
-												<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-1 lg:col-span-2">
+												<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0 py-1 col-span-full">
 													<div className="flex min-w-0 flex-col gap-0.5">
 														<FormLabel>Allow impersonation</FormLabel>
 														<FormDescription>
@@ -435,17 +408,77 @@ export const ProfileForm = () => {
 										/>
 									)}
 								</FormGrid>
-
-								<FormActions className="pt-0">
-									<Button type="submit" isLoading={isUpdating}>
-										Save
-									</Button>
-								</FormActions>
 							</form>
-						</Form>
-					</>
-				)}
-			</div>
+						</Tile>
+						<Tile
+							span={4}
+							title="Password and 2FA"
+							description="Fill in both password fields only to change it."
+						>
+							<FormField
+								control={form.control}
+								name="currentPassword"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>Current password</FormLabel>
+										<FormControl>
+											<Input
+												type="password"
+												form={formId}
+												placeholder="Current password"
+												{...field}
+												value={field.value || ""}
+											/>
+										</FormControl>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+							<FormField
+								control={form.control}
+								name="password"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>New password</FormLabel>
+										<FormControl>
+											<Input
+												type="password"
+												form={formId}
+												placeholder="New password"
+												{...field}
+												value={field.value || ""}
+											/>
+										</FormControl>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+
+							<SettingRow
+								className="mt-auto border-t border-border/70 pt-4 pb-0"
+								label="Two-factor authentication"
+								description={
+									data?.user.twoFactorEnabled
+										? "On: sign-in asks for a code from your authenticator app."
+										: "Off: add a code from an authenticator app to every sign-in."
+								}
+								control={
+									!data?.user.twoFactorEnabled ? (
+										<Enable2FA />
+									) : (
+										<Configure2FA />
+									)
+								}
+							/>
+						</Tile>
+					</Bento>
+					<FormActions className="pt-0">
+						<Button type="submit" form={formId} isLoading={isUpdating}>
+							Save
+						</Button>
+					</FormActions>
+				</Form>
+			)}
 		</PageContainer>
 	);
 };

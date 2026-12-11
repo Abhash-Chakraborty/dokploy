@@ -60,7 +60,8 @@ export function getRouter() {
 		scrollRestoration: true,
 		defaultPreload: "intent",
 		defaultPendingComponent: RoutePending,
-		defaultPendingMs: 600,
+		defaultPendingMs: 200,
+		defaultPendingMinMs: 0,
 		Wrap: ({ children }) => (
 			<api.Provider client={trpcClient} queryClient={queryClient}>
 				{children}

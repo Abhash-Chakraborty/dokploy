@@ -1,8 +1,9 @@
-import { Loader2, LockIcon, MoreHorizontal } from "lucide-react";
+import { LockIcon, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -51,10 +52,7 @@ export const ShowNodes = ({ serverId }: Props) => {
 			/>
 			<div>
 				{isPending ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading…
-					</div>
+					<ListSkeleton rowHeight={56} />
 				) : haveAtLeastOneRegistry ? (
 					<div>
 						<Table className="[&_td:first-child]:pl-0 [&_th:first-child]:pl-0">

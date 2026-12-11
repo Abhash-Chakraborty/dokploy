@@ -2,7 +2,6 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
 	ArrowUpDown,
 	FolderInput,
-	Loader2,
 	MoreHorizontalIcon,
 	Search,
 	SearchX,
@@ -14,9 +13,19 @@ import { AlertBlock } from "~/components/shared/alert-block";
 import { BreadcrumbSidebar } from "~/components/shared/breadcrumb-sidebar";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { FocusShortcutInput } from "~/components/shared/focus-shortcut-input";
-import { EmptyState } from "~/components/shared/layout";
+import {
+	Bento,
+	EmptyState,
+	SPAN,
+	type TileSpan,
+} from "~/components/shared/layout";
 import { useLiveServices } from "~/components/shared/live-status";
 import { PageHeader } from "~/components/shared/page-header";
+import {
+	TileSkeleton,
+	useShowAfter,
+	useViewportRows,
+} from "~/components/shared/skeletons";
 import { TagBadge } from "~/components/shared/tag-badge";
 import { TagFilter } from "~/components/shared/tag-filter";
 import {
@@ -45,6 +54,7 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { extractServices } from "~/lib/services";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useDebounce } from "~/utils/hooks/use-debounce";
 import { ExportProject } from "../project/export-import/export-project";
@@ -210,178 +220,184 @@ export const ShowProjects = () => {
 						) : undefined
 					}
 				/>
-				{isPending ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" /> Loading projects…
+				<div className="flex flex-wrap items-center gap-2">
+					<div className="relative w-full sm:w-80">
+						<FocusShortcutInput
+							placeholder="Filter projects"
+							value={searchQuery}
+							onChange={(e) => setSearchQuery(e.target.value)}
+							autoComplete="off"
+							className="pl-8"
+						/>
+						{/* After the input: drawn before it, the field's fill covers the icon. */}
+						<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
 					</div>
-				) : (
-					<>
-						<div className="flex flex-wrap items-center gap-2">
-							<div className="relative w-full sm:w-80">
-								<FocusShortcutInput
-									placeholder="Filter projects"
-									value={searchQuery}
-									onChange={(e) => setSearchQuery(e.target.value)}
-									autoComplete="off"
-									className="pl-8"
-								/>
-								{/* After the input: drawn before it, the field's fill covers the icon. */}
-								<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-							</div>
-							<TagFilter
-								tags={
-									availableTags?.map((tag) => ({
-										id: tag.tagId,
-										name: tag.name,
-										color: tag.color || undefined,
-									})) || []
-								}
-								selectedTags={selectedTagIds}
-								onTagsChange={setSelectedTagIds}
-							/>
-							<Select value={sortBy} onValueChange={setSortBy}>
-								<SelectTrigger className="w-44" aria-label="Sort projects">
-									<ArrowUpDown className="size-3.5 text-muted-foreground" />
-									<SelectValue placeholder="Sort by" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="name-asc">Name (A-Z)</SelectItem>
-									<SelectItem value="name-desc">Name (Z-A)</SelectItem>
-									<SelectItem value="createdAt-desc">Newest first</SelectItem>
-									<SelectItem value="createdAt-asc">Oldest first</SelectItem>
-									<SelectItem value="services-desc">Most services</SelectItem>
-									<SelectItem value="services-asc">Fewest services</SelectItem>
-								</SelectContent>
-							</Select>
-						</div>
+					<TagFilter
+						tags={
+							availableTags?.map((tag) => ({
+								id: tag.tagId,
+								name: tag.name,
+								color: tag.color || undefined,
+							})) || []
+						}
+						selectedTags={selectedTagIds}
+						onTagsChange={setSelectedTagIds}
+					/>
+					<Select value={sortBy} onValueChange={setSortBy}>
+						<SelectTrigger className="w-44" aria-label="Sort projects">
+							<ArrowUpDown className="size-3.5 text-muted-foreground" />
+							<SelectValue placeholder="Sort by" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="name-asc">Name (A-Z)</SelectItem>
+							<SelectItem value="name-desc">Name (Z-A)</SelectItem>
+							<SelectItem value="createdAt-desc">Newest first</SelectItem>
+							<SelectItem value="createdAt-asc">Oldest first</SelectItem>
+							<SelectItem value="services-desc">Most services</SelectItem>
+							<SelectItem value="services-asc">Fewest services</SelectItem>
+						</SelectContent>
+					</Select>
+				</div>
 
-						{filteredProjects.length === 0 ? (
-							<EmptyState
-								icon={data?.length ? SearchX : FolderInput}
-								title={data?.length ? "No projects match" : "No projects yet"}
-								description={
-									data?.length
-										? "Try another name or clear the tag filter."
-										: "A project groups the apps, databases and stacks that belong together."
-								}
-							/>
-						) : (
-							<div className="overflow-x-auto">
-								<table className="w-full table-fixed text-[13px]">
-									<thead>
-										<tr className="border-b border-border/60 text-left text-xs text-muted-foreground">
-											<th className="h-9 pr-4 font-medium">Name</th>
-											<th className="hidden h-9 w-64 pr-4 font-medium sm:table-cell">
-												Services
-											</th>
-											<th className="hidden h-9 w-32 pr-4 text-right font-medium md:table-cell">
-												Environments
-											</th>
-											<th className="hidden h-9 w-36 pr-4 text-right font-medium md:table-cell">
-												Created
-											</th>
-											<th className="h-9 w-10" />
-										</tr>
-									</thead>
-									<tbody>
-										{filteredProjects.map((project) => {
-											const services = project.environments.flatMap((env) =>
-												extractServices(env as never),
-											);
-											const tally = {
-												running: 0,
-												restarting: 0,
-												failed: 0,
-												stopped: 0,
-												deploying: 0,
-											};
-											for (const service of services) {
-												tally[
-													liveState(
-														service.appName,
-														service.serverId,
-														service.status,
-													).tone
-												] += 1;
-											}
-											const environment =
-												project.environments.find((env) => env.isDefault) ||
-												project.environments[0];
-											return (
-												<tr
-													key={project.projectId}
-													className="group relative border-b border-border/60 transition-colors hover:bg-muted/40"
-												>
-													<td className="min-w-0 py-3 pr-4">
-														{environment ? (
-															<Link
-																to="/dashboard/project/$projectId/environment/$environmentId"
-																params={{
-																	projectId: project.projectId,
-																	environmentId: environment.environmentId,
-																}}
-																className="block truncate font-medium after:absolute after:inset-0 focus-visible:outline-none"
-															>
-																{project.name}
-															</Link>
-														) : (
-															<span className="block truncate font-medium">
-																{project.name}
-															</span>
-														)}
-														{(project.description || !environment) && (
-															<p className="mt-0.5 truncate text-xs text-muted-foreground">
-																{environment
-																	? project.description
-																	: "No environment you can open"}
-															</p>
-														)}
-														{project.projectTags?.length > 0 && (
-															<div className="mt-1.5 flex flex-wrap gap-1">
-																{project.projectTags.map((pt) => (
-																	<TagBadge
-																		key={pt.tag.tagId}
-																		name={pt.tag.name}
-																		color={pt.tag.color}
-																	/>
-																))}
-															</div>
-														)}
-													</td>
-													<td className="hidden py-3 pr-4 sm:table-cell">
-														<ServiceTally
-															tally={tally}
-															total={services.length}
-														/>
-													</td>
-													<td className="hidden py-3 pr-4 text-right text-muted-foreground tabular-nums md:table-cell">
-														{project.environments.length}
-													</td>
-													<td className="hidden py-3 pr-4 text-right whitespace-nowrap text-muted-foreground md:table-cell">
-														<DateTooltip date={project.createdAt} />
-													</td>
-													<td className="relative z-10 py-3 text-right align-middle">
-														<ProjectActions
-															projectId={project.projectId}
-															canDelete={!!permissions?.project.delete}
-															isEmpty={services.length === 0}
-															canExport={canTransfer}
-															environments={project.environments}
-															onDeleted={() => utils.project.all.invalidate()}
-															onDelete={mutateAsync}
-														/>
-													</td>
-												</tr>
-											);
-										})}
-									</tbody>
-								</table>
-							</div>
-						)}
-					</>
+				{isPending ? (
+					<ProjectGridSkeleton />
+				) : filteredProjects.length === 0 ? (
+					<EmptyState
+						icon={data?.length ? SearchX : FolderInput}
+						title={data?.length ? "No projects match" : "No projects yet"}
+						description={
+							data?.length
+								? "Try another name or clear the tag filter."
+								: "A project groups the apps, databases and stacks that belong together."
+						}
+					/>
+				) : (
+					<Bento>
+						{filteredProjects.map((project, index) => {
+							const services = project.environments.flatMap((env) =>
+								extractServices(env as never),
+							);
+							const tally = {
+								running: 0,
+								restarting: 0,
+								failed: 0,
+								stopped: 0,
+								deploying: 0,
+							};
+							for (const service of services) {
+								tally[
+									liveState(
+										service.appName,
+										service.serverId,
+										service.status,
+									).tone
+								] += 1;
+							}
+							const environment =
+								project.environments.find((env) => env.isDefault) ||
+								project.environments[0];
+							const environmentCount = project.environments.length;
+							return (
+								<article
+									key={project.projectId}
+									className={cn(
+										"t-tile-enter relative flex min-w-0 flex-col gap-3 rounded-xl border border-border/70 bg-card/40 p-4 transition-colors duration-100 hover:border-border hover:bg-muted/30 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring sm:p-5",
+										SPAN[tileSpan(index, filteredProjects.length)],
+									)}
+								>
+									<div className="flex items-start gap-3">
+										<div className="min-w-0 flex-1">
+											<h2 className="truncate text-base leading-6 font-semibold tracking-tight">
+												{environment ? (
+													<Link
+														to="/dashboard/project/$projectId/environment/$environmentId"
+														params={{
+															projectId: project.projectId,
+															environmentId: environment.environmentId,
+														}}
+														className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+													>
+														{project.name}
+													</Link>
+												) : (
+													project.name
+												)}
+											</h2>
+											{(project.description || !environment) && (
+												<p className="mt-0.5 line-clamp-2 text-[13px] leading-5 text-muted-foreground">
+													{environment
+														? project.description
+														: "No environment you can open"}
+												</p>
+											)}
+										</div>
+										<div className="relative z-10 -mt-1 -mr-2 shrink-0">
+											<ProjectActions
+												projectId={project.projectId}
+												canDelete={!!permissions?.project.delete}
+												isEmpty={services.length === 0}
+												canExport={canTransfer}
+												environments={project.environments}
+												onDeleted={() => utils.project.all.invalidate()}
+												onDelete={mutateAsync}
+											/>
+										</div>
+									</div>
+									{project.projectTags?.length > 0 && (
+										<div className="flex flex-wrap gap-1">
+											{project.projectTags.map((pt) => (
+												<TagBadge
+													key={pt.tag.tagId}
+													name={pt.tag.name}
+													color={pt.tag.color}
+												/>
+											))}
+										</div>
+									)}
+									<div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/60 pt-3 text-[13px]">
+										<ServiceTally tally={tally} total={services.length} />
+										<span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+											<span className="tabular-nums">
+												{environmentCount}{" "}
+												{environmentCount === 1
+													? "environment"
+													: "environments"}
+											</span>
+											<span aria-hidden>·</span>
+											<span className="relative z-10">
+												<DateTooltip date={project.createdAt} />
+											</span>
+										</span>
+									</div>
+								</article>
+							);
+						})}
+					</Bento>
 				)}
 			</div>
 		</>
+	);
+};
+
+// Three across; a short last row widens so it never leaves a hole at the end.
+const tileSpan = (index: number, total: number): TileSpan => {
+	const leftover = total % 3;
+	if (leftover === 0 || index < total - leftover) return 4;
+	return leftover === 1 ? 12 : 6;
+};
+
+const ProjectGridSkeleton = () => {
+	const show = useShowAfter();
+	const rows = useViewportRows(160, 1, 4);
+	if (!show) return <div aria-busy className="min-h-40" />;
+	return (
+		<div role="status" aria-label="Loading projects">
+			<Bento>
+				{Array.from({ length: rows * 3 }, (_, tile) => (
+					<TileSkeleton key={tile} span={4} lines={2} />
+				))}
+			</Bento>
+		</div>
 	);
 };
 

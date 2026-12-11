@@ -115,7 +115,7 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 	};
 
 	return (
-		<Card>
+		<Card span={6}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					Build server
@@ -138,9 +138,9 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 					Build the image on another server and push it to a registry.
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
+			<CardContent className="@container flex flex-col gap-4">
 				{!registries || registries.length === 0 ? (
-					<AlertBlock type="warning" className="max-w-3xl">
+					<AlertBlock type="warning">
 						Build servers need at least one{" "}
 						<Link
 							to="/dashboard/settings/registry"
@@ -155,7 +155,7 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full max-w-[960px] gap-4 lg:grid-cols-2"
+						className="grid w-full gap-4 @lg:grid-cols-2"
 					>
 						<FormField
 							control={form.control}
@@ -262,7 +262,7 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 							)}
 						/>
 
-						<div className="flex flex-wrap items-center gap-2 pt-2 lg:col-span-2">
+						<div className="flex flex-wrap items-center gap-2 pt-2 @lg:col-span-2">
 							<Button isLoading={isPending} type="submit">
 								Save
 							</Button>

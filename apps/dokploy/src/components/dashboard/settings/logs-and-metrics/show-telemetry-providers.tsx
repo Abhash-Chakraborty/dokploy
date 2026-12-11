@@ -1,12 +1,13 @@
-import { Loader2, ScrollText, Trash2 } from "lucide-react";
+import { ScrollText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { telemetryProviderIcons } from "~/components/icons/telemetry-provider-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../record-tile";
 import { HandleTelemetryProvider } from "./handle-telemetry-provider";
 
 interface TelemetryProviderRowProps {
@@ -38,74 +39,74 @@ const TelemetryProviderRow = ({
 		];
 
 	return (
-		<div className="flex min-h-14 items-center justify-between gap-4 py-2">
-			<div className="flex min-w-0 items-center gap-3">
+		<RecordTile
+			media={
 				<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
 					{ProviderIcon && <ProviderIcon className="size-4" />}
 				</div>
-				<div className="flex min-w-0 flex-col gap-0.5">
-					<span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-						{provider.name}
-						<Badge variant={provider.enabled ? "green" : "secondary"}>
-							{provider.enabled ? "Enabled" : "Disabled"}
-						</Badge>
-						{provider.signals.includes("logs") && (
-							<Badge variant="blue">Logs</Badge>
-						)}
-						{provider.signals.includes("metrics") && (
-							<Badge variant="orange">Metrics</Badge>
-						)}
-					</span>
-					<span className="text-[13px] text-muted-foreground">{typeLabel}</span>
-				</div>
-			</div>
+			}
+			title={provider.name}
+			meta={typeLabel}
+			actions={
+				<>
+					{canEdit && (
+						<HandleTelemetryProvider
+							telemetryProviderId={provider.telemetryProviderId}
+						/>
+					)}
 
-			<div className="flex shrink-0 items-center gap-1">
-				{canEdit && (
-					<HandleTelemetryProvider
-						telemetryProviderId={provider.telemetryProviderId}
-					/>
-				)}
-
-				{canDelete && (
-					<DialogAction
-						title="Delete provider"
-						description="Are you sure you want to delete this provider? Every agent shipping to it is re-applied without it, and removed if nothing is left."
-						type="destructive"
-						onClick={async () => {
-							await mutateAsync({
-								telemetryProviderId: provider.telemetryProviderId,
-							})
-								.then((result) => {
-									if (result.warning) {
-										toast.warning("Provider deleted", {
-											description: result.warning,
-										});
-									} else {
-										toast.success(
-											"Provider deleted — the agents that used it were re-applied",
-										);
-									}
-									onDeleted();
+					{canDelete && (
+						<DialogAction
+							title="Delete provider"
+							description="Are you sure you want to delete this provider? Every agent shipping to it is re-applied without it, and removed if nothing is left."
+							type="destructive"
+							onClick={async () => {
+								await mutateAsync({
+									telemetryProviderId: provider.telemetryProviderId,
 								})
-								.catch(() => {
-									toast.error("Error deleting provider");
-								});
-						}}
-					>
-						<Button
-							aria-label="Delete"
-							variant="ghost"
-							size="icon"
-							className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-							isLoading={isRemoving}
+									.then((result) => {
+										if (result.warning) {
+											toast.warning("Provider deleted", {
+												description: result.warning,
+											});
+										} else {
+											toast.success(
+												"Provider deleted — the agents that used it were re-applied",
+											);
+										}
+										onDeleted();
+									})
+									.catch(() => {
+										toast.error("Error deleting provider");
+									});
+							}}
 						>
-							<Trash2 className="size-4" />
-						</Button>
-					</DialogAction>
+							<Button
+								aria-label="Delete"
+								variant="ghost"
+								size="icon"
+								className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+								isLoading={isRemoving}
+							>
+								<Trash2 className="size-4" />
+							</Button>
+						</DialogAction>
+					)}
+				</>
+			}
+		>
+			<div className="mt-auto flex flex-wrap items-center gap-1.5">
+				<Badge variant={provider.enabled ? "green" : "secondary"}>
+					{provider.enabled ? "Enabled" : "Disabled"}
+				</Badge>
+				{provider.signals.includes("logs") && (
+					<Badge variant="blue">Logs</Badge>
+				)}
+				{provider.signals.includes("metrics") && (
+					<Badge variant="orange">Metrics</Badge>
 				)}
 			</div>
-		</div>
+		</RecordTile>
 	);
 };
 
@@ -131,10 +132,7 @@ export const ShowTelemetryProviders = () => {
 				}
 			/>
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<RecordGridSkeleton tileHeight={102} />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={ScrollText}
@@ -142,7 +140,7 @@ export const ShowTelemetryProviders = () => {
 					description="Add a provider to start shipping logs and metrics off your servers."
 				/>
 			) : (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<Bento>
 					{data?.map((provider) => (
 						<TelemetryProviderRow
 							key={provider.telemetryProviderId}
@@ -159,7 +157,7 @@ export const ShowTelemetryProviders = () => {
 							}}
 						/>
 					))}
-				</div>
+				</Bento>
 			)}
 		</PageContainer>
 	);

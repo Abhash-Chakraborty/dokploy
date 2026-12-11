@@ -3,18 +3,19 @@ import { formatDistanceToNow } from "date-fns";
 import { Clock, ExternalLinkIcon, KeyIcon, Tag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, Section } from "~/components/shared/layout";
+import { EmptyState, Tile, type TileSpan } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 import { AddApiKey } from "./add-api-key";
 
-export const ShowApiKeys = () => {
+export const ShowApiKeys = ({ span = 6 }: { span?: TileSpan }) => {
 	const { data, refetch } = api.user.get.useQuery();
 	const { mutateAsync: deleteApiKey, isPending: isLoadingDelete } =
 		api.user.deleteApiKey.useMutation();
 
 	return (
-		<Section
+		<Tile
+			span={span}
 			title="API and CLI keys"
 			description="Keys for the Dokploy API and CLI. Each key acts as you."
 			actions={
@@ -30,7 +31,7 @@ export const ShowApiKeys = () => {
 			}
 		>
 			{data?.user.apiKeys && data.user.apiKeys.length > 0 ? (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<div className="flex flex-col divide-y divide-border/70">
 					{data.user.apiKeys.map((apiKey) => (
 						<div
 							key={apiKey.id}
@@ -100,6 +101,6 @@ export const ShowApiKeys = () => {
 					description="Generate a key to script deploys or use the Dokploy CLI."
 				/>
 			)}
-		</Section>
+		</Tile>
 	);
 };

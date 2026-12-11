@@ -172,7 +172,7 @@ export const SaveGiteaProviderCompose = ({ composeId }: Props) => {
 				>
 					{error && <AlertBlock type="error">{error?.message}</AlertBlock>}
 
-					<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
+					<div className="grid gap-4 md:grid-cols-2">
 						<FormField
 							control={form.control}
 							name="giteaId"

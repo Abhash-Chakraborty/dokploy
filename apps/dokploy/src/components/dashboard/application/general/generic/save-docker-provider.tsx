@@ -79,7 +79,7 @@ export const SaveDockerProvider = ({ applicationId }: Props) => {
 				onSubmit={form.handleSubmit(onSubmit)}
 				className="flex flex-col gap-4"
 			>
-				<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
+				<div className="grid gap-4 md:grid-cols-2">
 					<div className="space-y-4">
 						<FormField
 							control={form.control}

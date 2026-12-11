@@ -197,7 +197,7 @@ export const ShowResources = ({ id, type }: Props) => {
 	};
 
 	return (
-		<Card>
+		<Card span={6}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					Resources
@@ -207,14 +207,14 @@ export const ShowResources = ({ id, type }: Props) => {
 					Limit or reserve CPU and memory for this service.
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
+			<CardContent className="@container flex flex-col gap-4">
 				<Form {...form}>
 					<form
 						id="hook-form"
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full max-w-[960px] gap-6"
+						className="grid w-full gap-6"
 					>
-						<div className="grid w-full md:grid-cols-2 gap-4">
+						<div className="grid w-full gap-4 @md:grid-cols-2">
 							<FormField
 								control={form.control}
 								name="memoryLimit"
@@ -355,7 +355,7 @@ export const ShowResources = ({ id, type }: Props) => {
 							/>
 						</div>
 
-						<div className="grid w-full md:grid-cols-2 gap-4">
+						<div className="grid w-full gap-4 @md:grid-cols-2">
 							<FormField
 								control={form.control}
 								name="shmSize"

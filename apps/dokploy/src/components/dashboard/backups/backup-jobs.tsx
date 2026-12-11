@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
-import { ArrowUpRight, DatabaseBackup, Loader2, Play } from "lucide-react";
+import { ArrowUpRight, DatabaseBackup, Play } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	Tooltip,
@@ -122,11 +123,7 @@ export const BackupJobs = () => {
 	};
 
 	if (isPending) {
-		return (
-			<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-				<Loader2 className="size-4 animate-spin" /> Loading backups…
-			</div>
-		);
+		return <ListSkeleton rowHeight={53} columns={4} />;
 	}
 	if (!jobs?.length) {
 		return (

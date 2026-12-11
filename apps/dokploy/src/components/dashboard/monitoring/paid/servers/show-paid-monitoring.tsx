@@ -1,7 +1,12 @@
-import { Loader2, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
-import { EmptyState, KeyValue, KeyValueList } from "~/components/shared/layout";
+import {
+	ChartSkeleton,
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import {
 	Select,
 	SelectContent,
@@ -127,9 +132,13 @@ export const ShowPaidMonitoring = ({
 
 	if (isLoading) {
 		return (
-			<div className="flex h-[400px] w-full items-center justify-center rounded-lg border border-border">
-				<Loader2 className="size-6 animate-spin text-muted-foreground" />
-			</div>
+			<Bento>
+				<StatStripSkeleton />
+				<ChartSkeleton />
+				<ChartSkeleton />
+				<ChartSkeleton />
+				<ChartSkeleton />
+			</Bento>
 		);
 	}
 
@@ -153,7 +162,7 @@ export const ShowPaidMonitoring = ({
 	}
 
 	return (
-		<div className="flex w-full flex-col gap-6">
+		<div className="flex w-full flex-col gap-4">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<h2 className="text-base leading-6 font-semibold tracking-tight">
 					System monitoring
@@ -196,43 +205,38 @@ export const ShowPaidMonitoring = ({
 				</div>
 			</div>
 
-			<StatStrip>
-				<Stat label="Uptime" value={formatUptime(metrics.uptime || 0)} />
-				<Stat label="CPU" value={`${metrics.cpu}%`} />
-				<Stat
-					label="Memory"
-					value={`${metrics.memUsedGB} GB`}
-					caption={`of ${metrics.memTotal} GB`}
-				/>
-				<Stat label="Disk" value={`${metrics.diskUsed}%`} />
-			</StatStrip>
-
-			<KeyValueList>
-				<KeyValue label="CPU">
-					<span className="min-w-0">
-						{metrics.cpuModel}
-						<span className="block text-[13px] text-muted-foreground">
-							{metrics.cpuPhysicalCores} physical cores ({metrics.cpuCores}{" "}
-							threads) @ {metrics.cpuSpeed} GHz
-						</span>
-					</span>
-				</KeyValue>
-				<KeyValue label="Operating system">
-					<span className="min-w-0">
-						{metrics.distro}
-						<span className="block text-[13px] text-muted-foreground">
-							Kernel {metrics.kernel} ({metrics.arch})
-						</span>
-					</span>
-				</KeyValue>
-			</KeyValueList>
-
-			<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+			<Bento>
+				<StatStrip>
+					<Stat
+						label="Uptime"
+						value={formatUptime(metrics.uptime || 0)}
+						caption={
+							metrics.distro
+								? `${metrics.distro} · kernel ${metrics.kernel} (${metrics.arch})`
+								: undefined
+						}
+					/>
+					<Stat
+						label="CPU"
+						value={`${metrics.cpu}%`}
+						caption={
+							metrics.cpuModel
+								? `${metrics.cpuPhysicalCores} cores (${metrics.cpuCores} threads) @ ${metrics.cpuSpeed} GHz · ${metrics.cpuModel}`
+								: undefined
+						}
+					/>
+					<Stat
+						label="Memory"
+						value={`${metrics.memUsedGB} GB`}
+						caption={`of ${metrics.memTotal} GB`}
+					/>
+					<Stat label="Disk" value={`${metrics.diskUsed}%`} />
+				</StatStrip>
 				<CPUChart data={historicalData} />
 				<MemoryChart data={historicalData} />
 				<DiskChart data={metrics} />
 				<NetworkChart data={historicalData} />
-			</div>
+			</Bento>
 		</div>
 	);
 };

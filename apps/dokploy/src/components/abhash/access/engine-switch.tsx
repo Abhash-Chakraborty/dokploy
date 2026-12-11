@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { SettingRow } from "~/components/shared/layout";
+import { Bento, Tile } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 
@@ -27,42 +27,45 @@ export const EngineSwitch = () => {
 	};
 
 	return (
-		<SettingRow
-			label="Per-project access and teams"
-			description={
-				status.rbacV2
-					? "On. Members get roles per project, environment or service, directly or through a team."
-					: "Roles per project. Current access carries over unchanged."
-			}
-			control={
-				status.rbacV2 ? (
-					<DialogAction
-						title="Turn off per-project access?"
-						description="Per-member permissions apply again. Teams and grants are kept."
-						type="destructive"
-						onClick={() => toggle(false)}
-					>
-						<Button
-							variant="outline"
-							size="sm"
-							isLoading={setEnabled.isPending}
+		<Bento>
+			<Tile
+				span={12}
+				title="Per-project access and teams"
+				bodyClassName="pb-1"
+				description={
+					status.rbacV2
+						? "On. Members get roles per project, environment or service, directly or through a team."
+						: "Roles per project. Current access carries over unchanged."
+				}
+				actions={
+					status.rbacV2 ? (
+						<DialogAction
+							title="Turn off per-project access?"
+							description="Per-member permissions apply again. Teams and grants are kept."
+							type="destructive"
+							onClick={() => toggle(false)}
 						>
-							Turn off
-						</Button>
-					</DialogAction>
-				) : (
-					<DialogAction
-						title="Turn on per-project access?"
-						description="Everyone keeps the access they have today. Reversible."
-						onClick={() => toggle(true)}
-					>
-						<Button size="sm" isLoading={setEnabled.isPending}>
-							Turn on
-						</Button>
-					</DialogAction>
-				)
-			}
-			className="py-0"
-		/>
+							<Button
+								variant="outline"
+								size="sm"
+								isLoading={setEnabled.isPending}
+							>
+								Turn off
+							</Button>
+						</DialogAction>
+					) : (
+						<DialogAction
+							title="Turn on per-project access?"
+							description="Everyone keeps the access they have today. Reversible."
+							onClick={() => toggle(true)}
+						>
+							<Button size="sm" isLoading={setEnabled.isPending}>
+								Turn on
+							</Button>
+						</DialogAction>
+					)
+				}
+			/>
+		</Bento>
 	);
 };

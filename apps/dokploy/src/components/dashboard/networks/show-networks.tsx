@@ -13,7 +13,6 @@ import {
 import type { inferRouterOutputs } from "@trpc/server";
 import {
 	ArrowUpDown,
-	Loader2,
 	Network,
 	RotateCcw,
 	ShieldCheck,
@@ -22,11 +21,17 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { HandleNetwork } from "~/components/dashboard/networks/handle-network";
 import { ShowNetworkConfig } from "~/components/dashboard/networks/show-network-config";
 import { SyncNetworks } from "~/components/dashboard/networks/sync-networks";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -359,10 +364,10 @@ export const ShowNetworks = ({ serverId }: Props) => {
 					}
 				/>
 				{isLoading ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading
-					</div>
+					<>
+						<StatStripSkeleton />
+						<ListSkeleton rowHeight={53} columns={6} />
+					</>
 				) : !networks?.length ? (
 					<EmptyState
 						icon={Network}
@@ -372,6 +377,24 @@ export const ShowNetworks = ({ serverId }: Props) => {
 					/>
 				) : (
 					<>
+						<StatStrip>
+							<Stat label="Networks" value={networks.length} />
+							<Stat
+								label="Bridge"
+								value={networks.filter((n) => n.driver === "bridge").length}
+								caption="Local to one server"
+							/>
+							<Stat
+								label="Overlay"
+								value={networks.filter((n) => n.driver === "overlay").length}
+								caption="Span the swarm"
+							/>
+							<Stat
+								label="Internal"
+								value={networks.filter((n) => n.internal).length}
+								caption="No outside access"
+							/>
+						</StatStrip>
 						<div className="flex flex-wrap items-center gap-2">
 							<Input
 								placeholder="Search by name, subnet, gateway..."

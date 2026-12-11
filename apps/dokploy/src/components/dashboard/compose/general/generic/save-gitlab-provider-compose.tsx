@@ -188,7 +188,7 @@ export const SaveGitlabProviderCompose = ({ composeId }: Props) => {
 					className="grid w-full gap-4"
 				>
 					{error && <AlertBlock type="error">{error?.message}</AlertBlock>}
-					<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
+					<div className="grid gap-4 md:grid-cols-2">
 						<FormField
 							control={form.control}
 							name="gitlabId"

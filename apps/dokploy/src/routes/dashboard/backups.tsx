@@ -4,7 +4,7 @@ import { BackupJobs } from "~/components/dashboard/backups/backup-jobs";
 import { NewBackupMenu } from "~/components/dashboard/backups/new-backup-menu";
 import { ShowBackups } from "~/components/dashboard/database/backups/show-backups";
 import { ShowDestinations } from "~/components/dashboard/settings/destination/show-destinations";
-import { Section } from "~/components/shared/layout";
+import { Bento, Section, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { pageTitle } from "~/lib/head";
@@ -43,6 +43,14 @@ function Page() {
 		navigate({ search: { tab: next }, replace: true });
 
 	const failing = jobs?.filter((job) => job.lastRun?.status === "error").length;
+	const healthy = jobs?.filter(
+		(job) =>
+			job.lastRun &&
+			job.lastRun.status !== "error" &&
+			job.lastRun.status !== "running",
+	).length;
+	const neverRan = jobs?.filter((job) => !job.lastRun).length;
+	const paused = jobs?.filter((job) => !job.enabled).length;
 	const summary = jobs
 		? jobs.length === 0
 			? "Nothing is backed up yet."
@@ -74,7 +82,30 @@ function Page() {
 					<TabsTrigger value="snapshots">Snapshots and drills</TabsTrigger>
 				</TabsList>
 				<TabsContent value="jobs" className="flex flex-col gap-8">
-					<BackupJobs />
+					<div className="flex flex-col gap-6">
+						{jobs && jobs.length > 0 && (
+							<Bento>
+								<StatTile
+									label="Jobs"
+									value={jobs.length}
+									hint={paused ? `${paused} paused` : "All active"}
+								/>
+								<StatTile label="Last run succeeded" value={healthy ?? 0} />
+								<StatTile
+									label="Failing"
+									value={
+										<span
+											className={failing ? "text-status-failed" : undefined}
+										>
+											{failing ?? 0}
+										</span>
+									}
+								/>
+								<StatTile label="Never ran" value={neverRan ?? 0} />
+							</Bento>
+						)}
+						<BackupJobs />
+					</div>
 					<Section
 						id="dokploy-backups"
 						title="Dokploy itself"

@@ -153,14 +153,14 @@ export const ShowImport = ({ composeId }: Props) => {
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4">
-					<AlertBlock type="warning" className="max-w-3xl">
+					<AlertBlock type="warning">
 						Importing a template removes this service's environment variables,
 						mounts and domains.
 					</AlertBlock>
 					<Form {...form}>
 						<form
 							onSubmit={form.handleSubmit(onSubmit)}
-							className="grid w-full max-w-3xl gap-4"
+							className="grid w-full gap-4"
 						>
 							<FormField
 								control={form.control}

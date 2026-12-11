@@ -28,8 +28,6 @@ export const ShowVolumes = ({ id, type }: Props) => {
 	const canCreate = permissions?.volume.create ?? false;
 	const canDelete = permissions?.volume.delete ?? false;
 
-	if (!canRead) return null;
-
 	const queryMap = {
 		application: () =>
 			api.application.one.useQuery({ applicationId: id }, { enabled: !!id }),
@@ -49,6 +47,10 @@ export const ShowVolumes = ({ id, type }: Props) => {
 		: api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id });
 	const { mutateAsync: deleteVolume, isPending: isRemoving } =
 		api.mounts.remove.useMutation();
+
+	// After the hooks: permissions arrive after the first render, and an early
+	// return above them changed the hook count between renders.
+	if (!canRead) return null;
 
 	return (
 		<Card>

@@ -17,7 +17,6 @@ import {
 	Database,
 	HardDrive,
 	Layers,
-	Loader2,
 	type LucideIcon,
 	Trash2,
 } from "lucide-react";
@@ -27,9 +26,11 @@ import type { AppRouter } from "@/server/api/root";
 import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
 	Table,
 	TableBody,
@@ -90,11 +91,7 @@ const StatCard = ({
 	<Stat
 		label={title}
 		value={
-			isLoading ? (
-				<Loader2 className="my-2 size-4 animate-spin text-muted-foreground" />
-			) : (
-				(item?.size ?? "-")
-			)
+			isLoading ? <Skeleton className="my-1 h-6 w-20" /> : (item?.size ?? "-")
 		}
 		caption={
 			isLoading
@@ -267,7 +264,7 @@ export const ShowDiskUsage = ({ serverId }: Props) => {
 	});
 
 	return (
-		<div className="flex w-full flex-col gap-6">
+		<div className="flex w-full flex-col gap-4">
 			<StatStrip>
 				{STAT_CARDS.map((stat) => (
 					<StatCard
@@ -298,10 +295,7 @@ export const ShowDiskUsage = ({ serverId }: Props) => {
 					}
 				/>
 				{isLoadingBuildCache ? (
-					<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading
-					</div>
+					<ListSkeleton rowHeight={53} columns={5} />
 				) : !buildCache?.length ? (
 					<EmptyState
 						icon={Database}

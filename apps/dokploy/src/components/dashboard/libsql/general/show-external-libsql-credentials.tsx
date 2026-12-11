@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
+import type { TileSpan } from "~/components/shared/layout";
 import {
 	FormActions,
 	KeyValue,
@@ -64,8 +65,9 @@ type DockerProvider = z.infer<typeof DockerProviderSchema>;
 
 interface Props {
 	libsqlId: string;
+	span?: TileSpan;
 }
-export const ShowExternalLibsqlCredentials = ({ libsqlId }: Props) => {
+export const ShowExternalLibsqlCredentials = ({ libsqlId, span }: Props) => {
 	const { data: ip } = api.settings.getIp.useQuery();
 	const { data, refetch } = api.libsql.one.useQuery({ libsqlId });
 	const { mutateAsync, isPending } = api.libsql.saveExternalPorts.useMutation();
@@ -125,7 +127,7 @@ export const ShowExternalLibsqlCredentials = ({ libsqlId }: Props) => {
 	]);
 
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>External credentials</CardTitle>
 				<CardDescription>

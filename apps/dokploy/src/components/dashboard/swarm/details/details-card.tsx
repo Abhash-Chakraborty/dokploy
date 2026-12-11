@@ -1,6 +1,6 @@
-import { Loader2 } from "lucide-react";
-import { KeyValue, KeyValueList } from "~/components/shared/layout";
+import { KeyValue, KeyValueList, Tile } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
+import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/utils/api";
 import { ShowNodeApplications } from "../applications/show-applications";
 import { ShowNodeConfig } from "./show-node-config";
@@ -26,33 +26,41 @@ export function NodeCard({ node, serverId }: Props) {
 		serverId,
 	});
 
-	const header = (
-		<header className="flex flex-wrap items-center gap-2">
+	const title = (
+		<span className="flex min-w-0 items-center gap-2">
 			<span
 				className={`size-2 shrink-0 rounded-full ${node.Status === "Ready" ? "bg-emerald-500" : "bg-red-500"}`}
 				aria-hidden
 			/>
-			<h3 className="text-sm font-medium">{node.Hostname}</h3>
-			<Badge variant="green">{node.ManagerStatus || "Worker"}</Badge>
-		</header>
+			<span className="truncate">{node.Hostname}</span>
+		</span>
+	);
+	const role = <Badge variant="green">{node.ManagerStatus || "Worker"}</Badge>;
+	const footer = (
+		<>
+			<ShowNodeConfig nodeId={node.ID} serverId={serverId} />
+			<ShowNodeApplications serverId={serverId} />
+		</>
 	);
 
 	if (isPending) {
 		return (
-			<section className="flex flex-col gap-4 rounded-lg border border-border p-4">
-				{header}
-				<div className="flex items-center gap-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading node details
+			<Tile span={4} title={title} actions={role} footer={footer}>
+				<div aria-hidden className="flex flex-col gap-3">
+					{[64, 48, 56, 52, 60].map((width) => (
+						<div key={width} className="flex items-center gap-6">
+							<Skeleton className="h-3.5 w-24" />
+							<Skeleton className="h-3.5" style={{ width: `${width}%` }} />
+						</div>
+					))}
 				</div>
-			</section>
+			</Tile>
 		);
 	}
 
 	return (
-		<section className="flex flex-col gap-4 rounded-lg border border-border p-4">
-			{header}
-			<KeyValueList>
+		<Tile span={4} title={title} actions={role} footer={footer}>
+			<KeyValueList className="grid-cols-[minmax(0,7rem)_minmax(0,1fr)]">
 				<KeyValue label="Status">
 					<span className="flex flex-wrap items-center gap-2">
 						<Badge variant="green">TLS {node.TLSStatus}</Badge>
@@ -81,10 +89,6 @@ export function NodeCard({ node, serverId }: Props) {
 					<span className="font-mono text-[13px]">{data?.Status?.Addr}</span>
 				</KeyValue>
 			</KeyValueList>
-			<div className="flex flex-wrap gap-2">
-				<ShowNodeConfig nodeId={node.ID} serverId={serverId} />
-				<ShowNodeApplications serverId={serverId} />
-			</div>
-		</section>
+		</Tile>
 	);
 }

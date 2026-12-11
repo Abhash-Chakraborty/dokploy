@@ -1,4 +1,4 @@
-import { Section } from "~/components/shared/layout";
+import { Bento, Tile } from "~/components/shared/layout";
 import { Markdown } from "~/components/shared/markdown";
 import { PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
@@ -47,7 +47,7 @@ Unless required by applicable law or agreed to in writing, software distributed 
 const withoutTitle = (markdown: string) => markdown.replace(/^# .*\n+/, "");
 
 const PROSE =
-	"prose prose-sm dark:prose-invert max-w-3xl prose-headings:text-base prose-headings:font-semibold prose-headings:tracking-tight prose-p:text-muted-foreground prose-li:text-muted-foreground prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:font-mono prose-code:before:content-none prose-code:after:content-none";
+	"prose prose-sm dark:prose-invert max-w-none prose-headings:text-base prose-headings:font-semibold prose-headings:tracking-tight prose-p:text-muted-foreground prose-li:text-muted-foreground prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:font-mono prose-code:before:content-none prose-code:after:content-none";
 
 export function AbhashLicenseSettings() {
 	return (
@@ -56,30 +56,34 @@ export function AbhashLicenseSettings() {
 				title="License"
 				description="The license for this fork's additions, and the upstream Dokploy license it builds on."
 			/>
-			<Section
-				title={
-					<span className="flex items-center gap-2">
-						Abhash personal license
-						<Badge variant="green">Active</Badge>
-					</span>
-				}
-			>
-				<article className={PROSE}>
-					<Markdown>{withoutTitle(LICENSE_MD)}</Markdown>
-				</article>
-			</Section>
-			<Section
-				title={
-					<span className="flex items-center gap-2">
-						Original Dokploy license
-						<Badge variant="secondary">Upstream</Badge>
-					</span>
-				}
-			>
-				<article className={PROSE}>
-					<Markdown>{ORIGINAL_LICENSE_MD}</Markdown>
-				</article>
-			</Section>
+			<Bento>
+				<Tile
+					span={6}
+					title={
+						<span className="flex items-center gap-2">
+							Abhash personal license
+							<Badge variant="green">Active</Badge>
+						</span>
+					}
+				>
+					<article className={PROSE}>
+						<Markdown>{withoutTitle(LICENSE_MD)}</Markdown>
+					</article>
+				</Tile>
+				<Tile
+					span={6}
+					title={
+						<span className="flex items-center gap-2">
+							Original Dokploy license
+							<Badge variant="secondary">Upstream</Badge>
+						</span>
+					}
+				>
+					<article className={PROSE}>
+						<Markdown>{ORIGINAL_LICENSE_MD}</Markdown>
+					</article>
+				</Tile>
+			</Bento>
 		</>
 	);
 }

@@ -10,6 +10,13 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import {
+	Bento,
+	EmptyState,
+	SectionHeader,
+	Tile,
+} from "~/components/shared/layout";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -423,7 +430,13 @@ const ProviderDialog = ({
 	);
 };
 
-const GroupMappings = ({ providers }: { providers: Provider[] }) => {
+const GroupMappings = ({
+	providers,
+	span,
+}: {
+	providers: Provider[];
+	span: 8 | 12;
+}) => {
 	const utils = api.useUtils();
 	const { data: mappings } = api.abhashSso.mappings.list.useQuery();
 	const { data: teams } = api.access.teams.list.useQuery();
@@ -438,21 +451,17 @@ const GroupMappings = ({ providers }: { providers: Provider[] }) => {
 	const teamName = (id: string | null) => teams?.find((t) => t.id === id)?.name;
 
 	return (
-		<div className="flex flex-col gap-3">
-			<div>
-				<h3 className="text-sm font-medium">Group mappings</h3>
-				<p className="text-sm text-muted-foreground">
-					Applied at every sign-in. The highest-priority matching role wins;
-					teams from every matching group are joined. Without a match the
-					default role applies.
-				</p>
-			</div>
+		<Tile
+			span={span}
+			title="Group mappings"
+			description="Applied at every sign-in. The highest-priority matching role wins; teams from every matching group are joined. Without a match the default role applies."
+		>
 			{mappings && mappings.length > 0 && (
 				<ul className="divide-y divide-border/60">
 					{mappings.map((m) => (
 						<li
 							key={m.id}
-							className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
+							className="flex flex-wrap items-center gap-2 py-2 text-sm"
 						>
 							<code className="rounded bg-muted px-1.5 py-0.5 text-xs">
 								{m.groupName}
@@ -485,7 +494,7 @@ const GroupMappings = ({ providers }: { providers: Provider[] }) => {
 					))}
 				</ul>
 			)}
-			<div className="grid gap-2 rounded-md bg-muted/30 p-3 sm:grid-cols-[1fr_9rem_9rem_9rem_5rem_auto] sm:items-end bg-muted/40">
+			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-end gap-2 rounded-md bg-muted/40 p-3">
 				<div className="flex flex-col gap-1.5">
 					<Label htmlFor="map-group">Group name</Label>
 					<Input
@@ -578,7 +587,7 @@ const GroupMappings = ({ providers }: { providers: Provider[] }) => {
 					Add
 				</Button>
 			</div>
-		</div>
+		</Tile>
 	);
 };
 
@@ -595,7 +604,11 @@ const EnforceCard = ({ providers }: { providers: Provider[] }) => {
 			.catch((error: Error) => toast.error(error.message));
 	};
 	return (
-		<div className="flex flex-col gap-3 rounded-lg p-4 bg-muted/40">
+		<Tile
+			span={4}
+			title="Enforcement"
+			description="Make single sign-on the only way in."
+		>
 			<Toggle
 				id="enforce"
 				label="Require single sign-on"
@@ -620,7 +633,7 @@ const EnforceCard = ({ providers }: { providers: Provider[] }) => {
 				Locked out? Run <code>pnpm run reset-sso</code> inside the Dokploy
 				container to turn enforcement off and re-enable every login method.
 			</p>
-		</div>
+		</Tile>
 	);
 };
 
@@ -634,74 +647,59 @@ export const SsoSettings = () => {
 	const isOwner = me?.role === "owner";
 
 	return (
-		<section className="flex flex-col gap-6">
-			<div className="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h2 className="flex items-center gap-2 text-lg font-medium">
-						<ShieldCheck className="size-5 text-muted-foreground" />
-						Single sign-on
-					</h2>
-					<p className="text-sm text-muted-foreground">
-						Sign in with Authentik or any OpenID Connect provider, with roles
-						and teams taken from its groups.
-					</p>
-				</div>
-				<div className="flex items-center gap-3">
-					{isOwner && status && (
-						<div className="flex items-center gap-2">
-							<Label htmlFor="sso-on">SSO</Label>
-							<Switch
-								id="sso-on"
-								checked={status.enabled}
-								onCheckedChange={async (enabled) => {
-									await setEnabled
-										.mutateAsync({ enabled })
-										.then(() => utils.abhashSso.invalidate())
-										.catch((error: Error) => toast.error(error.message));
-								}}
-							/>
-						</div>
-					)}
-					<ProviderDialog>
-						<Button>
-							<Plus className="size-4" />
-							Add provider
-						</Button>
-					</ProviderDialog>
-				</div>
-			</div>
+		<section className="flex flex-col gap-4">
+			<SectionHeader
+				title="Single sign-on"
+				description={
+					status && !status.enabled
+						? "SSO is off: providers can be set up, but nobody can sign in with them until the owner turns it on."
+						: "Sign in with Authentik or any OpenID Connect provider, with roles and teams taken from its groups."
+				}
+				actions={
+					<>
+						{isOwner && status && (
+							<div className="flex items-center gap-2">
+								<Label htmlFor="sso-on">SSO</Label>
+								<Switch
+									id="sso-on"
+									checked={status.enabled}
+									onCheckedChange={async (enabled) => {
+										await setEnabled
+											.mutateAsync({ enabled })
+											.then(() => utils.abhashSso.invalidate())
+											.catch((error: Error) => toast.error(error.message));
+									}}
+								/>
+							</div>
+						)}
+						<ProviderDialog>
+							<Button>
+								<Plus className="size-4" />
+								Add provider
+							</Button>
+						</ProviderDialog>
+					</>
+				}
+			/>
 
-			{status && !status.enabled && (
-				<p className="text-sm text-muted-foreground py-10">
-					SSO is off: providers can be set up, but nobody can sign in with them
-					until the owner turns it on.
-				</p>
-			)}
-
-			{!providers?.length ? (
-				<div className="flex flex-col items-center gap-2 text-center py-10">
-					<ShieldCheck className="size-8 text-muted-foreground" />
-					<p className="text-sm font-medium">No identity provider yet</p>
-					<p className="max-w-sm text-sm text-muted-foreground">
-						Add Authentik to let your team sign in with the accounts they
-						already have.
-					</p>
-				</div>
-			) : (
-				<div className="grid gap-3 md:grid-cols-2">
-					{providers.map((p) => (
-						<div
+			<Bento>
+				{!providers ? (
+					<TileSkeleton span={4} lines={2} />
+				) : providers.length === 0 ? (
+					<EmptyState
+						icon={ShieldCheck}
+						title="No identity provider yet"
+						description="Add Authentik to let your team sign in with the accounts they already have."
+					/>
+				) : (
+					providers.map((p) => (
+						<Tile
 							key={p.providerId}
-							className="flex flex-col gap-2 rounded-lg p-4 bg-muted/40"
-						>
-							<div className="flex items-start justify-between gap-2">
-								<div className="min-w-0">
-									<p className="truncate font-medium">{p.displayName}</p>
-									<p className="truncate text-xs text-muted-foreground">
-										{p.issuer}
-									</p>
-								</div>
-								<div className="flex shrink-0">
+							span={4}
+							title={<span className="block truncate">{p.displayName}</span>}
+							description={<span className="block truncate">{p.issuer}</span>}
+							actions={
+								<>
 									<ProviderDialog initial={p}>
 										<Button
 											variant="ghost"
@@ -731,8 +729,9 @@ export const SsoSettings = () => {
 											<Trash2 className="size-4" />
 										</Button>
 									</DialogAction>
-								</div>
-							</div>
+								</>
+							}
+						>
 							<div className="flex flex-wrap gap-1">
 								<Badge variant={p.enabled ? "default" : "outline"}>
 									{p.enabled ? "Enabled" : "Disabled"}
@@ -755,17 +754,17 @@ export const SsoSettings = () => {
 									? `last sign-in ${new Date(p.lastLoginAt).toLocaleString()}`
 									: "no sign-ins yet"}
 							</p>
-						</div>
-					))}
-				</div>
-			)}
+						</Tile>
+					))
+				)}
 
-			{providers && providers.length > 0 && (
-				<GroupMappings providers={providers} />
-			)}
-			{isOwner && providers && providers.length > 0 && (
-				<EnforceCard providers={providers} />
-			)}
+				{providers && providers.length > 0 && (
+					<GroupMappings providers={providers} span={isOwner ? 8 : 12} />
+				)}
+				{isOwner && providers && providers.length > 0 && (
+					<EnforceCard providers={providers} />
+				)}
+			</Bento>
 		</section>
 	);
 };

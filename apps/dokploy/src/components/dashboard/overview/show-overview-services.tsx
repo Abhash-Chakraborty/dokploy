@@ -8,7 +8,6 @@ import {
 	Ban,
 	CircuitBoard,
 	GlobeIcon,
-	Loader2,
 	MoreHorizontal,
 	RefreshCw,
 	Search,
@@ -16,11 +15,17 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { DB_ENGINE_ICONS } from "~/components/icons/data-tools-icons";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState } from "~/components/shared/layout";
 import { StatusPill, useLiveServices } from "~/components/shared/live-status";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
 	DropdownMenu,
@@ -237,6 +242,21 @@ export const ShowOverviewServices = () => {
 		sortBy,
 	]);
 
+	const summary = useMemo(() => {
+		const byStatus: Record<string, number> = {};
+		const projects = new Set<string>();
+		for (const service of services ?? []) {
+			const status = service.status ?? "idle";
+			byStatus[status] = (byStatus[status] ?? 0) + 1;
+			projects.add(service.projectId);
+		}
+		return {
+			total: services?.length ?? 0,
+			projects: projects.size,
+			byStatus,
+		};
+	}, [services]);
+
 	// pageIndex is clamped against the filtered count each render instead of reset via an effect.
 	const [pageSize, setPageSize] = useState(50);
 	const [pageIndex, setPageIndex] = useState(0);
@@ -271,6 +291,32 @@ export const ShowOverviewServices = () => {
 
 	return (
 		<div className="flex w-full flex-col gap-4">
+			{isLoading ? (
+				<StatStripSkeleton />
+			) : (
+				<StatStrip>
+					<Stat
+						label="Services"
+						value={summary.total}
+						caption={`${summary.projects} ${summary.projects === 1 ? "project" : "projects"}`}
+					/>
+					<Stat
+						label="Running"
+						value={summary.byStatus.done ?? 0}
+						caption={`${summary.byStatus.running ?? 0} deploying · ${summary.byStatus.idle ?? 0} idle`}
+					/>
+					<Stat label="Error" value={summary.byStatus.error ?? 0} />
+					<Stat
+						label="Servers"
+						value={availableServers.length + (hasServicesWithoutServer ? 1 : 0)}
+						caption={
+							hasServicesWithoutServer
+								? "Including the Dokploy server"
+								: undefined
+						}
+					/>
+				</StatStrip>
+			)}
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-wrap items-center gap-2">
 					<div className="relative w-full sm:w-56">
@@ -363,12 +409,7 @@ export const ShowOverviewServices = () => {
 					</Select>
 				</div>
 
-				{isLoading && (
-					<div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading services
-					</div>
-				)}
+				{isLoading && <ListSkeleton rowHeight={57} columns={6} />}
 
 				{!isLoading && filteredServices.length === 0 && (
 					<EmptyState

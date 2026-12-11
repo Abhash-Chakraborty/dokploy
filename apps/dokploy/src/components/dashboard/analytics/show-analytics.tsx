@@ -1,14 +1,8 @@
 import { format, parseISO } from "date-fns";
-import {
-	ChartColumn,
-	FolderGit2,
-	Layers,
-	Loader2,
-	XCircle,
-} from "lucide-react";
+import { ChartColumn, FolderGit2, Layers, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
 import {
 	type ChartConfig,
@@ -26,8 +20,25 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/utils/api";
-import { ChartFrame, Stat, StatStrip } from "./observe-ui";
+import { ChartFrame, Stat, StatStrip, StatStripSkeleton } from "./observe-ui";
+
+function BarListSkeleton({ rows = 4 }: { rows?: number }) {
+	return (
+		<div aria-hidden className="flex flex-col gap-3">
+			{Array.from({ length: rows }, (_, row) => (
+				<div key={row} className="flex flex-col gap-1.5">
+					<div className="flex items-center justify-between">
+						<Skeleton className="h-3.5 w-28" />
+						<Skeleton className="h-3.5 w-6" />
+					</div>
+					<Skeleton className="h-1.5 w-full" />
+				</div>
+			))}
+		</div>
+	);
+}
 
 type RangeDays = 7 | 30 | 90;
 
@@ -91,145 +102,118 @@ export const ShowAnalytics = () => {
 	return (
 		<>
 			{header}
-			<StatStrip>
-				<Stat
-					label="Deployments"
-					value={data?.totals.deployments ?? 0}
-					caption={`Last ${rangeDays} days`}
-				/>
-				<Stat
-					label="Success rate"
-					value={
-						data?.totals.successRate === null ||
-						data?.totals.successRate === undefined
-							? "—"
-							: `${data.totals.successRate}%`
-					}
-					caption={
-						data?.totals.successRate === null
-							? "No deployments in range"
-							: undefined
-					}
-				/>
-				<Stat
-					label="Busiest day"
-					value={
-						data?.totals.busiestDay
-							? format(parseISO(data.totals.busiestDay), "MMM d")
-							: "—"
-					}
-					caption={
-						data?.totals.busiestDayCount
-							? `${data.totals.busiestDayCount} ${data.totals.busiestDayCount === 1 ? "deployment" : "deployments"}`
-							: "No deployments in range"
-					}
-				/>
-				<Stat
-					label="Services"
-					value={data?.serviceInventory.total ?? 0}
-					caption={`${data?.serviceInventory.byState.running ?? 0} running · ${data?.serviceInventory.byState.errored ?? 0} errored`}
-				/>
-			</StatStrip>
-
-			<ChartFrame
-				title="Deployments over time"
-				description="Daily deployment counts by outcome. Days with no deployments show as zero."
-			>
+			<Bento>
 				{isLoading ? (
-					<div className="flex h-64 items-center justify-center">
-						<Loader2 className="size-5 animate-spin text-muted-foreground" />
-					</div>
-				) : !hasDeployments ? (
-					<EmptyState
-						icon={ChartColumn}
-						title="No deployments in this range yet"
-						className="border-0 p-0"
-					/>
+					<StatStripSkeleton />
 				) : (
-					<ChartContainer config={chartConfig} className="h-64 w-full">
-						<BarChart
-							data={data?.deploymentsOverTime ?? []}
-							margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-						>
-							<CartesianGrid vertical={false} />
-							<XAxis
-								dataKey="day"
-								tickLine={false}
-								axisLine={false}
-								tickMargin={8}
-								minTickGap={24}
-								tickFormatter={(value: string) =>
-									format(parseISO(value), "MMM d")
-								}
-							/>
-							<YAxis
-								tickLine={false}
-								axisLine={false}
-								allowDecimals={false}
-								width={32}
-							/>
-							<ChartTooltip content={<ChartTooltipContent />} />
-							<ChartLegend content={<ChartLegendContent />} />
-							<Bar dataKey="done" stackId="a" fill="var(--color-done)" />
-							<Bar dataKey="error" stackId="a" fill="var(--color-error)" />
-							<Bar
-								dataKey="cancelled"
-								stackId="a"
-								fill="var(--color-cancelled)"
-							/>
-							<Bar
-								dataKey="running"
-								stackId="a"
-								fill="var(--color-running)"
-								radius={[4, 4, 0, 0]}
-							/>
-						</BarChart>
-					</ChartContainer>
+					<StatStrip>
+						<Stat
+							label="Deployments"
+							value={data?.totals.deployments ?? 0}
+							caption={`Last ${rangeDays} days`}
+						/>
+						<Stat
+							label="Success rate"
+							value={
+								data?.totals.successRate === null ||
+								data?.totals.successRate === undefined
+									? "—"
+									: `${data.totals.successRate}%`
+							}
+							caption={
+								data?.totals.successRate === null
+									? "No deployments in range"
+									: undefined
+							}
+						/>
+						<Stat
+							label="Busiest day"
+							value={
+								data?.totals.busiestDay
+									? format(parseISO(data.totals.busiestDay), "MMM d")
+									: "—"
+							}
+							caption={
+								data?.totals.busiestDayCount
+									? `${data.totals.busiestDayCount} ${data.totals.busiestDayCount === 1 ? "deployment" : "deployments"}`
+									: "No deployments in range"
+							}
+						/>
+						<Stat
+							label="Services"
+							value={data?.serviceInventory.total ?? 0}
+							caption={`${data?.serviceInventory.byState.running ?? 0} running · ${data?.serviceInventory.byState.errored ?? 0} errored`}
+						/>
+					</StatStrip>
 				)}
-			</ChartFrame>
 
-			<div className="grid gap-4 lg:grid-cols-2">
 				<ChartFrame
-					title="Service inventory"
-					description="What this organization runs, by service type."
+					span={8}
+					title="Deployments over time"
+					description="Daily deployment counts by outcome. Days with no deployments show as zero."
 				>
-					{byType.length === 0 ? (
+					{isLoading ? (
+						<Skeleton className="h-[180px] w-full sm:h-[210px]" />
+					) : !hasDeployments ? (
 						<EmptyState
-							icon={Layers}
-							title="No services yet"
+							icon={ChartColumn}
+							title="No deployments in this range yet"
 							className="border-0 p-0"
 						/>
 					) : (
-						<ul className="flex flex-col gap-3">
-							{byType.map(([type, count]) => (
-								<li key={type} className="flex flex-col gap-1.5">
-									<div className="flex items-center justify-between gap-3 text-sm">
-										<span className="truncate font-medium capitalize">
-											{type}
-										</span>
-										<span className="text-muted-foreground tabular-nums">
-											{count}
-										</span>
-									</div>
-									<Progress
-										value={
-											data?.serviceInventory.total
-												? (count / data.serviceInventory.total) * 100
-												: 0
-										}
-										className="h-1.5"
-									/>
-								</li>
-							))}
-						</ul>
+						<ChartContainer
+							config={chartConfig}
+							className="aspect-auto h-[180px] w-full sm:h-[210px]"
+						>
+							<BarChart
+								data={data?.deploymentsOverTime ?? []}
+								margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+							>
+								<CartesianGrid vertical={false} />
+								<XAxis
+									dataKey="day"
+									tickLine={false}
+									axisLine={false}
+									tickMargin={8}
+									minTickGap={24}
+									tickFormatter={(value: string) =>
+										format(parseISO(value), "MMM d")
+									}
+								/>
+								<YAxis
+									tickLine={false}
+									axisLine={false}
+									allowDecimals={false}
+									width={32}
+								/>
+								<ChartTooltip content={<ChartTooltipContent />} />
+								<ChartLegend content={<ChartLegendContent />} />
+								<Bar dataKey="done" stackId="a" fill="var(--color-done)" />
+								<Bar dataKey="error" stackId="a" fill="var(--color-error)" />
+								<Bar
+									dataKey="cancelled"
+									stackId="a"
+									fill="var(--color-cancelled)"
+								/>
+								<Bar
+									dataKey="running"
+									stackId="a"
+									fill="var(--color-running)"
+									radius={[4, 4, 0, 0]}
+								/>
+							</BarChart>
+						</ChartContainer>
 					)}
 				</ChartFrame>
 
 				<ChartFrame
+					span={4}
 					title="Most active projects"
 					description="Ranked by deployments in the selected range."
 				>
-					{topProjects.length === 0 ? (
+					{isLoading ? (
+						<BarListSkeleton />
+					) : topProjects.length === 0 ? (
 						<EmptyState
 							icon={FolderGit2}
 							title="No deployments in this range yet"
@@ -260,7 +244,45 @@ export const ShowAnalytics = () => {
 						</ul>
 					)}
 				</ChartFrame>
-			</div>
+				<ChartFrame
+					span={12}
+					title="Service inventory"
+					description="What this organization runs, by service type."
+				>
+					{isLoading ? (
+						<BarListSkeleton />
+					) : byType.length === 0 ? (
+						<EmptyState
+							icon={Layers}
+							title="No services yet"
+							className="border-0 p-0"
+						/>
+					) : (
+						<ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+							{byType.map(([type, count]) => (
+								<li key={type} className="flex flex-col gap-1.5">
+									<div className="flex items-center justify-between gap-3 text-sm">
+										<span className="truncate font-medium capitalize">
+											{type}
+										</span>
+										<span className="text-muted-foreground tabular-nums">
+											{count}
+										</span>
+									</div>
+									<Progress
+										value={
+											data?.serviceInventory.total
+												? (count / data.serviceInventory.total) * 100
+												: 0
+										}
+										className="h-1.5"
+									/>
+								</li>
+							))}
+						</ul>
+					)}
+				</ChartFrame>
+			</Bento>
 		</>
 	);
 };

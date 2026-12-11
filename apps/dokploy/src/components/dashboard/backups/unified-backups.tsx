@@ -1,6 +1,7 @@
 import { Database, HardDrive } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import {
 	Select,
@@ -69,7 +70,7 @@ export const UnifiedBackups = () => {
 			</div>
 
 			{isLoading ? (
-				<p className="text-[13px] text-muted-foreground">Loading backups…</p>
+				<ListSkeleton rowHeight={49} columns={4} />
 			) : filtered.length === 0 ? (
 				<EmptyState icon={HardDrive} title="No backups set up yet" />
 			) : (

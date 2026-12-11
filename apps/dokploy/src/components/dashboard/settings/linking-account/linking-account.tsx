@@ -3,8 +3,9 @@
 import { Loader2, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Section } from "~/components/shared/layout";
+import { Tile, type TileSpan } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
 
@@ -22,7 +23,7 @@ function providerLabel(providerId: string): string {
 	return providerId.charAt(0).toUpperCase() + providerId.slice(1);
 }
 
-export function LinkingAccount() {
+export function LinkingAccount({ span = 6 }: { span?: TileSpan }) {
 	const [accounts, setAccounts] = useState<AccountItem[]>([]);
 	const [accountsLoading, setAccountsLoading] = useState(true);
 	const [linkingProvider, setLinkingProvider] = useState<SocialProvider | null>(
@@ -109,23 +110,28 @@ export function LinkingAccount() {
 	const canUnlink = accounts.length > 1;
 
 	return (
-		<Section
+		<Tile
+			span={span}
 			title="Linked accounts"
 			description="Link your Google or GitHub account to sign in with it."
 		>
 			<div className="flex flex-col gap-4">
 				<div>
 					{accountsLoading ? (
-						<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-							<Loader2 className="size-4 animate-spin" />
-							Loading…
+						<div aria-busy className="flex flex-col divide-y divide-border/70">
+							<div className="flex min-h-12 items-center py-2">
+								<Skeleton className="h-3.5 w-24" />
+							</div>
+							<div className="flex min-h-12 items-center py-2">
+								<Skeleton className="h-3.5 w-20" />
+							</div>
 						</div>
 					) : socialAccounts.length === 0 ? (
 						<p className="text-sm text-muted-foreground">
 							No accounts linked yet.
 						</p>
 					) : (
-						<ul className="flex max-w-3xl flex-col divide-y divide-border/70 border-y border-border/70">
+						<ul className="flex flex-col divide-y divide-border/70">
 							{socialAccounts.map((acc) => (
 								<li
 									key={acc.accountId ?? acc.providerId}
@@ -222,6 +228,6 @@ export function LinkingAccount() {
 					)}
 				</div>
 			</div>
-		</Section>
+		</Tile>
 	);
 }

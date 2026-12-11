@@ -109,7 +109,7 @@ export const SaveGitProviderCompose = ({ composeId }: Props) => {
 				onSubmit={form.handleSubmit(onSubmit)}
 				className="flex flex-col gap-4"
 			>
-				<div className="grid max-w-[960px] gap-4 md:grid-cols-2">
+				<div className="grid gap-4 md:grid-cols-2">
 					<div className="flex items-end col-span-2 gap-4">
 						<div className="grow">
 							<FormField

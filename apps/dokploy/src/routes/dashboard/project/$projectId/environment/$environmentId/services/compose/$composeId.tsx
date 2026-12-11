@@ -17,9 +17,10 @@ import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { ShowGeneralCompose } from "~/components/dashboard/compose/general/show";
 import { UpdateCompose } from "~/components/dashboard/compose/update-compose";
 import { AssignComposeNetworks } from "~/components/dashboard/networks/assign-compose-networks";
+import { TabSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { StatusPill, storedState } from "~/components/shared/live-status";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
@@ -140,6 +141,9 @@ function Service() {
 	const { data: auth } = api.user.get.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	// Mirrors FreshVolumes' own guard, so the previews tile fills the row when it is alone.
+	const freshVolumesShown =
+		!!permissions?.deployment.create && data?.composeType === "docker-compose";
 	const { data: serverIp } = api.settings.getIp.useQuery();
 	const { data: environments } = api.environment.byProjectId.useQuery({
 		projectId: data?.environment?.projectId || "",
@@ -251,9 +255,9 @@ function Service() {
 										)}
 									</TabsList>
 								</div>
-								<Suspense fallback={null}>
+								<Suspense fallback={<TabSkeleton />}>
 									<TabsContent value="general">
-										<div className="flex flex-col gap-4 pt-2.5">
+										<Bento className="pt-2.5">
 											{permissions?.deployment.read && (
 												<ServicePreview
 													serviceId={composeId}
@@ -264,7 +268,7 @@ function Service() {
 												/>
 											)}
 											<ShowGeneralCompose composeId={composeId} />
-										</div>
+										</Bento>
 									</TabsContent>
 									{permissions?.envVars.read && (
 										<TabsContent value="environment">
@@ -276,7 +280,7 @@ function Service() {
 									{(permissions?.service.create ||
 										permissions?.volumeBackup.read) && (
 										<TabsContent value="backups">
-											<div className="flex flex-col pt-2.5">
+											<div className="flex flex-col gap-10 pt-2.5">
 												{permissions?.service.create && (
 													<ShowBackups id={composeId} backupType="compose" />
 												)}
@@ -421,15 +425,18 @@ function Service() {
 
 									{permissions?.service.create && (
 										<TabsContent value="advanced">
-											<div className="flex flex-col gap-4 pt-2.5">
+											<Bento className="pt-2.5">
 												<AddCommandCompose composeId={composeId} />
-												<ShowVolumes id={composeId} type="compose" />
-												<ShowImport composeId={composeId} />
-												<AssignComposeNetworks composeId={composeId} />
 												<IsolatedDeploymentTab composeId={composeId} />
 												<FreshVolumes composeId={composeId} />
-												<PreviewSettings serviceId={composeId} />
-											</div>
+												<PreviewSettings
+													serviceId={composeId}
+													span={freshVolumesShown ? 6 : 12}
+												/>
+												<ShowVolumes id={composeId} type="compose" />
+												<AssignComposeNetworks composeId={composeId} />
+												<ShowImport composeId={composeId} />
+											</Bento>
 										</TabsContent>
 									)}
 								</Suspense>

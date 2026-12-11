@@ -10,8 +10,16 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState, SectionHeader } from "~/components/shared/layout";
+import {
+	Bento,
+	EmptyState,
+	SectionHeader,
+	StatTile,
+	Tile,
+	type TileSpan,
+} from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -530,9 +538,16 @@ const walLine = (policy: Policy) => {
 		: " · WAL not shipped yet";
 };
 
+// Three across; a short last row widens so it never leaves a hole at the end.
+const tileSpan = (index: number, total: number): TileSpan => {
+	const leftover = total % 3;
+	if (leftover === 0 || index < total - leftover) return 4;
+	return leftover === 1 ? 12 : 6;
+};
+
 export const BackupHealth = ({ embedded = false }: { embedded?: boolean }) => {
 	const utils = api.useUtils();
-	const { data } = api.abhashBackups.overview.useQuery(undefined, {
+	const { data, isPending } = api.abhashBackups.overview.useQuery(undefined, {
 		refetchInterval: 30_000,
 	});
 	const runNow = api.abhashBackups.runNow.useMutation();
@@ -563,41 +578,66 @@ export const BackupHealth = ({ embedded = false }: { embedded?: boolean }) => {
 				/>
 			)}
 
-			{data && data.repositories.length > 0 && (
-				<ul className="flex flex-wrap gap-2">
-					{data.repositories.map((repository) => (
-						<li
+			{isPending && <ListSkeleton rowHeight={64} columns={3} />}
+
+			{data && (data.repositories.length > 0 || data.policies.length > 0) && (
+				<Bento>
+					<StatTile label="Repositories" value={data.repositories.length} />
+					<StatTile label="Policies" value={data.policies.length} />
+					<StatTile
+						label="Up to date"
+						value={data.policies.filter((policy) => !policy.stale).length}
+					/>
+					<StatTile
+						label="Out of date or never run"
+						value={
+							<span
+								className={
+									data.policies.some((policy) => policy.stale)
+										? "text-status-failed"
+										: undefined
+								}
+							>
+								{data.policies.filter((policy) => policy.stale).length}
+							</span>
+						}
+					/>
+					{data.repositories.map((repository, index) => (
+						<Tile
 							key={repository.id}
-							className="flex items-center gap-2 rounded-md px-3 py-2 text-xs bg-muted/40"
+							span={tileSpan(index, data.repositories.length)}
+							title={repository.name}
+							actions={
+								<Button
+									variant="ghost"
+									size="sm"
+									onClick={async () => {
+										await check
+											.mutateAsync({
+												repositoryId: repository.id,
+												serverId: null,
+											})
+											.then(() => toast.success("Checking — see Activity"))
+											.catch(fail);
+									}}
+								>
+									Verify
+								</Button>
+							}
 						>
-							<span className="font-medium">{repository.name}</span>
-							<code className="text-muted-foreground">
+							<code className="text-xs break-all text-muted-foreground">
 								{repository.repository}
 							</code>
 							{repository.lastCheckAt && (
-								<Badge variant={repository.lastCheckOk ? "green" : "red"}>
-									{repository.lastCheckOk ? "verified" : "check failed"}
-								</Badge>
+								<div>
+									<Badge variant={repository.lastCheckOk ? "green" : "red"}>
+										{repository.lastCheckOk ? "verified" : "check failed"}
+									</Badge>
+								</div>
 							)}
-							<Button
-								variant="ghost"
-								size="sm"
-								className="h-6"
-								onClick={async () => {
-									await check
-										.mutateAsync({
-											repositoryId: repository.id,
-											serverId: null,
-										})
-										.then(() => toast.success("Checking — see Activity"))
-										.catch(fail);
-								}}
-							>
-								Verify
-							</Button>
-						</li>
+						</Tile>
 					))}
-				</ul>
+				</Bento>
 			)}
 
 			{data?.policies.length === 0 && (

@@ -5,7 +5,8 @@ import { ShowContainerConfig } from "~/components/dashboard/docker/config/show-c
 import { ShowContainerMounts } from "~/components/dashboard/docker/mounts/show-container-mounts";
 import { ShowContainerNetworks } from "~/components/dashboard/docker/networks/show-container-networks";
 import { DockerTerminalModal } from "~/components/dashboard/docker/terminal/docker-terminal-modal";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -41,6 +42,22 @@ import {
 	TableRow,
 } from "~/components/ui/table";
 import { api } from "~/utils/api";
+
+function ContainerStats({ states }: { states: string[] }) {
+	const running = states.filter((state) => state === "running").length;
+	const restarting = states.filter((state) => state === "restarting").length;
+	return (
+		<Bento>
+			<StatTile label="Containers" value={states.length} />
+			<StatTile label="Running" value={running} />
+			<StatTile label="Restarting" value={restarting} />
+			<StatTile
+				label="Not running"
+				value={states.length - running - restarting}
+			/>
+		</Bento>
+	);
+}
 
 const DockerLogsId = lazy(() =>
 	import("~/components/dashboard/docker/logs/docker-logs-id").then((e) => ({
@@ -97,10 +114,7 @@ export const ShowComposeContainers = ({
 			</CardHeader>
 			<CardContent>
 				{isPending ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading containers...
-					</div>
+					<ListSkeleton rowHeight={53} columns={5} />
 				) : !data || data.length === 0 ? (
 					<EmptyState
 						icon={Box}
@@ -108,7 +122,8 @@ export const ShowComposeContainers = ({
 						description="Deploy the compose to see its containers here."
 					/>
 				) : (
-					<div>
+					<div className="flex flex-col gap-4">
+						<ContainerStats states={data.map((container) => container.state)} />
 						<Table>
 							<TableHeader>
 								<TableRow>

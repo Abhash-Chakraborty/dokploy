@@ -8,7 +8,6 @@ import {
 	CircuitBoard,
 	FolderInput,
 	GlobeIcon,
-	Loader2,
 	Play,
 	PlusIcon,
 	RefreshCw,
@@ -44,14 +43,20 @@ import { AlertBlock } from "~/components/shared/alert-block";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { FocusShortcutInput } from "~/components/shared/focus-shortcut-input";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, Tile } from "~/components/shared/layout";
 import {
+	type LiveState,
 	StatusPill,
 	storedState,
 	useLiveServices,
 } from "~/components/shared/live-status";
 import { PageHeader } from "~/components/shared/page-header";
 import { SERVICE_TYPE_OPTIONS } from "~/components/shared/service-type-icon";
+import {
+	ListSkeleton,
+	TileSkeleton,
+	useShowAfter,
+} from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
@@ -126,6 +131,61 @@ type Services = {
 };
 
 type Environment = RouterOutputs["environment"]["one"];
+
+type Tone = LiveState["tone"];
+
+const TONES: { tone: Tone; label: string; dot: string }[] = [
+	{ tone: "running", label: "Running", dot: "bg-status-running" },
+	{ tone: "deploying", label: "Deploying", dot: "bg-status-deploying" },
+	{ tone: "restarting", label: "Restarting", dot: "bg-status-restarting" },
+	{ tone: "failed", label: "Failed", dot: "bg-status-failed" },
+	{ tone: "stopped", label: "Stopped", dot: "bg-status-stopped" },
+];
+
+const SummaryRow = ({
+	active,
+	onClick,
+	leading,
+	label,
+	count,
+}: {
+	active: boolean;
+	onClick: () => void;
+	leading: React.ReactNode;
+	label: React.ReactNode;
+	count: number;
+}) => (
+	<li>
+		<button
+			type="button"
+			aria-pressed={active}
+			onClick={onClick}
+			className={cn(
+				"-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors duration-100 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+				active && "bg-muted",
+			)}
+		>
+			{leading}
+			<span className="min-w-0 flex-1 truncate text-left">{label}</span>
+			<span className="tabular-nums text-muted-foreground">{count}</span>
+		</button>
+	</li>
+);
+
+const EnvironmentSkeleton = () => {
+	const show = useShowAfter();
+	if (!show) return <div aria-busy className="min-h-40" />;
+	return (
+		<div className="flex w-full flex-col gap-6 pt-4">
+			<Bento>
+				<TileSkeleton span={4} lines={3} />
+				<TileSkeleton span={4} lines={3} />
+				<TileSkeleton span={4} lines={3} />
+			</Bento>
+			<ListSkeleton rowHeight={56} columns={4} />
+		</div>
+	);
+};
 
 const extractServicesFromEnvironment = (
 	environment: Environment | undefined,
@@ -472,6 +532,7 @@ function EnvironmentPage() {
 	const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
 	const [deleteVolumes, setDeleteVolumes] = useState(false);
 	const [selectedServerId, setSelectedServerId] = useState<string>("all");
+	const [selectedTone, setSelectedTone] = useState<Tone | "all">("all");
 	const [serviceToDelete, setServiceToDelete] = useState<Services | null>(null);
 
 	const handleSelectAll = () => {
@@ -726,6 +787,11 @@ function EnvironmentPage() {
 		return applications.some((service) => !service.serverId);
 	}, [applications]);
 
+	const stateOf = (service: Services) =>
+		service.appName
+			? liveState(service.appName, service.serverId, service.status)
+			: storedState(service.status);
+
 	const filteredServices = useMemo(() => {
 		if (!applications) return [];
 		const filtered = applications.filter(
@@ -738,10 +804,19 @@ function EnvironmentPage() {
 				(selectedServerId === "" ||
 					selectedServerId === "all" ||
 					(selectedServerId === "dokploy-server" && !service.serverId) ||
-					service.serverId === selectedServerId),
+					service.serverId === selectedServerId) &&
+				(selectedTone === "all" || stateOf(service).tone === selectedTone),
 		);
 		return sortServices(filtered);
-	}, [applications, searchQuery, selectedTypes, selectedServerId, sortBy]);
+	}, [
+		applications,
+		searchQuery,
+		selectedTypes,
+		selectedServerId,
+		selectedTone,
+		sortBy,
+		liveState,
+	]);
 
 	const selectedServicesWithRunningStatus = useMemo(() => {
 		return filteredServices.filter(
@@ -750,13 +825,38 @@ function EnvironmentPage() {
 		);
 	}, [filteredServices, selectedServices]);
 
+	const typeCounts = SERVICE_TYPE_OPTIONS.map((option) => ({
+		...option,
+		count: applications.filter((service) => service.type === option.value)
+			.length,
+	})).filter((option) => option.count > 0);
+
+	const toneCounts = TONES.map((entry) => ({ ...entry, count: 0 }));
+	for (const service of applications) {
+		const entry = toneCounts.find((t) => t.tone === stateOf(service).tone);
+		if (entry) entry.count += 1;
+	}
+
+	const serverCounts = new Map<
+		string,
+		{ key: string; name: string; count: number }
+	>();
+	for (const service of applications) {
+		const key = service.serverId || "dokploy-server";
+		const entry = serverCounts.get(key) ?? {
+			key,
+			name: service.serverName || "Dokploy server",
+			count: 0,
+		};
+		entry.count += 1;
+		serverCounts.set(key, entry);
+	}
+
+	const isOnlyType = (type: string) =>
+		selectedTypes.length === 1 && selectedTypes[0] === type;
+
 	if (isLoading) {
-		return (
-			<div className="flex items-center gap-2 pt-4 text-[13px] text-muted-foreground">
-				<Loader2 className="size-4 animate-spin" />
-				Loading services…
-			</div>
-		);
+		return <EnvironmentSkeleton />;
 	}
 
 	if (!currentEnvironment) {
@@ -842,6 +942,144 @@ function EnvironmentPage() {
 						</div>
 					}
 				/>
+				{!emptyServices && (
+					<Bento>
+						<Tile
+							span={4}
+							title="Services by type"
+							description={`${applications.length} in this environment`}
+							actions={
+								selectedTypes.length > 0 ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => setSelectedTypes([])}
+									>
+										Clear
+									</Button>
+								) : undefined
+							}
+						>
+							<ul className="flex flex-col">
+								{typeCounts.map((option) => (
+									<SummaryRow
+										key={option.value}
+										active={selectedTypes.includes(option.value)}
+										onClick={() =>
+											setSelectedTypes(
+												isOnlyType(option.value) ? [] : [option.value],
+											)
+										}
+										leading={
+											<option.icon className="size-4 shrink-0 text-muted-foreground" />
+										}
+										label={option.label}
+										count={option.count}
+									/>
+								))}
+							</ul>
+						</Tile>
+						<Tile
+							span={4}
+							title="Runtime status"
+							description={
+								toneCounts.find((t) => t.tone === "running")?.count ===
+								applications.length
+									? "Everything is running"
+									: `${toneCounts.find((t) => t.tone === "running")?.count ?? 0} of ${applications.length} running`
+							}
+							actions={
+								selectedTone !== "all" ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => setSelectedTone("all")}
+									>
+										Clear
+									</Button>
+								) : undefined
+							}
+						>
+							<div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+								{toneCounts
+									.filter((entry) => entry.count > 0)
+									.map((entry) => (
+										<span
+											key={entry.tone}
+											className={cn(
+												"h-full transition-[width] duration-300",
+												entry.dot,
+											)}
+											style={{
+												width: `${(entry.count / Math.max(1, applications.length)) * 100}%`,
+											}}
+										/>
+									))}
+							</div>
+							<ul className="flex flex-col">
+								{toneCounts
+									.filter((entry) => entry.count > 0)
+									.map((entry) => (
+										<SummaryRow
+											key={entry.tone}
+											active={selectedTone === entry.tone}
+											onClick={() =>
+												setSelectedTone(
+													selectedTone === entry.tone ? "all" : entry.tone,
+												)
+											}
+											leading={
+												<span
+													className={cn(
+														"mx-[5px] size-1.5 shrink-0 rounded-full",
+														entry.dot,
+													)}
+													aria-hidden
+												/>
+											}
+											label={entry.label}
+											count={entry.count}
+										/>
+									))}
+							</ul>
+						</Tile>
+						<Tile
+							span={4}
+							title="Server distribution"
+							description={`${serverCounts.size} ${serverCounts.size === 1 ? "server" : "servers"}`}
+							actions={
+								selectedServerId !== "all" && selectedServerId !== "" ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => setSelectedServerId("all")}
+									>
+										Clear
+									</Button>
+								) : undefined
+							}
+						>
+							<ul className="flex flex-col">
+								{Array.from(serverCounts.values()).map((server) => (
+									<SummaryRow
+										key={server.key}
+										active={selectedServerId === server.key}
+										onClick={() =>
+											setSelectedServerId(
+												selectedServerId === server.key ? "all" : server.key,
+											)
+										}
+										leading={
+											<ServerIcon className="size-4 shrink-0 text-muted-foreground" />
+										}
+										label={server.name}
+										count={server.count}
+									/>
+								))}
+							</ul>
+						</Tile>
+					</Bento>
+				)}
 				<div className="flex flex-col gap-3">
 					<>
 						<div className="flex flex-wrap items-center gap-2">
@@ -937,6 +1175,27 @@ function EnvironmentPage() {
 									</Command>
 								</PopoverContent>
 							</Popover>
+							<Select
+								value={selectedTone}
+								onValueChange={(value) =>
+									setSelectedTone(value as Tone | "all")
+								}
+							>
+								<SelectTrigger
+									className="w-auto min-w-36"
+									aria-label="Filter by status"
+								>
+									<SelectValue placeholder="All statuses" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All statuses</SelectItem>
+									{TONES.map((entry) => (
+										<SelectItem key={entry.tone} value={entry.tone}>
+											{entry.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
 							{(availableServers.length > 0 || hasServicesWithoutServer) && (
 								<Select
 									value={selectedServerId || "all"}
@@ -1325,7 +1584,7 @@ function EnvironmentPage() {
 								<EmptyState
 									icon={SearchX}
 									title="No services match"
-									description="Try another name, or clear the type and server filters."
+									description="Try another name, or clear the type, status and server filters."
 								/>
 							) : (
 								<div className="flex w-full flex-col pb-6">

@@ -98,7 +98,7 @@ export const FreshVolumes = ({ composeId }: Props) => {
 	if (!canDeploy || data?.composeType !== "docker-compose") return null;
 
 	return (
-		<Card>
+		<Card span={6}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2 text-destructive">
 					<AlertTriangle className="size-4" />

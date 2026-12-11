@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { CodeIcon, Loader2, Plug } from "lucide-react";
+import { CodeIcon, Plug } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UnauthorizedGitProvider } from "~/components/dashboard/application/general/generic/unauthorized-git-provider";
+import { ProviderSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import {
 	BitbucketIcon,
 	GiteaIcon,
@@ -90,11 +91,8 @@ export const ShowProviderFormCompose = ({ composeId }: Props) => {
 						Where this service gets its compose file.
 					</CardDescription>
 				</CardHeader>
-				<CardContent>
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						<span>Loading providers...</span>
-					</div>
+				<CardContent className="@container">
+					<ProviderSkeleton />
 				</CardContent>
 			</Card>
 		);

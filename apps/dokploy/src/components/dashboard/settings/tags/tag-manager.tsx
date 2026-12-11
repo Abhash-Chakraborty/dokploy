@@ -1,11 +1,12 @@
-import { Loader2, TagIcon, Trash2 } from "lucide-react";
+import { TagIcon, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { TagBadge } from "~/components/shared/tag-badge";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../record-tile";
 import { HandleTag } from "./handle-tag";
 
 export const TagManager = () => {
@@ -24,10 +25,7 @@ export const TagManager = () => {
 			/>
 
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<RecordGridSkeleton tileHeight={66} />
 			) : !tags || tags.length === 0 ? (
 				<EmptyState
 					icon={TagIcon}
@@ -36,53 +34,52 @@ export const TagManager = () => {
 					action={permissions?.tag.create ? <HandleTag /> : undefined}
 				/>
 			) : (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<Bento>
 					{tags.map((tag) => (
-						<div
+						<RecordTile
 							key={tag.tagId}
-							className="flex min-h-12 items-center justify-between gap-4 py-2"
-						>
-							<div className="flex min-w-0 items-center gap-3">
-								<TagBadge name={tag.name} color={tag.color} />
-								{tag.color && (
-									<span className="font-mono text-[13px] text-muted-foreground">
-										{tag.color}
-									</span>
-								)}
-							</div>
-							<div className="flex shrink-0 items-center gap-1">
-								{permissions?.tag.update && <HandleTag tagId={tag.tagId} />}
-								{permissions?.tag.delete && (
-									<DialogAction
-										title="Delete tag"
-										description={`Are you sure you want to delete the tag "${tag.name}"? This will remove the tag from all projects. This action cannot be undone.`}
-										type="destructive"
-										onClick={async () => {
-											await deleteTag({ tagId: tag.tagId })
-												.then(async () => {
-													await utils.tag.all.invalidate();
-													toast.success("Tag deleted");
-												})
-												.catch(() => {
-													toast.error("Error deleting tag");
-												});
-										}}
-									>
-										<Button
-											aria-label="Delete"
-											variant="ghost"
-											size="icon"
-											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-											isLoading={isRemoving}
+							className="justify-center"
+							title={<TagBadge name={tag.name} color={tag.color} />}
+							meta={
+								tag.color ? (
+									<span className="font-mono">{tag.color}</span>
+								) : undefined
+							}
+							actions={
+								<>
+									{permissions?.tag.update && <HandleTag tagId={tag.tagId} />}
+									{permissions?.tag.delete && (
+										<DialogAction
+											title="Delete tag"
+											description={`Are you sure you want to delete the tag "${tag.name}"? This will remove the tag from all projects. This action cannot be undone.`}
+											type="destructive"
+											onClick={async () => {
+												await deleteTag({ tagId: tag.tagId })
+													.then(async () => {
+														await utils.tag.all.invalidate();
+														toast.success("Tag deleted");
+													})
+													.catch(() => {
+														toast.error("Error deleting tag");
+													});
+											}}
 										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								)}
-							</div>
-						</div>
+											<Button
+												aria-label="Delete"
+												variant="ghost"
+												size="icon"
+												className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+												isLoading={isRemoving}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									)}
+								</>
+							}
+						/>
 					))}
-				</div>
+				</Bento>
 			)}
 		</PageContainer>
 	);

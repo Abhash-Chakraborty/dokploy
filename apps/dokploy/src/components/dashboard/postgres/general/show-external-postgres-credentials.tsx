@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
+import type { TileSpan } from "~/components/shared/layout";
 import {
 	FormActions,
 	KeyValue,
@@ -48,8 +49,12 @@ type DockerProvider = z.infer<typeof DockerProviderSchema>;
 
 interface Props {
 	postgresId: string;
+	span?: TileSpan;
 }
-export const ShowExternalPostgresCredentials = ({ postgresId }: Props) => {
+export const ShowExternalPostgresCredentials = ({
+	postgresId,
+	span,
+}: Props) => {
 	const { data: ip } = api.settings.getIp.useQuery();
 	const { data, refetch } = api.postgres.one.useQuery({ postgresId });
 	const { mutateAsync, isPending } =
@@ -102,7 +107,7 @@ export const ShowExternalPostgresCredentials = ({ postgresId }: Props) => {
 	]);
 
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>External credentials</CardTitle>
 				<CardDescription>

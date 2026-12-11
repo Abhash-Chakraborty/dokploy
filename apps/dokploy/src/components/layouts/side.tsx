@@ -733,6 +733,9 @@ interface Props {
 	children: React.ReactNode;
 }
 
+// Tabs inside a service live in the search string, so only a new path replays the entry fade.
+const pageKey = (pathname: string) => pathname.replace(/\/$/, "");
+
 function LogoWrapper() {
 	return <SidebarLogo />;
 }
@@ -1430,11 +1433,14 @@ export default function Page({ children }: Props) {
 					<main
 						className={cn(
 							"flex w-full min-w-0 flex-1 flex-col overflow-x-hidden px-4 pt-2 pb-10 sm:px-6",
-							// Settings rows stay readable on wide screens; the spare room goes to the right, never between the sidebar and the page.
-							isSettings && "max-w-6xl",
 						)}
 					>
-						{children}
+						<div
+							key={pageKey(pathname)}
+							className="t-route flex w-full min-w-0 flex-1 flex-col"
+						>
+							{children}
+						</div>
 					</main>
 				</HeaderSlotProvider>
 			</SidebarInset>

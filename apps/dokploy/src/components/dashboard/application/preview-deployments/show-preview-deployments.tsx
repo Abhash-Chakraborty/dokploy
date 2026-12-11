@@ -3,12 +3,12 @@ import {
 	FileText,
 	GitPullRequest,
 	Hammer,
-	Loader2,
 	PenSquare,
 	SquareStackIcon,
 	Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { RecordGridSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -88,14 +88,11 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 					)}
 				</CardAction>
 			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
+			<CardContent className="@container flex flex-col gap-4">
 				{data?.isPreviewDeploymentsActive ? (
 					<>
 						{isLoadingPreviewDeployments ? (
-							<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-								<Loader2 className="size-4 animate-spin" />
-								Loading preview deployments...
-							</div>
+							<RecordGridSkeleton count={2} height={148} />
 						) : !previewDeployments?.length ? (
 							<EmptyState
 								icon={SquareStackIcon}
@@ -103,14 +100,14 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 								description="One appears here when a pull request is opened."
 							/>
 						) : (
-							<div className="flex flex-col divide-y divide-border/70">
+							<div className="grid grid-cols-1 gap-3 @4xl:grid-cols-2">
 								{previewDeployments?.map((deployment) => {
 									const deploymentUrl = `${deployment.domain?.https ? "https" : "http"}://${deployment.domain?.host}${deployment.domain?.path || "/"}`;
 									const status = deployment.previewStatus;
 									return (
 										<div
 											key={deployment.previewDeploymentId}
-											className="py-3 first:pt-0"
+											className="min-w-0 rounded-lg border border-border/70 p-4"
 										>
 											<div>
 												<div className="mb-2 flex items-start justify-between gap-3">

@@ -4,8 +4,10 @@ import { format, formatDistanceToNow, isToday } from "date-fns";
 import { CircuitBoard, GlobeIcon, ImageOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { storedState } from "~/components/shared/live-status";
+import { useShowAfter } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Skeleton } from "~/components/ui/skeleton";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import {
@@ -82,7 +84,7 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 		void utils.deployment.allByType.invalidate({ id: serviceId, type });
 	}, [status, serviceId, type, utils]);
 
-	if (isPending) return null;
+	if (isPending) return <PreviewSkeleton />;
 
 	const rows = (all ?? []).filter((row) => !row.previewDeploymentId);
 	const done = rows.filter((row) => row.status === "done");
@@ -124,13 +126,16 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 	const lastDeployAt = latestDeploy
 		? new Date(latestDeploy.finishedAt ?? latestDeploy.createdAt)
 		: null;
+	// Nothing has been captured and nothing is on its way, so a 16:10 frame
+	// would only hold an icon and a sentence.
+	const compact = !showsStills && !waiting && rows.length === 0;
 	const olderThanLatest =
 		selected?.status === "done" &&
 		!!latestDeploy &&
 		selected.deploymentId !== latestDeploy.deploymentId;
 
 	return (
-		<Card>
+		<Card span={8}>
 			<CardHeader>
 				<CardTitle>Preview</CardTitle>
 			</CardHeader>
@@ -145,7 +150,14 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 						onClose={() => setComparing(false)}
 					/>
 				) : (
-					<div className="grid gap-x-6 gap-y-4 @2xl:grid-cols-[minmax(0,min(40%,520px))_minmax(0,1fr)]">
+					<div
+						className={cn(
+							"grid gap-x-6 gap-y-4",
+							compact
+								? "items-center @2xl:grid-cols-2"
+								: "@2xl:grid-cols-[minmax(0,min(40%,520px))_minmax(0,1fr)]",
+						)}
+					>
 						{showsStills ? (
 							<Stills
 								row={selected}
@@ -153,6 +165,13 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 									selected.status === "pending" ||
 									(awaitingPreview && selected === rows[0])
 								}
+							/>
+						) : compact ? (
+							<CompactPlaceholder
+								type={type}
+								name={name}
+								icon={icon}
+								reason={reason}
 							/>
 						) : (
 							<Placeholder
@@ -289,6 +308,79 @@ function OffNote({ canEdit }: { canEdit: boolean }) {
 	);
 }
 
+function ServiceGlyph({
+	type,
+	icon,
+}: {
+	type: Props["type"];
+	icon?: string | null;
+}) {
+	if (icon) return <img src={icon} alt="" className="size-6 object-contain" />;
+	return type === "compose" ? (
+		<CircuitBoard className="size-5 text-muted-foreground" aria-hidden />
+	) : (
+		<GlobeIcon className="size-5 text-muted-foreground" aria-hidden />
+	);
+}
+
+function CompactPlaceholder({
+	type,
+	name,
+	icon,
+	reason,
+}: {
+	type: Props["type"];
+	name?: string;
+	icon?: string | null;
+	reason: ReactNode;
+}) {
+	return (
+		<div className="flex min-w-0 items-center gap-3 rounded-lg border border-dashed border-border/70 px-4 py-3">
+			<span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border/70 bg-background">
+				<ServiceGlyph type={type} icon={icon} />
+			</span>
+			<div className="flex min-w-0 flex-col gap-0.5">
+				{name && <span className="truncate text-sm font-medium">{name}</span>}
+				<span className="line-clamp-2 text-[13px] text-muted-foreground">
+					{reason}
+				</span>
+			</div>
+		</div>
+	);
+}
+
+function PreviewSkeleton() {
+	const show = useShowAfter();
+	return (
+		<Card span={8}>
+			<CardHeader>
+				<CardTitle>Preview</CardTitle>
+			</CardHeader>
+			<CardContent className="@container">
+				{show ? (
+					<div
+						role="status"
+						aria-label="Loading preview"
+						className="grid gap-x-6 gap-y-4 @2xl:grid-cols-[minmax(0,min(40%,520px))_minmax(0,1fr)]"
+					>
+						<Skeleton className="aspect-[16/10] w-full rounded-lg" />
+						<div className="grid grid-cols-2 content-start gap-x-6 gap-y-3 @4xl:grid-cols-3">
+							{Array.from({ length: 3 }, (_, item) => (
+								<div key={item} className="flex flex-col gap-1.5">
+									<Skeleton className="h-3 w-14" />
+									<Skeleton className="h-4 w-24" />
+								</div>
+							))}
+						</div>
+					</div>
+				) : (
+					<div aria-busy className="min-h-24" />
+				)}
+			</CardContent>
+		</Card>
+	);
+}
+
 const frame =
 	"relative aspect-[16/10] w-full overflow-hidden rounded-lg border border-border/70 bg-muted";
 
@@ -315,16 +407,7 @@ function Placeholder({
 			)}
 			<div className="relative flex max-w-[85%] min-w-0 flex-col items-center gap-2 text-center">
 				<span className="grid size-10 place-items-center rounded-lg border border-border/70 bg-background">
-					{icon ? (
-						<img src={icon} alt="" className="size-6 object-contain" />
-					) : type === "compose" ? (
-						<CircuitBoard
-							className="size-5 text-muted-foreground"
-							aria-hidden
-						/>
-					) : (
-						<GlobeIcon className="size-5 text-muted-foreground" aria-hidden />
-					)}
+					<ServiceGlyph type={type} icon={icon} />
 				</span>
 				{name && (
 					<span className="max-w-full truncate text-sm font-medium">

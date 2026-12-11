@@ -12,7 +12,7 @@ import { UpdateRedis } from "~/components/dashboard/redis/update-redis";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { RedisIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -179,10 +179,18 @@ function Redis() {
 								</div>
 								<Suspense fallback={null}>
 									<TabsContent value="general">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowGeneralRedis redisId={redisId} />
-											<ShowInternalRedisCredentials redisId={redisId} />
-											<ShowExternalRedisCredentials redisId={redisId} />
+										<div className="pt-2.5">
+											<Bento>
+												<ShowGeneralRedis redisId={redisId} span={7} />
+												<ShowExternalRedisCredentials
+													redisId={redisId}
+													span={5}
+												/>
+												<ShowInternalRedisCredentials
+													redisId={redisId}
+													span={12}
+												/>
+											</Bento>
 										</div>
 									</TabsContent>
 									{permissions?.envVars.read && (

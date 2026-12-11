@@ -1,7 +1,12 @@
-import { Loader2, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
-import { EmptyState, KeyValue, KeyValueList } from "~/components/shared/layout";
+import {
+	ChartSkeleton,
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
+import { Bento, EmptyState, SectionHeader } from "~/components/shared/layout";
 import {
 	Select,
 	SelectContent,
@@ -105,9 +110,13 @@ export const ContainerPaidMonitoring = ({ appName, baseUrl, token }: Props) => {
 
 	if (isLoading) {
 		return (
-			<div className="flex h-[400px] w-full items-center justify-center rounded-lg border border-border">
-				<Loader2 className="size-6 animate-spin text-muted-foreground" />
-			</div>
+			<Bento>
+				<StatStripSkeleton />
+				<ChartSkeleton />
+				<ChartSkeleton />
+				<ChartSkeleton />
+				<ChartSkeleton />
+			</Bento>
 		);
 	}
 
@@ -137,82 +146,81 @@ export const ContainerPaidMonitoring = ({ appName, baseUrl, token }: Props) => {
 
 	return (
 		<>
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-				<h2 className="text-base leading-6 font-semibold tracking-tight">
-					Container monitoring
-				</h2>
-				<div className="flex flex-wrap items-center gap-2">
-					<Select
-						value={dataPoints}
-						onValueChange={(value: keyof typeof DATA_POINTS_OPTIONS) =>
-							setDataPoints(value)
-						}
-					>
-						<SelectTrigger className="w-36" aria-label="Data points">
-							<SelectValue placeholder="Select points" />
-						</SelectTrigger>
-						<SelectContent>
-							{Object.entries(DATA_POINTS_OPTIONS).map(([value, label]) => (
-								<SelectItem key={value} value={value}>
-									{label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-					<Select
-						value={refreshInterval}
-						onValueChange={(value: keyof typeof REFRESH_INTERVALS) =>
-							setRefreshInterval(value)
-						}
-					>
-						<SelectTrigger className="w-40" aria-label="Refresh interval">
-							<SelectValue placeholder="Select interval" />
-						</SelectTrigger>
-						<SelectContent>
-							{Object.entries(REFRESH_INTERVALS).map(([value, label]) => (
-								<SelectItem key={value} value={value}>
-									Every {label.toLowerCase()}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-			</div>
+			<SectionHeader
+				title="Container monitoring"
+				description={
+					metrics?.Name ? (
+						<>
+							{metrics.Name}{" "}
+							<span className="font-mono text-xs">{metrics.ID}</span>
+						</>
+					) : undefined
+				}
+				actions={
+					<>
+						<Select
+							value={dataPoints}
+							onValueChange={(value: keyof typeof DATA_POINTS_OPTIONS) =>
+								setDataPoints(value)
+							}
+						>
+							<SelectTrigger className="w-36" aria-label="Data points">
+								<SelectValue placeholder="Select points" />
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(DATA_POINTS_OPTIONS).map(([value, label]) => (
+									<SelectItem key={value} value={value}>
+										{label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select
+							value={refreshInterval}
+							onValueChange={(value: keyof typeof REFRESH_INTERVALS) =>
+								setRefreshInterval(value)
+							}
+						>
+							<SelectTrigger className="w-40" aria-label="Refresh interval">
+								<SelectValue placeholder="Select interval" />
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(REFRESH_INTERVALS).map(([value, label]) => (
+									<SelectItem key={value} value={value}>
+										Every {label.toLowerCase()}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</>
+				}
+			/>
 
-			<StatStrip>
-				<Stat label="CPU" value={`${metrics.CPU}%`} />
-				<Stat
-					label="Memory"
-					value={`${metrics?.Memory?.percentage}%`}
-					caption={`${metrics?.Memory?.used} ${metrics?.Memory?.unit} of ${metrics?.Memory?.total} ${metrics?.Memory?.unit}`}
-				/>
-				<Stat
-					label="Network in"
-					value={`${metrics?.Network?.input} ${metrics?.Network?.inputUnit}`}
-					caption={`Out ${metrics?.Network?.output} ${metrics?.Network?.outputUnit}`}
-				/>
-				<Stat
-					label="Block read"
-					value={`${metrics?.BlockIO?.read} ${metrics?.BlockIO?.readUnit}`}
-					caption={`Write ${metrics?.BlockIO?.write} ${metrics?.BlockIO?.writeUnit}`}
-				/>
-			</StatStrip>
+			<Bento>
+				<StatStrip>
+					<Stat label="CPU" value={`${metrics.CPU}%`} />
+					<Stat
+						label="Memory"
+						value={`${metrics?.Memory?.percentage}%`}
+						caption={`${metrics?.Memory?.used} ${metrics?.Memory?.unit} of ${metrics?.Memory?.total} ${metrics?.Memory?.unit}`}
+					/>
+					<Stat
+						label="Network in"
+						value={`${metrics?.Network?.input} ${metrics?.Network?.inputUnit}`}
+						caption={`Out ${metrics?.Network?.output} ${metrics?.Network?.outputUnit}`}
+					/>
+					<Stat
+						label="Block read"
+						value={`${metrics?.BlockIO?.read} ${metrics?.BlockIO?.readUnit}`}
+						caption={`Write ${metrics?.BlockIO?.write} ${metrics?.BlockIO?.writeUnit}`}
+					/>
+				</StatStrip>
 
-			<KeyValueList>
-				<KeyValue label="Container ID">
-					<span className="truncate font-mono text-[13px]">{metrics.ID}</span>
-				</KeyValue>
-				<KeyValue label="Name">
-					<span className="truncate">{metrics.Name}</span>
-				</KeyValue>
-			</KeyValueList>
-
-			<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
 				<ContainerCPUChart data={historicalData} />
 				<ContainerMemoryChart data={historicalData} />
 				<ContainerBlockChart data={historicalData} />
 				<ContainerNetworkChart data={historicalData} />
-			</div>
+			</Bento>
 		</>
 	);
 };

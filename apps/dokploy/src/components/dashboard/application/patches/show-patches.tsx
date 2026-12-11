@@ -2,6 +2,7 @@ import { File, FilePlus2, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -107,10 +108,7 @@ export const ShowPatches = ({ id, type }: Props) => {
 			</CardHeader>
 			<CardContent>
 				{isPatchesLoading ? (
-					<div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading patches...
-					</div>
+					<ListSkeleton rowHeight={49} columns={4} />
 				) : patches?.length === 0 ? (
 					<EmptyState
 						icon={FilePlus2}

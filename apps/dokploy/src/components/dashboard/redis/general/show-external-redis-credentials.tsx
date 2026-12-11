@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
+import type { TileSpan } from "~/components/shared/layout";
 import {
 	FormActions,
 	KeyValue,
@@ -48,8 +49,9 @@ type DockerProvider = z.infer<typeof DockerProviderSchema>;
 
 interface Props {
 	redisId: string;
+	span?: TileSpan;
 }
-export const ShowExternalRedisCredentials = ({ redisId }: Props) => {
+export const ShowExternalRedisCredentials = ({ redisId, span }: Props) => {
 	const { data: ip } = api.settings.getIp.useQuery();
 	const { data, refetch } = api.redis.one.useQuery({ redisId });
 	const { mutateAsync, isPending } = api.redis.saveExternalPort.useMutation();
@@ -94,7 +96,7 @@ export const ShowExternalRedisCredentials = ({ redisId }: Props) => {
 		setConnectionUrl(buildConnectionUrl());
 	}, [data?.appName, data?.externalPort, data?.databasePassword, form, getIp]);
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>External credentials</CardTitle>
 				<CardDescription>

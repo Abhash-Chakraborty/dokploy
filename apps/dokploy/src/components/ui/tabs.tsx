@@ -118,7 +118,7 @@ function TabsContent({
 	return (
 		<TabsPanel
 			keepMounted={keepMounted ?? forceMount}
-			className={cn("mt-4 flex-1 text-sm outline-none", className)}
+			className={cn("t-tab-enter mt-4 flex-1 text-sm outline-none", className)}
 			{...props}
 		/>
 	);

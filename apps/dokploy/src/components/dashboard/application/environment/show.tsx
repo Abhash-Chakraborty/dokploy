@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { EditorSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
 import { FormActions } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
@@ -135,12 +136,14 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 		};
 	}, [form, onSubmit, isPending]);
 
+	if (!data) return <EditorSkeleton title="Environment variables" />;
+
 	return (
 		<Card>
 			<Form {...form}>
 				<form
 					onSubmit={form.handleSubmit(onSubmit)}
-					className="flex w-full flex-col gap-6"
+					className="@container flex w-full flex-col gap-6"
 				>
 					<Secrets
 						name="env"
@@ -161,53 +164,53 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 						environmentId={data?.environment?.environmentId}
 					/>
 					{data?.buildType === "dockerfile" && (
-						<Secrets
-							name="buildArgs"
-							title="Build-time arguments"
-							description={
-								<span>
-									Only available while the image builds.{" "}
-									<a
-										className="text-primary"
-										href="https://docs.docker.com/build/building/variables/"
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										Docker docs
-									</a>
-								</span>
-							}
-							placeholder="NPM_TOKEN=xyz"
-							completionSource={completionSource}
-						/>
-					)}
-					{data?.buildType === "dockerfile" && (
-						<Secrets
-							name="buildSecrets"
-							title="Build-time secrets"
-							description={
-								<span>
-									For sensitive values; only available while the image builds.{" "}
-									<a
-										className="text-primary"
-										href="https://docs.docker.com/build/building/secrets/"
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										Docker docs
-									</a>
-								</span>
-							}
-							placeholder="NPM_TOKEN=xyz"
-							completionSource={completionSource}
-						/>
+						<div className="grid gap-6 *:min-w-0 @4xl:grid-cols-2">
+							<Secrets
+								name="buildArgs"
+								title="Build-time arguments"
+								description={
+									<span>
+										Only available while the image builds.{" "}
+										<a
+											className="text-primary"
+											href="https://docs.docker.com/build/building/variables/"
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											Docker docs
+										</a>
+									</span>
+								}
+								placeholder="NPM_TOKEN=xyz"
+								completionSource={completionSource}
+							/>
+							<Secrets
+								name="buildSecrets"
+								title="Build-time secrets"
+								description={
+									<span>
+										For sensitive values; only available while the image builds.{" "}
+										<a
+											className="text-primary"
+											href="https://docs.docker.com/build/building/secrets/"
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											Docker docs
+										</a>
+									</span>
+								}
+								placeholder="NPM_TOKEN=xyz"
+								completionSource={completionSource}
+							/>
+						</div>
 					)}
 					{data?.buildType === "dockerfile" && (
 						<FormField
 							control={form.control}
 							name="createEnvFile"
 							render={({ field }) => (
-								<FormItem className="flex max-w-3xl flex-row items-start justify-between gap-6 space-y-0">
+								<FormItem className="flex flex-row items-start justify-between gap-6 space-y-0">
 									<div className="space-y-0.5">
 										<FormLabel>Create .env file</FormLabel>
 										<FormDescription>

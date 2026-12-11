@@ -110,7 +110,7 @@ export const IsolatedDeploymentTab = ({ composeId }: Props) => {
 	};
 
 	return (
-		<Card>
+		<Card span={6}>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					Isolated deployment
@@ -122,7 +122,7 @@ export const IsolatedDeploymentTab = ({ composeId }: Props) => {
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
-				<div className="flex max-w-3xl flex-col gap-4">
+				<div className="flex flex-col gap-4">
 					<AlertBlock type="warning">
 						Isolated deployment is deprecated. Use the Networks section above to
 						attach networks per service and detach them from dokploy-network —

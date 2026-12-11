@@ -1,7 +1,8 @@
-import { Loader2, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Section } from "~/components/shared/layout";
 import { SERVICE_TYPE_OPTIONS } from "~/components/shared/service-type-icon";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { toPickerUser, UserPicker } from "~/components/shared/user-picker";
 import { Input } from "~/components/ui/input";
 import {
@@ -82,10 +83,7 @@ export const ShowProjectAssignments = () => {
 			description="Every project, environment and service in this organization, and the user it is assigned to. New items are assigned to whoever creates them. Select items to reassign them, or start, stop or delete them."
 		>
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<ListSkeleton rowHeight={44} columns={2} />
 			) : (
 				<>
 					<div className="flex flex-col gap-2 lg:flex-row">

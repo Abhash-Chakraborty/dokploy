@@ -12,7 +12,7 @@ import { UpdatePostgres } from "~/components/dashboard/postgres/update-postgres"
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { PostgresqlIcon } from "~/components/icons/data-tools-icons";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -184,14 +184,18 @@ function Postgresql() {
 								</div>
 								<Suspense fallback={null}>
 									<TabsContent value="general">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowGeneralPostgres postgresId={postgresId} />
-											<ShowInternalPostgresCredentials
-												postgresId={postgresId}
-											/>
-											<ShowExternalPostgresCredentials
-												postgresId={postgresId}
-											/>
+										<div className="pt-2.5">
+											<Bento>
+												<ShowGeneralPostgres postgresId={postgresId} span={7} />
+												<ShowExternalPostgresCredentials
+													postgresId={postgresId}
+													span={5}
+												/>
+												<ShowInternalPostgresCredentials
+													postgresId={postgresId}
+													span={12}
+												/>
+											</Bento>
 										</div>
 									</TabsContent>
 									{permissions?.envVars.read && (

@@ -1,8 +1,9 @@
-import { Fingerprint, Loader2, Trash2 } from "lucide-react";
+import { Fingerprint, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, Section } from "~/components/shared/layout";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
@@ -112,9 +113,7 @@ export const PasskeyManager = () => {
 			}
 		>
 			{isLoading ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" /> Loading…
-				</div>
+				<ListSkeleton rowHeight={56} />
 			) : passkeys.length === 0 ? (
 				<EmptyState
 					icon={Fingerprint}

@@ -2,6 +2,7 @@ import { Check, Copy, RefreshCw, Trash2, Workflow } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { Bento, Tile } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -126,20 +127,13 @@ export const ScimSettings = () => {
 	const origin = typeof window === "undefined" ? "" : window.location.origin;
 
 	return (
-		<section className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h2 className="flex items-center gap-2 text-lg font-medium">
-						<Workflow className="size-5 text-muted-foreground" />
-						Provisioning (SCIM)
-					</h2>
-					<p className="max-w-2xl text-sm text-muted-foreground">
-						Authentik creates people, syncs groups as teams and suspends anyone
-						it deactivates. Pair it with single sign-on.
-					</p>
-				</div>
-				<div className="flex items-center gap-3">
-					{me?.role === "owner" && data && (
+		<Bento>
+			<Tile
+				span={6}
+				title="Provisioning (SCIM)"
+				description="Authentik creates people, syncs groups as teams and suspends anyone it deactivates. Pair it with single sign-on."
+				actions={
+					me?.role === "owner" && data ? (
 						<div className="flex items-center gap-2">
 							<Label htmlFor="scim-on">SCIM</Label>
 							<Switch
@@ -153,53 +147,74 @@ export const ScimSettings = () => {
 								}}
 							/>
 						</div>
-					)}
-					<TokenDialog>
-						<Button variant="outline">New connection</Button>
-					</TokenDialog>
+					) : undefined
+				}
+			>
+				<div className="flex flex-col gap-1.5">
+					<Label>SCIM base URL</Label>
+					<Copyable value={`${origin}/api/auth/scim/v2`} />
 				</div>
-			</div>
-			<div className="flex flex-col gap-1.5">
-				<Label>SCIM base URL</Label>
-				<Copyable value={`${origin}/api/auth/scim/v2`} />
-			</div>
-			{data && data.connections.length > 0 && (
-				<ul className="divide-y divide-border/60">
-					{data.connections.map((c) => (
-						<li
-							key={c.providerId}
-							className="flex items-center gap-3 px-3 py-2"
-						>
-							<span className="flex-1 text-sm">{c.providerId}</span>
-							<TokenDialog providerId={c.providerId}>
-								<Button variant="ghost" size="icon" aria-label="Rotate token">
-									<RefreshCw className="size-4" />
-								</Button>
-							</TokenDialog>
-							<DialogAction
-								title={`Revoke ${c.providerId}?`}
-								description="The identity provider can no longer provision users or groups."
-								type="destructive"
-								onClick={async () => {
-									await revoke
-										.mutateAsync({ providerId: c.providerId })
-										.then(() => utils.abhashScim.invalidate())
-										.catch((error: Error) => toast.error(error.message));
-								}}
+			</Tile>
+			<Tile
+				span={6}
+				title="Connections"
+				description="One token per identity provider."
+				actions={
+					<TokenDialog>
+						<Button variant="outline" size="sm">
+							New connection
+						</Button>
+					</TokenDialog>
+				}
+			>
+				{data && data.connections.length > 0 ? (
+					<ul className="divide-y divide-border/60">
+						{data.connections.map((c) => (
+							<li
+								key={c.providerId}
+								className="flex items-center gap-3 py-2 first:pt-0 last:pb-0"
 							>
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label="Revoke"
-									className="text-destructive hover:text-destructive"
+								<span className="flex min-w-0 flex-1 items-center gap-2 truncate text-sm">
+									<Workflow
+										className="size-4 shrink-0 text-muted-foreground"
+										aria-hidden
+									/>
+									{c.providerId}
+								</span>
+								<TokenDialog providerId={c.providerId}>
+									<Button variant="ghost" size="icon" aria-label="Rotate token">
+										<RefreshCw className="size-4" />
+									</Button>
+								</TokenDialog>
+								<DialogAction
+									title={`Revoke ${c.providerId}?`}
+									description="The identity provider can no longer provision users or groups."
+									type="destructive"
+									onClick={async () => {
+										await revoke
+											.mutateAsync({ providerId: c.providerId })
+											.then(() => utils.abhashScim.invalidate())
+											.catch((error: Error) => toast.error(error.message));
+									}}
 								>
-									<Trash2 className="size-4" />
-								</Button>
-							</DialogAction>
-						</li>
-					))}
-				</ul>
-			)}
-		</section>
+									<Button
+										variant="ghost"
+										size="icon"
+										aria-label="Revoke"
+										className="text-destructive hover:text-destructive"
+									>
+										<Trash2 className="size-4" />
+									</Button>
+								</DialogAction>
+							</li>
+						))}
+					</ul>
+				) : (
+					<p className="text-[13px] text-muted-foreground">
+						{data ? "No connections yet." : "Checking connections…"}
+					</p>
+				)}
+			</Tile>
+		</Bento>
 	);
 };

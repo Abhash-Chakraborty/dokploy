@@ -1,4 +1,4 @@
-import { File, Loader2 } from "lucide-react";
+import { File } from "lucide-react";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { EmptyState } from "~/components/shared/layout";
 import {
@@ -9,6 +9,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/utils/api";
 import { UpdateTraefikConfig } from "./update-traefik-config";
 
@@ -44,10 +45,7 @@ export const ShowTraefikConfig = ({ applicationId }: Props) => {
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{isPending ? (
-					<span className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading...
-					</span>
+					<Skeleton aria-hidden className="h-40 w-full rounded-lg" />
 				) : !data ? (
 					<EmptyState
 						icon={File}

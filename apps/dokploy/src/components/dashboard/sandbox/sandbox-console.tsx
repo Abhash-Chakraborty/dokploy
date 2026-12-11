@@ -147,7 +147,7 @@ export const SandboxConsole = ({ sandboxId, enabled, workdir }: Props) => {
 			<CardContent className="flex flex-col gap-3">
 				<div
 					ref={outputRef}
-					className="h-[360px] max-w-5xl overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs whitespace-pre-wrap break-words"
+					className="h-[360px] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs whitespace-pre-wrap break-words"
 				>
 					{lines.length === 0 ? (
 						<span className="text-muted-foreground">
@@ -162,7 +162,7 @@ export const SandboxConsole = ({ sandboxId, enabled, workdir }: Props) => {
 					)}
 				</div>
 				<form
-					className="flex max-w-5xl gap-2"
+					className="flex gap-2"
 					onSubmit={(event) => {
 						event.preventDefault();
 						run();

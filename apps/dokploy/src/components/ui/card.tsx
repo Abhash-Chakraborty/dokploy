@@ -1,5 +1,6 @@
 import type * as React from "react";
 
+import { SPAN, type TileSpan } from "~/components/shared/layout";
 import { cn } from "~/lib/utils";
 
 // A card is a flat section of the page, not a box: nesting cards used to stack
@@ -11,10 +12,13 @@ function Card({
 	className,
 	size = "default",
 	variant = "section",
+	span,
 	...props
 }: React.ComponentProps<"div"> & {
 	size?: "default" | "sm";
 	variant?: "section" | "tile";
+	/** Columns out of 12 when the card sits in a Bento. */
+	span?: TileSpan;
 }) {
 	return (
 		<div
@@ -22,7 +26,8 @@ function Card({
 			data-size={size}
 			data-variant={variant}
 			className={cn(
-				"group/card flex flex-col text-sm text-card-foreground",
+				"group/card flex min-w-0 flex-col text-sm text-card-foreground",
+				span && SPAN[span],
 				variant === "tile" &&
 					"rounded-lg bg-muted/60 transition-colors hover:bg-muted *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg",
 				className,

@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Section } from "~/components/shared/layout";
+import { Tile, type TileSpan } from "~/components/shared/layout";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -23,7 +23,7 @@ import { api } from "~/utils/api";
 const errorMessage = (error: unknown, fallback: string) =>
 	error instanceof Error ? error.message : fallback;
 
-export const DeleteAccount = () => {
+export const DeleteAccount = ({ span = 6 }: { span?: TileSpan }) => {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const [open, setOpen] = useState(false);
@@ -77,11 +77,12 @@ export const DeleteAccount = () => {
 	};
 
 	return (
-		<Section
+		<Tile
+			span={span}
 			title={<span className="text-destructive">Delete account</span>}
 			description="Permanently remove your account and all the data associated with it."
 		>
-			<ul className="max-w-3xl list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+			<ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
 				<li>
 					Active subscriptions are cancelled immediately. Invoices already
 					issued are kept for accounting.
@@ -104,7 +105,7 @@ export const DeleteAccount = () => {
 				</li>
 				<li>This action cannot be undone.</li>
 			</ul>
-			<div>
+			<div className="mt-auto pt-1">
 				<AlertDialog
 					open={open}
 					onOpenChange={(next) => {
@@ -194,6 +195,6 @@ export const DeleteAccount = () => {
 					</AlertDialogContent>
 				</AlertDialog>
 			</div>
-		</Section>
+		</Tile>
 	);
 };

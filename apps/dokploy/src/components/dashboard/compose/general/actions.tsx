@@ -203,7 +203,7 @@ export const ComposeActions = ({ composeId }: Props) => {
 			{canUpdateService && (
 				<label
 					htmlFor="autodeploy-switch"
-					className="flex items-center gap-2 text-[13px] font-medium sm:ml-2 sm:border-l sm:border-border sm:pl-4"
+					className="flex w-full items-center gap-2 border-t border-border/60 pt-3 text-[13px] font-medium"
 				>
 					<Switch
 						id="autodeploy-switch"

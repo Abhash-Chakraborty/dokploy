@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
+import { Bento } from "~/components/shared/layout";
+import {
+	TileSkeleton,
+	useShowAfter,
+	useViewportRows,
+} from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import { cn } from "~/lib/utils";
 
 const SLOW_AFTER_MS = 10_000;
@@ -7,6 +14,8 @@ const SLOW_AFTER_MS = 10_000;
 // Shaped like a page (title, toolbar, rows) so content lands where the skeleton was.
 export function RoutePending({ className }: { className?: string } = {}) {
 	const [slow, setSlow] = useState(false);
+	const show = useShowAfter();
+	const rows = useViewportRows(40, 4, 12);
 
 	useEffect(() => {
 		const timer = window.setTimeout(() => setSlow(true), SLOW_AFTER_MS);
@@ -32,8 +41,8 @@ export function RoutePending({ className }: { className?: string } = {}) {
 				) : (
 					<div className="flex flex-col gap-2">
 						<span className="sr-only">Loading</span>
-						<span className="h-6 w-48 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
-						<span className="h-4 w-72 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
+						<Skeleton className="h-6 w-48" />
+						<Skeleton className="h-4 w-72 opacity-70" />
 					</div>
 				)}
 				{slow && (
@@ -46,18 +55,23 @@ export function RoutePending({ className }: { className?: string } = {}) {
 					</Button>
 				)}
 			</div>
-			<div className="flex flex-col">
-				{[0, 1, 2, 3, 4].map((row) => (
-					<div
-						key={row}
-						className="flex h-14 items-center gap-3 border-b border-border/60"
-					>
-						<span className="size-8 shrink-0 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
-						<span className="h-3.5 w-40 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-						<span className="ml-auto h-3.5 w-24 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
-					</div>
-				))}
-			</div>
+			{show && (
+				<Bento>
+					{[0, 1, 2, 3].map((stat) => (
+						<div
+							key={stat}
+							aria-hidden
+							className="col-span-1 flex flex-col gap-2 rounded-xl border border-border/60 px-4 py-3.5 @3xl/bento:col-span-3"
+						>
+							<Skeleton className="h-3 w-20" />
+							<Skeleton className="h-7 w-12" />
+							<Skeleton className="h-3 w-28 opacity-70" />
+						</div>
+					))}
+					<TileSkeleton span={8} lines={rows} />
+					<TileSkeleton span={4} lines={Math.max(3, Math.round(rows / 2))} />
+				</Bento>
+			)}
 		</div>
 	);
 }

@@ -1,7 +1,7 @@
-import { FolderUp, Loader2, Lock, Trash2 } from "lucide-react";
+import { FolderUp, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState } from "~/components/shared/layout";
 import {
 	PageContainer,
 	PageHeader,
@@ -9,6 +9,7 @@ import {
 } from "~/components/shared/page-header";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import { RecordGridSkeleton, RecordTile } from "../record-tile";
 import { HandleDestinations } from "./handle-destinations";
 
 export const ShowDestinations = ({
@@ -41,10 +42,7 @@ export const ShowDestinations = ({
 			)}
 
 			{isPending ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					Loading…
-				</div>
+				<RecordGridSkeleton />
 			) : data?.length === 0 ? (
 				<EmptyState
 					icon={FolderUp}
@@ -55,65 +53,66 @@ export const ShowDestinations = ({
 					}
 				/>
 			) : (
-				<div className="flex flex-col divide-y divide-border/70 border-y border-border/70">
+				<Bento>
 					{data?.map((destination) => (
-						<div
+						<RecordTile
 							key={destination.destinationId}
-							className="flex min-h-14 items-center justify-between gap-4 py-2"
-						>
-							<div className="flex min-w-0 flex-col gap-0.5">
-								<span className="flex items-center gap-1.5 text-sm font-medium">
-									{destination.name}
+							icon={FolderUp}
+							title={
+								<span className="flex items-center gap-1.5">
+									<span className="truncate">{destination.name}</span>
 									{destination.encryptionEnabled && (
 										<Lock
-											className="size-3.5 text-muted-foreground"
+											className="size-3.5 shrink-0 text-muted-foreground"
 											aria-label="Encrypted"
 										/>
 									)}
 								</span>
-								<span className="text-[13px] text-muted-foreground">
-									Created {new Date(destination.createdAt).toLocaleDateString()}
-								</span>
-							</div>
-							<div className="flex shrink-0 items-center gap-1">
-								<HandleDestinations destinationId={destination.destinationId} />
-								{permissions?.destination.delete && (
-									<DialogAction
-										title="Delete destination"
-										description={
-											destination.encryptionKey === null
-												? "Are you sure you want to delete this destination?"
-												: "This destination has an encryption key. Deleting it removes the only copy of the key stored in Dokploy, and encrypted backups cannot be restored without it. Make sure the key is stored elsewhere."
-										}
-										type="destructive"
-										onClick={async () => {
-											await mutateAsync({
-												destinationId: destination.destinationId,
-											})
-												.then(() => {
-													toast.success("Destination deleted");
-													refetch();
+							}
+							meta={`Created ${new Date(destination.createdAt).toLocaleDateString()}`}
+							actions={
+								<>
+									<HandleDestinations
+										destinationId={destination.destinationId}
+									/>
+									{permissions?.destination.delete && (
+										<DialogAction
+											title="Delete destination"
+											description={
+												destination.encryptionKey === null
+													? "Are you sure you want to delete this destination?"
+													: "This destination has an encryption key. Deleting it removes the only copy of the key stored in Dokploy, and encrypted backups cannot be restored without it. Make sure the key is stored elsewhere."
+											}
+											type="destructive"
+											onClick={async () => {
+												await mutateAsync({
+													destinationId: destination.destinationId,
 												})
-												.catch(() => {
-													toast.error("Error deleting destination");
-												});
-										}}
-									>
-										<Button
-											aria-label="Delete"
-											variant="ghost"
-											size="icon"
-											className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-											isLoading={isRemoving}
+													.then(() => {
+														toast.success("Destination deleted");
+														refetch();
+													})
+													.catch(() => {
+														toast.error("Error deleting destination");
+													});
+											}}
 										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								)}
-							</div>
-						</div>
+											<Button
+												aria-label="Delete"
+												variant="ghost"
+												size="icon"
+												className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+												isLoading={isRemoving}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									)}
+								</>
+							}
+						/>
 					))}
-				</div>
+				</Bento>
 			)}
 		</PageContainer>
 	);

@@ -1,8 +1,12 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { RECORD_SPAN } from "~/components/dashboard/settings/record-tile";
 import { BuildsConcurrency } from "~/components/dashboard/settings/servers/actions/builds-concurrency";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { Bento, SPAN } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { Button } from "~/components/ui/button";
 import { pageTitle } from "~/lib/head";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 
 export const Route = createFileRoute("/dashboard/settings/deployments")({
@@ -24,6 +28,11 @@ export const Route = createFileRoute("/dashboard/settings/deployments")({
 	component: Page,
 });
 
+const tileClass = cn(
+	RECORD_SPAN,
+	"t-tile-enter flex min-w-0 flex-col justify-center rounded-xl border border-border/70 bg-card/40 px-4 py-1 transition-colors duration-100 hover:border-border",
+);
+
 function Page() {
 	const { data: servers } = api.server.all.useQuery();
 
@@ -41,21 +50,33 @@ function Page() {
 					/>
 				}
 			/>
-			<div className="flex max-w-3xl flex-col divide-y divide-border/70 border-y border-border/70">
-				<BuildsConcurrency />
+			<Bento>
+				<div className={tileClass}>
+					<BuildsConcurrency />
+				</div>
 				{servers?.map((server) => (
-					<BuildsConcurrency
-						key={server.serverId}
-						serverId={server.serverId}
-						label={server.name}
-					/>
+					<div key={server.serverId} className={tileClass}>
+						<BuildsConcurrency serverId={server.serverId} label={server.name} />
+					</div>
 				))}
-			</div>
-			{servers && servers.length === 0 && (
-				<p className="text-[13px] text-muted-foreground">
-					No remote servers yet. Each server you add gets its own limit here.
-				</p>
-			)}
+				{servers && servers.length === 0 && (
+					<div
+						className={cn(
+							SPAN[8],
+							"@[92rem]/bento:col-span-9",
+							"flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border/70 px-4 py-3",
+						)}
+					>
+						<p className="text-[13px] text-muted-foreground">
+							No remote servers yet. Each server you add gets its own limit
+							here.
+						</p>
+						<Button asChild variant="outline" size="sm">
+							<Link to="/dashboard/settings/servers">Add a server</Link>
+						</Button>
+					</div>
+				)}
+			</Bento>
 		</PageContainer>
 	);
 }

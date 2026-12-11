@@ -1,5 +1,5 @@
 import { ManageCustomRoles } from "~/components/abhash/roles/manage-custom-roles";
-import { SectionHeader } from "~/components/shared/layout";
+import { Bento, Tile } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 
 const ORG_ROLES = [
@@ -48,13 +48,12 @@ const RoleList = ({
 	roles: { name: string; summary: string }[];
 	variant: "secondary" | "outline";
 }) => (
-	<div className="flex min-w-0 flex-col gap-3">
-		<SectionHeader title={title} description={description} />
-		<ul className="divide-y divide-border/70 border-y border-border/70">
+	<Tile span={6} title={title} description={description}>
+		<ul className="divide-y divide-border/70">
 			{roles.map((r) => (
 				<li
 					key={r.name}
-					className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-4 py-3"
+					className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-4 py-3 first:pt-0 last:pb-0"
 				>
 					<Badge variant={variant} className="mt-0.5 w-fit">
 						{r.name}
@@ -65,25 +64,23 @@ const RoleList = ({
 				</li>
 			))}
 		</ul>
-	</div>
+	</Tile>
 );
 
 export const RolesTab = ({ canEdit }: { canEdit: boolean }) => (
-	<div className="flex flex-col gap-8">
-		<div className="grid gap-8 lg:grid-cols-2">
-			<RoleList
-				title="Organization roles"
-				description="One per member. Decides organization-wide powers: servers, registries, members, settings."
-				roles={ORG_ROLES}
-				variant="secondary"
-			/>
-			<RoleList
-				title="Project roles"
-				description="Granted to a member or team on all projects, a project, an environment or a service."
-				roles={SCOPE_ROLES}
-				variant="outline"
-			/>
-		</div>
+	<Bento>
+		<RoleList
+			title="Organization roles"
+			description="One per member. Decides organization-wide powers: servers, registries, members, settings."
+			roles={ORG_ROLES}
+			variant="secondary"
+		/>
+		<RoleList
+			title="Project roles"
+			description="Granted to a member or team on all projects, a project, an environment or a service."
+			roles={SCOPE_ROLES}
+			variant="outline"
+		/>
 		{canEdit && <ManageCustomRoles />}
-	</div>
+	</Bento>
 );

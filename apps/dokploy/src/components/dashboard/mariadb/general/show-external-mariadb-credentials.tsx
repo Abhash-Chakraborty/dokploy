@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
+import type { TileSpan } from "~/components/shared/layout";
 import {
 	FormActions,
 	KeyValue,
@@ -48,8 +49,9 @@ type DockerProvider = z.infer<typeof DockerProviderSchema>;
 
 interface Props {
 	mariadbId: string;
+	span?: TileSpan;
 }
-export const ShowExternalMariadbCredentials = ({ mariadbId }: Props) => {
+export const ShowExternalMariadbCredentials = ({ mariadbId, span }: Props) => {
 	const { data: ip } = api.settings.getIp.useQuery();
 	const { data, refetch } = api.mariadb.one.useQuery({ mariadbId });
 	const { mutateAsync, isPending } = api.mariadb.saveExternalPort.useMutation();
@@ -100,7 +102,7 @@ export const ShowExternalMariadbCredentials = ({ mariadbId }: Props) => {
 		getIp,
 	]);
 	return (
-		<Card>
+		<Card span={span}>
 			<CardHeader>
 				<CardTitle>External credentials</CardTitle>
 				<CardDescription>

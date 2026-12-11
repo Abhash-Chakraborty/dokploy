@@ -12,9 +12,15 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	Stat,
+	StatStrip,
+	StatStripSkeleton,
+} from "~/components/dashboard/analytics/observe-ui";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
-import { EmptyState } from "~/components/shared/layout";
+import { Bento, EmptyState, Tile } from "~/components/shared/layout";
 import { PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -193,7 +199,7 @@ const RunCommand = ({
 
 export const CommandCenter = () => {
 	const utils = api.useUtils();
-	const { data } = api.fleet.list.useQuery(undefined, {
+	const { data, isLoading } = api.fleet.list.useQuery(undefined, {
 		refetchInterval: 30_000,
 	});
 	const [selected, setSelected] = useState<string[]>([]);
@@ -213,6 +219,22 @@ export const CommandCenter = () => {
 				: true,
 		);
 	}, [data, filter]);
+
+	const counts = useMemo(() => {
+		const all = data?.servers ?? [];
+		const by = (health: Health) =>
+			all.filter((server) => (server.meta?.health ?? "unknown") === health)
+				.length;
+		return {
+			total: all.length,
+			online: by("online"),
+			degraded: by("degraded"),
+			offline: by("offline"),
+			unknown: by("unknown"),
+			maintenance: all.filter((server) => server.meta?.maintenance).length,
+			hostKey: all.filter((server) => server.meta?.hostKeyMismatch).length,
+		};
+	}, [data]);
 
 	const act = async (
 		action: "patch" | "cleanup",
@@ -273,6 +295,37 @@ export const CommandCenter = () => {
 				}
 			/>
 
+			{isLoading ? (
+				<StatStripSkeleton />
+			) : counts.total > 0 ? (
+				<StatStrip>
+					<Stat
+						label="Servers"
+						value={counts.total}
+						caption={
+							counts.maintenance > 0
+								? `${counts.maintenance} in maintenance`
+								: undefined
+						}
+					/>
+					<Stat label="Online" value={counts.online} />
+					<Stat
+						label="Degraded or offline"
+						value={counts.degraded + counts.offline}
+						caption={`${counts.degraded} degraded · ${counts.offline} offline`}
+					/>
+					<Stat
+						label="Unknown"
+						value={counts.unknown}
+						caption={
+							counts.hostKey > 0
+								? `${counts.hostKey} with a changed host key`
+								: "Not checked yet"
+						}
+					/>
+				</StatStrip>
+			) : null}
+
 			<div className="flex flex-wrap items-center gap-2">
 				<div className="relative w-full sm:w-56">
 					<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -308,7 +361,13 @@ export const CommandCenter = () => {
 				)}
 			</div>
 
-			{servers.length === 0 ? (
+			{isLoading ? (
+				<Bento>
+					<TileSkeleton span={4} lines={2} />
+					<TileSkeleton span={4} lines={2} />
+					<TileSkeleton span={4} lines={2} />
+				</Bento>
+			) : servers.length === 0 ? (
 				(data?.servers ?? []).length === 0 ? (
 					<EmptyState
 						icon={ServerIcon}
@@ -329,109 +388,134 @@ export const CommandCenter = () => {
 				)
 			) : null}
 
-			<ul className="divide-y divide-border/70">
-				{servers.map((server) => {
-					const meta = server.meta;
-					const health = HEALTH[meta?.health ?? "unknown"];
-					const facts = meta?.facts;
-					return (
-						<li
-							key={server.serverId}
-							className="flex flex-wrap items-center gap-3 py-3"
-						>
-							<Checkbox
-								checked={selected.includes(server.serverId)}
-								onCheckedChange={(checked) =>
-									setSelected(
-										checked
-											? [...selected, server.serverId]
-											: selected.filter((id) => id !== server.serverId),
-									)
+			{servers.length > 0 && (
+				<Bento>
+					{servers.map((server) => {
+						const meta = server.meta;
+						const health = HEALTH[meta?.health ?? "unknown"];
+						const facts = meta?.facts;
+						return (
+							<Tile
+								key={server.serverId}
+								span={4}
+								title={
+									<span className="flex min-w-0 items-center gap-2.5">
+										<Checkbox
+											checked={selected.includes(server.serverId)}
+											onCheckedChange={(checked) =>
+												setSelected(
+													checked
+														? [...selected, server.serverId]
+														: selected.filter((id) => id !== server.serverId),
+												)
+											}
+											aria-label={`Select ${server.name}`}
+										/>
+										<span className="truncate">{server.name}</span>
+									</span>
 								}
-								aria-label={`Select ${server.name}`}
-							/>
-							<div className="min-w-0 flex-1">
-								<div className="flex flex-wrap items-center gap-2">
-									<span className="font-medium">{server.name}</span>
-									<Badge variant={health.variant}>{health.label}</Badge>
-									{meta?.environmentLabel && (
-										<Badge variant="outline">{meta.environmentLabel}</Badge>
-									)}
-									{meta?.maintenance && (
-										<Badge variant="orange">maintenance</Badge>
-									)}
-									{meta?.hostKeyMismatch && (
-										<Badge variant="red">
-											<ShieldAlert className="mr-1 size-3" />
-											host key changed
-										</Badge>
-									)}
-									{meta?.tags.map((tag) => (
-										<Badge key={tag} variant="secondary">
-											{tag}
-										</Badge>
-									))}
-								</div>
-								<p className="truncate text-xs text-muted-foreground">
-									{server.username}@{server.ipAddress}:{server.port}
-									{facts?.os ? ` · ${facts.os}` : ""}
-									{facts?.dockerVersion
-										? ` · docker ${facts.dockerVersion}`
-										: ""}
-									{facts?.diskUsedPercent != null
-										? ` · disk ${facts.diskUsedPercent}%`
-										: ""}
-									{meta?.lastSeenAt
-										? ` · seen ${formatDistanceToNow(new Date(meta.lastSeenAt), { addSuffix: true })}`
-										: " · never reached"}
-									{meta?.healthMessage ? ` · ${meta.healthMessage}` : ""}
-								</p>
-							</div>
-							{meta?.hostKeyMismatch && (
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={async () => {
-										await acceptKey
-											.mutateAsync({ serverId: server.serverId })
-											.then(async () => {
-												toast.success("New host key accepted");
-												await utils.fleet.list.invalidate();
-											})
-											.catch(fail);
-									}}
-								>
-									Accept new key
-								</Button>
-							)}
-							<Button
-								variant="ghost"
-								size="sm"
-								onClick={async () => {
-									await run
-										.mutateAsync({
-											action: "bootstrap",
-											serverId: server.serverId,
-											baseline: true,
-											hardenSsh: true,
-											installDocker: false,
-										})
-										.then((result) =>
-											toast.success(
-												result.approvalId
-													? "Waiting for approval"
-													: "Applying the baseline — follow it in Activity",
-											),
-										)
-										.catch(fail);
-								}}
+								description={
+									<span className="font-mono text-xs">
+										{server.username}@{server.ipAddress}:{server.port}
+									</span>
+								}
+								actions={<Badge variant={health.variant}>{health.label}</Badge>}
+								footer={
+									<>
+										{meta?.hostKeyMismatch && (
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={async () => {
+													await acceptKey
+														.mutateAsync({ serverId: server.serverId })
+														.then(async () => {
+															toast.success("New host key accepted");
+															await utils.fleet.list.invalidate();
+														})
+														.catch(fail);
+												}}
+											>
+												Accept new key
+											</Button>
+										)}
+										<Button
+											variant="ghost"
+											size="sm"
+											onClick={async () => {
+												await run
+													.mutateAsync({
+														action: "bootstrap",
+														serverId: server.serverId,
+														baseline: true,
+														hardenSsh: true,
+														installDocker: false,
+													})
+													.then((result) =>
+														toast.success(
+															result.approvalId
+																? "Waiting for approval"
+																: "Applying the baseline — follow it in Activity",
+														),
+													)
+													.catch(fail);
+											}}
+										>
+											Apply baseline
+										</Button>
+									</>
+								}
 							>
-								Apply baseline
-							</Button>
-						</li>
-					);
-				})}
-			</ul>
+								<p className="text-[13px] leading-5 text-muted-foreground">
+									{[
+										facts?.os,
+										facts?.dockerVersion
+											? `docker ${facts.dockerVersion}`
+											: undefined,
+										facts?.diskUsedPercent != null
+											? `disk ${facts.diskUsedPercent}%`
+											: undefined,
+										meta?.lastSeenAt
+											? `seen ${formatDistanceToNow(new Date(meta.lastSeenAt), { addSuffix: true })}`
+											: "never reached",
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								</p>
+								{meta?.healthMessage ? (
+									<p className="text-[13px] leading-5 text-muted-foreground">
+										{meta.healthMessage}
+									</p>
+								) : null}
+								{(meta?.environmentLabel ||
+									meta?.maintenance ||
+									meta?.hostKeyMismatch ||
+									(meta?.tags.length ?? 0) > 0) && (
+									<div className="flex flex-wrap items-center gap-1.5">
+										{meta?.environmentLabel && (
+											<Badge variant="outline">{meta.environmentLabel}</Badge>
+										)}
+										{meta?.maintenance && (
+											<Badge variant="orange">maintenance</Badge>
+										)}
+										{meta?.hostKeyMismatch && (
+											<Badge variant="red">
+												<ShieldAlert className="mr-1 size-3" />
+												host key changed
+											</Badge>
+										)}
+										{meta?.tags.map((tag) => (
+											<Badge key={tag} variant="secondary">
+												{tag}
+											</Badge>
+										))}
+									</div>
+								)}
+							</Tile>
+						);
+					})}
+				</Bento>
+			)}
 		</section>
 	);
 };

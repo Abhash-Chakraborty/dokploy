@@ -1,7 +1,7 @@
-import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Section, SettingRow } from "~/components/shared/layout";
+import { Bento, SettingRow, Tile } from "~/components/shared/layout";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
 
@@ -19,7 +19,7 @@ const METHODS: {
 }[] = [
 	{
 		key: "emailPassword",
-		label: "Email & Password",
+		label: "Email and password",
 		description: "Sign in with email and password.",
 	},
 	{
@@ -75,35 +75,48 @@ export const LoginMethods = () => {
 	};
 
 	return (
-		<Section
-			title="Login methods"
-			description="Control which sign-in methods are available. At least one must stay enabled."
-		>
-			{isLoading || !methods ? (
-				<div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" /> Loading…
-				</div>
-			) : (
-				<div className="flex flex-col">
-					{METHODS.map((m) => (
-						<SettingRow
-							key={m.key}
-							className="py-2"
-							htmlFor={`auth-${m.key}`}
-							label={m.label}
-							description={m.description}
-							control={
-								<Switch
-									id={`auth-${m.key}`}
-									checked={methods[m.key]}
-									disabled={isPending}
-									onCheckedChange={(checked) => handleToggle(m.key, checked)}
+		<Bento>
+			<Tile
+				span={12}
+				title="Login methods"
+				description="Control which sign-in methods are available. At least one must stay enabled."
+			>
+				<div className="grid gap-x-8 @3xl/bento:grid-cols-2 @5xl/bento:grid-cols-4">
+					{isLoading || !methods
+						? METHODS.map((m) => (
+								<div
+									key={m.key}
+									aria-hidden
+									className="flex items-start justify-between gap-6 py-2"
+								>
+									<div className="flex flex-col gap-1.5 pt-0.5">
+										<Skeleton className="h-3.5 w-24" />
+										<Skeleton className="h-3 w-40 opacity-70" />
+									</div>
+									<Skeleton className="h-5 w-9 rounded-full" />
+								</div>
+							))
+						: METHODS.map((m) => (
+								<SettingRow
+									key={m.key}
+									className="py-2"
+									htmlFor={`auth-${m.key}`}
+									label={m.label}
+									description={m.description}
+									control={
+										<Switch
+											id={`auth-${m.key}`}
+											checked={methods[m.key]}
+											disabled={isPending}
+											onCheckedChange={(checked) =>
+												handleToggle(m.key, checked)
+											}
+										/>
+									}
 								/>
-							}
-						/>
-					))}
+							))}
 				</div>
-			)}
-		</Section>
+			</Tile>
+		</Bento>
 	);
 };
