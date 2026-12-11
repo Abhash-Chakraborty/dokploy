@@ -1,4 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { HostRoles } from "~/components/abhash/builds/host-roles";
 import { RECORD_SPAN } from "~/components/dashboard/settings/record-tile";
 import { BuildsConcurrency } from "~/components/dashboard/settings/servers/actions/builds-concurrency";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
@@ -51,6 +52,7 @@ function Page() {
 				}
 			/>
 			<Bento>
+				<HostRoles />
 				<div className={tileClass}>
 					<BuildsConcurrency />
 				</div>

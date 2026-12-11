@@ -31,6 +31,15 @@ import { createTraefikConfig } from "@dokploy/server/utils/traefik/application";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
+import {
+	buildNoteCommand,
+	buildServerFor,
+	HOST_TARGET,
+} from "./abhash/builds/placement";
+import {
+	currentImageId,
+	removeSupersededImage,
+} from "./abhash/cleanup/service-cleanup";
 import { getDokployUrl } from "./admin";
 import {
 	createDeployment,
@@ -180,13 +189,17 @@ export const deployApplication = async ({
 	applicationId,
 	titleLog = "Manual deployment",
 	descriptionLog = "",
+	buildTarget,
+	buildNote,
 }: {
 	applicationId: string;
 	titleLog: string;
 	descriptionLog: string;
+	buildTarget?: string;
+	buildNote?: string;
 }) => {
 	const application = await findApplicationById(applicationId);
-	const serverId = application.buildServerId || application.serverId;
+	const serverId = buildServerFor(application, buildTarget);
 	const applicationEntity = {
 		...application,
 		serverId: serverId,
@@ -200,7 +213,12 @@ export const deployApplication = async ({
 	});
 
 	try {
-		let command = "set -e;";
+		const buildTargetKey = serverId ?? HOST_TARGET;
+		const previousImageId =
+			application.sourceType === "docker"
+				? null
+				: await currentImageId(buildTargetKey, `${application.appName}:latest`);
+		let command = `set -e;${buildNoteCommand(buildNote)}`;
 		if (application.sourceType === "github") {
 			command += await cloneGithubRepository(applicationEntity);
 		} else if (application.sourceType === "gitlab") {
@@ -233,6 +251,13 @@ export const deployApplication = async ({
 		}
 
 		await mechanizeDockerContainer(application);
+		removeSupersededImage(
+			[...new Set([buildTargetKey, application.serverId ?? HOST_TARGET])],
+			previousImageId,
+			previousImageId
+				? await currentImageId(buildTargetKey, `${application.appName}:latest`)
+				: null,
+		);
 		await updateDeploymentStatus(deployment.deploymentId, "done");
 		await updateApplicationStatus(applicationId, "done");
 
@@ -288,13 +313,17 @@ export const rebuildApplication = async ({
 	applicationId,
 	titleLog = "Rebuild deployment",
 	descriptionLog = "",
+	buildTarget,
+	buildNote,
 }: {
 	applicationId: string;
 	titleLog: string;
 	descriptionLog: string;
+	buildTarget?: string;
+	buildNote?: string;
 }) => {
 	const application = await findApplicationById(applicationId);
-	const serverId = application.buildServerId || application.serverId;
+	const serverId = buildServerFor(application, buildTarget);
 	const buildLink = `${await getDokployUrl()}/dashboard/project/${application.environment.projectId}/environment/${application.environmentId}/services/application/${application.applicationId}?tab=deployments`;
 
 	const deployment = await createDeployment({
@@ -304,7 +333,12 @@ export const rebuildApplication = async ({
 	});
 
 	try {
-		let command = "set -e;";
+		const buildTargetKey = serverId ?? HOST_TARGET;
+		const previousImageId =
+			application.sourceType === "docker"
+				? null
+				: await currentImageId(buildTargetKey, `${application.appName}:latest`);
+		let command = `set -e;${buildNoteCommand(buildNote)}`;
 		// Check case for docker only
 		command += await getBuildCommand(application);
 		const commandWithLog = `(${command}) >> ${deployment.logPath} 2>&1`;
@@ -314,6 +348,13 @@ export const rebuildApplication = async ({
 			await execAsync(commandWithLog);
 		}
 		await mechanizeDockerContainer(application);
+		removeSupersededImage(
+			[...new Set([buildTargetKey, application.serverId ?? HOST_TARGET])],
+			previousImageId,
+			previousImageId
+				? await currentImageId(buildTargetKey, `${application.appName}:latest`)
+				: null,
+		);
 		await updateDeploymentStatus(deployment.deploymentId, "done");
 		await updateApplicationStatus(applicationId, "done");
 
@@ -341,11 +382,15 @@ export const deployPreviewApplication = async ({
 	titleLog = "Preview Deployment",
 	descriptionLog = "",
 	previewDeploymentId,
+	buildTarget,
+	buildNote,
 }: {
 	applicationId: string;
 	titleLog: string;
 	descriptionLog: string;
 	previewDeploymentId: string;
+	buildTarget?: string;
+	buildNote?: string;
 }) => {
 	const application = await findApplicationById(applicationId);
 
@@ -408,8 +453,8 @@ export const deployPreviewApplication = async ({
 		application.rollbackActive = false;
 		application.rollbackRegistry = null;
 
-		const serverId = application.buildServerId || application.serverId;
-		let command = "set -e;";
+		const serverId = buildServerFor(application, buildTarget);
+		let command = `set -e;${buildNoteCommand(buildNote)}`;
 		if (application.sourceType === "github") {
 			command += await cloneGithubRepository({
 				...application,
@@ -465,11 +510,15 @@ export const rebuildPreviewApplication = async ({
 	titleLog = "Rebuild Preview Deployment",
 	descriptionLog = "",
 	previewDeploymentId,
+	buildTarget,
+	buildNote,
 }: {
 	applicationId: string;
 	titleLog: string;
 	descriptionLog: string;
 	previewDeploymentId: string;
+	buildTarget?: string;
+	buildNote?: string;
 }) => {
 	const application = await findApplicationById(applicationId);
 	const previewDeployment =
@@ -531,8 +580,8 @@ export const rebuildPreviewApplication = async ({
 		application.rollbackActive = false;
 		application.rollbackRegistry = null;
 
-		const serverId = application.buildServerId || application.serverId;
-		let command = "set -e;";
+		const serverId = buildServerFor(application, buildTarget);
+		let command = `set -e;${buildNoteCommand(buildNote)}`;
 		// Only rebuild, don't clone repository
 		command += await getBuildCommand(application);
 		const commandWithLog = `(${command}) >> ${deployment.logPath} 2>&1`;
@@ -561,7 +610,7 @@ export const rebuildPreviewApplication = async ({
 			previewStatus: "done",
 		});
 	} catch (error) {
-		const serverId = application.buildServerId || application.serverId;
+		const serverId = buildServerFor(application, buildTarget);
 		await writeDeploymentErrorLog(deployment, serverId, error);
 
 		const comment = getIssueComment(application.name, "error", previewDomain);

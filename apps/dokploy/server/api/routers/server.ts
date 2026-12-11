@@ -39,7 +39,15 @@ import {
 import { findSSHKeyById } from "@dokploy/server/services/ssh-key";
 import { TRPCError } from "@trpc/server";
 import { observable } from "@trpc/server/observable";
-import { and, desc, eq, getTableColumns, isNotNull, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	getTableColumns,
+	isNotNull,
+	ne,
+	sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import {
 	adminProcedure,
@@ -411,12 +419,12 @@ export const serverRouter = createTRPCRouter({
 						isNotNull(server.sshKeyId),
 						eq(server.organizationId, ctx.session.activeOrganizationId),
 						eq(server.serverStatus, "active"),
-						eq(server.serverType, "deploy"),
+						ne(server.serverType, "build"),
 					)
 				: and(
 						isNotNull(server.sshKeyId),
 						eq(server.organizationId, ctx.session.activeOrganizationId),
-						eq(server.serverType, "deploy"),
+						ne(server.serverType, "build"),
 					),
 		});
 		return toServerOptions(
@@ -434,12 +442,12 @@ export const serverRouter = createTRPCRouter({
 						isNotNull(server.sshKeyId),
 						eq(server.organizationId, ctx.session.activeOrganizationId),
 						eq(server.serverStatus, "active"),
-						eq(server.serverType, "build"),
+						ne(server.serverType, "deploy"),
 					)
 				: and(
 						isNotNull(server.sshKeyId),
 						eq(server.organizationId, ctx.session.activeOrganizationId),
-						eq(server.serverType, "build"),
+						ne(server.serverType, "deploy"),
 					),
 		});
 		return toServerOptions(

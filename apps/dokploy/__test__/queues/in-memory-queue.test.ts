@@ -335,3 +335,63 @@ describe("InMemoryQueue job management", () => {
 		expect(started).toEqual(["a", "b"]);
 	});
 });
+
+describe("InMemoryQueue placement and holds", () => {
+	it("partitions by the build target chosen when the job is queued", async () => {
+		const seen: string[] = [];
+		const queue = new InMemoryQueue({
+			resolveConcurrency: () => 1,
+			prepare: async (data) => ({ ...data, buildTarget: "builder-1" }),
+		});
+		queue.process(async (job) => {
+			seen.push(getPartition(job.data));
+		});
+		await queue.add(appJob("a", "server-1"));
+		await flush();
+		expect(seen).toEqual(["builder-1"]);
+	});
+
+	it("never builds one service on two servers at once", async () => {
+		const gate = deferred();
+		const started: string[] = [];
+		const targets = ["builder-1", "builder-2"];
+		const queue = new InMemoryQueue({
+			resolveConcurrency: () => 5,
+			prepare: async (data) => ({ ...data, buildTarget: targets.shift() }),
+		});
+		queue.process(async (job) => {
+			started.push(getPartition(job.data));
+			await gate.promise;
+		});
+		await queue.add(appJob("same"));
+		await queue.add(appJob("same"));
+		await flush();
+		expect(started).toEqual(["builder-1"]);
+		gate.release();
+		await flush();
+		await flush();
+		expect(started).toEqual(["builder-1", "builder-2"]);
+	});
+
+	it("holds a partition while its server is full, then resumes", async () => {
+		let full = true;
+		const started: string[] = [];
+		const queue = new InMemoryQueue({
+			resolveConcurrency: () => 1,
+			holdReason: async () => (full ? "Disk is 97% full" : null),
+			holdRetryMs: 5,
+		});
+		queue.process(async (job) => {
+			started.push((job.data as { applicationId: string }).applicationId);
+		});
+		await queue.add(appJob("a", "server-1"));
+		await flush();
+		expect(started).toEqual([]);
+		const [waiting] = await queue.getJobs(["waiting"]);
+		expect(waiting?.heldBecause).toBe("Disk is 97% full");
+		full = false;
+		await new Promise((r) => setTimeout(r, 20));
+		expect(started).toEqual(["a"]);
+		await queue.close();
+	});
+});

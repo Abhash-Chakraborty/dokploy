@@ -478,7 +478,7 @@ export const transferService = async (
 		}
 		if (
 			targetServer.serverStatus !== "active" ||
-			targetServer.serverType !== "deploy"
+			targetServer.serverType === "build"
 		) {
 			throw new TRPCError({
 				code: "BAD_REQUEST",

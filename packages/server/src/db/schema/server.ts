@@ -27,7 +27,7 @@ import { schedules } from "./schedule";
 import { sshKeys } from "./ssh-key";
 import { generateAppName } from "./utils";
 export const serverStatus = pgEnum("serverStatus", ["active", "inactive"]);
-export const serverType = pgEnum("serverType", ["deploy", "build"]);
+export const serverType = pgEnum("serverType", ["deploy", "build", "both"]);
 
 export const server = pgTable("server", {
 	serverId: text("serverId")
@@ -144,7 +144,7 @@ const createSchema = createInsertSchema(server, {
 	serverId: z.string().min(1),
 	name: z.string().min(1),
 	description: z.string().optional(),
-	serverType: z.enum(["deploy", "build"]).optional(),
+	serverType: z.enum(["deploy", "build", "both"]).optional(),
 });
 
 export const apiCreateServer = createSchema
@@ -166,7 +166,7 @@ export const apiCreateServer = createSchema
 export const apiGenerateConnectCommand = z.object({
 	name: z.string().trim().min(1).max(100),
 	description: z.string().max(200).optional(),
-	serverType: z.enum(["deploy", "build"]).default("deploy"),
+	serverType: z.enum(["deploy", "build", "both"]).default("deploy"),
 	enableDockerCleanup: z.boolean().default(true),
 	onboarding: z.boolean().default(false),
 });

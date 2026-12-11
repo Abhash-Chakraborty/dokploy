@@ -114,6 +114,7 @@ export const deploymentRouter = createTRPCRouter({
 						processedOn: job.processedOn,
 						finishedOn: job.finishedOn,
 						failedReason: job.failedReason ?? undefined,
+						heldBecause: job.heldBecause,
 						state,
 					};
 				}),

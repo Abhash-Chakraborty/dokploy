@@ -25,12 +25,16 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					applicationId: job.data.applicationId,
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
+					buildTarget: job.data.buildTarget,
+					buildNote: job.data.buildNote,
 				});
 			} else if (job.data.type === "deploy") {
 				await deployApplication({
 					applicationId: job.data.applicationId,
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
+					buildTarget: job.data.buildTarget,
+					buildNote: job.data.buildNote,
 				});
 			}
 		} else if (job.data.applicationType === "compose") {
@@ -62,6 +66,8 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					applicationId: job.data.applicationId,
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
+					buildTarget: job.data.buildTarget,
+					buildNote: job.data.buildNote,
 					previewDeploymentId: job.data.previewDeploymentId,
 				});
 			} else if (job.data.type === "deploy") {
@@ -69,6 +75,8 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					applicationId: job.data.applicationId,
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
+					buildTarget: job.data.buildTarget,
+					buildNote: job.data.buildNote,
 					previewDeploymentId: job.data.previewDeploymentId,
 				});
 			}

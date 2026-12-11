@@ -7,7 +7,7 @@ export interface FleetServerRow {
 	serverId: string | null;
 	name: string;
 	ipAddress: string | null;
-	serverType: "deploy" | "build" | "dokploy";
+	serverType: "deploy" | "build" | "both" | "dokploy";
 	reachable: boolean;
 	/** Why the probe failed, when `reachable` is false. */
 	error?: string;

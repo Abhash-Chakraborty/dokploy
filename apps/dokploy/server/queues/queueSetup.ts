@@ -1,11 +1,16 @@
 import { IS_CLOUD } from "@dokploy/server";
 import {
+	getPressure,
+	holdReason,
+} from "@dokploy/server/services/abhash/builds/placement";
+import {
 	execAsync,
 	execAsyncRemote,
 } from "@dokploy/server/utils/process/execAsync";
 import { resolveBuildsConcurrency } from "./concurrency";
 import { processDeploymentJob } from "./deployments-queue";
 import { type InMemoryJob, InMemoryQueue } from "./in-memory-queue";
+import { placeDeploymentJob } from "./placement";
 import type { DeploymentJob } from "./queue-types";
 
 /**
@@ -41,8 +46,10 @@ const createNoopQueue = (): DeploymentQueue => ({
 });
 
 const createInMemoryQueue = (): DeploymentQueue => {
-	const queue = new InMemoryQueue({
+	const queue: InMemoryQueue = new InMemoryQueue({
 		resolveConcurrency: resolveBuildsConcurrency,
+		prepare: (data) => placeDeploymentJob(data, (t) => queue.activeCount(t)),
+		holdReason: async (partition) => holdReason(await getPressure(partition)),
 	});
 	queue.process(processDeploymentJob);
 

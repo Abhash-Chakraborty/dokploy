@@ -252,6 +252,9 @@ export const applications = pgTable("application", {
 			onDelete: "set null",
 		},
 	),
+	// null builds on buildServerId (or where it deploys); "host" builds on the
+	// Dokploy host; "auto" picks the least busy build server when it starts.
+	buildPlacement: text("buildPlacement").$type<"host" | "auto">(),
 	networkIds: text("networkIds").array().default([]),
 	detachDokployNetwork: boolean("detachDokployNetwork")
 		.notNull()
@@ -330,6 +333,7 @@ const createSchema = createInsertSchema(applications, {
 		.optional(),
 	createdAt: z.string(),
 	applicationId: z.string(),
+	buildPlacement: z.enum(["host", "auto"]).nullable().optional(),
 	autoDeploy: z.boolean(),
 	env: z.string().optional(),
 	buildArgs: z.string().optional(),

@@ -34,6 +34,8 @@ export interface InMemoryJob {
 	processedOn?: number;
 	finishedOn?: number;
 	failedReason?: string;
+	/** Why the job is waiting on a busy or full server, if it is. */
+	heldBecause?: string;
 	getState: () => Promise<JobState>;
 	remove: () => Promise<void>;
 }
@@ -42,7 +44,7 @@ type Processor = (job: InMemoryJob) => Promise<void>;
 
 /** Resolve the partition key (serverId) a job belongs to. */
 export const getPartition = (data: DeploymentJob): string =>
-	data.serverId ?? LOCAL_PARTITION;
+	data.buildTarget ?? data.serverId ?? LOCAL_PARTITION;
 
 /** Resolve the FIFO group a job belongs to (the service being deployed). */
 export const getGroup = (data: DeploymentJob): string => {
@@ -66,6 +68,7 @@ interface InternalJob {
 }
 
 interface Partition {
+	heldBecause?: string;
 	waiting: InternalJob[];
 	/** Groups currently running in this partition. */
 	activeGroups: Set<string>;
@@ -81,6 +84,12 @@ export interface InMemoryQueueOptions {
 	resolveConcurrency: (partition: string) => Promise<number> | number;
 	/** Monotonic clock; injectable for tests. Defaults to Date.now. */
 	now?: () => number;
+	/** Fills in where the job builds before it is queued. */
+	prepare?: (data: DeploymentJob) => Promise<DeploymentJob>;
+	/** Why a partition must not start a job now (a full disk), or null. */
+	holdReason?: (partition: string) => Promise<string | null>;
+	/** How long a held partition waits before asking again. */
+	holdRetryMs?: number;
 }
 
 export class InMemoryQueue {
@@ -90,10 +99,20 @@ export class InMemoryQueue {
 	private seq = 0;
 	private readonly resolveConcurrency: InMemoryQueueOptions["resolveConcurrency"];
 	private readonly now: () => number;
+	private readonly options: InMemoryQueueOptions;
+	// Builds of one service may land on different servers, so "one at a time
+	// per service" is kept across every partition.
+	private runningGroups = new Set<string>();
+	private retries = new Map<string, ReturnType<typeof setTimeout>>();
 
 	constructor(options: InMemoryQueueOptions) {
+		this.options = options;
 		this.resolveConcurrency = options.resolveConcurrency;
 		this.now = options.now ?? (() => Date.now());
+	}
+
+	activeCount(partition: string): number {
+		return this.partitions.get(partition)?.active.length ?? 0;
 	}
 
 	private getPartitionState(key: string): Partition {
@@ -123,7 +142,10 @@ export class InMemoryQueue {
 		return Promise.resolve();
 	}
 
-	async add(data: DeploymentJob): Promise<{ id: string }> {
+	async add(input: DeploymentJob): Promise<{ id: string }> {
+		const data = this.options.prepare
+			? await this.options.prepare(input).catch(() => input)
+			: input;
 		const id = `job-${++this.seq}`;
 		const partitionKey = getPartition(data);
 		const job: InternalJob = {
@@ -142,6 +164,10 @@ export class InMemoryQueue {
 
 	private toPublic(job: InternalJob): InMemoryJob {
 		return {
+			heldBecause:
+				job.state === "waiting"
+					? this.partitions.get(job.partition)?.heldBecause
+					: undefined,
 			id: job.id,
 			name: job.name,
 			data: job.data,
@@ -208,6 +234,8 @@ export class InMemoryQueue {
 
 	close() {
 		this.running = false;
+		for (const timer of this.retries.values()) clearTimeout(timer);
+		this.retries.clear();
 		return Promise.resolve();
 	}
 
@@ -224,10 +252,33 @@ export class InMemoryQueue {
 
 		const concurrency = Math.max(1, await this.resolveConcurrency(key));
 
+		if (
+			partition.waiting.length > 0 &&
+			partition.active.length < concurrency &&
+			this.options.holdReason
+		) {
+			const reason = await this.options.holdReason(key).catch(() => null);
+			partition.heldBecause = reason ?? undefined;
+			if (reason) {
+				if (!this.retries.has(key)) {
+					this.retries.set(
+						key,
+						setTimeout(() => {
+							this.retries.delete(key);
+							void this.drainPartition(key);
+						}, this.options.holdRetryMs ?? 30_000),
+					);
+				}
+				return;
+			}
+		}
+
 		while (partition.active.length < concurrency) {
-			// First waiting job whose group is not already running.
+			// First waiting job whose service isn't building anywhere.
 			const index = partition.waiting.findIndex(
-				(job) => !partition.activeGroups.has(job.group),
+				(job) =>
+					!partition.activeGroups.has(job.group) &&
+					!this.runningGroups.has(job.group),
 			);
 			if (index === -1) break;
 
@@ -236,6 +287,7 @@ export class InMemoryQueue {
 			job.state = "active";
 			job.processedOn = this.now();
 			partition.activeGroups.add(job.group);
+			this.runningGroups.add(job.group);
 			partition.active.push(job);
 
 			void this.runJob(job);
@@ -255,8 +307,9 @@ export class InMemoryQueue {
 				partition.active = partition.active.filter((j) => j.id !== job.id);
 				partition.activeGroups.delete(job.group);
 			}
-			// A slot (and possibly the group) freed up — try to schedule more.
-			void this.drainPartition(job.partition);
+			this.runningGroups.delete(job.group);
+			// A slot freed up here, and the service may be waiting elsewhere.
+			this.schedule();
 		}
 	}
 }

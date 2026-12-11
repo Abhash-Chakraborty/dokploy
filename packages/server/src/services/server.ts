@@ -12,7 +12,7 @@ import { forgetElevation } from "@dokploy/server/services/abhash/ssh/elevate";
 import { isNotCloudServer } from "@dokploy/server/services/cloud-server";
 import { getWebServerSettings } from "@dokploy/server/services/web-server-settings";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import type { z } from "zod";
 
 export type Server = typeof server.$inferSelect;
@@ -118,7 +118,7 @@ export const findServersByOrganizationForVectorAgent = async (
 		where: and(
 			eq(server.organizationId, organizationId),
 			isNotNull(server.sshKeyId),
-			eq(server.serverType, "deploy"),
+			ne(server.serverType, "build"),
 		),
 		columns: {
 			serverId: true,

@@ -1,8 +1,15 @@
 import {
+	getHostRoles,
+	getPressure,
+	HOST_TARGET,
+	saveHostRoles,
+} from "@dokploy/server/services/abhash/builds/placement";
+import {
 	getPlatformDefaults,
 	platformDefaultsSchema,
 	savePlatformDefaults,
 } from "@dokploy/server/services/abhash/platform-defaults";
+import { z } from "zod";
 import {
 	adminProcedure,
 	createTRPCRouter,
@@ -17,5 +24,15 @@ export const abhashPlatformDefaultsRouter = createTRPCRouter({
 		.mutation(async ({ ctx, input }) => {
 			await savePlatformDefaults(input, ctx.user.id);
 			return getPlatformDefaults();
+		}),
+	hostRoles: protectedProcedure.query(async () => ({
+		...(await getHostRoles()),
+		pressure: await getPressure(HOST_TARGET),
+	})),
+	saveHostRoles: adminProcedure
+		.input(z.object({ build: z.boolean(), deploy: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			await saveHostRoles(input, ctx.user.id);
+			return getHostRoles();
 		}),
 });

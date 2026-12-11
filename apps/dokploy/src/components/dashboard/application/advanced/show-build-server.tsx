@@ -38,29 +38,30 @@ interface Props {
 	applicationId: string;
 }
 
+const HOST = "__host__";
+const AUTO = "__auto__";
+
 const schema = z
 	.object({
 		buildServerId: z.string().optional(),
 		buildRegistryId: z.string().optional(),
+		deploysOnHost: z.boolean(),
 	})
 	.refine(
 		(data) => {
-			// Both empty/none is valid
-			const buildServerIsNone =
-				!data.buildServerId || data.buildServerId === "none";
-			const buildRegistryIsNone =
-				!data.buildRegistryId || data.buildRegistryId === "none";
-
-			// Both should be either filled or empty
-			if (buildServerIsNone && buildRegistryIsNone) return true;
-			if (!buildServerIsNone && !buildRegistryIsNone) return true;
-
-			return false;
+			const server = data.buildServerId || "none";
+			const hasRegistry =
+				!!data.buildRegistryId && data.buildRegistryId !== "none";
+			// The host building for an app that also runs on the host needs no
+			// registry; every other move between servers does.
+			if (server === HOST && data.deploysOnHost) return true;
+			if (server === "none") return !hasRegistry;
+			return hasRegistry;
 		},
 		{
 			message:
-				"Both Build Server and Build Registry must be selected together, or both set to None",
-			path: ["buildServerId"], // Show error on buildServerId field
+				"Pick a registry to carry the image from the build server, or set both to None",
+			path: ["buildServerId"],
 		},
 	);
 
@@ -78,8 +79,9 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 
 	const form = useForm<Schema>({
 		defaultValues: {
-			buildServerId: data?.buildServerId || "",
-			buildRegistryId: data?.buildRegistryId || "",
+			buildServerId: "",
+			buildRegistryId: "",
+			deploysOnHost: false,
 		},
 		resolver: zodResolver(schema),
 	});
@@ -87,19 +89,26 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 	useEffect(() => {
 		if (data) {
 			form.reset({
-				buildServerId: data?.buildServerId || "",
-				buildRegistryId: data?.buildRegistryId || "",
+				buildServerId:
+					data.buildPlacement === "host"
+						? HOST
+						: data.buildPlacement === "auto"
+							? AUTO
+							: data.buildServerId || "",
+				buildRegistryId: data.buildRegistryId || "",
+				deploysOnHost: !data.serverId,
 			});
 		}
 	}, [form, form.reset, data]);
 
 	const onSubmit = async (formData: Schema) => {
+		const choice = formData.buildServerId || "none";
 		await mutateAsync({
 			applicationId,
+			buildPlacement:
+				choice === HOST ? "host" : choice === AUTO ? "auto" : null,
 			buildServerId:
-				formData?.buildServerId === "none" || !formData?.buildServerId
-					? null
-					: formData?.buildServerId,
+				choice === "none" || choice === HOST || choice === AUTO ? null : choice,
 			buildRegistryId:
 				formData?.buildRegistryId === "none" || !formData?.buildRegistryId
 					? null
@@ -182,8 +191,14 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 											<SelectGroup>
 												<SelectItem value="none">
 													<span className="flex items-center gap-2">
-														<span>None</span>
+														<span>None: build where it deploys</span>
 													</span>
+												</SelectItem>
+												<SelectItem value={HOST}>
+													This server (Dokploy host)
+												</SelectItem>
+												<SelectItem value={AUTO}>
+													Least busy build server
 												</SelectItem>
 												{buildServers?.map((server) => (
 													<SelectItem
@@ -205,7 +220,11 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 										</SelectContent>
 									</Select>
 									<FormDescription>
-										Builds this application instead of the deployment server.
+										{field.value === AUTO
+											? "Each build goes to the build server with the most room, this one included, and waits if all of them are full."
+											: field.value === HOST
+												? "Builds on the machine Dokploy runs on, without SSH."
+												: "Builds this application instead of the deployment server."}
 									</FormDescription>
 									<FormMessage />
 								</FormItem>

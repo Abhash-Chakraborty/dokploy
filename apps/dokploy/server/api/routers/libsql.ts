@@ -19,6 +19,8 @@ import {
 	stopServiceRemote,
 	updateLibsqlById,
 } from "@dokploy/server";
+import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
+
 import {
 	addNewService,
 	assertNoTraefikLabels,
@@ -52,6 +54,7 @@ export const libsqlRouter = createTRPCRouter({
 	create: protectedProcedure
 		.input(apiCreateLibsql)
 		.mutation(async ({ input, ctx }) => {
+			await assertHostRunsServices(input.serverId);
 			try {
 				const environment = await findEnvironmentById(input.environmentId);
 				const project = await findProjectById(environment.projectId);

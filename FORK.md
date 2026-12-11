@@ -86,6 +86,12 @@ Recurring conflict patterns and how they have been resolved:
   idempotent (`IF NOT EXISTS`, `duplicate_object` guards) so databases that
   already ran the old number re-apply it as a no-op. CI runs
   `drizzle-kit check` and fails on schema drift or duplicate indices.
+- **Outbound links.** Users report problems to this fork, not upstream.
+  Upstream syncs bring back links to `github.com/Dokploy/dokploy`, its
+  Discord and X, and email logos hosted in its repos; point GitHub, issue
+  and support links at `Abhash-Chakraborty/dokploy` and drop the X and
+  Discord buttons. Code comments that cite upstream issues stay as they are,
+  and docs links still go to docs.dokploy.com.
 - **Settings and service pages.** Keep the fork's edge-to-edge
   `PageContainer`/`PageHeader` layout and port upstream's functional changes
   into it.
