@@ -163,7 +163,7 @@ const redactValue = (
 };
 
 /** The same masking for a person whose role may not read variables at a scope. */
-export const redactSecrets = <T>(data: T): T => redactValue(data, "", 0) as T;
+export const redactSecrets = <T>(data: T): T => redactValue(data, "", 0, false) as T;
 
 /**
  * Everything a tool hands the assistant's model goes through this, whoever
