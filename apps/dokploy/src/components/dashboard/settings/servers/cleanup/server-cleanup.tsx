@@ -457,7 +457,7 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 										item.onlyWhenFull
 											? `Only while the disk is over ${threshold}%, least recently used first. Caches a running job holds stay.`
 											: item.category === "images"
-												? "Older than a day and not used by any container, running or stopped."
+												? "Untagged, or older than a day, and not used by any container, running or stopped."
 												: item.category === "logs"
 													? "Log files no kept deployment points at."
 													: undefined

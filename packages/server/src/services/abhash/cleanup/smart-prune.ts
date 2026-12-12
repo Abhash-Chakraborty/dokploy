@@ -74,11 +74,14 @@ keep=$(mktemp)
 } | sort -u | xargs -r docker image inspect --format '{{.Id}}' 2>/dev/null | sort -u > "$keep"
 cutoff=$(( $(date +%s) - ${hours} * 3600 ))
 images=0; image_bytes=0
+dangling=$(docker image ls -q --no-trunc --filter dangling=true 2>/dev/null)
 for id in $(docker image ls -q --no-trunc 2>/dev/null | sort -u); do
   grep -qx "$id" "$keep" && continue
   set -- $(docker image inspect --format '{{.Created}} {{.Size}}' "$id" 2>/dev/null)
-  ts=$(date -d "$(echo "$1" | cut -d. -f1)" +%s 2>/dev/null || echo 0)
-  [ "$ts" -gt "$cutoff" ] && continue
+  if ! printf '%s\n' "$dangling" | grep -qx "$id"; then
+    ts=$(date -d "$(echo "$1" | cut -d. -f1)" +%s 2>/dev/null || echo 0)
+    [ "$ts" -gt "$cutoff" ] && continue
+  fi
   images=$((images + 1)); image_bytes=$((image_bytes + \${2:-0}))
 done
 rm -f "$keep"
