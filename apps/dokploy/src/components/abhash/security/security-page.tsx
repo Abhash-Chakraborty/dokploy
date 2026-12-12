@@ -35,6 +35,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
+import { BaselineSection } from "./baseline";
 import { RunnerIsolationHint } from "./runner-isolation";
 
 type Settings = RouterOutputs["securityCenter"]["settings"]["settings"];
@@ -44,7 +45,7 @@ type Layer = RouterOutputs["securityCenter"]["readiness"][number];
 type Severity = Leak["severity"];
 
 const DESCRIPTION =
-	"Keys pushed to your repositories, risky GitHub Actions workflows, and where post-quantum encryption is on.";
+	"How each server is locked down, keys pushed to your repositories, risky GitHub Actions workflows, and where post-quantum encryption is on.";
 
 const SEVERITY: Record<
 	Severity,
@@ -76,6 +77,7 @@ export const SecurityPage = () => (
 			actions={<DocsLinks guide="security" />}
 		/>
 		<Bento>
+			<BaselineSection />
 			<Stats />
 			<LeakedKeys />
 			<WorkflowAudit />

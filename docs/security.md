@@ -1,6 +1,52 @@
 # Security
 
-Settings > Security covers three things: keys pushed to your repositories, risky GitHub Actions workflows, and which layers of Dokploy use post-quantum key exchange. Owners and admins can open it. It isn't available on Dokploy Cloud.
+Settings > Security covers four things: how each server is locked down, keys pushed to your repositories, risky GitHub Actions workflows, and which layers of Dokploy use post-quantum key exchange. Owners and admins can open it. It isn't available on Dokploy Cloud.
+
+## Security baseline
+
+Every server, and the machine Dokploy runs on, gets the same lockdown without anyone pressing a button. It's on by default. Each piece runs on its own and reports its own result, so one that fails doesn't stop the rest.
+
+| Piece | What it does |
+| --- | --- |
+| Firewall | Installs ufw if it's missing (apt, dnf or yum with EPEL, apk) and says so when it can't. Incoming traffic is denied by default, outgoing allowed. Each server only opens what it needs: 80 and 443 on servers that serve apps, Swarm ports over the mesh (on the host, only from the servers Dokploy manages), 4500 to Dokploy, the mesh's UDP port, and SSH from the mesh once the server is on it, rate-limited from anywhere otherwise. Published container ports get the `DOKPLOY-FW` chain in both `after.rules` and `after6.rules`, so Docker can't be reached around the firewall over IPv6 either. A server running firewalld is skipped. |
+| SSH | Writes `/etc/ssh/sshd_config.d/10-dokploy-baseline.conf`: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin prohibit-password`, `LoginGraceTime 30`. It leaves `MaxAuthTries` at OpenSSH's default, because an SSH agent with several keys offers them one by one and a low limit locks its owner out. It checks the file with `sshd -t` and only reloads sshd if it passes; otherwise it removes the file and reports why. Skipped when `sshd_config` doesn't include `sshd_config.d`. |
+| fail2ban | An `sshd` jail: 5 failures in 10 minutes bans the address for an hour. Dokploy's own address and the mesh are never banned. Where the package manager has no fail2ban, the firewall's rate limit on SSH does the job. |
+| Security updates | `unattended-upgrades` on Debian and Ubuntu, `dnf-automatic` with `upgrade_type = security` on Fedora, RHEL and friends. No reboots unless you pick a time under **Reboot after updates**. Alpine is skipped. |
+| Kernel | `/etc/sysctl.d/90-dokploy-baseline.conf`, loaded with `sysctl --system`: SYN cookies, no ICMP redirects or source routing, martians logged, and reverse path filtering in loose mode (2), since strict mode drops replies on servers with Docker networks or a mesh. `ip_forward` is never touched; Docker needs it. |
+
+### Password login
+
+Before it turns passwords off, Dokploy reads the SSH log (`journalctl -u ssh -u sshd`, `/var/log/auth.log` or `/var/log/secure`). If anyone signed in with a password in the last 30 days, password login stays on for that server, the server is flagged on the Security page, and **Turn off password login** does it when you're ready.
+
+### Rollback
+
+The firewall and the SSH drop-in are the two pieces that can cut access, so before either changes the server saves the old iptables rules, `/etc/ufw` and any previous drop-in, and arms a rollback timer (two minutes). Dokploy then opens a fresh SSH connection and only cancels the timer if that works. If it doesn't, the old rules and sshd settings come back on their own.
+
+### What happens on update
+
+When Dokploy starts with a newer baseline than a server has, it applies it to each server one at a time, and to its own host last. The first time on a server it keeps what works:
+
+- It lists what is open and in use: `ss` listeners and ports Docker publishes. With ufw already on and denying by default, its own rules already decide what's reachable, so only published container ports are added.
+- Each of those ports gets an allow rule tagged `dokploy:kept` and shows up under **Open to the internet**, where you narrow it to the mesh or close it. Nothing in use is closed by the update itself.
+- Your own ufw rules stay. Dokploy only adds and removes rules whose comment starts with `dokploy:`.
+
+On the host, Dokploy runs inside a container, so the steps run in a short-lived privileged container on the host's network that enters the host with `nsenter`. Instead of a fresh SSH connection, Dokploy checks that its own web port and the host's SSH port still answer; if either stopped, it doesn't confirm and the rollback restores the old rules.
+
+After the rollout, one report lists per server what changed, what was kept open and why, and anything skipped with the reason. It's on the Security page and goes to your notification channels as **Security baseline applied**, and to webhooks subscribed to `security.baseline`.
+
+### Databases
+
+A database with a published port is reachable over the mesh only. To open one to the internet on purpose, expand its server under **Security baseline** and press **Open to the internet**. The dialog warns you first, and the port is listed under **Open to the internet** from then on.
+
+### Drift
+
+Every hour, whether or not background jobs are on, Dokploy compares each server with what it applied: the firewall rules, the SSH and kernel files, fail2ban and automatic updates. By default it tells you what changed by hand (notification channels and the `security.drift` webhook). Set a server to **Put it back** and it applies the changed pieces again.
+
+### Opting out
+
+- Turn off **Apply the security baseline automatically** to stop the rollout for every server.
+- Expand a server and turn on **Leave this server alone** for a server something else manages. Nothing already applied is undone.
+- Switch single pieces off per server. To undo a piece by hand, remove its file (`10-dokploy-baseline.conf`, `90-dokploy-baseline.conf`, `dokploy-sshd.local`) or delete the ufw rules tagged `dokploy:`.
 
 ## Leaked keys
 
@@ -82,7 +128,7 @@ The **Quantum readiness** card lists each layer and its state.
 | --- | --- |
 | HTTPS to your apps | Writes `dokploy-tls-options.yml` into Traefik's dynamic folder: the default TLS option with `curvePreferences: [X25519MLKEM768, X25519, CurveP256]` and `minVersion: VersionTLS12`. |
 | Server mesh | NetBird's Rosenpass adds post-quantum keys on top of WireGuard. |
-| Dokploy to servers (SSH) | Classical key exchange. The SSH library Dokploy uses (ssh2) has no post-quantum key exchange. The card counts servers reached on a mesh address (100.64.0.0/10), where that SSH runs inside the mesh tunnel. |
+| Dokploy to servers (SSH) | Classical key exchange. The SSH library Dokploy uses (ssh2) has no post-quantum key exchange. The card counts servers set to connect over the mesh that have a mesh address, the same rule Dokploy uses to pick the address it connects to; that SSH runs inside the mesh tunnel. |
 | Secrets at rest | AES-256-GCM. Not at risk. |
 | GitHub Actions secrets | Sealed with a libsodium sealed box, which GitHub requires. Dokploy can't change it. |
 | SSH keys | Ed25519 signatures. Not a harvest-now risk: breaking a signature later doesn't decrypt recorded traffic. |
@@ -101,8 +147,15 @@ For servers already joined, use **Apply to joined servers** on the Security page
 
 ## API and agents
 
-The `securityCenter` API routes are in the API reference. Agents get three tools:
+The `securityCenter` API routes are in the API reference. For leaked keys and workflows, agents get three tools:
 
 - `list_leaked_keys`: findings with masked previews, never the key.
 - `list_workflow_findings`: the newest audit of each workflow file.
 - `audit_workflows`: audit a repository's workflows now.
+
+The `baseline` API routes cover the security baseline. Agents get four tools, with the same rights and approvals as their key:
+
+- `plan_security_baseline`: what would run on a server, the firewall rules and the ports kept open.
+- `apply_security_baseline`: apply all pieces or some of them to servers, or to `host`.
+- `list_open_ports`: ports kept open to the internet and databases opened on purpose.
+- `set_open_port`: narrow a kept port to the mesh, close it or open it again.

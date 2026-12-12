@@ -2,9 +2,11 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "../../../db";
 import {
 	abhashFirewallRule,
+	abhashServerBaseline,
 	abhashServerFirewall,
 	abhashServerMesh,
 	abhashServerMeta,
+	type KeptPort,
 	mariadb,
 	mongo,
 	mysql,
@@ -123,6 +125,53 @@ const databasePorts = async (serverId: string) => {
 };
 
 /**
+ * Ports that were open and in use when the baseline first ran. They stay as
+ * they were until you narrow them to the mesh or close them. Closing a host
+ * port needs no rule, since incoming traffic is denied by default; a deny of
+ * its own there could also shadow the SSH allow below it.
+ */
+export const keptRules = (
+	kept: KeptPort[],
+	context: Pick<CompileContext, "meshSubnet" | "sshPort">,
+): CompiledRule[] =>
+	kept.flatMap((entry): CompiledRule[] => {
+		const base = {
+			chain: entry.chain,
+			protocol: entry.protocol,
+			port: String(entry.port),
+			origin: `kept:${entry.protocol}-${entry.port}`,
+		};
+		const label = `Kept open (${entry.process || "in use"})`;
+		if (entry.scope === "any") {
+			const ssh =
+				entry.chain === "input" &&
+				entry.protocol === "tcp" &&
+				entry.port === context.sshPort;
+			return [
+				{
+					...base,
+					action: ssh ? "limit" : "allow",
+					from: "any",
+					comment: label,
+				},
+			];
+		}
+		if (entry.scope === "mesh" && context.meshSubnet) {
+			return [
+				{
+					...base,
+					action: "allow",
+					from: context.meshSubnet,
+					comment: `${label}, mesh only`,
+				},
+			];
+		}
+		return entry.chain === "docker"
+			? [{ ...base, action: "deny", from: "any", comment: "Closed" }]
+			: [];
+	});
+
+/**
  * Turns "what is deployed here" into rules, then adds the ones you wrote.
  * Auto rules carry a reason so the UI can explain them and you can switch
  * any of them off.
@@ -133,6 +182,11 @@ export const compileRules = async (
 	const settings = await db.query.abhashServerFirewall.findFirst({
 		where: eq(abhashServerFirewall.serverId, context.serverId),
 	});
+	const baseline = await db.query.abhashServerBaseline.findFirst({
+		where: eq(abhashServerBaseline.target, context.serverId),
+		columns: { keptPorts: true, openDatabases: true },
+	});
+	const openDatabases = new Set(baseline?.openDatabases ?? []);
 	const disabled = new Set(settings?.disabledAutoRules ?? []);
 	const rules: CompiledRule[] = [];
 	const auto = (
@@ -237,8 +291,12 @@ export const compileRules = async (
 			action: "allow",
 			protocol: "tcp",
 			port: String(database.port),
-			from: context.meshSubnet ?? "any",
-			comment: `${database.name} (published port)`,
+			from: openDatabases.has(database.name)
+				? "any"
+				: (context.meshSubnet ?? "any"),
+			comment: openDatabases.has(database.name)
+				? `${database.name} (open to the internet on purpose)`
+				: `${database.name} (published port)`,
 		});
 	}
 
@@ -271,8 +329,13 @@ export const compileRules = async (
 
 	// Both ufw and the managed chain stop at the first rule that matches, so
 	// the rules you wrote go first, lowest priority number first. That is what
-	// lets a deny of yours override an allow that was derived.
-	return [...written, ...rules];
+	// lets a deny of yours override an allow that was derived. Kept ports come
+	// next, so a port that was in use before the baseline stays reachable.
+	return [
+		...written,
+		...keptRules(baseline?.keptPorts ?? [], context),
+		...rules,
+	];
 };
 
 /**

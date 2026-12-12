@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { eq, isNull } from "drizzle-orm";
 import { Client } from "ssh2";
 import { db } from "../../../db";
-import { abhashServerMesh, abhashServerMeta, server } from "../../../db/schema";
+import { abhashServerMeta, server } from "../../../db/schema";
 import { findServerById } from "../../server";
+import { connectAddress } from "./address";
 
 const IDLE_MS = 60_000;
 const READY_TIMEOUT_MS = 20_000;
@@ -90,15 +91,7 @@ export const verifyHostKey = async (serverId: string, key: Buffer) => {
 const connect = async (serverId: string) => {
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
-	const row = await meta(serverId);
-	const mesh =
-		row?.connectVia === "mesh"
-			? await db.query.abhashServerMesh.findFirst({
-					where: eq(abhashServerMesh.serverId, serverId),
-					columns: { meshIp: true },
-				})
-			: null;
-	const address = mesh?.meshIp || server.ipAddress;
+	const address = await connectAddress(server);
 
 	return new Promise<Client>((resolve, reject) => {
 		const client = new Client();

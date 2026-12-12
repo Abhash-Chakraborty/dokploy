@@ -26,6 +26,7 @@ import { HOST_TARGET } from "../builds/placement";
 import { getCiRepo, getCiSettings } from "../ci/settings";
 import { activeProvider } from "../mesh/service";
 import { sendFactsNotification } from "../notify";
+import { meshAddressFor } from "../ssh/address";
 import { execPooled } from "../ssh/pool";
 import { runAiReview } from "./ai-review";
 import { alertChannels } from "./alerts";
@@ -634,7 +635,7 @@ export const quantumReadiness = async (
 		activeProvider(organizationId).catch(() => undefined),
 		db.query.server.findMany({
 			where: eq(server.organizationId, organizationId),
-			columns: { name: true, ipAddress: true },
+			columns: { serverId: true, name: true },
 		}),
 	]);
 	const host = tls.find((t) => t.id === HOST_TARGET);
@@ -649,6 +650,11 @@ export const quantumReadiness = async (
 			rosenpass: !!(mesh?.settings as { rosenpass?: boolean } | undefined)
 				?.rosenpass,
 		},
-		servers,
+		servers: await Promise.all(
+			servers.map(async (row) => ({
+				name: row.name,
+				overMesh: !!(await meshAddressFor(row.serverId).catch(() => null)),
+			})),
+		),
 	});
 };

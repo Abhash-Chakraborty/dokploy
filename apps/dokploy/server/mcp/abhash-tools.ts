@@ -579,6 +579,111 @@ export const ABHASH_TOOLS: McpTool[] = [
 			),
 	},
 	{
+		name: "plan_security_baseline",
+		description:
+			"What the security baseline would do on a server (or `host` for the machine Dokploy runs on): the pieces that run, the firewall rules and the ports kept open. Changes nothing.",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				target: {
+					type: "string",
+					description: "A serverId, or `host`.",
+				},
+			},
+			required: ["target"],
+		},
+		run: async (caller, args) =>
+			caller.baseline.plan({ target: str(args.target, "target") }),
+	},
+	{
+		name: "apply_security_baseline",
+		description:
+			"Apply the security baseline: firewall, SSH key login, fail2ban, automatic security updates and kernel network settings. Ports in use the first time stay open. Firewall and SSH changes roll back on their own if the server can't be reached afterwards.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				targets: {
+					type: "array",
+					items: { type: "string" },
+					description: "serverIds, or `host`.",
+				},
+				pieces: {
+					type: "array",
+					items: {
+						type: "string",
+						enum: ["firewall", "ssh", "fail2ban", "updates", "sysctl"],
+					},
+					description: "Only these pieces. Leave out for all of them.",
+				},
+			},
+			required: ["targets"],
+		},
+		run: async (caller, args) =>
+			queued(
+				await caller.baseline.applyNow({
+					targets: strings(args.targets, "targets"),
+					...(args.pieces !== undefined
+						? {
+								pieces: strings(args.pieces, "pieces") as (
+									| "firewall"
+									| "ssh"
+									| "fail2ban"
+									| "updates"
+									| "sysctl"
+								)[],
+							}
+						: {}),
+				}),
+			),
+	},
+	{
+		name: "list_open_ports",
+		description:
+			"Ports open to the internet because the security baseline kept them (they were in use when it first ran), and databases opened to the internet on purpose.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.baseline.openPorts(),
+	},
+	{
+		name: "set_open_port",
+		description:
+			"Narrow a kept port to the mesh, close it, or open it again. Applies the firewall to that server.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				target: { type: "string", description: "A serverId, or `host`." },
+				protocol: { type: "string", enum: ["tcp", "udp"] },
+				port: { type: "number" },
+				scope: { type: "string", enum: ["any", "mesh", "closed"] },
+			},
+			required: ["target", "protocol", "port", "scope"],
+		},
+		run: async (caller, args) => {
+			const protocol = str(args.protocol, "protocol");
+			const scope = str(args.scope, "scope");
+			if (protocol !== "tcp" && protocol !== "udp") {
+				throw new Error("`protocol` must be tcp or udp");
+			}
+			if (scope !== "any" && scope !== "mesh" && scope !== "closed") {
+				throw new Error("`scope` must be any, mesh or closed");
+			}
+			if (typeof args.port !== "number") {
+				throw new Error("`port` is required and must be a number");
+			}
+			return queued(
+				await caller.baseline.setPort({
+					target: str(args.target, "target"),
+					protocol,
+					port: args.port,
+					scope,
+				}),
+			);
+		},
+	},
+	{
 		name: "mesh_status",
 		description:
 			"The secure network: the active provider and which servers are on it.",
@@ -788,5 +893,121 @@ export const ABHASH_TOOLS: McpTool[] = [
 		},
 		run: async (caller, args) =>
 			caller.adopt.switchOver({ importId: str(args.importId, "importId") }),
+	},
+	{
+		name: "network_devices",
+		description:
+			"Devices on the secure network (NetBird, Tailscale or Headscale): status, address, OS, client version, groups or tags, and whether each waits for approval.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.devices(),
+	},
+	{
+		name: "network_rules",
+		description:
+			"Every access rule on the secure network as who, what and ports, on or off. Rules marked managed belong to Dokploy.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.rules(),
+	},
+	{
+		name: "network_policy",
+		description:
+			"The secure network's policy file as text (Tailscale or Headscale HuJSON, or Dokploy's network.json for NetBird) with its version, which apply_network_policy needs.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.policy(),
+	},
+	{
+		name: "network_policy_history",
+		description:
+			"Versions of the policy file Dokploy has seen, newest first, with where each came from: dokploy, provider (changed in its dashboard) or repo.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.history(),
+	},
+	{
+		name: "apply_network_policy",
+		description:
+			"Replace the secure network's policy file. It is validated first, refused if it changes Dokploy's own entries or cuts Dokploy's SSH path, and refused if someone changed it since `version` was read. Read it with network_policy first.",
+		annotations: { destructiveHint: true, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				content: { type: "string" },
+				version: {
+					type: "string",
+					description: "version from network_policy.",
+				},
+				note: { type: "string", description: "Why, for the history." },
+			},
+			required: ["content", "version"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.applyPolicy({
+				content: str(args.content, "content"),
+				version: str(args.version, "version"),
+				note: optionalStr(args.note),
+			}),
+	},
+	{
+		name: "approve_network_device",
+		description:
+			"Approve (NetBird) or authorize (Tailscale) a device that waits for an admin before it can talk to the network.",
+		annotations: { destructiveHint: false, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "id from network_devices." },
+			},
+			required: ["id"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.approveDevice({ id: str(args.id, "id") }),
+	},
+	{
+		name: "create_network_join_key",
+		description:
+			"Create a join key (NetBird setup key, Tailscale auth key or Headscale pre-auth key). The key is in the answer once and never stored.",
+		annotations: { destructiveHint: false, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				name: { type: "string" },
+				reusable: { type: "boolean", default: false },
+				expiresInDays: { type: "number", default: 1 },
+				assigns: {
+					type: "array",
+					items: { type: "string" },
+					description:
+						"NetBird group ids, or Tailscale/Headscale tags like tag:web, that new devices get.",
+				},
+			},
+			required: ["name"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.createKey({
+				name: str(args.name, "name"),
+				reusable: bool(args.reusable, false),
+				expiresInDays:
+					typeof args.expiresInDays === "number" ? args.expiresInDays : 1,
+				assigns:
+					args.assigns === undefined ? [] : strings(args.assigns, "assigns"),
+			}),
+	},
+	{
+		name: "revoke_network_join_key",
+		description:
+			"Revoke a join key so no new device can use it. Devices that already joined stay.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "id from the key list." },
+			},
+			required: ["id"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.revokeKey({ id: str(args.id, "id") }),
 	},
 ];

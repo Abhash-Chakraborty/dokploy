@@ -36,6 +36,10 @@ vi.mock("@dokploy/server/services/abhash/security/service", () => ({
 	handlePushSecurity: vi.fn(async () => {}),
 }));
 
+vi.mock("@dokploy/server/services/abhash/mesh/repo", () => ({
+	handleMeshPolicyPush: vi.fn(async () => {}),
+}));
+
 vi.mock("@dokploy/server/services/abhash/github/hub", () => ({
 	forgetHubCache: mocks.forgetHubCache,
 }));

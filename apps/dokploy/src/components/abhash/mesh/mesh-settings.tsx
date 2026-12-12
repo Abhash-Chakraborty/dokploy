@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { Network, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -400,7 +401,17 @@ export const MeshSettings = () => {
 			<PageHeader
 				title="Secure network"
 				description="One private network for your servers. One provider at a time."
-				actions={<EditProvider />}
+				actions={
+					<>
+						<Button variant="ghost" size="sm" asChild>
+							<Link to="/dashboard/network">
+								<Network className="size-4" />
+								Devices, rules and policy
+							</Link>
+						</Button>
+						<EditProvider />
+					</>
+				}
 			/>
 
 			{!data ? (

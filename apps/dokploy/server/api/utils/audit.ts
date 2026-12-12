@@ -152,6 +152,8 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"previewDeployment.one",
 	"dockerImage.getImageConfig",
 	"dockerVolume.getVolumeConfig",
+	"secureNetwork.policy",
+	"secureNetwork.version",
 ]);
 
 export const shouldAuditProcedure = (

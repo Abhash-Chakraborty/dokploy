@@ -11,6 +11,7 @@ import { defineJob } from "../jobs/registry";
 import { closeConnection, execPooled } from "../ssh/pool";
 import { asRoot } from "../ssh/root";
 import { emitEvent } from "../webhooks";
+import { cidrContains } from "./cidr";
 import {
 	type CompileContext,
 	type CompiledRule,
@@ -18,7 +19,6 @@ import {
 	meshSubnetFor,
 	wouldLockOut,
 } from "./compile";
-import { cidrContains } from "./cidr";
 import {
 	applyScript,
 	confirmScript,

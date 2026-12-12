@@ -13,6 +13,7 @@ import {
 import { db } from "@dokploy/server/db";
 import { handleWorkflowJob } from "@dokploy/server/services/abhash/ci/service";
 import { forgetHubCache } from "@dokploy/server/services/abhash/github/hub";
+import { handleMeshPolicyPush } from "@dokploy/server/services/abhash/mesh/repo";
 import { handlePushSecurity } from "@dokploy/server/services/abhash/security/service";
 import { Webhooks } from "@octokit/webhooks";
 import { and, eq } from "drizzle-orm";
@@ -124,6 +125,9 @@ export default async function handler(
 
 	// Before the skip keywords: "[skip ci]" must not skip the leaked key check.
 	if (req.headers["x-github-event"] === "push" && !IS_CLOUD) {
+		void handleMeshPolicyPush(githubResult.githubId, githubBody).catch(
+			(error) => console.error("[mesh] policy push failed", error),
+		);
 		void handlePushSecurity(githubResult.githubId, githubBody).catch((error) =>
 			console.error("[security] push check failed", error),
 		);

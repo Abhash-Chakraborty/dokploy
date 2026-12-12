@@ -1,5 +1,3 @@
-import { isMeshAddress } from "../mesh/detect";
-
 export type ReadinessState =
 	| "protected"
 	| "partial"
@@ -23,7 +21,8 @@ export type ReadinessInput = {
 		provider: "netbird" | "headscale" | "tailscale" | null;
 		rosenpass: boolean;
 	};
-	servers: Array<{ name: string; ipAddress: string }>;
+	/** overMesh: set to connect over the mesh and has a mesh address, as the SSH pool decides. */
+	servers: Array<{ name: string; overMesh: boolean }>;
 };
 
 /**
@@ -32,7 +31,7 @@ export type ReadinessInput = {
  */
 export const deriveReadiness = (input: ReadinessInput): ReadinessLayer[] => {
 	const { https, mesh, servers } = input;
-	const overMesh = servers.filter((s) => isMeshAddress(s.ipAddress));
+	const overMesh = servers.filter((s) => s.overMesh);
 	const pqMesh = mesh.provider === "netbird" && mesh.rosenpass;
 
 	const httpsLayer: ReadinessLayer = https.on

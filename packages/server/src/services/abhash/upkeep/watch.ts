@@ -16,6 +16,9 @@ export const startUpkeepWatch = () => {
 	if (started) return;
 	started = true;
 	void getPlatformDefaults().catch(() => undefined);
+	void import("../baseline/watch")
+		.then((module) => module.startBaselineWatch())
+		.catch(() => undefined);
 	scheduleJob("upkeep-samples", "*/30 * * * *", () => {
 		void sampleAll().catch(() => undefined);
 	});

@@ -94,7 +94,7 @@ describe("netbird", () => {
 		expect(create?.body).toMatchObject({
 			type: "one-off",
 			usage_limit: 1,
-			expires_in: 3600,
+			expires_in: 86400,
 			auto_groups: ["g-servers"],
 		});
 	});
@@ -135,7 +135,9 @@ describe("netbird", () => {
 
 	it("reports an API error instead of pretending it worked", async () => {
 		routes = {};
-		await expect(netbird(context()).listPeers()).rejects.toThrow(/failed: 404/);
+		await expect(netbird(context()).listPeers()).rejects.toThrow(
+			/refused GET \/api\/peers \(404\): not stubbed/,
+		);
 	});
 });
 
@@ -145,8 +147,9 @@ describe("headscale", () => {
 		routes = { "POST /api/v1/preauthkey": { preAuthKey: { key: "HS-KEY" } } };
 		const key = await headscale(context()).createEnrollmentKey("dokploy-web");
 		expect(key.key).toBe("HS-KEY");
-		expect(calls[0]?.auth).toBe("Bearer test-token");
-		expect(calls[0]?.body).toMatchObject({
+		const create = calls.find((call) => call.path === "/api/v1/preauthkey");
+		expect(create?.auth).toBe("Bearer test-token");
+		expect(create?.body).toMatchObject({
 			reusable: false,
 			aclTags: ["tag:dokploy-server"],
 		});

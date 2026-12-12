@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { assertSource } from "./cidr";
 import type { CompiledRule } from "./compile";
 
@@ -45,7 +46,10 @@ export const renderUfwRules = (rules: CompiledRule[]) =>
  * every ufw reload starts DOCKER-USER empty, so the hook is appended (-A)
  * exactly once rather than inserted (-I) again on each reload.
  */
-export const renderDockerChain = (rules: CompiledRule[]) => {
+export const renderDockerChain = (
+	rules: CompiledRule[],
+	family: "ipv4" | "ipv6" = "ipv4",
+) => {
 	const lines = [
 		"*filter",
 		`:${MANAGED_CHAIN} - [0:0]`,
@@ -66,11 +70,19 @@ export const renderDockerChain = (rules: CompiledRule[]) => {
 					? "REJECT"
 					: "RETURN";
 		const source = assertSource(rule.from);
-		const from = source === "any" ? "" : ` -s ${source}`;
 		const port = assertPort(rule.port);
-		lines.push(
-			`-A ${MANAGED_CHAIN}${from} -p ${rule.protocol} -m conntrack --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
-		);
+		// ip6tables refuses an IPv4 source and the reverse. A rule for the
+		// other family still closes its port here, so an allow that only
+		// names IPv4 addresses never leaves the port open over IPv6.
+		const otherFamily =
+			source !== "any" &&
+			isIP(source.split("/")[0] ?? "") !== (family === "ipv4" ? 4 : 6);
+		if (!otherFamily) {
+			const from = source === "any" ? "" : ` -s ${source}`;
+			lines.push(
+				`-A ${MANAGED_CHAIN}${from} -p ${rule.protocol} -m conntrack --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
+			);
+		}
 		if (target === "RETURN" && !closed.has(`${rule.protocol}:${port}`)) {
 			closed.set(
 				`${rule.protocol}:${port}`,
@@ -88,15 +100,23 @@ export const renderDockerChain = (rules: CompiledRule[]) => {
 export type RenderedFirewall = {
 	ufw: string[];
 	dockerBlock: string;
+	/** The same chain for ip6tables, so Docker cannot be reached around it over IPv6. */
+	dockerBlock6: string;
 	hash: string;
 };
 
 export const render = (rules: CompiledRule[]): RenderedFirewall => {
 	const ufw = renderUfwRules(rules);
 	const dockerBlock = [BEGIN, renderDockerChain(rules), END].join("\n");
+	const dockerBlock6 = [BEGIN, renderDockerChain(rules, "ipv6"), END].join(
+		"\n",
+	);
 	return {
 		ufw,
 		dockerBlock,
+		dockerBlock6,
+		// The IPv6 block follows from the same rules, so it stays out of the
+		// hash and servers applied before it existed don't read as drifted.
 		hash: createHash("sha256")
 			.update(JSON.stringify({ ufw, dockerBlock }))
 			.digest("hex")
@@ -105,6 +125,94 @@ export const render = (rules: CompiledRule[]): RenderedFirewall => {
 };
 
 export const RULES_DIR = "/etc/dokploy/abhash/firewall";
+
+/**
+ * Puts ufw and iptables back exactly as they were. A reload never turns ufw
+ * off, so when it was off before (or just installed), restoring its files
+ * and reloading left it on with deny-incoming: a lockout after a rollback.
+ * ufw goes back to its old on/off state first, then the saved iptables
+ * state is restored over whatever ufw rebuilt.
+ */
+export const UFW_RESTORE = (dir: string) => `if [ -d "${dir}/ufw.backup" ]; then
+	rm -rf /etc/ufw && cp -a "${dir}/ufw.backup" /etc/ufw
+fi
+if command -v ufw >/dev/null 2>&1; then
+	if [ "$(cat "${dir}/ufw.was" 2>/dev/null)" = active ]; then
+		ufw reload >/dev/null 2>&1 || true
+	else
+		ufw --force disable >/dev/null 2>&1 || true
+	fi
+fi
+iptables-restore < "${dir}/iptables.backup" 2>/dev/null || true
+if [ -s "${dir}/ip6tables.backup" ]; then ip6tables-restore < "${dir}/ip6tables.backup" 2>/dev/null || true; fi`;
+
+const afterRules = (
+	file: string,
+	block: string,
+	marker: string,
+) => `AFTER=${file}
+if [ -f "$AFTER" ]; then
+	sed -i '/${BEGIN}/,/${END}/d' "$AFTER"
+	NEXT="$AFTER.dokploy-next"
+	cat > "$NEXT" <<'${marker}'
+${block}
+${marker}
+	cat "$AFTER" >> "$NEXT"
+	cat "$NEXT" > "$AFTER"
+	rm -f "$NEXT"
+fi`;
+
+/**
+ * Replaces Dokploy's own ufw rules and the published-port chains. Only the
+ * rules Dokploy tagged as its own are touched: whatever else is configured on
+ * the server was put there on purpose and is none of this script's business.
+ * Published container ports never reach ufw's chains, so they get a chain of
+ * their own in after.rules, and in after6.rules when the server has IPv6.
+ * The block declares DOCKER-USER, and a declaration empties the chain, so it
+ * goes at the top of the file: appended at the end it wiped any DOCKER-USER
+ * rules other tools had written earlier in it.
+ */
+const regexEscape = (value: string) =>
+	value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/**
+ * ufw merges a rule into an existing one with the same source, port and
+ * protocol, so adding Dokploy's would quietly take over the owner's rule
+ * (and remove it with Dokploy's later). Where the owner already has a rule
+ * for the same source, port and protocol, theirs stays and Dokploy's is
+ * left out.
+ */
+export const guardOwnRule = (line: string) => {
+	const match =
+		/^ufw [a-z]+ from (\S+) to any port (\S+) proto (\S+) comment /.exec(line);
+	if (!match) return line;
+	const [, from, port, proto] = match as unknown as [
+		string,
+		string,
+		string,
+		string,
+	];
+	const p = regexEscape(port);
+	const pattern =
+		from === "any"
+			? `^ufw [a-z]+ (in )?((${p}/${proto}|${p})( |$)|(from any )?to any port ${p}( proto ${proto})?( |$))`
+			: `^ufw [a-z]+ (in )?from ${regexEscape(from)} to any port ${p}( proto ${proto})?( |$)`;
+	return `if grep -Eq '${pattern}' "$DIR/own.rules"; then echo "kept the owner's rule for ${port}/${proto}"; else ${line}; fi`;
+};
+
+export const rulesSection = (
+	rendered: RenderedFirewall,
+	defaultIncoming: "deny" | "allow",
+) => `ufw show added 2>/dev/null | grep "^ufw " | grep -v "comment 'dokploy:" > "$DIR/own.rules" || true
+ufw show added 2>/dev/null | grep "comment 'dokploy:" | sed 's/^ufw /ufw --force delete /' > "$DIR/owned.delete" || true
+if [ -s "$DIR/owned.delete" ]; then sh "$DIR/owned.delete" >/dev/null; fi
+ufw default ${defaultIncoming} incoming >/dev/null
+ufw default allow outgoing >/dev/null
+${rendered.ufw.map(guardOwnRule).join("\n")}
+ufw --force enable >/dev/null
+${afterRules("/etc/ufw/after.rules", rendered.dockerBlock, "DOCKERBLOCK")}
+${afterRules("/etc/ufw/after6.rules", rendered.dockerBlock6, "DOCKERBLOCK6")}
+ufw reload >/dev/null 2>&1 || true`;
 
 /**
  * The script that applies a ruleset. It snapshots first, arms a rollback
@@ -120,9 +228,13 @@ mkdir -p "$DIR"
 
 # 1. Snapshot, so the rollback has something to restore.
 iptables-save > "$DIR/iptables.backup"
+ip6tables-save > "$DIR/ip6tables.backup" 2>/dev/null || true
+rm -rf "$DIR/ufw.backup"
+echo inactive > "$DIR/ufw.was"
 if command -v ufw >/dev/null 2>&1; then
 	cp -a /etc/ufw "$DIR/ufw.backup" 2>/dev/null || true
 	ufw status verbose > "$DIR/ufw.before" 2>/dev/null || true
+	if ufw status 2>/dev/null | grep -q "Status: active"; then echo active > "$DIR/ufw.was"; fi
 fi
 
 cat > "$DIR/rollback.sh" <<'ROLLBACK'
@@ -130,11 +242,7 @@ cat > "$DIR/rollback.sh" <<'ROLLBACK'
 set -eu
 DIR=${RULES_DIR}
 [ -f "$DIR/confirmed" ] && exit 0
-iptables-restore < "$DIR/iptables.backup" 2>/dev/null || true
-if [ -d "$DIR/ufw.backup" ]; then
-	rm -rf /etc/ufw && cp -a "$DIR/ufw.backup" /etc/ufw
-	ufw reload >/dev/null 2>&1 || true
-fi
+${UFW_RESTORE("$DIR")}
 echo "dokploy firewall rolled back at $(date -Is)" >> "$DIR/rollback.log"
 ROLLBACK
 chmod +x "$DIR/rollback.sh"
@@ -151,30 +259,7 @@ else
 	echo nohup > "$DIR/rollback.mode"
 fi
 
-# 3. Apply. ufw owns the host's own ports. Only the rules Dokploy tagged as
-#    its own are replaced: whatever else is configured on this server was put
-#    there on purpose and is none of this script's business.
-ufw show added 2>/dev/null | grep "comment 'dokploy:" | sed 's/^ufw /ufw --force delete /' > "$DIR/owned.delete" || true
-if [ -s "$DIR/owned.delete" ]; then sh "$DIR/owned.delete" >/dev/null; fi
-ufw default ${options.defaultIncoming} incoming >/dev/null
-ufw default allow outgoing >/dev/null
-${rendered.ufw.join("\n")}
-ufw --force enable >/dev/null
-
-# 4. Published container ports, which never reach ufw's chains. The block
-#    declares DOCKER-USER, and a declaration empties the chain, so it goes at
-#    the top of after.rules: appended at the end it wiped any DOCKER-USER
-#    rules other tools had written earlier in the file.
-AFTER=/etc/ufw/after.rules
-sed -i '/${BEGIN}/,/${END}/d' "$AFTER" 2>/dev/null || true
-NEXT="$DIR/after.rules.next"
-cat > "$NEXT" <<'DOCKERBLOCK'
-${rendered.dockerBlock}
-DOCKERBLOCK
-cat "$AFTER" >> "$NEXT" 2>/dev/null || true
-cat "$NEXT" > "$AFTER"
-rm -f "$NEXT"
-ufw reload >/dev/null 2>&1 || true
+${rulesSection(rendered, options.defaultIncoming)}
 echo "${rendered.hash}" > "$DIR/applied.hash"
 echo "APPLIED ${rendered.hash}"
 `;
