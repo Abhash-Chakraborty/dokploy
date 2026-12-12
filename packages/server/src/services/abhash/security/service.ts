@@ -189,6 +189,39 @@ export const scanPushFiles = (
 export const scanTextForLeaks = (text: string) =>
 	scanText(text, { fingerprintKey });
 
+/**
+ * Records keys printed in a CI job's log. Runs on the raw log, before
+ * masking, so the same rules that guard pushes see what the job printed.
+ */
+export const recordCiLogLeaks = async (input: {
+	organizationId: string;
+	githubId: string;
+	repo: string;
+	sha: string;
+	jobName: string;
+	jobUrl: string | null;
+	text: string;
+}) => {
+	const settings = await getSecuritySettings(input.organizationId);
+	if (!settings.scanPushes) return [];
+	const hits = scanTextForLeaks(input.text).map((hit) => ({
+		repo: input.repo,
+		commit: input.sha,
+		file: `CI log: ${input.jobName}`,
+		line: hit.line,
+		rule: hit.rule,
+		ruleName: hit.ruleName,
+		severity: hit.severity,
+		preview: hit.preview,
+		fingerprint: hit.fingerprint,
+		url: input.jobUrl,
+	}));
+	if (hits.length === 0) return [];
+	const added = await recordLeaks(input.organizationId, hits);
+	await notifyLeaks(input.organizationId, input.githubId, input.repo, added);
+	return added;
+};
+
 const auditFiles = async (input: {
 	organizationId: string;
 	provider: SecurityProvider;

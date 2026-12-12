@@ -76,7 +76,16 @@ vi.mock("@dokploy/server/utils/notifications/utils", () => ({
 	sendTelegramNotification: vi.fn(),
 }));
 
+const leakScans: { text: string; jobName: string }[] = [];
+vi.mock("@dokploy/server/services/abhash/security/service", () => ({
+	recordCiLogLeaks: async (input: { text: string; jobName: string }) => {
+		leakScans.push(input);
+		return [];
+	},
+}));
+
 beforeEach(() => {
+	leakScans.length = 0;
 	writes.length = 0;
 	stored.length = 0;
 	notificationQueries.length = 0;
@@ -89,7 +98,16 @@ describe("storing a job log", () => {
 			"@dokploy/server/services/abhash/ci/history"
 		);
 		const text = await storeJobLog(
-			{ id: "row-1", organizationId: "org-1", repo: "acme/shop", jobId: 42 },
+			{
+				id: "row-1",
+				organizationId: "org-1",
+				repo: "acme/shop",
+				jobId: 42,
+				githubId: "gh-1",
+				headSha: "abc1234",
+				jobName: "build",
+				htmlUrl: null,
+			},
 			async () =>
 				"2026-12-01T10:00:00.0Z psql postgres://app:correct-horse-battery@db/app\n2026-12-01T10:00:01.0Z token ghp_abcdefghijklmnopqrstuvwxyz0123456789\n",
 		);
@@ -98,6 +116,9 @@ describe("storing a job log", () => {
 		expect(stored[0]?.text).not.toContain("correct-horse-battery");
 		expect(stored[0]?.text).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz");
 		expect(text).toBe(stored[0]?.text);
+		expect(leakScans).toHaveLength(1);
+		expect(leakScans[0]?.text).toContain("ghp_abcdefghijklmnopqrstuvwxyz");
+		expect(leakScans[0]?.jobName).toBe("build");
 		expect(writes.at(-1)).toMatchObject({
 			logState: "stored",
 			logSize: text?.length,
@@ -111,7 +132,16 @@ describe("storing a job log", () => {
 		);
 		const download = vi.fn().mockRejectedValue(new Error("GitHub has no log"));
 		const pending = storeJobLog(
-			{ id: "row-2", organizationId: "org-1", repo: "acme/shop", jobId: 43 },
+			{
+				id: "row-2",
+				organizationId: "org-1",
+				repo: "acme/shop",
+				jobId: 43,
+				githubId: "gh-1",
+				headSha: "abc1234",
+				jobName: "build",
+				htmlUrl: null,
+			},
 			download,
 		);
 		await vi.runAllTimersAsync();

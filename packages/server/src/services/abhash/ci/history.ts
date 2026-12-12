@@ -255,11 +255,40 @@ const repoSecretValues = async (organizationId: string, repo: string) => {
 
 /** Fetches, masks and stores a job's log. Returns the stored text. */
 export const storeJobLog = async (
-	row: Pick<CiJobRow, "id" | "organizationId" | "repo" | "jobId">,
+	row: Pick<
+		CiJobRow,
+		| "id"
+		| "organizationId"
+		| "repo"
+		| "jobId"
+		| "githubId"
+		| "headSha"
+		| "jobName"
+		| "htmlUrl"
+	>,
 	download: () => Promise<string>,
 ): Promise<string | null> => {
 	try {
 		const raw = await once(download);
+		// Imported lazily: the security service imports CI settings, and a
+		// static import here would make the two modules load each other.
+		await import("../security/service")
+			.then(({ recordCiLogLeaks }) =>
+				recordCiLogLeaks({
+					organizationId: row.organizationId,
+					githubId: row.githubId ?? "",
+					repo: row.repo,
+					sha: row.headSha ?? "",
+					jobName: row.jobName ?? `job ${row.jobId}`,
+					jobUrl: row.htmlUrl,
+					text: raw,
+				}),
+			)
+			.catch((error) =>
+				console.error(
+					`[ci] leak scan of job ${row.jobId} failed: ${error instanceof Error ? error.message : String(error)}`,
+				),
+			);
 		const secrets = await repoSecretValues(row.organizationId, row.repo);
 		const text = capLog(redactCiLog(raw, secrets));
 		const file = ciLogPath(row.organizationId, row.jobId);
