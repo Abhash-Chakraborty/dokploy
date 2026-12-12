@@ -254,7 +254,15 @@ export async function* runTurn(
 								? part.output
 								: clip(redactForAssistant(part.output))
 							: `Error: ${errorText(part.error)}`;
-					card.ok = part.type === "tool-result" && !/^"?Error:/.test(output);
+					const reportedFailure =
+						part.type === "tool-result" &&
+						typeof part.output === "object" &&
+						part.output !== null &&
+						(part.output as { ok?: unknown }).ok === false;
+					card.ok =
+						part.type === "tool-result" &&
+						!reportedFailure &&
+						!/^"?Error:/.test(output);
 					card.output = output.slice(0, 4000);
 					card.ms = Date.now() - card.started;
 					channel.push({

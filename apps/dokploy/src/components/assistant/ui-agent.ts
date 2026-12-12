@@ -151,6 +151,17 @@ const wait = (ms: number, signal: AbortSignal) =>
 		);
 	});
 
+// Pages load their data after the route changes, so a control the model just
+// saw (or expects after ui_navigate) can take a moment to render.
+const waitForTarget = async (target: string, signal: AbortSignal) => {
+	for (let tries = 0; tries < 15; tries++) {
+		const element = findTarget(target);
+		if (element) return element;
+		await wait(200, signal);
+	}
+	return null;
+};
+
 const reduced = () =>
 	typeof window !== "undefined" &&
 	window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -277,7 +288,7 @@ export const runUiCall = async (
 			return { ...result, appeared: undefined, open: undefined };
 		}
 		const target = String(input.target ?? "");
-		const element = findTarget(target);
+		const element = await waitForTarget(target, signal);
 		if (!element) {
 			return {
 				ok: false,

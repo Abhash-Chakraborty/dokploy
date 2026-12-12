@@ -452,6 +452,14 @@ Current page: ${input.pageContext || "(unknown)"}`,
 	 * question again all come through here. Unsubscribing stops the model.
 	 */
 	send: withPermission("ai", "read")
+		.meta({
+			openapi: {
+				path: "/assistant/send",
+				method: "POST",
+				override: true,
+				enabled: false,
+			},
+		})
 		.input(
 			z.object({
 				threadId: z.string().min(1).optional(),
