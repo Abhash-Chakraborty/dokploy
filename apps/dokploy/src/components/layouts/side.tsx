@@ -352,6 +352,13 @@ const MENU: Menu = {
 					isEnabled: ({ permissions }) => !!permissions?.traefikFiles.read,
 				},
 				{
+					title: "Network",
+					url: "/dashboard/network",
+					icon: Network,
+					isEnabled: ({ auth, isCloud }) =>
+						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
+				},
+				{
 					title: "Terminal",
 					url: "/dashboard/terminals",
 					icon: SquareTerminal,

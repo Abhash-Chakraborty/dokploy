@@ -207,6 +207,7 @@ export const abhashMeshRouter = createTRPCRouter({
 							? headscalePolicySnippet(
 									provider.settings.groupPrefix,
 									provider.settings.sshPort,
+									provider.settings.swarmOverMesh,
 								)
 							: null,
 				};

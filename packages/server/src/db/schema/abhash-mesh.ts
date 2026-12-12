@@ -26,6 +26,17 @@ export type MeshSettings = {
 	rosenpass?: boolean;
 };
 
+/** A file in a GitHub repository that holds the network's policy. */
+export type MeshPolicyRepo = {
+	githubId: string;
+	owner: string;
+	repo: string;
+	branch: string;
+	path: string;
+	/** Open a pull request when the policy changes outside the repository. */
+	pullRequests: boolean;
+};
+
 export const DEFAULT_MESH_SETTINGS: MeshSettings = {
 	groupPrefix: "dokploy",
 	manageDns: false,
@@ -60,6 +71,9 @@ export const abhashMeshProvider = pgTable(
 		active: boolean("active").notNull().default(false),
 		lastSyncAt: timestamp("last_sync_at"),
 		lastSyncError: text("last_sync_error"),
+		/** The peer Dokploy itself runs on; it goes into the control group or tag. */
+		controlPeerId: text("control_peer_id"),
+		policyRepo: jsonb("policy_repo").$type<MeshPolicyRepo>(),
 		createdBy: text("created_by"),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 	},
@@ -94,4 +108,33 @@ export const abhashServerMesh = pgTable(
 		lastSeenAt: timestamp("last_seen_at"),
 	},
 	(t) => [index("abhash_server_mesh_provider_idx").on(t.providerId)],
+);
+
+export type MeshPolicySource = "dokploy" | "provider" | "repo";
+
+/** Every version of a provider's policy file that Dokploy has seen. */
+export const abhashMeshPolicyVersion = pgTable(
+	"abhash_mesh_policy_version",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => nanoid()),
+		providerId: text("provider_id")
+			.notNull()
+			.references(() => abhashMeshProvider.id, { onDelete: "cascade" }),
+		content: text("content").notNull(),
+		hash: text("hash").notNull(),
+		/** The provider's own version marker (an ETag or update time), when it has one. */
+		etag: text("etag"),
+		source: text("source").$type<MeshPolicySource>().notNull(),
+		actor: text("actor"),
+		note: text("note"),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+	},
+	(t) => [
+		index("abhash_mesh_policy_version_provider_idx").on(
+			t.providerId,
+			t.createdAt,
+		),
+	],
 );

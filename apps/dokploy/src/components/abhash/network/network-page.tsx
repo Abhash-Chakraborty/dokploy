@@ -1,0 +1,309 @@
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Network, RefreshCw, Settings2 } from "lucide-react";
+import { useCallback, useState } from "react";
+import { toast } from "sonner";
+import { MeshIcon } from "~/components/icons/abhash/mesh-icons";
+import { AlertBlock } from "~/components/shared/alert-block";
+import { Bento, EmptyState, StatTile, Tile } from "~/components/shared/layout";
+import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { TileSkeleton } from "~/components/shared/skeletons";
+import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { cn } from "~/lib/utils";
+import { api } from "~/utils/api";
+import { GroupsTile, RulesTile } from "./network-access";
+import { DevicesTab } from "./network-devices";
+import { DnsTiles, KeysTile, PosturesTile, RoutesTile } from "./network-extras";
+import { HistoryTab, PolicyTab } from "./network-policy";
+import {
+	ago,
+	fail,
+	KIND_NAME,
+	type Overview,
+	SOURCE_LABEL,
+} from "./network-shared";
+
+export const NETWORK_TABS = [
+	"devices",
+	"rules",
+	"routes",
+	"dns",
+	"keys",
+	"checks",
+	"policy",
+	"history",
+] as const;
+
+export type NetworkTab = (typeof NETWORK_TABS)[number];
+
+const Stats = ({ overview }: { overview: Overview }) => {
+	const devices = api.secureNetwork.devices.useQuery();
+	const rules = api.secureNetwork.rules.useQuery();
+	const items = devices.data?.items ?? [];
+	const online = items.filter((device) => device.connected).length;
+	const waiting = items.filter((device) => device.pending).length;
+	const value = (pending: boolean, node: React.ReactNode) =>
+		pending ? <Skeleton className="my-1.5 h-5 w-16" /> : node;
+	return (
+		<>
+			<StatTile
+				label="Devices online"
+				value={value(devices.isPending, `${online} of ${items.length}`)}
+				hint={
+					overview.provider.lastSyncAt
+						? `Synced ${ago(overview.provider.lastSyncAt)}`
+						: "Syncs every 5 minutes"
+				}
+			/>
+			<StatTile
+				label="Waiting for approval"
+				value={value(
+					devices.isPending,
+					<span className={cn(waiting > 0 && "text-amber-500")}>
+						{waiting}
+					</span>,
+				)}
+				hint={waiting ? "Approve them under Devices" : "Nobody is waiting"}
+			/>
+			<StatTile
+				label="Access rules"
+				value={value(rules.isPending, rules.data?.items.length ?? 0)}
+				hint={`${rules.data?.items.filter((rule) => rule.managed).length ?? 0} of them Dokploy's`}
+			/>
+			<StatTile
+				label="Last change"
+				value={overview.lastChange ? ago(overview.lastChange.at) : "None yet"}
+				hint={
+					overview.lastChange
+						? `From ${SOURCE_LABEL[overview.lastChange.source]?.toLowerCase() ?? overview.lastChange.source}`
+						: "Recorded on every apply"
+				}
+			/>
+		</>
+	);
+};
+
+export const NetworkPage = () => {
+	const utils = api.useUtils();
+	const search = useSearch({ strict: false }) as { tab?: string };
+	const navigate = useNavigate();
+	const tab: NetworkTab = NETWORK_TABS.includes(search.tab as NetworkTab)
+		? (search.tab as NetworkTab)
+		: "devices";
+	const setTab = (value: string) =>
+		navigate({
+			to: "/dashboard/network",
+			search: value === "devices" ? {} : { tab: value },
+			replace: true,
+		});
+	const {
+		data: overview,
+		isPending,
+		error,
+	} = api.secureNetwork.overview.useQuery();
+	const sync = api.mesh.sync.useMutation({
+		onSuccess: async (result) => {
+			toast.success(
+				`${result.peers} devices read, ${result.matched} matched to servers`,
+			);
+			await utils.secureNetwork.invalidate();
+		},
+		onError: fail,
+	});
+	const [focusLines, setFocusLines] = useState<{
+		from: number;
+		to: number;
+	} | null>(null);
+	const [restore, setRestore] = useState<{
+		content: string;
+		label: string;
+	} | null>(null);
+	const clearRestore = useCallback(() => setRestore(null), []);
+
+	const header = (
+		<PageHeader
+			title="Network"
+			description={
+				overview
+					? `Devices, access rules, routes, DNS and the policy file of ${overview.provider.name}, kept in step with ${KIND_NAME[overview.provider.kind]}.`
+					: "Devices, access rules, routes, DNS and the policy file of your secure network."
+			}
+			actions={
+				<>
+					{overview && (
+						<Button
+							variant="ghost"
+							size="sm"
+							isLoading={sync.isPending}
+							onClick={() => sync.mutate()}
+						>
+							<RefreshCw className="size-4" />
+							Sync now
+						</Button>
+					)}
+					<Button variant="ghost" size="sm" asChild>
+						<Link to="/dashboard/settings/secure-network">
+							<Settings2 className="size-4" />
+							Provider settings
+						</Link>
+					</Button>
+				</>
+			}
+		/>
+	);
+
+	if (isPending) {
+		return (
+			<PageContainer>
+				{header}
+				<Bento>
+					{[0, 1, 2, 3].map((index) => (
+						<TileSkeleton key={index} span={3} lines={1} />
+					))}
+					<TileSkeleton span={12} lines={8} />
+				</Bento>
+			</PageContainer>
+		);
+	}
+
+	if (!overview) {
+		return (
+			<PageContainer>
+				{header}
+				{error ? (
+					<AlertBlock type="error">{error.message}</AlertBlock>
+				) : (
+					<EmptyState
+						icon={Network}
+						title="No network is active"
+						description="Add NetBird, Tailscale or Headscale and make it active. This page then shows its devices, rules and policy file."
+						hints={[
+							"Open Provider settings and add one",
+							"Point its token at a vault secret",
+							"Press Use this one",
+						]}
+						action={
+							<Button size="sm" asChild>
+								<Link to="/dashboard/settings/secure-network">
+									Open provider settings
+								</Link>
+							</Button>
+						}
+					/>
+				)}
+			</PageContainer>
+		);
+	}
+
+	const caps = overview.capabilities;
+	const controlPeer = overview.provider.controlPeerId;
+
+	return (
+		<PageContainer>
+			{header}
+			<Bento>
+				<Stats overview={overview} />
+				{overview.error && (
+					<Tile span={12}>
+						<AlertBlock type="error">{overview.error}</AlertBlock>
+					</Tile>
+				)}
+				{overview.provider.lastSyncError && (
+					<Tile span={12}>
+						<AlertBlock type="warning">
+							The last sync failed: {overview.provider.lastSyncError}
+						</AlertBlock>
+					</Tile>
+				)}
+				{!controlPeer && (
+					<Tile span={12}>
+						<AlertBlock type="info">
+							<span className="flex items-center gap-2">
+								<MeshIcon kind={overview.provider.kind} className="size-4" />
+								Mark the machine Dokploy runs on under Devices (its menu, This
+								is Dokploy's machine). It then joins {overview.provider.prefix}
+								-control so the rules that let Dokploy reach your servers match
+								it.
+							</span>
+						</AlertBlock>
+					</Tile>
+				)}
+			</Bento>
+
+			<Tabs value={tab} onValueChange={setTab} className="mt-4 w-full">
+				<TabsList variant="line">
+					<TabsTrigger value="devices">Devices</TabsTrigger>
+					<TabsTrigger value="rules">Access rules</TabsTrigger>
+					<TabsTrigger value="routes">Routes</TabsTrigger>
+					<TabsTrigger value="dns">DNS</TabsTrigger>
+					<TabsTrigger value="keys">Join keys</TabsTrigger>
+					<TabsTrigger value="checks">Device checks</TabsTrigger>
+					{caps.policy && <TabsTrigger value="policy">Policy file</TabsTrigger>}
+					{caps.policy && <TabsTrigger value="history">History</TabsTrigger>}
+				</TabsList>
+				<TabsContent value="devices">
+					<Bento>
+						<DevicesTab overview={overview} />
+					</Bento>
+				</TabsContent>
+				<TabsContent value="rules">
+					<Bento>
+						<RulesTile
+							overview={overview}
+							onOpenLines={(lines) => {
+								setFocusLines(lines);
+								setTab("policy");
+							}}
+						/>
+						<GroupsTile overview={overview} />
+					</Bento>
+				</TabsContent>
+				<TabsContent value="routes">
+					<Bento>
+						<RoutesTile overview={overview} />
+					</Bento>
+				</TabsContent>
+				<TabsContent value="dns">
+					<Bento>
+						<DnsTiles overview={overview} />
+					</Bento>
+				</TabsContent>
+				<TabsContent value="keys">
+					<Bento>
+						<KeysTile overview={overview} />
+					</Bento>
+				</TabsContent>
+				<TabsContent value="checks">
+					<Bento>
+						<PosturesTile overview={overview} />
+					</Bento>
+				</TabsContent>
+				{caps.policy && (
+					<TabsContent value="policy">
+						<Bento>
+							<PolicyTab
+								overview={overview}
+								focusLines={focusLines}
+								restore={restore}
+								onRestored={clearRestore}
+							/>
+						</Bento>
+					</TabsContent>
+				)}
+				{caps.policy && (
+					<TabsContent value="history">
+						<Bento>
+							<HistoryTab
+								onRestore={(version) => {
+									setRestore(version);
+									setTab("policy");
+								}}
+							/>
+						</Bento>
+					</TabsContent>
+				)}
+			</Tabs>
+		</PageContainer>
+	);
+};

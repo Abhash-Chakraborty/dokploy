@@ -789,4 +789,120 @@ export const ABHASH_TOOLS: McpTool[] = [
 		run: async (caller, args) =>
 			caller.adopt.switchOver({ importId: str(args.importId, "importId") }),
 	},
+	{
+		name: "network_devices",
+		description:
+			"Devices on the secure network (NetBird, Tailscale or Headscale): status, address, OS, client version, groups or tags, and whether each waits for approval.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.devices(),
+	},
+	{
+		name: "network_rules",
+		description:
+			"Every access rule on the secure network as who, what and ports, on or off. Rules marked managed belong to Dokploy.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.rules(),
+	},
+	{
+		name: "network_policy",
+		description:
+			"The secure network's policy file as text (Tailscale or Headscale HuJSON, or Dokploy's network.json for NetBird) with its version, which apply_network_policy needs.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.policy(),
+	},
+	{
+		name: "network_policy_history",
+		description:
+			"Versions of the policy file Dokploy has seen, newest first, with where each came from: dokploy, provider (changed in its dashboard) or repo.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.secureNetwork.history(),
+	},
+	{
+		name: "apply_network_policy",
+		description:
+			"Replace the secure network's policy file. It is validated first, refused if it changes Dokploy's own entries or cuts Dokploy's SSH path, and refused if someone changed it since `version` was read. Read it with network_policy first.",
+		annotations: { destructiveHint: true, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				content: { type: "string" },
+				version: {
+					type: "string",
+					description: "version from network_policy.",
+				},
+				note: { type: "string", description: "Why, for the history." },
+			},
+			required: ["content", "version"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.applyPolicy({
+				content: str(args.content, "content"),
+				version: str(args.version, "version"),
+				note: optionalStr(args.note),
+			}),
+	},
+	{
+		name: "approve_network_device",
+		description:
+			"Approve (NetBird) or authorize (Tailscale) a device that waits for an admin before it can talk to the network.",
+		annotations: { destructiveHint: false, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "id from network_devices." },
+			},
+			required: ["id"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.approveDevice({ id: str(args.id, "id") }),
+	},
+	{
+		name: "create_network_join_key",
+		description:
+			"Create a join key (NetBird setup key, Tailscale auth key or Headscale pre-auth key). The key is in the answer once and never stored.",
+		annotations: { destructiveHint: false, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				name: { type: "string" },
+				reusable: { type: "boolean", default: false },
+				expiresInDays: { type: "number", default: 1 },
+				assigns: {
+					type: "array",
+					items: { type: "string" },
+					description:
+						"NetBird group ids, or Tailscale/Headscale tags like tag:web, that new devices get.",
+				},
+			},
+			required: ["name"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.createKey({
+				name: str(args.name, "name"),
+				reusable: bool(args.reusable, false),
+				expiresInDays:
+					typeof args.expiresInDays === "number" ? args.expiresInDays : 1,
+				assigns:
+					args.assigns === undefined ? [] : strings(args.assigns, "assigns"),
+			}),
+	},
+	{
+		name: "revoke_network_join_key",
+		description:
+			"Revoke a join key so no new device can use it. Devices that already joined stay.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "id from the key list." },
+			},
+			required: ["id"],
+		},
+		run: async (caller, args) =>
+			caller.secureNetwork.revokeKey({ id: str(args.id, "id") }),
+	},
 ];
