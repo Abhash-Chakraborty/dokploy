@@ -170,7 +170,9 @@ export const BlueGreenProgress = ({
 	const run = data?.run;
 	if (!data || !run) return null;
 	const active = ACTIVE.includes(run.phase);
-	const endedAt = run.finishedAt ? new Date(run.finishedAt).getTime() : 0;
+	const endedAt = new Date(
+		run.finishedAt ?? run.events.at(-1)?.at ?? run.startedAt ?? 0,
+	).getTime();
 	if (!active && Date.now() - endedAt > RECENT_MS) return null;
 
 	const ask = data.settings.askBeforeSwitch;
