@@ -5,6 +5,7 @@ import {
 	ArrowRightLeft,
 	ListChecks as BaselineIcon,
 	LockKeyhole,
+	PackagePlus,
 	Pencil,
 	RotateCcw,
 	Search,
@@ -424,12 +425,30 @@ export const ShowServers = () => {
 		);
 	};
 
+	const adoptButton = (server: string, show: boolean) => (
+		<Slot>
+			{show && permissions?.service.create && (
+				<RowAction label="Adopt containers started outside Dokploy">
+					<Button variant="ghost" size="icon" className={iconButton} asChild>
+						<Link to="/dashboard/adopt" search={{ server }}>
+							<PackagePlus className="size-4" />
+						</Link>
+					</Button>
+				</RowAction>
+			)}
+		</Slot>
+	);
+
 	const serverActions = (server: ServerRecord) => {
 		const isBuildServer = server.serverType === "build";
 		if (server.serverStatus !== "active") return null;
 		return (
 			<>
 				{accessButton(server.serverId, server.name)}
+				{adoptButton(
+					server.serverId,
+					!!server.sshKeyId && server.serverType !== "build",
+				)}
 				<Slot>
 					{server.sshKeyId && permissions?.server.read && (
 						<RowAction label="Security: firewall, Fail2ban, SSH, updates">
@@ -585,6 +604,14 @@ export const ShowServers = () => {
 							<RotateCcw className="size-4" />
 							Re-probe
 						</Button>
+						{permissions?.service.create && (
+							<Button variant="ghost" size="sm" asChild>
+								<Link to="/dashboard/adopt">
+									<PackagePlus className="size-4" />
+									Adopt containers
+								</Link>
+							</Button>
+						)}
 						{permissions?.server.create && <HandleServers />}
 					</>
 				}
@@ -757,6 +784,7 @@ export const ShowServers = () => {
 										<TableCell>
 											<div className="flex justify-end gap-0.5">
 												{accessButton("local", "Dokploy host")}
+												{adoptButton("local", true)}
 												<Slot />
 												<Slot />
 												<Slot>

@@ -18,6 +18,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SendResetPasswordRouteImport } from './routes/send-reset-password'
 import { Route as SwaggerRouteImport } from './routes/swagger'
 import { Route as AcceptInvitationAcceptInvitationRouteImport } from './routes/accept-invitation/$acceptInvitation'
+import { Route as DashboardAdoptRouteImport } from './routes/dashboard/adopt'
 import { Route as DashboardAnalyticsRouteImport } from './routes/dashboard/analytics'
 import { Route as DashboardBackupsRouteImport } from './routes/dashboard/backups'
 import { Route as DashboardCommandCenterRouteImport } from './routes/dashboard/command-center'
@@ -136,6 +137,11 @@ const AcceptInvitationAcceptInvitationRoute =
     path: '/accept-invitation/$acceptInvitation',
     getParentRoute: () => rootRouteImport,
   } as any)
+const DashboardAdoptRoute = DashboardAdoptRouteImport.update({
+  id: '/adopt',
+  path: '/adopt',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardAnalyticsRoute = DashboardAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
@@ -561,6 +567,7 @@ export interface FileRoutesByFullPath {
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
   '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
+  '/dashboard/adopt': typeof DashboardAdoptRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/backups': typeof DashboardBackupsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
@@ -643,6 +650,7 @@ export interface FileRoutesByTo {
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
   '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
+  '/dashboard/adopt': typeof DashboardAdoptRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/backups': typeof DashboardBackupsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
@@ -726,6 +734,7 @@ export interface FileRoutesById {
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
   '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
+  '/dashboard/adopt': typeof DashboardAdoptRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/backups': typeof DashboardBackupsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
@@ -810,6 +819,7 @@ export interface FileRouteTypes {
     | '/send-reset-password'
     | '/swagger'
     | '/accept-invitation/$acceptInvitation'
+    | '/dashboard/adopt'
     | '/dashboard/analytics'
     | '/dashboard/backups'
     | '/dashboard/command-center'
@@ -892,6 +902,7 @@ export interface FileRouteTypes {
     | '/send-reset-password'
     | '/swagger'
     | '/accept-invitation/$acceptInvitation'
+    | '/dashboard/adopt'
     | '/dashboard/analytics'
     | '/dashboard/backups'
     | '/dashboard/command-center'
@@ -974,6 +985,7 @@ export interface FileRouteTypes {
     | '/send-reset-password'
     | '/swagger'
     | '/accept-invitation/$acceptInvitation'
+    | '/dashboard/adopt'
     | '/dashboard/analytics'
     | '/dashboard/backups'
     | '/dashboard/command-center'
@@ -1123,6 +1135,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/accept-invitation/$acceptInvitation'
       preLoaderRoute: typeof AcceptInvitationAcceptInvitationRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/dashboard/adopt': {
+      id: '/dashboard/adopt'
+      path: '/adopt'
+      fullPath: '/dashboard/adopt'
+      preLoaderRoute: typeof DashboardAdoptRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/analytics': {
       id: '/dashboard/analytics'
@@ -1625,6 +1644,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface DashboardRouteRouteChildren {
+  DashboardAdoptRoute: typeof DashboardAdoptRoute
   DashboardAnalyticsRoute: typeof DashboardAnalyticsRoute
   DashboardBackupsRoute: typeof DashboardBackupsRoute
   DashboardCommandCenterRoute: typeof DashboardCommandCenterRoute
@@ -1699,6 +1719,7 @@ interface DashboardRouteRouteChildren {
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
+  DashboardAdoptRoute: DashboardAdoptRoute,
   DashboardAnalyticsRoute: DashboardAnalyticsRoute,
   DashboardBackupsRoute: DashboardBackupsRoute,
   DashboardCommandCenterRoute: DashboardCommandCenterRoute,

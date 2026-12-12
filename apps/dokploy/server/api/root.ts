@@ -1,5 +1,6 @@
 import { createTRPCRouter } from "../api/trpc";
 import { abhashAccessRouter } from "./routers/abhash/access";
+import { abhashAdoptRouter } from "./routers/abhash/adopt";
 import { abhashAgentsRouter } from "./routers/abhash/agents";
 import { abhashAnsibleRouter } from "./routers/abhash/ansible";
 import { abhashAssistantRouter } from "./routers/abhash/assistant";
@@ -172,6 +173,7 @@ export const appRouter = createTRPCRouter({
 	abhashBackups: abhashBackupsRouter,
 	engines: abhashEnginesRouter,
 	middlewares: abhashMiddlewaresRouter,
+	adopt: abhashAdoptRouter,
 	ownershipTransfer: ownershipTransferRouter,
 	sensitiveAction: sensitiveActionRouter,
 	schedule: scheduleRouter,
