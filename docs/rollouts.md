@@ -10,8 +10,9 @@ Advanced tab. Compose services always deploy the usual way.
   its health check, moves all traffic at once, and keeps the old one around
   so you can go back in one click.
 - **Canary** starts the new version the same way, then gives it a growing
-  share of traffic. After each step Dokploy compares its errors and latency
-  with the live copy's and rolls back by itself when they're worse.
+  share of traffic. Dokploy compares its errors and latency with the live
+  copy's every 15 seconds. A copy that is clearly failing rolls back right
+  away; one that is doing fine still waits out the whole step before the next.
 
 Apps that had blue-green turned on before strategies existed keep Blue-green.
 A strategy can't change while a deploy is moving traffic.

@@ -318,6 +318,15 @@ export const ShowDeployments = ({
 														{deployment.errorMessage}
 													</span>
 												)}
+											{deployment.status === "error" &&
+												deployment.errorMessage && (
+													<span
+														className="line-clamp-2 text-[13px] text-red-500/90 dark:text-red-400/90"
+														title={deployment.errorMessage}
+													>
+														{deployment.errorMessage}
+													</span>
+												)}
 											<span className="wrap-break-word text-sm text-muted-foreground whitespace-pre-wrap">
 												{isExpanded || !needsTruncation
 													? titleText

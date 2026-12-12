@@ -237,8 +237,22 @@ export const DeploymentRollout = ({
 		{ enabled: !!deploymentId },
 	);
 	if (!data) return null;
-	const points = data.points as TimelinePoint[];
 	const until = new Date(data.updatedAt).getTime();
+	const recorded = data.points as TimelinePoint[];
+	const last = recorded.at(-1);
+	// Points are written when a step is judged; the move to 100% on finish isn't one.
+	const points =
+		data.phase === "finished" && last && last.weight < 100
+			? [
+					...recorded,
+					{
+						...last,
+						at: new Date(until).toISOString(),
+						weight: 100,
+						verdict: undefined,
+					},
+				]
+			: recorded;
 	return (
 		<section className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/40 p-4">
 			<div className="flex items-center gap-2 text-sm font-medium">

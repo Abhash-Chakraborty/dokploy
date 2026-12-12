@@ -362,7 +362,7 @@ export const BlueGreenSettings = ({
 													<Field
 														id="canary-minutes"
 														label="Minutes per step"
-														hint="Each step is checked when it ends"
+														hint="Checked every 15 s: a failing copy rolls back early, a passing one waits out the step"
 													>
 														<Input
 															id="canary-minutes"

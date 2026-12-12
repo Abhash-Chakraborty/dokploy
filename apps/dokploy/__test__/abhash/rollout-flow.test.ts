@@ -183,7 +183,12 @@ describe("release command", () => {
 		expect(calls).toContain(`create:${appName}-release`);
 		expect(calls).not.toContain(`create:${appName}-next`);
 		expect(calls).not.toContain("write");
-		expect(calls.at(-1)).toBe(`remove:${appName}-release`);
+		const removed = calls.lastIndexOf(`remove:${appName}-release`);
+		expect(removed).toBeGreaterThan(calls.indexOf(`create:${appName}-release`));
+		expect(
+			calls.slice(removed + 1).every((c) => c.startsWith("deployment:")),
+		).toBe(true);
+		expect(calls.at(-1)).toContain("Release command failed");
 		expect(store.row).toMatchObject({ phase: "idle" });
 	});
 

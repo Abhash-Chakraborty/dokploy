@@ -532,7 +532,9 @@ export const deployWithBlueGreen = async (
 			await log(
 				`${reason}. Removed the new copy; the live version was not touched.`,
 			);
-			throw new Error(`Blue-green health check failed: ${reason}`);
+			const message = `${strategy === "canary" ? "Canary" : "Blue-green"} health check failed: ${reason}`;
+			await markDeployFailed(current, message);
+			throw new Error(message);
 		}
 		if (strategy === "canary") {
 			current = await move(
@@ -920,6 +922,12 @@ export const runCanaryStep = (applicationId: string) =>
 		const now = new Date();
 		const stats = await readCanaryStats(app, row.stepStartedAt ?? now, now);
 		const verdict = judgeCanary(stats, thresholdsOf(row));
+		const stepEndsAt =
+			(row.stepStartedAt ?? now).getTime() + row.canaryStepMinutes * 60_000;
+		if (now.getTime() < stepEndsAt - 1000 && verdict.verdict !== "fail") {
+			scheduleCanaryStep(applicationId, stepEndsAt - now.getTime());
+			return row;
+		}
 		const point: RolloutPoint = {
 			at: now.toISOString(),
 			weight: row.canaryWeight,
@@ -1091,10 +1099,15 @@ export const runReleaseCommand = async (
 				await log(line);
 			}
 			if (verdict.kind === "failed") {
+				const reason = /exec: "sh": executable file not found/.test(
+					verdict.reason,
+				)
+					? "The release command needs a shell, and this image has none (sh not found). Use an image with sh, or clear the release command"
+					: verdict.reason;
 				await log(
-					`${verdict.reason}. Nothing was switched; the live copy kept serving.`,
+					`${reason}. Nothing was switched; the live copy kept serving.`,
 				);
-				throw new Error(verdict.reason);
+				throw new Error(reason);
 			}
 			await log(
 				`Release command finished in ${Math.round((Date.now() - begin) / 1000)} s.`,
@@ -1122,7 +1135,13 @@ export const startWithStrategy = async (
 			app,
 			row,
 			deployLogger(deployment.logPath, logServerId, "release"),
-		);
+		).catch(async (error) => {
+			const { updateDeployment } = await import("../../deployment");
+			await updateDeployment(deployment.deploymentId, {
+				errorMessage: `Release command failed: ${error instanceof Error ? error.message : String(error)}`,
+			}).catch(() => {});
+			throw error;
+		});
 	}
 	const handled = await deployWithBlueGreen(app, deployment, logServerId);
 	if (!handled) await rolling();
@@ -1164,8 +1183,16 @@ const scheduleFinish = (applicationId: string, inMs: number) => {
 	timers.set(applicationId, timer);
 };
 
-const scheduleCanaryStep = (applicationId: string, inMs: number) => {
+/**
+ * A step is looked at every 15 s, not only when it ends, so a copy that fails
+ * outright rolls back within seconds. Only a failure acts early; passing
+ * still waits for the whole step.
+ */
+const CANARY_EARLY_CHECK_MS = 15_000;
+
+const scheduleCanaryStep = (applicationId: string, untilStepEndMs: number) => {
 	cancelTimer(applicationId);
+	const inMs = Math.min(untilStepEndMs, CANARY_EARLY_CHECK_MS);
 	const timer = setTimeout(
 		() => {
 			timers.delete(applicationId);
