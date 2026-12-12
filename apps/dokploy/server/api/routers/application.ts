@@ -99,6 +99,7 @@ import {
 	isSafeBuildPath,
 	projects,
 } from "@/server/db/schema";
+import { requesterFrom } from "@/server/queues/deploy-pipeline";
 import type { DeploymentJob } from "@/server/queues/queue-types";
 import {
 	cleanQueuesByApplication,
@@ -526,6 +527,7 @@ export const applicationRouter = createTRPCRouter({
 			});
 			const application = await findApplicationById(input.applicationId);
 			const jobData: DeploymentJob = {
+				requestedBy: requesterFrom(ctx),
 				applicationId: input.applicationId,
 				titleLog: input.title || "Rebuild deployment",
 				descriptionLog: input.description || "",
@@ -548,7 +550,7 @@ export const applicationRouter = createTRPCRouter({
 				});
 				return true;
 			}
-			await myQueue.add(
+			const queued = await myQueue.add(
 				"deployments",
 				{ ...jobData },
 				{
@@ -562,6 +564,7 @@ export const applicationRouter = createTRPCRouter({
 				resourceId: application.applicationId,
 				resourceName: application.appName,
 			});
+			return queued;
 		}),
 	saveEnvironment: protectedProcedure
 		.input(apiSaveEnvironmentVariables)
@@ -918,6 +921,7 @@ export const applicationRouter = createTRPCRouter({
 			});
 			const application = await findApplicationById(input.applicationId);
 			const jobData: DeploymentJob = {
+				requestedBy: requesterFrom(ctx),
 				applicationId: input.applicationId,
 				titleLog: input.title || "Manual deployment",
 				descriptionLog: input.description || "",
@@ -939,7 +943,7 @@ export const applicationRouter = createTRPCRouter({
 				});
 				return true;
 			}
-			await myQueue.add(
+			const queued = await myQueue.add(
 				"deployments",
 				{ ...jobData },
 				{
@@ -953,6 +957,7 @@ export const applicationRouter = createTRPCRouter({
 				resourceId: application.applicationId,
 				resourceName: application.appName,
 			});
+			return queued;
 		}),
 
 	cleanQueues: protectedProcedure

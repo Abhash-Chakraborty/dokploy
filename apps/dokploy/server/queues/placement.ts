@@ -8,7 +8,7 @@ export const placeDeploymentJob = async (
 	data: DeploymentJob,
 	activeCount: (target: string) => number,
 ): Promise<DeploymentJob> => {
-	if (data.applicationType === "compose") return data;
+	if (data.applicationType === "compose" || data.promote) return data;
 	const application = await findApplicationById(data.applicationId);
 	const organizationId = application.environment.project.organizationId;
 	const choice = await chooseBuildTarget(

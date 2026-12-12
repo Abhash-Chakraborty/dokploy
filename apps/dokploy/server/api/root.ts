@@ -12,6 +12,7 @@ import { abhashCiRunsRouter } from "./routers/abhash/ci-runs";
 import { abhashCleanupRouter } from "./routers/abhash/cleanup";
 import { abhashCloudflareCacheRouter } from "./routers/abhash/cloudflare-cache";
 import { abhashCustomRoleRouter } from "./routers/abhash/custom-role";
+import { abhashDeploysRouter } from "./routers/abhash/deploys";
 import { abhashEnginesRouter } from "./routers/abhash/engines";
 import { abhashEnvToolsRouter } from "./routers/abhash/env-tools";
 import { abhashFirewallRouter } from "./routers/abhash/firewall";
@@ -179,6 +180,7 @@ export const appRouter = createTRPCRouter({
 	assistant: abhashAssistantRouter,
 	scale: abhashScaleRouter,
 	blueGreen: abhashBlueGreenRouter,
+	deploys: abhashDeploysRouter,
 	vault: abhashVaultRouter,
 	agents: abhashAgentsRouter,
 	ansible: abhashAnsibleRouter,

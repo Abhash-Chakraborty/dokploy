@@ -83,6 +83,7 @@ import {
 	environments,
 	projects,
 } from "@/server/db/schema";
+import { requesterFrom } from "@/server/queues/deploy-pipeline";
 import type { DeploymentJob } from "@/server/queues/queue-types";
 import {
 	cleanQueuesByCompose,
@@ -444,6 +445,7 @@ export const composeRouter = createTRPCRouter({
 			const compose = await findComposeById(input.composeId);
 
 			const jobData: DeploymentJob = {
+				requestedBy: requesterFrom(ctx),
 				composeId: input.composeId,
 				titleLog: input.title || "Manual deployment",
 				type: "deploy",
@@ -467,7 +469,7 @@ export const composeRouter = createTRPCRouter({
 				});
 				return true;
 			}
-			await myQueue.add(
+			const queued = await myQueue.add(
 				"deployments",
 				{ ...jobData },
 				{
@@ -485,6 +487,7 @@ export const composeRouter = createTRPCRouter({
 				success: true,
 				message: "Deployment queued",
 				composeId: compose.composeId,
+				outcome: queued,
 			};
 		}),
 	redeploy: protectedProcedure
@@ -495,6 +498,7 @@ export const composeRouter = createTRPCRouter({
 			});
 			const compose = await findComposeById(input.composeId);
 			const jobData: DeploymentJob = {
+				requestedBy: requesterFrom(ctx),
 				composeId: input.composeId,
 				titleLog: input.title || "Rebuild deployment",
 				type: "redeploy",
@@ -517,7 +521,7 @@ export const composeRouter = createTRPCRouter({
 				});
 				return true;
 			}
-			await myQueue.add(
+			const queued = await myQueue.add(
 				"deployments",
 				{ ...jobData },
 				{
@@ -535,6 +539,7 @@ export const composeRouter = createTRPCRouter({
 				success: true,
 				message: "Redeployment queued",
 				composeId: compose.composeId,
+				outcome: queued,
 			};
 		}),
 	stop: protectedProcedure

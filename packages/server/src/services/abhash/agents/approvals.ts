@@ -10,6 +10,28 @@ import { getKeyPolicy } from "./policy";
 
 export const APPROVAL_TTL_MS = 24 * 60 * 60_000;
 
+/**
+ * Operations approved without a background job, such as a deploy that waits
+ * for approval: the deploy queue runs it, so Redis need not be on.
+ */
+export type ApprovalHandler = (
+	input: Record<string, unknown>,
+	decidedBy: { id: string; email: string; role: string },
+) => Promise<void>;
+
+const shared = globalThis as unknown as {
+	__abhashApprovalHandlers?: Map<string, ApprovalHandler>;
+};
+shared.__abhashApprovalHandlers ??= new Map();
+const handlers = shared.__abhashApprovalHandlers;
+
+export const registerApprovalHandler = (
+	operation: string,
+	handler: ApprovalHandler,
+) => {
+	handlers.set(operation, handler);
+};
+
 export type Approval = typeof abhashApproval.$inferSelect;
 
 export class ApprovalRequiredError extends Error {
@@ -126,7 +148,10 @@ export const decideApproval = async (input: {
 	const approval = await getApproval(input.organizationId, input.id);
 	if (!approval) throw new Error("Approval not found");
 	// Checked before the claim, so the request stays pending for later.
-	if (input.approve && approval.status === "pending") await assertJobsEnabled();
+	const handler = handlers.get(approval.operation);
+	if (input.approve && approval.status === "pending" && !handler) {
+		await assertJobsEnabled();
+	}
 	const decided = {
 		decidedBy: input.decidedBy.id,
 		decidedAt: new Date(),
@@ -150,7 +175,25 @@ export const decideApproval = async (input: {
 			`This request is already ${current?.status ?? approval.status}`,
 		);
 	}
-	if (input.approve) {
+	if (input.approve && handler) {
+		try {
+			await handler(approval.input, input.decidedBy);
+			await db
+				.update(abhashApproval)
+				.set({ ...decided, status: "executed" })
+				.where(eq(abhashApproval.id, approval.id));
+		} catch (error) {
+			await db
+				.update(abhashApproval)
+				.set({
+					...decided,
+					status: "failed",
+					reason: error instanceof Error ? error.message : String(error),
+				})
+				.where(eq(abhashApproval.id, approval.id));
+			throw error;
+		}
+	} else if (input.approve) {
 		const definition = getJobDefinition(approval.operation);
 		if (!definition) throw new Error(`Unknown operation ${approval.operation}`);
 		try {

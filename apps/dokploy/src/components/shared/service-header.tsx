@@ -2,6 +2,7 @@ import copy from "copy-to-clipboard";
 import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { QueueBadge } from "~/components/abhash/deploys/queue-status";
 import { api } from "~/utils/api";
 import { LiveStatus } from "./live-status";
 
@@ -22,6 +23,8 @@ interface Props {
 	/** Status of something other than a single Swarm service, e.g. a stack. */
 	status?: ReactNode;
 	logsHref?: string;
+	/** Shows "Queued · position N" while a deploy of this service waits. */
+	queue?: { serviceType: "application" | "compose"; serviceId: string };
 }
 
 export const ServiceHeader = ({
@@ -35,6 +38,7 @@ export const ServiceHeader = ({
 	actions,
 	status,
 	logsHref,
+	queue,
 }: Props) => {
 	const { data: serverIp } = api.settings.getIp.useQuery();
 	const ip = server?.ipAddress || serverIp;
@@ -56,6 +60,7 @@ export const ServiceHeader = ({
 								logsHref={logsHref}
 							/>
 						)}
+						{queue && <QueueBadge {...queue} />}
 					</div>
 					<div className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
 						<span className="font-mono">{appName}</span>

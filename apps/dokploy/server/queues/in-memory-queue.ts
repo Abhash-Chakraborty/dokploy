@@ -1,3 +1,4 @@
+import { pickSuperseded } from "./queue-rules";
 import type { DeploymentJob } from "./queue-types";
 
 /**
@@ -36,6 +37,7 @@ export interface InMemoryJob {
 	failedReason?: string;
 	/** Why the job is waiting on a busy or full server, if it is. */
 	heldBecause?: string;
+	partition: string;
 	getState: () => Promise<JobState>;
 	remove: () => Promise<void>;
 }
@@ -142,10 +144,25 @@ export class InMemoryQueue {
 		return Promise.resolve();
 	}
 
-	async add(input: DeploymentJob): Promise<{ id: string }> {
+	/**
+	 * Queues a job. A waiting job of the same service is dropped first and
+	 * returned, so only the newest request builds.
+	 */
+	async add(
+		input: DeploymentJob,
+	): Promise<{ id: string; superseded: InMemoryJob[] }> {
 		const data = this.options.prepare
 			? await this.options.prepare(input).catch(() => input)
 			: input;
+		const superseded: InMemoryJob[] = [];
+		for (const partition of this.partitions.values()) {
+			const dropped = pickSuperseded(partition.waiting, data);
+			if (!dropped.length) continue;
+			partition.waiting = partition.waiting.filter(
+				(job) => !dropped.includes(job),
+			);
+			superseded.push(...dropped.map((job) => this.toPublic(job)));
+		}
 		const id = `job-${++this.seq}`;
 		const partitionKey = getPartition(data);
 		const job: InternalJob = {
@@ -159,7 +176,7 @@ export class InMemoryQueue {
 		};
 		this.getPartitionState(partitionKey).waiting.push(job);
 		this.schedule();
-		return { id };
+		return { id, superseded };
 	}
 
 	private toPublic(job: InternalJob): InMemoryJob {
@@ -170,6 +187,7 @@ export class InMemoryQueue {
 					: undefined,
 			id: job.id,
 			name: job.name,
+			partition: job.partition,
 			data: job.data,
 			timestamp: job.timestamp,
 			processedOn: job.processedOn,

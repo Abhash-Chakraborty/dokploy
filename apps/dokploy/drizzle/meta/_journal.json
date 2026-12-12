@@ -1737,6 +1737,13 @@
       "when": 1797462250310,
       "tag": "0247_abhash_blue_green",
       "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1797548650310,
+      "tag": "0248_abhash_deploy_pipeline",
+      "breakpoints": true
     }
   ]
 }

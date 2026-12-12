@@ -22,6 +22,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ProjectCiSummary } from "~/components/abhash/ci/ci-service";
+import { DeployGuardsSheet } from "~/components/abhash/deploys/deploy-guards";
 import { AddAiAssistant } from "~/components/dashboard/project/add-ai-assistant";
 import { AddApplication } from "~/components/dashboard/project/add-application";
 import { AddCompose } from "~/components/dashboard/project/add-compose";
@@ -894,6 +895,12 @@ function EnvironmentPage() {
 							)}
 							{permissions?.notification.read && (
 								<ProjectNotifications projectId={projectId} />
+							)}
+							{permissions?.deployment.read && (
+								<DeployGuardsSheet
+									environmentId={environmentId}
+									environmentName={currentEnvironment.name}
+								/>
 							)}
 							{(permissions?.projectEnvVars.read ||
 								permissions?.environmentEnvVars.read) && (
