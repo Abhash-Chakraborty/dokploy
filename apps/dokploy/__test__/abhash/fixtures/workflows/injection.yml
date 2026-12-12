@@ -1,0 +1,14 @@
+name: Triage
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+      - run: |
+          echo "${{ github.event.issue.title }}"
+          echo "${{ github.event.comment.body }}"
+      - run: echo "${{ github.event.pull_request.head.ref }}"

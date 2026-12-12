@@ -1,0 +1,12 @@
+on: push
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo start
+      - uses: actions/checkout@v4
+      - uses: someone/deploy-action@main
+      - uses: actions/setup-node@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: docker://alpine:3.20

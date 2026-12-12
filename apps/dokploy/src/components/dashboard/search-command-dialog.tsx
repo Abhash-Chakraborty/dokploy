@@ -229,6 +229,14 @@ const SearchCommandDialog = ({
 								>
 									Requests
 								</CommandItem>
+								<CommandItem
+									onSelect={() => {
+										navigate({ to: "/dashboard/settings/security" });
+										setOpen(false);
+									}}
+								>
+									Security
+								</CommandItem>
 							</>
 						)}
 						<CommandItem

@@ -68,6 +68,8 @@ Each job gets a fresh runner container and its own Docker daemon. Both are remov
 
 Jobs from pull requests opened from forks don't run unless you allow that repository. Its CI rules are on the same page.
 
+Settings > Security checks pushes for leaked keys and audits your workflow files. It can also stop risky workflows from getting a Dokploy runner. See [security.md](security.md).
+
 ## Caching
 
 - **Deploys** use the Docker build cache. Settings > Defaults > Cleanup sets its size and age limits; the default is 10 GB and 7 days.

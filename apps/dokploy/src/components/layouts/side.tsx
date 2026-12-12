@@ -47,6 +47,7 @@ import {
 	Search,
 	Server,
 	Settings,
+	ShieldAlert,
 	ShieldCheck,
 	SlidersHorizontal,
 	SquareTerminal,
@@ -464,6 +465,15 @@ const MENU: Menu = {
 					url: "/dashboard/settings/ci-runners",
 					description: "GitHub Actions jobs on your build servers.",
 					icon: Workflow,
+					isEnabled: ({ auth, isCloud }) =>
+						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
+				},
+				{
+					title: "Security",
+					url: "/dashboard/settings/security",
+					description:
+						"Leaked keys, risky workflows and post-quantum readiness.",
+					icon: ShieldAlert,
 					isEnabled: ({ auth, isCloud }) =>
 						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
 				},

@@ -3,7 +3,7 @@ import { Button } from "~/components/ui/button";
 
 const DOCS = "https://github.com/Abhash-Chakraborty/dokploy/blob/main/docs";
 
-export function DocsLinks({ guide }: { guide: "ci-cd" | "api" }) {
+export function DocsLinks({ guide }: { guide: "ci-cd" | "api" | "security" }) {
 	return (
 		<div className="flex flex-wrap gap-2">
 			<Button variant="outline" size="sm" asChild>
