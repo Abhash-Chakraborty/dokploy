@@ -11,6 +11,10 @@ import {
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+	QueueRow,
+	StopRunningBuildSetting,
+} from "~/components/abhash/deploys/queue-status";
+import {
 	DeploymentThumb,
 	useDeploymentPreviews,
 } from "~/components/abhash/previews/deployment-previews";
@@ -91,6 +95,8 @@ export const ShowDeployments = ({
 		);
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const { data: permissions } = api.user.getPermissions.useQuery();
+	const canDeploy = permissions?.deployment.create ?? false;
 	const previews = useDeploymentPreviews(
 		type === "application" || type === "compose" || type === "previewDeployment"
 			? (deployments ?? [])
@@ -254,9 +260,19 @@ export const ShowDeployments = ({
 					</div>
 				)}
 
+				{(type === "application" || type === "compose") && (
+					<QueueRow serviceType={type} serviceId={id} />
+				)}
 				{(type === "application" || type === "compose") &&
 					deployments &&
 					deployments.length > 0 && <DeploymentStats rows={deployments} />}
+				{(type === "application" || type === "compose") && (
+					<StopRunningBuildSetting
+						serviceType={type}
+						serviceId={id}
+						canEdit={canDeploy}
+					/>
+				)}
 
 				{isLoadingDeployments ? (
 					<ListSkeleton rowHeight={76} />
@@ -296,6 +312,21 @@ export const ShowDeployments = ({
 										</span>
 
 										<div className="flex flex-col gap-1">
+											{deployment.status === "cancelled" &&
+												deployment.errorMessage && (
+													<span className="text-[13px] text-muted-foreground">
+														{deployment.errorMessage}
+													</span>
+												)}
+											{deployment.status === "error" &&
+												deployment.errorMessage && (
+													<span
+														className="line-clamp-2 text-[13px] text-red-500/90 dark:text-red-400/90"
+														title={deployment.errorMessage}
+													>
+														{deployment.errorMessage}
+													</span>
+												)}
 											<span className="wrap-break-word text-sm text-muted-foreground whitespace-pre-wrap">
 												{isExpanded || !needsTruncation
 													? titleText
@@ -389,14 +420,16 @@ export const ShowDeployments = ({
 													</Button>
 												</DialogAction>
 											)}
-											<Button
-												onClick={() => {
-													setActiveLog(deployment);
-												}}
-												className="w-full sm:w-auto"
-											>
-												View
-											</Button>
+											{deployment.logPath && (
+												<Button
+													onClick={() => {
+														setActiveLog(deployment);
+													}}
+													className="w-full sm:w-auto"
+												>
+													View
+												</Button>
+											)}
 
 											{canDelete && (
 												<DialogAction
@@ -499,6 +532,7 @@ export const ShowDeployments = ({
 					onClose={() => setActiveLog(null)}
 					logPath={activeLog?.logPath || ""}
 					errorMessage={activeLog?.errorMessage || ""}
+					deploymentId={activeLog?.deploymentId}
 				/>
 			</CardContent>
 		</Card>

@@ -212,6 +212,7 @@ function Service() {
 						serverId={data?.serverId}
 						server={data?.server}
 						logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/application/${applicationId}?tab=logs`}
+						queue={{ serviceType: "application", serviceId: applicationId }}
 						actions={
 							<>
 								{permissions?.service.create && (

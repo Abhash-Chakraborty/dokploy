@@ -10,15 +10,21 @@ export type CleanupCategory =
 	| "containers"
 	| "ciContainers"
 	| "ciCaches"
-	| "logs";
+	| "logs"
+	| "platformImages"
+	| "journal"
+	| "packages";
 
 /** Cheapest to rebuild first; CI caches only go while the disk stays full. */
 export const CLEANUP_ORDER: CleanupCategory[] = [
 	"buildCache",
 	"images",
+	"platformImages",
 	"ciContainers",
 	"ciCaches",
 	"logs",
+	"journal",
+	"packages",
 ];
 
 export const DEFAULT_PRESSURE_THRESHOLD = 85;

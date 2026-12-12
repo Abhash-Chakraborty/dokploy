@@ -34,7 +34,7 @@ import type { z } from "zod";
 import {
 	assertBlueGreenAllowsDeploy,
 	type BlueGreenApp,
-	deployWithBlueGreen,
+	startWithStrategy,
 } from "./abhash/blue-green";
 import { withDefaultRegistry } from "./abhash/builds/default-registry";
 import {
@@ -198,19 +198,18 @@ export const updateApplicationStatus = async (
 	return application;
 };
 
-/** Blue-green apps start a second copy instead of updating the live one. */
-const startApplicationService = async (
+/** Runs the release command, then blue-green, canary or the usual rolling update. */
+const startApplicationService = (
 	application: Awaited<ReturnType<typeof findApplicationById>>,
 	deployment: { deploymentId: string; logPath: string },
 	logServerId: string | null | undefined,
-) => {
-	const handled = await deployWithBlueGreen(
+) =>
+	startWithStrategy(
 		application as unknown as BlueGreenApp,
 		deployment,
 		logServerId,
+		() => mechanizeDockerContainer(application),
 	);
-	if (!handled) await mechanizeDockerContainer(application);
-};
 
 /** A one-off "deploy without cache" reuses the app's own Clean cache switch. */
 const withoutCache = <T extends { cleanCache: boolean | null }>(

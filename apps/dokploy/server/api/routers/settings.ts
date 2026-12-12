@@ -1116,6 +1116,11 @@ export const settingsRouter = createTRPCRouter({
 						filePath: "/etc/dokploy/traefik/dynamic/access.log",
 						format: "json",
 						bufferingSize: 100,
+						// Canary checks tell the two copies apart by these fields.
+						fields: {
+							defaultMode: "keep",
+							names: { ServiceName: "keep", ServiceAddr: "keep" },
+						},
 					},
 				};
 				currentConfig.accessLog = config.accessLog;

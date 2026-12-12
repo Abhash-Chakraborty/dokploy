@@ -1,6 +1,7 @@
 import copy from "copy-to-clipboard";
 import { Check, Copy, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { DeploymentRollout } from "~/components/abhash/blue-green/rollout-timeline";
 import { AnalyzeLogs } from "~/components/dashboard/docker/logs/analyze-logs";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -21,6 +22,7 @@ interface Props {
 	onClose: () => void;
 	serverId?: string;
 	errorMessage?: string;
+	deploymentId?: string;
 }
 export const ShowDeployment = ({
 	logPath,
@@ -28,6 +30,7 @@ export const ShowDeployment = ({
 	onClose,
 	serverId,
 	errorMessage,
+	deploymentId,
 }: Props) => {
 	const [data, setData] = useState("");
 	const [showExtraLogs, setShowExtraLogs] = useState(false);
@@ -164,6 +167,9 @@ export const ShowDeployment = ({
 					</DialogDescription>
 				</DialogHeader>
 
+				{open && deploymentId && (
+					<DeploymentRollout deploymentId={deploymentId} />
+				)}
 				<VirtualLogList
 					logs={filteredLogs.length > 0 ? filteredLogs : optionalErrors}
 					noTimestamp

@@ -13,6 +13,8 @@ import {
 	safeImagePrune,
 } from "../../services/abhash/cleanup/smart-prune";
 import { getPlatformDefaults } from "../../services/abhash/platform-defaults";
+import { currentLogLimits } from "../../services/abhash/upkeep/log-limits";
+import { serviceLogDriver } from "../../services/abhash/upkeep/logic";
 import type { ApplicationNested } from "../builders";
 import type { LibsqlNested } from "../databases/libsql";
 import type { MariadbNested } from "../databases/mariadb";
@@ -705,6 +707,7 @@ export const generateConfigContainer = (
 
 	const haveMounts = mounts && mounts.length > 0;
 	const normalizedHealthCheck = normalizeSwarmHealthCheck(healthCheckSwarm);
+	const logDriver = serviceLogDriver(logDriverSwarm, currentLogLimits());
 
 	return {
 		...(normalizedHealthCheck && {
@@ -777,12 +780,7 @@ export const generateConfigContainer = (
 			ulimitsSwarm.length > 0 && {
 				Ulimits: ulimitsSwarm,
 			}),
-		...(logDriverSwarm?.Name && {
-			LogDriver: {
-				Name: logDriverSwarm.Name,
-				...(logDriverSwarm.Options && { Options: logDriverSwarm.Options }),
-			},
-		}),
+		...(logDriver && { LogDriver: logDriver }),
 	};
 };
 

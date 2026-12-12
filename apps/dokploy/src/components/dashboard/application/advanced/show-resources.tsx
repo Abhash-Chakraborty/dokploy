@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { RightsizeHint } from "~/components/abhash/upkeep/rightsize-hint";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Button } from "~/components/ui/button";
 import {
@@ -208,6 +209,7 @@ export const ShowResources = ({ id, type }: Props) => {
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="@container flex flex-col gap-4">
+				<RightsizeHint type={type} id={id} onApplied={() => refetch()} />
 				<Form {...form}>
 					<form
 						id="hook-form"

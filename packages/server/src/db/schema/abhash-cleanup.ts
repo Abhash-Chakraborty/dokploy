@@ -18,7 +18,10 @@ export type CleanupRunFreed = Partial<
 		| "containers"
 		| "ciContainers"
 		| "ciCaches"
-		| "logs",
+		| "logs"
+		| "platformImages"
+		| "journal"
+		| "packages",
 		number
 	>
 >;

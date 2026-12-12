@@ -9,6 +9,7 @@ import {
 	updateCompose,
 	updatePreviewDeployment,
 } from "@dokploy/server";
+import { promoteApplication } from "@dokploy/server/services/abhash/deploys/promote";
 import type { InMemoryJob } from "./in-memory-queue";
 
 /**
@@ -20,7 +21,15 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 		if (job.data.applicationType === "application") {
 			await updateApplicationStatus(job.data.applicationId, "running");
 
-			if (job.data.type === "redeploy") {
+			if (job.data.promote) {
+				await promoteApplication({
+					applicationId: job.data.applicationId,
+					sourceApplicationId: job.data.promote.sourceApplicationId,
+					image: job.data.promote.image,
+					titleLog: job.data.titleLog,
+					descriptionLog: job.data.descriptionLog,
+				});
+			} else if (job.data.type === "redeploy") {
 				await rebuildApplication({
 					applicationId: job.data.applicationId,
 					titleLog: job.data.titleLog,

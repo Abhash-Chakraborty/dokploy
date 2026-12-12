@@ -2,6 +2,7 @@ import {
 	BUILD_TOKEN_REGEX,
 	isSafeBuildPath,
 } from "@dokploy/server/db/schema/utils";
+import { stopGracePeriodFor } from "@dokploy/server/services/abhash/blue-green/rollout-logic";
 import {
 	type RuntimePortSource,
 	withRuntimePort,
@@ -205,8 +206,7 @@ export const buildApplicationServiceSettings = async (
 						...filesMount,
 					]),
 				],
-				...(StopGracePeriod !== null &&
-					StopGracePeriod !== undefined && { StopGracePeriod }),
+				StopGracePeriod: stopGracePeriodFor(StopGracePeriod),
 				...(command && {
 					Command: command.split(" "),
 				}),

@@ -3,6 +3,11 @@ import { Ban, CheckCircle2, RefreshCcw, Rocket, Terminal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NoCacheOption } from "~/components/abhash/builds/no-cache-option";
+import {
+	isFreezeError,
+	toastDeployOutcome,
+} from "~/components/abhash/deploys/outcome";
+import { OverrideFreezeDialog } from "~/components/abhash/deploys/override-freeze";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
@@ -33,6 +38,21 @@ export const ComposeActions = ({ composeId }: Props) => {
 	const { mutateAsync: deploy } = api.compose.deploy.useMutation();
 	const { mutateAsync: redeploy } = api.compose.redeploy.useMutation();
 	const [noCache, setNoCache] = useState(false);
+	const { data: auth } = api.user.get.useQuery();
+	const isAdmin = auth?.role === "owner" || auth?.role === "admin";
+	const [frozen, setFrozen] = useState<string | null>(null);
+	const deployFailed = (error: unknown, fallback: string) => {
+		if (isFreezeError(error)) {
+			const message = (error as Error).message;
+			toast.error(message, {
+				...(isAdmin && {
+					action: { label: "Override", onClick: () => setFrozen(message) },
+				}),
+			});
+			return;
+		}
+		toast.error(error instanceof Error ? error.message : fallback);
+	};
 	// Only `docker compose` builds here; a stack deploys prebuilt images.
 	const noCacheOption = (id: string) =>
 		data?.composeType === "docker-compose" && !data.command?.trim() ? (
@@ -58,8 +78,8 @@ export const ComposeActions = ({ composeId }: Props) => {
 								composeId: composeId,
 								noCache: once || undefined,
 							})
-								.then(() => {
-									toast.success("Compose deployed successfully");
+								.then((result) => {
+									toastDeployOutcome(result, "Deploy queued");
 									refetch();
 									navigate({
 										to: "/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId",
@@ -71,8 +91,8 @@ export const ComposeActions = ({ composeId }: Props) => {
 										search: { tab: "deployments" },
 									});
 								})
-								.catch(() => {
-									toast.error("Error deploying compose");
+								.catch((error) => {
+									deployFailed(error, "Error deploying compose");
 								});
 						}}
 					>
@@ -108,12 +128,12 @@ export const ComposeActions = ({ composeId }: Props) => {
 								composeId: composeId,
 								noCache: once || undefined,
 							})
-								.then(() => {
-									toast.success("Compose rebuilt successfully");
+								.then((result) => {
+									toastDeployOutcome(result, "Rebuild queued");
 									refetch();
 								})
-								.catch(() => {
-									toast.error("Error rebuilding compose");
+								.catch((error) => {
+									deployFailed(error, "Error rebuilding compose");
 								});
 						}}
 					>
@@ -206,6 +226,19 @@ export const ComposeActions = ({ composeId }: Props) => {
 						</DialogAction>
 					))}
 			</TooltipProvider>
+			{frozen && (
+				<OverrideFreezeDialog
+					open={!!frozen}
+					onOpenChange={(open) => !open && setFrozen(null)}
+					title="Deploy during the freeze"
+					freezeMessage={`${frozen}.`}
+					target={{
+						kind: "service",
+						serviceType: "compose",
+						serviceId: composeId,
+					}}
+				/>
+			)}
 			<DockerTerminalModal
 				appName={data?.appName || ""}
 				serverId={data?.serverId || ""}
