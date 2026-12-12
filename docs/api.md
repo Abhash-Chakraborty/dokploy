@@ -67,10 +67,13 @@ Point an MCP client at `https://<your-panel>/api/mcp` with an API key. Every too
 | `list_repositories` | Repositories across every connected account, and what's deployed from each |
 | `deploy_repository` | Create a service from a repository (`owner`, `repo`) and deploy it |
 | `ci_status` | Runner settings, repository rules and recent jobs |
-| `configure_ci` | Turn runners on or off, pick servers, set limits and caching |
-| `set_ci_repository` | Allow fork pull requests, or run a repository without cache |
+| `configure_ci` | Turn runners on or off, pick servers, set limits, caching, the Actions cache, warm runners and how long failed jobs stay |
+| `set_ci_repository` | Allow fork pull requests, run without cache, cap concurrent jobs, set a timeout, use warm runners |
 | `sync_ci_secrets` | Push mapped Vault secrets into a repository's Actions secrets |
 | `clear_ci_cache` | Drop a repository's CI cache (needs approval in the assistant) |
+| `clear_actions_cache` | Drop the shared Actions cache on every CI server (needs approval in the assistant) |
+| `ci_debug_status` | Whether a failed job's workspace is kept, and the container a terminal opens in |
+| `release_ci_debug` | Remove a kept workspace now (needs approval in the assistant) |
 | `list_ci_runs` | Recorded GitHub Actions jobs, with the same filters as the CI page |
 | `get_ci_job` | One job with its steps, failure card, AI explanation and the services it belongs to |
 | `get_ci_job_logs` | A job's masked log: the tail, only the failed step, or all of it, with `grep` |

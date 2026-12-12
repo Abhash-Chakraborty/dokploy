@@ -8,6 +8,7 @@ import { abhashAuditLogRouter } from "./routers/abhash/audit-log";
 import { abhashBackupsRouter } from "./routers/abhash/backups";
 import { abhashCiRouter } from "./routers/abhash/ci";
 import { abhashCiRunsRouter } from "./routers/abhash/ci-runs";
+import { abhashCleanupRouter } from "./routers/abhash/cleanup";
 import { abhashCloudflareCacheRouter } from "./routers/abhash/cloudflare-cache";
 import { abhashCustomRoleRouter } from "./routers/abhash/custom-role";
 import { abhashEnginesRouter } from "./routers/abhash/engines";
@@ -28,8 +29,8 @@ import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
 import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashScimRouter } from "./routers/abhash/scim";
-import { abhashSecurityRouter } from "./routers/abhash/security";
 import { abhashSecretsRouter } from "./routers/abhash/secrets";
+import { abhashSecurityRouter } from "./routers/abhash/security";
 import { abhashSsoRouter } from "./routers/abhash/sso";
 import { abhashVaultRouter } from "./routers/abhash/vault";
 import { abhashWhitelabelingRouter } from "./routers/abhash/whitelabeling";
@@ -153,6 +154,7 @@ export const appRouter = createTRPCRouter({
 	platformDefaults: abhashPlatformDefaultsRouter,
 	ci: abhashCiRouter,
 	ciRuns: abhashCiRunsRouter,
+	cleanup: abhashCleanupRouter,
 	securityCenter: abhashSecurityRouter,
 	hostAccess: abhashHostAccessRouter,
 	live: abhashLiveRouter,

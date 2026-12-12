@@ -71,6 +71,7 @@ import {
 	invalidateAuthMethodsCache,
 	usableMethodsFor,
 } from "@dokploy/server/services/abhash/auth-guard";
+import { recordScheduledCleanup } from "@dokploy/server/services/abhash/cleanup/runs";
 import { checkPermission } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
 import { eq, sql } from "drizzle-orm";
@@ -503,7 +504,11 @@ export const settingsRouter = createTRPCRouter({
 								`Docker Cleanup ${new Date().toLocaleString()}] Running...`,
 							);
 
-							await cleanupAll(server.serverId);
+							await recordScheduledCleanup(
+								server.serverId,
+								server.organizationId,
+								() => cleanupAll(server.serverId),
+							);
 
 							await sendDockerCleanupNotifications(server.organizationId);
 						});
@@ -531,7 +536,7 @@ export const settingsRouter = createTRPCRouter({
 							`Docker Cleanup ${new Date().toLocaleString()}] Running...`,
 						);
 
-						await cleanupAll();
+						await recordScheduledCleanup(null, null, () => cleanupAll());
 
 						await sendDockerCleanupNotifications(
 							ctx.session.activeOrganizationId,

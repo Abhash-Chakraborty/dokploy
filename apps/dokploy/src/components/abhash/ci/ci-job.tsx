@@ -13,8 +13,16 @@ import {
 	Loader2,
 	RotateCcw,
 	SearchX,
+	SquareTerminal,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+	lazy,
+	type ReactNode,
+	Suspense,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import { CiLogViewer } from "~/components/abhash/ci/ci-log-viewer";
 import {
@@ -46,9 +54,22 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "~/components/ui/dialog";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
+
+const DockerTerminal = lazy(() =>
+	import("~/components/dashboard/docker/terminal/docker-terminal").then(
+		(e) => ({ default: e.DockerTerminal }),
+	),
+);
 
 type Job = RouterOutputs["ciRuns"]["get"];
 type Step = Job["steps"][number];
@@ -421,6 +442,122 @@ const Rerun = ({ job }: { job: Job }) => {
 	);
 };
 
+const DebugTile = ({ job }: { job: Job }) => {
+	const utils = api.useUtils();
+	const githubJobId = String(job.jobId);
+	const { data: debug } = api.ci.debugState.useQuery(
+		{ jobId: githubJobId },
+		{ retry: false, refetchInterval: 30_000 },
+	);
+	const release = api.ci.releaseKept.useMutation({
+		onSuccess: async () => {
+			toast.success("Workspace removed");
+			await utils.ci.debugState.invalidate({ jobId: githubJobId });
+		},
+		onError: (error) => toast.error(error.message),
+	});
+	const [open, setOpen] = useState(false);
+	if (!debug?.container || !debug.keptUntil) return null;
+	const until = new Date(debug.keptUntil);
+	return (
+		<Tile
+			span={12}
+			title={
+				<span className="flex items-center gap-2">
+					<SquareTerminal className="size-4 text-status-failed" />
+					Debug this failure
+				</span>
+			}
+			description={`The workspace stays on ${debug.serverName ?? "the server"} until ${until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. The shell has the checkout and the job's own Docker daemon.`}
+			actions={
+				<div className="flex flex-wrap items-center gap-2">
+					<Button
+						size="sm"
+						onClick={() => setOpen(true)}
+						data-agent-id="ci:debug-terminal"
+					>
+						<SquareTerminal className="size-4" />
+						Open terminal
+					</Button>
+					<AlertDialog>
+						<AlertDialogTrigger asChild>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={release.isPending}
+								data-agent-id="ci:debug-release"
+							>
+								{release.isPending && (
+									<Loader2 className="size-4 animate-spin" />
+								)}
+								Release now
+							</Button>
+						</AlertDialogTrigger>
+						<AlertDialogContent>
+							<AlertDialogHeader>
+								<AlertDialogTitle>Release the workspace?</AlertDialogTitle>
+								<AlertDialogDescription>
+									This stops and removes the debug shell and the job's Docker
+									daemon on {debug.serverName ?? "the server"}, and deletes the
+									checkout. Open terminals close.
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel>Cancel</AlertDialogCancel>
+								<Button
+									variant="destructive"
+									onClick={() => release.mutate({ jobId: githubJobId })}
+								>
+									Release now
+								</Button>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
+				</div>
+			}
+		>
+			<ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2 text-[13px]">
+				<li className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+					<span className="block font-medium">Checkout</span>
+					<code className="font-mono text-muted-foreground">
+						/home/runner/_work
+					</code>
+				</li>
+				<li className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+					<span className="block font-medium">Containers the job left</span>
+					<code className="font-mono text-muted-foreground">docker ps -a</code>
+				</li>
+				<li className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+					<span className="block font-medium">Removed on its own</span>
+					<span className="text-muted-foreground">
+						{formatDistanceToNow(until, { addSuffix: true })}
+					</span>
+				</li>
+			</ul>
+			<Dialog open={open} onOpenChange={setOpen}>
+				<DialogContent
+					className="sm:max-w-7xl"
+					onEscapeKeyDown={(event) => event.preventDefault()}
+				>
+					<DialogHeader>
+						<DialogTitle>Terminal in {job.jobName ?? "the job"}</DialogTitle>
+						<DialogDescription>
+							A shell from the runner image, in the failed job's workspace.
+						</DialogDescription>
+					</DialogHeader>
+					<Suspense>
+						<DockerTerminal
+							id="ci-debug-terminal"
+							containerId={debug.container}
+							serverId={debug.serverId ?? ""}
+						/>
+					</Suspense>
+				</DialogContent>
+			</Dialog>
+		</Tile>
+	);
+};
+
 const Meta = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
 	<span className="inline-flex min-w-0 items-center gap-1.5">
 		{icon}
@@ -457,6 +594,18 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 	);
 	const [focusLine, setFocusLine] = useState<number | null>(null);
 	useEffect(() => setFocusLine(lineFromHash()), []);
+	const watchLive = !!job && !done && job.runnerKind === "dokploy";
+	const { data: live } = api.ciRuns.liveLog.useQuery(
+		{ jobId: String(job?.jobId ?? "0") },
+		{ enabled: watchLive, refetchInterval: watchLive ? 2_000 : false },
+	);
+	const liveLines = useMemo(
+		() =>
+			watchLive && live && live.lines.length > 0
+				? live.lines.map((text, i) => ({ n: i + 1, text }))
+				: undefined,
+		[watchLive, live],
+	);
 
 	const back = (
 		<Button variant="ghost" size="sm" asChild className="-ml-2 self-start">
@@ -604,6 +753,9 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 			</StatStrip>
 			<Bento>
 				<FailureCard job={job} />
+				{done && outcome === "failed" && job.runnerKind === "dokploy" && (
+					<DebugTile job={job} />
+				)}
 				<StepTimeline job={job} />
 				{done && job.conclusion !== "success" && <CompareTile job={job} />}
 				{job.services.length > 0 && (
@@ -649,13 +801,29 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 				)}
 				<Tile
 					span={12}
-					title="Log"
-					description="Copied from GitHub when the job ended. Secrets from Vault, tokens and keys are masked."
+					title={
+						liveLines ? (
+							<span className="flex items-center gap-2">
+								<span className="relative flex size-2">
+									<span className="absolute inline-flex size-full animate-ping rounded-full bg-status-deploying opacity-60 motion-reduce:animate-none" />
+									<span className="relative inline-flex size-2 rounded-full bg-status-deploying" />
+								</span>
+								Live log
+							</span>
+						) : (
+							"Log"
+						)
+					}
+					description={
+						liveLines
+							? "Straight from the runner while the job runs, masked like the stored log. GitHub's full log replaces it when the job ends."
+							: "Copied from GitHub when the job ended. Secrets from Vault, tokens and keys are masked."
+					}
 				>
 					<CiLogViewer
-						lines={log?.lines}
+						lines={liveLines ?? log?.lines}
 						isLoading={done && job.logState === "stored" && logPending}
-						state={done ? job.logState : "pending"}
+						state={liveLines ? "stored" : done ? job.logState : "pending"}
 						error={job.logError}
 						truncated={log?.truncated}
 						fileName={`${job.repo.replace("/", "-")}-${job.jobId}.log`}

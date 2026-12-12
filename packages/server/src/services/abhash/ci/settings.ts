@@ -26,6 +26,18 @@ export const ciSettingsSchema = z.object({
 		.default(360),
 	runnerImage: image.default("ghcr.io/actions/actions-runner:latest"),
 	dockerImage: image.default("docker:dind"),
+	/** Run a GitHub Actions cache server on each CI server and point runners at it. */
+	actionsCache: z.boolean().default(true),
+	actionsCacheGb: z.number().int().min(1).max(2000).default(10),
+	/** Runners kept started and waiting on each CI server. */
+	warmRunners: z.number().int().min(0).max(16).default(0),
+	/** How long a failed job's workspace stays for debugging; 0 removes it at once. */
+	keepFailedMinutes: z
+		.number()
+		.int()
+		.min(0)
+		.max(24 * 60)
+		.default(30),
 });
 
 export type CiSettings = z.infer<typeof ciSettingsSchema>;
@@ -54,6 +66,18 @@ export const ciRepoSettingsSchema = z.object({
 	githubId: z.string().min(1).nullable().default(null),
 	allowForks: z.boolean().default(false),
 	noCache: z.boolean().default(false),
+	/** Jobs of this repository that may run at once; null for no limit of its own. */
+	maxConcurrent: z.number().int().min(1).max(64).nullable().default(null),
+	/** Overrides the runner timeout for this repository. */
+	timeoutMinutes: z
+		.number()
+		.int()
+		.min(5)
+		.max(24 * 60)
+		.nullable()
+		.default(null),
+	/** Take a warm runner when one is ready, at the cost of a cold Docker layer cache. */
+	warm: z.boolean().default(true),
 	secrets: z.array(ciSecretMappingSchema).max(100).default([]),
 	lastSyncAt: z.string().nullable().default(null),
 	lastSyncError: z.string().nullable().default(null),

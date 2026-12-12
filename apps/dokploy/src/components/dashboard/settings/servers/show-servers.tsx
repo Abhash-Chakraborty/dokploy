@@ -4,6 +4,7 @@ import {
 	Activity,
 	ArrowRightLeft,
 	ListChecks as BaselineIcon,
+	Eraser,
 	LockKeyhole,
 	PackagePlus,
 	Pencil,
@@ -62,6 +63,7 @@ import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { TerminalModal } from "../web-server/terminal-modal";
 import { ShowServerActions } from "./actions/show-server-actions";
+import { CleanupSummaryTile, ServerCleanup } from "./cleanup/server-cleanup";
 import { DeleteServerModal } from "./delete-server-modal";
 import { DriftWarning, formatMb, LoadCell, Usage } from "./fleet-cells";
 import { HandleServers } from "./handle-servers";
@@ -440,6 +442,23 @@ export const ShowServers = () => {
 		</Slot>
 	);
 
+	const cleanupButton = (serverId: string | null, name: string) => (
+		<RowAction label="Cleanup: disk, caches and leftover volumes">
+			<span>
+				<ServerCleanup serverId={serverId} serverName={name}>
+					<Button
+						variant="ghost"
+						size="icon"
+						className={iconButton}
+						aria-label={`Cleanup on ${name}`}
+					>
+						<Eraser className="size-4" />
+					</Button>
+				</ServerCleanup>
+			</span>
+		</RowAction>
+	);
+
 	const serverActions = (server: ServerRecord) => {
 		const isBuildServer = server.serverType === "build";
 		if (server.serverStatus !== "active") return null;
@@ -499,6 +518,11 @@ export const ShowServers = () => {
 							</span>
 						</RowAction>
 					)}
+				</Slot>
+				<Slot>
+					{isAdmin &&
+						server.sshKeyId &&
+						cleanupButton(server.serverId, server.name)}
 				</Slot>
 				{isAdmin && !isCloud && (
 					<RowAction label="Apply baseline: swarm, firewall, SSH hardening">
@@ -688,6 +712,7 @@ export const ShowServers = () => {
 							: `Traefik ${versionsLabel(probe?.drift.traefikVersions)}`
 					}
 				/>
+				{isAdmin && <CleanupSummaryTile className="col-span-2" />}
 			</Bento>
 			{allServers.length > 0 && (
 				<div className="flex flex-wrap items-center gap-2">
@@ -806,6 +831,9 @@ export const ShowServers = () => {
 															</Button>
 														</RowAction>
 													)}
+												</Slot>
+												<Slot>
+													{isAdmin && cleanupButton(null, "Dokploy host")}
 												</Slot>
 												<Slot />
 												<Slot />

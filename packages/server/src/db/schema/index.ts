@@ -3,6 +3,7 @@ export * from "./abhash-ansible";
 export * from "./abhash-assistant";
 export * from "./abhash-backups";
 export * from "./abhash-ci";
+export * from "./abhash-cleanup";
 export * from "./abhash-engines";
 export * from "./abhash-firewall";
 export * from "./abhash-fleet";

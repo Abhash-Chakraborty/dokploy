@@ -68,6 +68,51 @@ Each job gets a fresh runner container and its own Docker daemon. Both are remov
 
 Jobs from pull requests opened from forks don't run unless you allow that repository. Its CI rules are on the same tab.
 
+### Sizes
+
+Add a size label next to `dokploy` to give a job more room:
+
+| Label | CPU and memory |
+| --- | --- |
+| `dokploy-2cpu` | 2 CPUs, 4 GB |
+| `dokploy-4cpu` | 4 CPUs, 8 GB |
+| `dokploy-8cpu` | 8 CPUs, 16 GB |
+| `dokploy-arm` or `arm64` | Only a server with an arm64 CPU |
+| `dokploy-x64` or `x64` | Only an x64 server |
+
+```yaml
+runs-on: [self-hosted, dokploy, dokploy-4cpu, dokploy-arm]
+```
+
+The runner and its Docker daemon each get that limit. Without a size label a job gets the CPU and memory set on the Runners tab. Dokploy reads each server's CPU count, memory and architecture once an hour. A job asking for a size no allowed server has (8 CPUs on 4-core servers, or arm64 when every server is x64) is skipped at once, and its row in Recent jobs says why. A job whose size fits but whose server is busy waits in the queue.
+
+### Warm runners
+
+Set **Warm runners** to keep that many runners started on each CI server, with their network and Docker daemon up. A job at the default size takes one and only waits for the runner process, a few seconds instead of the Docker daemon's start. Dokploy starts a new one after each job, and never keeps more ready than the server has free job slots. The default is 0.
+
+A warm runner doesn't know which repository comes next, so its Docker daemon starts with an empty layer cache. For a repository that builds big images without `cache-from: type=gha`, turn off **Use warm runners** in its **Limits**, and its jobs start cold with their own layer cache.
+
+### Limits per repository
+
+**Limits** on a repository row sets:
+
+- **Jobs at once**: more jobs of that repository wait in the queue, while other repositories' jobs go ahead.
+- **Timeout**: a job still running after this long is stopped and marked **Timed out**. Without one, the runner timeout applies (6 hours by default). GitHub marks the job failed once it notices the runner is gone.
+- **Use warm runners**, above.
+
+### Debug a failed job
+
+When a job on a Dokploy runner fails, its workspace stays for 30 minutes (**Keep failed jobs** on the Runners tab, 0 to turn this off). The job page then shows **Debug this failure**:
+
+- **Open terminal** opens a shell from the runner image in the job's checkout under `/home/runner/_work`, connected to the job's own Docker daemon, so `docker ps -a` shows the containers the job left. Only owners and admins can open it.
+- **Release now** removes the shell, the Docker daemon and the checkout before the time is up.
+
+A kept workspace doesn't count against the job slots. It's removed on its own when the time runs out.
+
+### Live logs
+
+While a job runs on a Dokploy runner, its page shows a live log: the runner's own output and the step output it hasn't sent to GitHub yet, refreshed every 2 seconds and masked the same way as stored logs. When the job ends, GitHub's full log replaces it.
+
 ## 4. Follow your jobs in Dokploy
 
 The **CI** page lists every GitHub Actions job of the repositories your GitHub App can see, whichever runner took it: Dokploy runners, GitHub-hosted runners and other self-hosted ones. Each row shows the repository, workflow and job, the branch, commit and pull request, who pushed, how long it ran, how long it waited for a runner, and which server ran it.
@@ -107,7 +152,17 @@ Settings > Security checks pushes for leaked keys and audits your workflow files
 
 - **Deploys** use the Docker build cache. Settings > Defaults > Cleanup sets its size and age limits; the default is 10 GB and 7 days.
 - **Deploy without cache:** tick **Without build cache** in the deploy or rebuild dialog. That rebuilds every layer once.
-- **CI jobs** keep one cache per repository. It's trimmed by the same limits, dropped when unused, and can be cleared from CI > Runners. A repository can also be set to **Run without cache**.
+- **CI jobs** keep one cache per repository. It's trimmed by the same limits, dropped when unused, and can be cleared from CI > Runners. A repository can also be set to **Run without cache**. It holds:
+  - the job's Docker data root, so image layers and BuildKit's cache survive between runs (not on warm runners);
+  - the tool cache (`_work/_tool`), so `actions/setup-node` and the other setup actions don't download the same versions again;
+  - `~/.cache`, which also holds the npm cache, the pnpm store, the Yarn cache and Go modules.
+
+  Two jobs of the same repository on the same server can't share one cache, so the second starts without it.
+- **Shared Actions cache:** each CI server runs a GitHub Actions cache server, [falcondev-oss/github-actions-cache-server](https://github.com/falcondev-oss/github-actions-cache-server) (MIT licence, v10.0.3, pinned by digest). Runners are pointed at it, so `actions/cache`, the `cache:` option of the setup actions and BuildKit's `type=gha` cache save and restore on the server instead of GitHub, with no workflow changes. Its data lives in the `dokploy-ci-actions-cache-data` volume, capped at 10 GB per server by default (**Actions cache size**); the least recently used entries go first, and entries unused for 30 days are dropped.
+  - It checks each runner's GitHub token, so a repository only sees its own caches, the same scoping GitHub uses.
+  - It publishes no port. Dokploy connects it to each job's private network, so jobs can reach it but never each other.
+  - GitHub's runner overwrites the cache address on every job. Dokploy applies the cache server's documented patch to the runner when it starts, which keeps the address Dokploy sets. A custom runner image needs `bin/Runner.Worker.dll` at the stock path for this; otherwise its jobs use GitHub's cache as before.
+  - **Clear** next to the switch removes the cache server and its data on every CI server, after a confirmation. Turning the switch off stops pointing new jobs at it; the server and its data stay until you clear them.
 
 ## Secrets in CI
 

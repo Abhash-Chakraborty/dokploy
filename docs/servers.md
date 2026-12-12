@@ -86,3 +86,46 @@ Adopting takes two steps:
 After a switch-over the old containers stay stopped. **Remove the old containers** runs `docker rm` on exactly those containers, after a confirmation. Volumes are never removed.
 
 The same steps are in the API (`adopt.list`, `adopt.preview`, `adopt.import`, `adopt.switchOver`, `adopt.removeOriginals`) and as MCP tools (`list_unmanaged_containers`, `import_container`, `switch_over_import`). They need the permission to create services, and access to the server.
+
+## Keep disks from filling up
+
+Build servers fill their disks with build cache, old images and CI caches
+until a deploy fails. Dokploy cleans them in three ways, and every run lands
+in the same report.
+
+- Nightly: the Docker cleanup you switch on per server, as before.
+- On disk pressure: every 10 minutes Dokploy reads the disk where Docker
+  keeps its data. Past the threshold (85% unless you change it) it cleans
+  until the disk is back under the line. This is on by default for build
+  servers and off for the rest. After a run it waits 30 minutes, or 6 hours
+  if it couldn't get under the line, so it never loops.
+- By hand: the eraser button on a server's row opens its cleanup, with a
+  preview of what would go and a Clean now button.
+
+A cleanup removes, in this order, and stops early once a pressure run is
+under the line:
+
+1. Build cache that no running build holds.
+2. Dangling images, then unused images older than a day. An image any
+   container uses, running or stopped, stays, as do images of stopped
+   services.
+3. CI containers that have finished, and CI networks nothing is attached to.
+4. CI cache volumes, least recently used first, one at a time until the disk
+   is under the line. Only while the disk is over the threshold, and never a
+   cache a running job holds.
+5. Deployment logs no kept deployment points at. Each service keeps its last
+   ten deployments.
+
+It never removes any other volume and never stops anything that runs.
+
+When a pressure run can't get under the line, notification channels with
+server threshold alerts get a "Disk almost full" message.
+
+The cleanup window also lists volumes of deleted services: volumes Dokploy
+made for a service that no longer exists, which no container uses. They can
+hold the only copy of a database, so nothing removes them on its own. Each has
+a Remove button that asks first.
+
+Agents get three MCP tools: `get_cleanup_report`, `preview_cleanup` and
+`run_cleanup`. The last one is destructive, so it waits for a person's
+approval when the API key asks for that.

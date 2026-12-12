@@ -232,7 +232,10 @@ const once = async <T>(work: () => Promise<T>): Promise<T> => {
 };
 
 /** Vault values mapped to the repository's Actions secrets, to mask in its logs. */
-const repoSecretValues = async (organizationId: string, repo: string) => {
+export const repoSecretValues = async (
+	organizationId: string,
+	repo: string,
+) => {
 	const settings = await getCiRepo(organizationId, repo);
 	if (settings.secrets.length === 0) return [];
 	const rows = await db.query.abhashSecret.findMany({
