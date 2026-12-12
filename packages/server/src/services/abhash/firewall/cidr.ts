@@ -46,3 +46,19 @@ export const cidrContains = (range: string, address: string) => {
 		Math.floor(ipv4ToInt(value) / 2 ** (32 - bits)) * 2 ** (32 - bits);
 	return mask > 0 && network(base) === network(inner as string);
 };
+
+/** Tailscale and NetBird both hand out addresses from the CGNAT range. */
+export const CGNAT_RANGE = "100.64.0.0/10";
+
+/**
+ * The range "from the mesh" rules allow. A tailnet's addresses are spread
+ * over the whole CGNAT range, so a server's own /16 would shut out most of
+ * its peers. Other meshes keep the server's /16.
+ */
+export const meshSubnetFromIp = (meshIp: string | null | undefined) => {
+	if (!meshIp) return null;
+	const parts = meshIp.split(".");
+	if (parts.length !== 4) return null;
+	if (cidrContains(CGNAT_RANGE, meshIp)) return CGNAT_RANGE;
+	return `${parts[0]}.${parts[1]}.0.0/16`;
+};

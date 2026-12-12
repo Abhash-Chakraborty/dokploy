@@ -19,7 +19,7 @@ import {
 	server,
 } from "../../../db/schema";
 import { activeProvider } from "../mesh/service";
-import { cidrContains, isCidr } from "./cidr";
+import { cidrContains, isCidr, meshSubnetFromIp } from "./cidr";
 
 export type CompiledRule = {
 	chain: RuleChain;
@@ -340,17 +340,15 @@ export const compileRules = async (
 
 /**
  * The mesh range a server is on, used for "from the mesh" rules. Both
- * providers hand out addresses from the CGNAT range, and the server's own
- * address decides the /16 so the rule stays tight.
+ * providers hand out addresses from the whole CGNAT range, so that is the
+ * range; another mesh keeps the server's own /16.
  */
 export const meshSubnetFor = async (serverId: string) => {
 	const row = await db.query.abhashServerMesh.findFirst({
 		where: eq(abhashServerMesh.serverId, serverId),
 	});
 	if (!row?.meshIp) return null;
-	const parts = row.meshIp.split(".");
-	if (parts.length !== 4) return MESH_DEFAULT_SUBNET;
-	return `${parts[0]}.${parts[1]}.0.0/16`;
+	return meshSubnetFromIp(row.meshIp) ?? MESH_DEFAULT_SUBNET;
 };
 
 /** Nothing may be applied that would cut the connection Dokploy uses. */
