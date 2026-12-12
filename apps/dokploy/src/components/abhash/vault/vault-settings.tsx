@@ -48,7 +48,9 @@ import {
 } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
+import { EncryptionKeyRotation } from "./encryption-key-rotation";
 import { ReminderSettings } from "./reminder-settings";
+import { SecretAccessDialog } from "./secret-access";
 import { SecretStatusBadge } from "./secret-status";
 
 type Secret = RouterOutputs["vault"]["list"][number];
@@ -882,9 +884,18 @@ const SecretTile = ({
 					</span>
 					<div className="ml-auto flex items-center">
 						<Versions secret={secret} />
-						<EditSecret secret={secret} />
-						<RotateValue secret={secret} />
-						{canReveal && <Reveal secret={secret} />}
+						{secret.myRight === "manage" && (
+							<>
+								<EditSecret secret={secret} />
+								<RotateValue secret={secret} />
+								<SecretAccessDialog secret={secret} />
+							</>
+						)}
+						{(canReveal ||
+							(secret.myRight !== "use" &&
+								Object.values(secret.access ?? {}).some(
+									(list) => (list?.length ?? 0) > 0,
+								))) && <Reveal secret={secret} />}
 						{isAdmin && (
 							<DialogAction
 								title={`Delete ${secret.name}?`}
@@ -1202,6 +1213,7 @@ export const VaultSettingsTab = () => {
 				/>
 			)}
 			{isOwner && <CredentialEncryption span={6} />}
+			{isOwner && <EncryptionKeyRotation span={6} />}
 			{isAdmin && status.enabled && <ReminderSettings span={6} />}
 			{!isAdmin && (
 				<EmptyState

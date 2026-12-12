@@ -9,6 +9,8 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import type { InviteResultInput } from "~/components/abhash/invites/invite-result";
+import { InviteResultDialog } from "~/components/abhash/invites/invite-result-dialog";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -135,6 +137,10 @@ export const AddInvitation = () => {
 		enabled: open && canGrant,
 	});
 	const [error, setError] = useState<string | null>(null);
+	const [created, setCreated] = useState<{
+		invitation: InviteResultInput;
+		emailSent: boolean;
+	} | null>(null);
 
 	const form = useForm<AddInvitation>({
 		defaultValues: {
@@ -216,24 +222,27 @@ export const AddInvitation = () => {
 				toast.success("User created with initial credentials");
 				setOpen(false);
 			} else {
+				const access =
+					canGrant && data.accessRole && data.accessScopes?.length
+						? {
+								role: data.accessRole,
+								scopes: toScopes(data.accessScopes),
+							}
+						: undefined;
 				const result = await inviteMember({
 					email: data.email.toLowerCase(),
 					role: data.role,
-					access:
-						canGrant && data.accessRole && data.accessScopes?.length
-							? {
-									role: data.accessRole,
-									scopes: toScopes(data.accessScopes),
-								}
-							: undefined,
+					access,
 				});
 
+				let emailSent = false;
 				if (!isCloud && data.notificationId) {
 					await sendInvitation({
 						invitationId: result!.id,
 						notificationId: data.notificationId || "",
 					})
 						.then(() => {
+							emailSent = true;
 							toast.success("Invitation created and email sent");
 						})
 						.catch((error: any) => {
@@ -244,6 +253,18 @@ export const AddInvitation = () => {
 				}
 
 				setOpen(false);
+				if (result) {
+					setCreated({
+						invitation: {
+							id: result.id,
+							email: result.email,
+							role: result.role ?? "member",
+							expiresAt: result.expiresAt,
+							access: access ?? null,
+						},
+						emailSent: emailSent || !!isCloud,
+					});
+				}
 			}
 		} catch (error) {
 			const message =
@@ -259,355 +280,367 @@ export const AddInvitation = () => {
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger className="" asChild>
-				<Button>
-					<PlusIcon className="h-4 w-4" /> Add Invitation
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>Add invitation</DialogTitle>
-					<DialogDescription>
-						{mode === "credentials"
-							? "Create a user with initial credentials"
-							: "Invite a new user"}
-					</DialogDescription>
-				</DialogHeader>
-				{error && <AlertBlock type="error">{error}</AlertBlock>}
+		<>
+			<InviteResultDialog
+				invitation={created?.invitation ?? null}
+				emailSent={created?.emailSent}
+				onOpenChange={(next) => {
+					if (!next) setCreated(null);
+				}}
+			/>
+			<Dialog open={open} onOpenChange={setOpen}>
+				<DialogTrigger className="" asChild>
+					<Button>
+						<PlusIcon className="h-4 w-4" /> Add Invitation
+					</Button>
+				</DialogTrigger>
+				<DialogContent className="sm:max-w-2xl">
+					<DialogHeader>
+						<DialogTitle>Add invitation</DialogTitle>
+						<DialogDescription>
+							{mode === "credentials"
+								? "Create a user with initial credentials"
+								: "Invite a new user"}
+						</DialogDescription>
+					</DialogHeader>
+					{error && <AlertBlock type="error">{error}</AlertBlock>}
 
-				<Form {...form}>
-					<form
-						id="hook-form-add-invitation"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4 "
-					>
-						{!isCloud && (
-							<FormField
-								control={form.control}
-								name="mode"
-								render={({ field }) => {
-									return (
-										<FormItem>
-											<FormLabel>Invite method</FormLabel>
-											<Select
-												onValueChange={field.onChange}
-												value={field.value}
-											>
-												<FormControl>
-													<SelectTrigger>
-														<SelectValue placeholder="Select invite method" />
-													</SelectTrigger>
-												</FormControl>
-												<SelectContent>
-													<SelectItem value="invitation">
-														Invitation link
-													</SelectItem>
-													<SelectItem value="credentials">
-														Initial credentials
-													</SelectItem>
-												</SelectContent>
-											</Select>
-											<FormDescription>
-												Choose between invitation link flow or direct
-												credentials provisioning
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									);
-								}}
-							/>
-						)}
-
-						<FormField
-							control={form.control}
-							name="email"
-							render={({ field }) => {
-								return (
-									<FormItem>
-										<FormLabel>Email</FormLabel>
-										<FormControl>
-											<Input placeholder={"email@dokploy.com"} {...field} />
-										</FormControl>
-										<FormDescription>
-											This will be the email of the new user
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								);
-							}}
-						/>
-
-						<FormField
-							control={form.control}
-							name="role"
-							render={({ field }) => {
-								return (
-									<FormItem>
-										<FormLabel>Role</FormLabel>
-										<Select onValueChange={field.onChange} value={field.value}>
-											<FormControl>
-												<SelectTrigger>
-													<SelectValue placeholder="Select a role" />
-												</SelectTrigger>
-											</FormControl>
-											<SelectContent>
-												<SelectItem value="member">Member</SelectItem>
-												<SelectItem value="admin">Admin</SelectItem>
-												{customRoles?.map((role) => (
-													<SelectItem key={role.role} value={role.role}>
-														{role.role}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormDescription>
-											Select the role for the new user
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								);
-							}}
-						/>
-
-						{canGrant && mode === "invitation" && (
-							<FormField
-								control={form.control}
-								name="accessRole"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Project access</FormLabel>
-										<Select
-											onValueChange={(value) =>
-												field.onChange(value === "none" ? "" : value)
-											}
-											value={field.value || "none"}
-										>
-											<FormControl>
-												<SelectTrigger>
-													<SelectValue />
-												</SelectTrigger>
-											</FormControl>
-											<SelectContent>
-												<SelectItem value="none">None for now</SelectItem>
-												{bindingRoles?.map((role) => (
-													<SelectItem key={role.role} value={role.role}>
-														{role.label}
-														{!role.builtin && " (custom)"}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormDescription>
-											Granted on the projects or environments below when they
-											accept.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						)}
-
-						{canGrant && mode === "invitation" && accessRole && (
-							<FormField
-								control={form.control}
-								name="accessScopes"
-								render={({ field }) => {
-									const selected = new Set(field.value ?? []);
-									const toggle = (key: string, on: boolean) => {
-										const next = new Set(selected);
-										if (on) next.add(key);
-										else next.delete(key);
-										field.onChange([...next]);
-									};
-									return (
-										<FormItem>
-											<FormLabel>Where</FormLabel>
-											<div className="max-h-56 overflow-y-auto rounded-md border">
-												{scopes?.projects.length ? (
-													<ul className="divide-y divide-border/60">
-														{scopes.projects.map((project) => {
-															const projectKey = `project:${project.id}`;
-															const wholeProject = selected.has(projectKey);
-															return (
-																<li key={project.id} className="px-3 py-2">
-																	<div className="flex items-center gap-2 text-sm">
-																		<Checkbox
-																			id={`invite-${projectKey}`}
-																			checked={wholeProject}
-																			onCheckedChange={(on) =>
-																				toggle(projectKey, on === true)
-																			}
-																		/>
-																		<Label
-																			htmlFor={`invite-${projectKey}`}
-																			className="truncate font-normal"
-																		>
-																			{project.name}
-																		</Label>
-																	</div>
-																	{!wholeProject &&
-																		project.environments.length > 1 && (
-																			<div className="flex flex-wrap gap-x-4 gap-y-1 pt-1.5 pl-6">
-																				{project.environments.map((env) => {
-																					const envKey = `environment:${env.id}`;
-																					return (
-																						<div
-																							key={env.id}
-																							className="flex items-center gap-2"
-																						>
-																							<Checkbox
-																								id={`invite-${envKey}`}
-																								checked={selected.has(envKey)}
-																								onCheckedChange={(on) =>
-																									toggle(envKey, on === true)
-																								}
-																							/>
-																							<Label
-																								htmlFor={`invite-${envKey}`}
-																								className="text-xs font-normal text-muted-foreground"
-																							>
-																								{env.name}
-																							</Label>
-																						</div>
-																					);
-																				})}
-																			</div>
-																		)}
-																</li>
-															);
-														})}
-													</ul>
-												) : (
-													<p className="px-3 py-2 text-sm text-muted-foreground">
-														No projects yet.
-													</p>
-												)}
-											</div>
-											<FormDescription>
-												A project includes its environments and services. Pick
-												single environments to limit it.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									);
-								}}
-							/>
-						)}
-
-						{!isCloud &&
-							mode === "invitation" &&
-							(emailProviders?.length ? (
+					<Form {...form}>
+						<form
+							id="hook-form-add-invitation"
+							onSubmit={form.handleSubmit(onSubmit)}
+							className="grid w-full gap-4 "
+						>
+							{!isCloud && (
 								<FormField
 									control={form.control}
-									name="notificationId"
+									name="mode"
 									render={({ field }) => {
 										return (
 											<FormItem>
-												<FormLabel>Email provider</FormLabel>
+												<FormLabel>Invite method</FormLabel>
 												<Select
 													onValueChange={field.onChange}
 													value={field.value}
 												>
 													<FormControl>
 														<SelectTrigger>
-															<SelectValue placeholder="Select an email provider" />
+															<SelectValue placeholder="Select invite method" />
 														</SelectTrigger>
 													</FormControl>
 													<SelectContent>
-														{emailProviders.map((provider) => (
-															<SelectItem
-																key={provider.notificationId}
-																value={provider.notificationId}
-															>
-																{provider.name}
-															</SelectItem>
-														))}
+														<SelectItem value="invitation">
+															Invitation link
+														</SelectItem>
+														<SelectItem value="credentials">
+															Initial credentials
+														</SelectItem>
 													</SelectContent>
 												</Select>
 												<FormDescription>
-													The SMTP settings of this provider are used to send
-													the invitation.
+													Choose between invitation link flow or direct
+													credentials provisioning
 												</FormDescription>
 												<FormMessage />
 											</FormItem>
 										);
 									}}
 								/>
-							) : (
-								<div className="text-sm text-muted-foreground py-10">
-									No email provider is set up, so the invitation is created as a
-									link for you to copy and send yourself. Add an email
-									notification under{" "}
-									<Link
-										to="/dashboard/settings/notifications"
-										className="text-primary underline underline-offset-2"
-									>
-										Notifications
-									</Link>{" "}
-									to have Dokploy send it.
-								</div>
-							))}
+							)}
 
-						{!isCloud && mode === "credentials" && (
-							<>
+							<FormField
+								control={form.control}
+								name="email"
+								render={({ field }) => {
+									return (
+										<FormItem>
+											<FormLabel>Email</FormLabel>
+											<FormControl>
+												<Input placeholder={"email@dokploy.com"} {...field} />
+											</FormControl>
+											<FormDescription>
+												This will be the email of the new user
+											</FormDescription>
+											<FormMessage />
+										</FormItem>
+									);
+								}}
+							/>
+
+							<FormField
+								control={form.control}
+								name="role"
+								render={({ field }) => {
+									return (
+										<FormItem>
+											<FormLabel>Role</FormLabel>
+											<Select
+												onValueChange={field.onChange}
+												value={field.value}
+											>
+												<FormControl>
+													<SelectTrigger>
+														<SelectValue placeholder="Select a role" />
+													</SelectTrigger>
+												</FormControl>
+												<SelectContent>
+													<SelectItem value="member">Member</SelectItem>
+													<SelectItem value="admin">Admin</SelectItem>
+													{customRoles?.map((role) => (
+														<SelectItem key={role.role} value={role.role}>
+															{role.role}
+														</SelectItem>
+													))}
+												</SelectContent>
+											</Select>
+											<FormDescription>
+												Select the role for the new user
+											</FormDescription>
+											<FormMessage />
+										</FormItem>
+									);
+								}}
+							/>
+
+							{canGrant && mode === "invitation" && (
 								<FormField
 									control={form.control}
-									name="password"
+									name="accessRole"
+									render={({ field }) => (
+										<FormItem>
+											<FormLabel>Project access</FormLabel>
+											<Select
+												onValueChange={(value) =>
+													field.onChange(value === "none" ? "" : value)
+												}
+												value={field.value || "none"}
+											>
+												<FormControl>
+													<SelectTrigger>
+														<SelectValue />
+													</SelectTrigger>
+												</FormControl>
+												<SelectContent>
+													<SelectItem value="none">None for now</SelectItem>
+													{bindingRoles?.map((role) => (
+														<SelectItem key={role.role} value={role.role}>
+															{role.label}
+															{!role.builtin && " (custom)"}
+														</SelectItem>
+													))}
+												</SelectContent>
+											</Select>
+											<FormDescription>
+												Granted on the projects or environments below when they
+												accept.
+											</FormDescription>
+											<FormMessage />
+										</FormItem>
+									)}
+								/>
+							)}
+
+							{canGrant && mode === "invitation" && accessRole && (
+								<FormField
+									control={form.control}
+									name="accessScopes"
 									render={({ field }) => {
+										const selected = new Set(field.value ?? []);
+										const toggle = (key: string, on: boolean) => {
+											const next = new Set(selected);
+											if (on) next.add(key);
+											else next.delete(key);
+											field.onChange([...next]);
+										};
 										return (
 											<FormItem>
-												<FormLabel>Password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Enter initial password"
-														{...field}
-													/>
-												</FormControl>
+												<FormLabel>Where</FormLabel>
+												<div className="max-h-56 overflow-y-auto rounded-md border">
+													{scopes?.projects.length ? (
+														<ul className="divide-y divide-border/60">
+															{scopes.projects.map((project) => {
+																const projectKey = `project:${project.id}`;
+																const wholeProject = selected.has(projectKey);
+																return (
+																	<li key={project.id} className="px-3 py-2">
+																		<div className="flex items-center gap-2 text-sm">
+																			<Checkbox
+																				id={`invite-${projectKey}`}
+																				checked={wholeProject}
+																				onCheckedChange={(on) =>
+																					toggle(projectKey, on === true)
+																				}
+																			/>
+																			<Label
+																				htmlFor={`invite-${projectKey}`}
+																				className="truncate font-normal"
+																			>
+																				{project.name}
+																			</Label>
+																		</div>
+																		{!wholeProject &&
+																			project.environments.length > 1 && (
+																				<div className="flex flex-wrap gap-x-4 gap-y-1 pt-1.5 pl-6">
+																					{project.environments.map((env) => {
+																						const envKey = `environment:${env.id}`;
+																						return (
+																							<div
+																								key={env.id}
+																								className="flex items-center gap-2"
+																							>
+																								<Checkbox
+																									id={`invite-${envKey}`}
+																									checked={selected.has(envKey)}
+																									onCheckedChange={(on) =>
+																										toggle(envKey, on === true)
+																									}
+																								/>
+																								<Label
+																									htmlFor={`invite-${envKey}`}
+																									className="text-xs font-normal text-muted-foreground"
+																								>
+																									{env.name}
+																								</Label>
+																							</div>
+																						);
+																					})}
+																				</div>
+																			)}
+																	</li>
+																);
+															})}
+														</ul>
+													) : (
+														<p className="px-3 py-2 text-sm text-muted-foreground">
+															No projects yet.
+														</p>
+													)}
+												</div>
 												<FormDescription>
-													The user can sign in with this password immediately
+													A project includes its environments and services. Pick
+													single environments to limit it.
 												</FormDescription>
 												<FormMessage />
 											</FormItem>
 										);
 									}}
 								/>
+							)}
 
-								<FormField
-									control={form.control}
-									name="confirmPassword"
-									render={({ field }) => {
-										return (
-											<FormItem>
-												<FormLabel>Confirm password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Confirm initial password"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
-								/>
-							</>
-						)}
+							{!isCloud &&
+								mode === "invitation" &&
+								(emailProviders?.length ? (
+									<FormField
+										control={form.control}
+										name="notificationId"
+										render={({ field }) => {
+											return (
+												<FormItem>
+													<FormLabel>Email provider</FormLabel>
+													<Select
+														onValueChange={field.onChange}
+														value={field.value}
+													>
+														<FormControl>
+															<SelectTrigger>
+																<SelectValue placeholder="Select an email provider" />
+															</SelectTrigger>
+														</FormControl>
+														<SelectContent>
+															{emailProviders.map((provider) => (
+																<SelectItem
+																	key={provider.notificationId}
+																	value={provider.notificationId}
+																>
+																	{provider.name}
+																</SelectItem>
+															))}
+														</SelectContent>
+													</Select>
+													<FormDescription>
+														The SMTP settings of this provider are used to send
+														the invitation.
+													</FormDescription>
+													<FormMessage />
+												</FormItem>
+											);
+										}}
+									/>
+								) : (
+									<div className="text-sm text-muted-foreground py-10">
+										No email provider is set up, so the invitation is created as
+										a link for you to copy and send yourself. Add an email
+										notification under{" "}
+										<Link
+											to="/dashboard/settings/notifications"
+											className="text-primary underline underline-offset-2"
+										>
+											Notifications
+										</Link>{" "}
+										to have Dokploy send it.
+									</div>
+								))}
 
-						<DialogFooter className="flex w-full flex-row">
-							<Button
-								isLoading={isInviting || isCreating}
-								form="hook-form-add-invitation"
-								type="submit"
-							>
-								Create
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+							{!isCloud && mode === "credentials" && (
+								<>
+									<FormField
+										control={form.control}
+										name="password"
+										render={({ field }) => {
+											return (
+												<FormItem>
+													<FormLabel>Password</FormLabel>
+													<FormControl>
+														<Input
+															type="password"
+															placeholder="Enter initial password"
+															{...field}
+														/>
+													</FormControl>
+													<FormDescription>
+														The user can sign in with this password immediately
+													</FormDescription>
+													<FormMessage />
+												</FormItem>
+											);
+										}}
+									/>
+
+									<FormField
+										control={form.control}
+										name="confirmPassword"
+										render={({ field }) => {
+											return (
+												<FormItem>
+													<FormLabel>Confirm password</FormLabel>
+													<FormControl>
+														<Input
+															type="password"
+															placeholder="Confirm initial password"
+															{...field}
+														/>
+													</FormControl>
+													<FormMessage />
+												</FormItem>
+											);
+										}}
+									/>
+								</>
+							)}
+
+							<DialogFooter className="flex w-full flex-row">
+								<Button
+									isLoading={isInviting || isCreating}
+									form="hook-form-add-invitation"
+									type="submit"
+								>
+									Create
+								</Button>
+							</DialogFooter>
+						</form>
+					</Form>
+				</DialogContent>
+			</Dialog>
+		</>
 	);
 };

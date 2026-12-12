@@ -2,6 +2,17 @@ import type { CompletionSource } from "@codemirror/autocomplete";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
+import type { CopySource } from "~/components/abhash/env-table/copy-from-environment";
+import {
+	EnvTable,
+	type EnvUsage,
+} from "~/components/abhash/env-table/env-table";
+import { EnvViewToggle } from "~/components/abhash/env-table/env-view-toggle";
+import {
+	type RevealConfig,
+	useEnvView,
+	useRevealIntoForm,
+} from "~/components/abhash/env-table/use-env-reveal";
 import { ResolvedPreview } from "~/components/abhash/vault/resolved-preview";
 import { SecretsMenu } from "~/components/abhash/vault/secrets-menu";
 import { CodeEditor } from "~/components/shared/code-editor";
@@ -28,11 +39,21 @@ interface Props {
 	projectId?: string;
 	environmentId?: string;
 	preview?: { serviceType: "application"; serviceId: string };
+	reveal?: RevealConfig;
+	usage?: EnvUsage;
+	copySource?: CopySource;
 }
 
 export const Secrets = (props: Props) => {
 	const [isVisible, setIsVisible] = useState(true);
 	const form = useFormContext<Record<string, string>>();
+	const [view, setView] = useEnvView();
+	const { revealNow, isRevealing } = useRevealIntoForm(form, props.reveal);
+
+	const onVisibilityChange = async (hidden: boolean) => {
+		if (!hidden) await revealNow();
+		setIsVisible(hidden);
+	};
 
 	return (
 		<>
@@ -52,17 +73,21 @@ export const Secrets = (props: Props) => {
 							form.setValue(props.name, next, { shouldDirty: true })
 						}
 					/>
-					<Toggle
-						aria-label="Toggle bold"
-						pressed={isVisible}
-						onPressedChange={setIsVisible}
-					>
-						{isVisible ? (
-							<EyeOffIcon className="h-4 w-4 text-muted-foreground" />
-						) : (
-							<EyeIcon className="h-4 w-4 text-muted-foreground" />
-						)}
-					</Toggle>
+					<EnvViewToggle view={view} onChange={setView} />
+					{view === "raw" && (
+						<Toggle
+							aria-label={isVisible ? "Show values" : "Hide values"}
+							pressed={isVisible}
+							disabled={isRevealing}
+							onPressedChange={onVisibilityChange}
+						>
+							{isVisible ? (
+								<EyeOffIcon className="h-4 w-4 text-muted-foreground" />
+							) : (
+								<EyeIcon className="h-4 w-4 text-muted-foreground" />
+							)}
+						</Toggle>
+					)}
 				</div>
 			</CardHeader>
 			<CardContent className="w-full space-y-4 p-0">
@@ -72,20 +97,31 @@ export const Secrets = (props: Props) => {
 					render={({ field }) => (
 						<FormItem className="w-full">
 							<FormControl>
-								<CodeEditor
-									style={
-										{
-											WebkitTextSecurity: isVisible ? "disc" : null,
-										} as CSSProperties
-									}
-									language="properties"
-									completionSource={props.completionSource}
-									disabled={isVisible}
-									lineWrapping
-									placeholder={props.placeholder}
-									className="h-96 font-mono"
-									{...field}
-								/>
+								{view === "table" ? (
+									<EnvTable
+										value={field.value ?? ""}
+										onChange={field.onChange}
+										onReveal={revealNow}
+										isRevealing={isRevealing}
+										usage={props.usage}
+										copySource={props.copySource}
+									/>
+								) : (
+									<CodeEditor
+										style={
+											{
+												WebkitTextSecurity: isVisible ? "disc" : null,
+											} as CSSProperties
+										}
+										language="properties"
+										completionSource={props.completionSource}
+										disabled={isVisible}
+										lineWrapping
+										placeholder={props.placeholder}
+										className="h-96 font-mono"
+										{...field}
+									/>
+								)}
 							</FormControl>
 
 							<FormMessage />

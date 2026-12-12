@@ -1,9 +1,18 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { FileIcon } from "lucide-react";
+import { EyeIcon, FileIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useEnvReview } from "~/components/abhash/env-table/env-review";
+import { hasMaskedValues } from "~/components/abhash/env-table/env-rows";
+import { EnvTable } from "~/components/abhash/env-table/env-table";
+import { EnvViewToggle } from "~/components/abhash/env-table/env-view-toggle";
+import {
+	useEnvView,
+	useRevealedBaseline,
+	useRevealIntoForm,
+} from "~/components/abhash/env-table/use-env-reveal";
 import { SecretsMenu } from "~/components/abhash/vault/secrets-menu";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
@@ -58,6 +67,15 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 		},
 	);
 
+	const [view, setView] = useEnvView();
+	const review = useEnvReview();
+	const { revealed, setRevealed, pick } = useRevealedBaseline();
+	const savedEnv = pick("env", data?.env);
+	const usage = api.envTools.usage.useQuery(
+		{ scope: "project", id: projectId },
+		{ enabled: isOpen && view === "table" && !!projectId },
+	);
+
 	const completionSource = useEnvCompletionSource({
 		includeShared: false,
 		projectId,
@@ -68,20 +86,37 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 		},
 		resolver: zodResolver(updateProjectSchema),
 	});
+	const { revealNow, isRevealing } = useRevealIntoForm(form, {
+		target: "project",
+		id: projectId,
+		fields: { env: "env" },
+		onRevealed: setRevealed,
+	});
+
 	useEffect(() => {
-		if (data) {
+		if (data && !form.formState.isDirty) {
 			form.reset({
-				env: data.env ?? "",
+				env: savedEnv,
 			});
 		}
-	}, [data, form, form.reset]);
+	}, [data, form, savedEnv]);
 
 	const onSubmit = async (formData: UpdateProject) => {
+		if (
+			view === "table" &&
+			!(await review.confirm([
+				{ label: "Variables", before: savedEnv, after: formData.env || "" },
+			]))
+		) {
+			return;
+		}
 		await mutateAsync({
 			env: formData.env || "",
 			projectId: projectId,
 		})
 			.then(() => {
+				if (revealed) setRevealed({ ...revealed, env: formData.env || "" });
+				form.reset({ env: formData.env || "" });
 				toast.success("Project env updated successfully");
 				utils.project.all.invalidate();
 				utils.project.one.invalidate({ projectId });
@@ -130,6 +165,7 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-6xl">
+				{review.dialog}
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						Project variables
@@ -163,6 +199,19 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 											<div className="flex items-center justify-between">
 												<FormLabel>Environment variables</FormLabel>
 												<div className="flex flex-wrap items-center justify-end gap-2">
+													<EnvViewToggle view={view} onChange={setView} />
+													{hasMaskedValues(field.value) && (
+														<Button
+															type="button"
+															variant="outline"
+															size="sm"
+															isLoading={isRevealing}
+															onClick={() => revealNow()}
+														>
+															<EyeIcon className="size-3.5" />
+															Show values
+														</Button>
+													)}
 													<SecretsMenu
 														projectId={projectId}
 														currentEnv={field.value ?? ""}
@@ -173,18 +222,32 @@ export const ProjectEnvironment = ({ projectId, children }: Props) => {
 												</div>
 											</div>
 											<FormControl>
-												<CodeEditor
-													completionSource={completionSource}
-													lineWrapping
-													language="properties"
-													readOnly={!canWrite}
-													wrapperClassName="h-140 font-mono"
-													placeholder={`NODE_ENV=production
+												{view === "table" ? (
+													<EnvTable
+														value={field.value ?? ""}
+														onChange={field.onChange}
+														readOnly={!canWrite}
+														onReveal={revealNow}
+														isRevealing={isRevealing}
+														usage={{
+															data: usage.data,
+															isLoading: usage.isLoading,
+														}}
+													/>
+												) : (
+													<CodeEditor
+														completionSource={completionSource}
+														lineWrapping
+														language="properties"
+														readOnly={!canWrite}
+														wrapperClassName="h-140 font-mono"
+														placeholder={`NODE_ENV=production
 PORT=3000
 
                                                     `}
-													{...field}
-												/>
+														{...field}
+													/>
+												)}
 											</FormControl>
 
 											<pre>

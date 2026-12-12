@@ -7,6 +7,12 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useEnvReview } from "~/components/abhash/env-table/env-review";
+import {
+	type RevealConfig,
+	useEnvView,
+	useRevealedBaseline,
+} from "~/components/abhash/env-table/use-env-reveal";
 import { EditorSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
 import { FormActions } from "~/components/shared/layout";
@@ -60,6 +66,20 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 		environmentId: data?.environment?.environmentId,
 	});
 
+	const [view] = useEnvView();
+	const review = useEnvReview();
+	const { revealed, setRevealed, pick } = useRevealedBaseline();
+	const saved = {
+		env: pick("env", data?.env),
+		buildArgs: pick("buildArgs", data?.buildArgs),
+		buildSecrets: pick("buildSecrets", data?.buildSecrets),
+	};
+	const reveal: RevealConfig = {
+		target: "application",
+		id: applicationId,
+		onRevealed: setRevealed,
+	};
+
 	const form = useForm<EnvironmentSchema>({
 		defaultValues: {
 			env: "",
@@ -77,24 +97,46 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 	const currentCreateEnvFile = form.watch("createEnvFile");
 	const { isDirty } = form.formState;
 	const hasChanges =
-		currentEnv !== (data?.env || "") ||
-		currentBuildArgs !== (data?.buildArgs || "") ||
-		currentBuildSecrets !== (data?.buildSecrets || "") ||
+		currentEnv !== saved.env ||
+		currentBuildArgs !== saved.buildArgs ||
+		currentBuildSecrets !== saved.buildSecrets ||
 		currentCreateEnvFile !== (data?.createEnvFile ?? true);
 
 	// Skip reset while editing so background refetches don't wipe edits
 	useEffect(() => {
 		if (data && !isDirty) {
 			form.reset({
-				env: data.env || "",
-				buildArgs: data.buildArgs || "",
-				buildSecrets: data.buildSecrets || "",
+				env: saved.env,
+				buildArgs: saved.buildArgs,
+				buildSecrets: saved.buildSecrets,
 				createEnvFile: data.createEnvFile ?? true,
 			});
 		}
-	}, [data, isDirty, form]);
+	}, [data, isDirty, form, saved.env, saved.buildArgs, saved.buildSecrets]);
 
 	const onSubmit = async (formData: EnvironmentSchema) => {
+		if (
+			view === "table" &&
+			!(await review.confirm([
+				{
+					label: "Environment variables",
+					before: saved.env,
+					after: formData.env,
+				},
+				{
+					label: "Build-time arguments",
+					before: saved.buildArgs,
+					after: formData.buildArgs,
+				},
+				{
+					label: "Build-time secrets",
+					before: saved.buildSecrets,
+					after: formData.buildSecrets,
+				},
+			]))
+		) {
+			return;
+		}
 		mutateAsync({
 			env: formData.env,
 			buildArgs: formData.buildArgs,
@@ -108,6 +150,14 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 				utils.application.one.setData({ applicationId }, (prev) =>
 					prev ? { ...prev, ...formData } : prev,
 				);
+				if (revealed) {
+					setRevealed({
+						...revealed,
+						env: formData.env,
+						buildArgs: formData.buildArgs,
+						buildSecrets: formData.buildSecrets,
+					});
+				}
 				form.reset(formData);
 				await refetch();
 			})
@@ -118,9 +168,9 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 
 	const handleCancel = () => {
 		form.reset({
-			env: data?.env || "",
-			buildArgs: data?.buildArgs || "",
-			buildSecrets: data?.buildSecrets || "",
+			env: saved.env,
+			buildArgs: saved.buildArgs,
+			buildSecrets: saved.buildSecrets,
 			createEnvFile: data?.createEnvFile ?? true,
 		});
 	};
@@ -148,6 +198,7 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 
 	return (
 		<Card>
+			{review.dialog}
 			<Form {...form}>
 				<form
 					onSubmit={form.handleSubmit(onSubmit)}
@@ -171,6 +222,16 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 						projectId={data?.environment?.projectId}
 						environmentId={data?.environment?.environmentId}
 						preview={{ serviceType: "application", serviceId: applicationId }}
+						reveal={reveal}
+						copySource={
+							data.environment
+								? {
+										projectId: data.environment.projectId,
+										environmentId: data.environment.environmentId,
+										target: "application",
+									}
+								: undefined
+						}
 					/>
 					{injectedPort !== null && (
 						<p className="-mt-4 text-muted-foreground text-sm">
@@ -185,6 +246,7 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 								projectId={data?.environment?.projectId}
 								environmentId={data?.environment?.environmentId}
 								title="Build-time arguments"
+								reveal={reveal}
 								description={
 									<span>
 										Only available while the image builds.{" "}
@@ -206,6 +268,7 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 								projectId={data?.environment?.projectId}
 								environmentId={data?.environment?.environmentId}
 								title="Build-time secrets"
+								reveal={reveal}
 								description={
 									<span>
 										For sensitive values; only available while the image builds.{" "}

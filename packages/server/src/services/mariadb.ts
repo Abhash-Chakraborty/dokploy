@@ -16,6 +16,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, getTableColumns } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { validUniqueServerAppName } from "./project";
 
 export type Mariadb = typeof mariadb.$inferSelect;
@@ -97,7 +98,10 @@ export const updateMariadbById = async (
 	mariadbId: string,
 	mariadbData: Partial<Mariadb>,
 ) => {
-	const { appName, ...rest } = mariadbData;
+	const { appName, ...fields } = mariadbData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.mariadb.findFirst({ where: eq(mariadb.mariadbId, mariadbId) }),
+	);
 	const result = await db
 		.update(mariadb)
 		.set({

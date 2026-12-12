@@ -41,6 +41,7 @@ import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { KEEP_DOCKER_ENV } from "../utils/process/docker-env";
 import { startDeployStatus } from "./abhash/github/commit-status";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { getDokployUrl } from "./admin";
 import {
 	createDeploymentCompose,
@@ -221,7 +222,10 @@ export const updateCompose = async (
 	composeId: string,
 	composeData: Partial<Compose>,
 ) => {
-	const { appName, ...rest } = composeData;
+	const { appName, ...fields } = composeData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.compose.findFirst({ where: eq(compose.composeId, composeId) }),
+	);
 	const composeResult = await db
 		.update(compose)
 		.set({

@@ -1,8 +1,11 @@
 import copy from "copy-to-clipboard";
 import { format, isPast } from "date-fns";
 import { MoreHorizontal, Users } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useScopeNames } from "~/components/abhash/access/grants-editor";
+import type { InviteResultInput } from "~/components/abhash/invites/invite-result";
+import { InviteResultDialog } from "~/components/abhash/invites/invite-result-dialog";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
@@ -42,6 +45,7 @@ export const ShowInvitations = () => {
 		enabled: carriesAccess,
 	});
 	const scopeName = useScopeNames(scopes);
+	const [shown, setShown] = useState<InviteResultInput | null>(null);
 
 	const describeAccess = (access: {
 		role: string;
@@ -57,6 +61,12 @@ export const ShowInvitations = () => {
 
 	return (
 		<div className="flex w-full flex-col gap-4">
+			<InviteResultDialog
+				invitation={shown}
+				onOpenChange={(next) => {
+					if (!next) setShown(null);
+				}}
+			/>
 			<SectionHeader
 				title="Invitations"
 				description="Pending and past invitations to this organization."
@@ -147,6 +157,23 @@ export const ShowInvitations = () => {
 																<DropdownMenuLabel>Actions</DropdownMenuLabel>
 																{!isExpired && (
 																	<>
+																		{invitation.status === "pending" && (
+																			<DropdownMenuItem
+																				className="w-full cursor-pointer"
+																				onSelect={() =>
+																					setShown({
+																						id: invitation.id,
+																						email: invitation.email,
+																						role: invitation.role ?? "member",
+																						expiresAt: invitation.expiresAt,
+																						access: invitation.access,
+																					})
+																				}
+																			>
+																				Show link
+																			</DropdownMenuItem>
+																		)}
+
 																		{invitation.status === "pending" && (
 																			<DropdownMenuItem
 																				className="w-full cursor-pointer"

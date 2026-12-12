@@ -7,6 +7,7 @@ import {
 	abhashSecretVersion,
 } from "../../../db/schema";
 import { isFlagEnabled } from "../flags";
+import { projectMayResolve } from "./access";
 import { decryptSecretValue, encryptSecretValue, rewrapKey } from "./crypto";
 import {
 	addRotationKey,
@@ -262,6 +263,9 @@ export const resolveSecretRefs = async (
 			throw new Error(
 				`Secret ${name} is not in the vault for this project or environment`,
 			);
+		}
+		if (!projectMayResolve(secret.access, scope.projectId)) {
+			throw new Error(`Secret ${name} isn't shared with this project`);
 		}
 		values.set(name, await readSecretValue(secret));
 		used.push(secret);

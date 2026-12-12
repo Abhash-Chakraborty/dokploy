@@ -42,6 +42,7 @@ import {
 	removeSupersededImage,
 } from "./abhash/cleanup/service-cleanup";
 import { startDeployStatus } from "./abhash/github/commit-status";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { getDokployUrl } from "./admin";
 import {
 	createDeployment,
@@ -160,7 +161,12 @@ export const updateApplication = async (
 	applicationId: string,
 	applicationData: Partial<Application>,
 ) => {
-	const { appName, ...rest } = applicationData;
+	const { appName, ...fields } = applicationData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.applications.findFirst({
+			where: eq(applications.applicationId, applicationId),
+		}),
+	);
 	const application = await db
 		.update(applications)
 		.set({

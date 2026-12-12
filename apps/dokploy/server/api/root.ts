@@ -11,10 +11,12 @@ import { abhashCiRunsRouter } from "./routers/abhash/ci-runs";
 import { abhashCloudflareCacheRouter } from "./routers/abhash/cloudflare-cache";
 import { abhashCustomRoleRouter } from "./routers/abhash/custom-role";
 import { abhashEnginesRouter } from "./routers/abhash/engines";
+import { abhashEnvToolsRouter } from "./routers/abhash/env-tools";
 import { abhashFirewallRouter } from "./routers/abhash/firewall";
 import { abhashFleetRouter } from "./routers/abhash/fleet";
 import { abhashForwardAuthRouter } from "./routers/abhash/forward-auth";
 import { abhashGithubHubRouter } from "./routers/abhash/github-hub";
+import { abhashHardcodedKeysRouter } from "./routers/abhash/hardcoded-keys";
 import { abhashHostAccessRouter } from "./routers/abhash/host-access";
 import { abhashJobsRouter } from "./routers/abhash/jobs";
 import { abhashLicenseKeyRouter } from "./routers/abhash/license-key";
@@ -27,6 +29,7 @@ import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults
 import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecurityRouter } from "./routers/abhash/security";
+import { abhashSecretsRouter } from "./routers/abhash/secrets";
 import { abhashSsoRouter } from "./routers/abhash/sso";
 import { abhashVaultRouter } from "./routers/abhash/vault";
 import { abhashWhitelabelingRouter } from "./routers/abhash/whitelabeling";
@@ -145,6 +148,7 @@ export const appRouter = createTRPCRouter({
 	localTerminal: abhashLocalTerminalRouter,
 	abhashLogs: abhashLogsRouter,
 	githubHub: abhashGithubHubRouter,
+	hardcodedKeys: abhashHardcodedKeysRouter,
 	cloudflareCache: abhashCloudflareCacheRouter,
 	platformDefaults: abhashPlatformDefaultsRouter,
 	ci: abhashCiRouter,
@@ -160,6 +164,8 @@ export const appRouter = createTRPCRouter({
 	cloudflareTunnel: cloudflareTunnelRouter,
 	whitelabeling: abhashWhitelabelingRouter,
 	customRole: abhashCustomRoleRouter,
+	secrets: abhashSecretsRouter,
+	envTools: abhashEnvToolsRouter,
 	access: abhashAccessRouter,
 	abhashSso: abhashSsoRouter,
 	abhashScim: abhashScimRouter,

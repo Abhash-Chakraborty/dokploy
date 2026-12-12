@@ -15,6 +15,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { validUniqueServerAppName } from "./project";
 
 export type Redis = typeof redis.$inferSelect;
@@ -79,7 +80,10 @@ export const updateRedisById = async (
 	redisId: string,
 	redisData: Partial<Redis>,
 ) => {
-	const { appName, ...rest } = redisData;
+	const { appName, ...fields } = redisData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.redis.findFirst({ where: eq(redis.redisId, redisId) }),
+	);
 	const result = await db
 		.update(redis)
 		.set({
