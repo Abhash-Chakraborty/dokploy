@@ -313,17 +313,29 @@ describe("assistant acts as the person", () => {
 		return make([]);
 	};
 
+	type Schema = {
+		type?: string;
+		enum?: unknown[];
+		items?: Schema;
+		properties?: Record<string, Schema>;
+	};
+	const sample = (schema: Schema): unknown => {
+		if (schema.enum?.length) return schema.enum[0];
+		if (schema.type === "array")
+			return [schema.items ? sample(schema.items) : "x"];
+		if (schema.type === "boolean") return false;
+		if (schema.type === "number" || schema.type === "integer") return 1;
+		if (schema.type === "object" || schema.properties)
+			return Object.fromEntries(
+				Object.entries(schema.properties ?? {}).map(([k, v]) => [k, sample(v)]),
+			);
+		return "x";
+	};
+
 	it("runs every tool through the caller built from the user's session", async () => {
 		for (const entry of TOOLS) {
 			const paths: string[] = [];
-			const args: Record<string, unknown> = {};
-			for (const [name, schema] of Object.entries(
-				entry.inputSchema.properties,
-			)) {
-				const type = (schema as { type?: string }).type;
-				args[name] =
-					type === "array" ? ["x"] : type === "boolean" ? false : "x";
-			}
+			const args = sample(entry.inputSchema as Schema) as Record<string, unknown>;
 			await entry.run(recordingCaller(paths) as never, args).catch(() => {});
 			expect(paths.length, entry.name).toBeGreaterThan(0);
 		}

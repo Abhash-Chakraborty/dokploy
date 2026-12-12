@@ -35,7 +35,8 @@ export type ServerProbe = {
  */
 export const PROBE_COMMAND = [
 	`root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)`,
-	`df -B1 --output=avail,size "$root" 2>/dev/null | tail -1 | awk '{print "disk", $1, $2}'`,
+	// POSIX -P -k output, because BusyBox df (Alpine hosts) has no --output.
+	`df -Pk "$root" 2>/dev/null | tail -1 | awk '{printf "disk %.0f %.0f\\n", $4 * 1024, $2 * 1024}'`,
 	`awk '/^MemTotal:/ {t=$2*1024} /^MemAvailable:/ {a=$2*1024} END {print "mem", a, t}' /proc/meminfo`,
 	`docker ps --filter label=com.docker.swarm.service.name --format '{{.ID}} {{.Image}} {{.Label "com.docker.swarm.service.name"}}' | while read id image name; do case "$image" in *postgres*|*postgis*|*timescale*) n=$(docker exec "$id" sh -c 'psql -U "$POSTGRES_USER" -d "\${POSTGRES_DB:-$POSTGRES_USER}" -tAc "select count(*) from pg_stat_activity where backend_type = '"'"'client backend'"'"'"' 2>/dev/null | tr -d ' '); [ -n "$n" ] && echo "pg $name $n";; esac; done`,
 ].join("; ");
