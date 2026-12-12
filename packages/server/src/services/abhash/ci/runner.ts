@@ -1,30 +1,70 @@
 import { createHash } from "node:crypto";
 import { buildCachePrune, type CleanupPolicy } from "../cleanup/smart-prune";
 import { quoteForShell } from "../ssh/elevate";
+import { LIVE_LOG_MARK } from "./log-store";
 
 export const CI_LABEL = "com.abhash.ci";
 export const CI_JOB_LABEL = "com.abhash.ci.job";
 export const CI_CACHE_LABEL = "com.abhash.ci.cache";
+export const CI_WARM_LABEL = "com.abhash.ci.warm";
+const CI_ORG_LABEL = "com.abhash.ci.org";
+const CI_PART_LABEL = "com.abhash.ci.cache-part";
+const CI_SERVICE_LABEL = "com.abhash.ci.service";
 const RUNNER_UID = 1001;
 const WORK_DIR = "/home/runner/_work";
+const TOOL_DIR = `${WORK_DIR}/_tool`;
+const HOME_CACHE = "/home/runner/.cache";
 const LAST_USED = ".dokploy-last-used";
 
-const assertJobId = (jobId: string) => {
-	if (!/^\d{1,20}$/.test(jobId)) throw new Error(`Bad CI job id: ${jobId}`);
+/**
+ * falcondev-oss/github-actions-cache-server (MIT), which speaks the v2 cache
+ * service protocol actions/cache and the setup-* actions use. Pinned to the
+ * multi-arch index of v10.0.3.
+ */
+export const ACTIONS_CACHE_IMAGE =
+	"ghcr.io/falcondev-oss/github-actions-cache-server:10.0.3@sha256:b1707aa64c9c1e4b69b49222eab9088f2fadfb51c57153787efb6b533c734cbb";
+export const ACTIONS_CACHE_CONTAINER = "dokploy-ci-actions-cache";
+const ACTIONS_CACHE_VOLUME = "dokploy-ci-actions-cache-data";
+const ACTIONS_CACHE_ALIAS = "actions-cache";
+export const ACTIONS_CACHE_URL = `http://${ACTIONS_CACHE_ALIAS}:3000/`;
+
+const assertSlot = (id: string) => {
+	if (!/^w?\d{1,20}$/.test(id)) throw new Error(`Bad CI job id: ${id}`);
 };
 
 export const ciNames = (
-	jobId: string,
-): { runner: string; docker: string; network: string; work: string } => {
-	assertJobId(jobId);
-	const base = `dokploy-ci-${jobId}`;
+	id: string,
+): {
+	runner: string;
+	docker: string;
+	network: string;
+	work: string;
+	debug: string;
+} => {
+	assertSlot(id);
+	const base = `dokploy-ci-${id}`;
 	return {
 		runner: base,
 		docker: `${base}-docker`,
 		network: base,
 		work: `${base}-work`,
+		debug: `${base}-debug`,
 	};
 };
+
+/** A warm runner's id; the "w" keeps it apart from GitHub's numeric job ids. */
+export const warmSlotId = (now = Date.now(), salt = Math.random()): string =>
+	`w${now}${Math.floor(salt * 1000)
+		.toString()
+		.padStart(3, "0")}`;
+
+/** Per-repository volumes the runner itself keeps between jobs. */
+export const stickyVolumes = (
+	cacheVolume: string,
+): { tools: string; home: string } => ({
+	tools: `${cacheVolume}-tools`,
+	home: `${cacheVolume}-home`,
+});
 
 /** One cache volume per repository; the hash keeps "a/b-c" and "a-b/c" apart. */
 export const cacheVolumeName = (repo: string): string => {
@@ -42,9 +82,16 @@ export type RunnerSpec = {
 	memoryGb: number;
 	runnerImage: string;
 	dockerImage: string;
-	/** Named volume for the Docker-in-Docker data root, or null to start cold. */
+	/**
+	 * The repository's cache, or null to start cold. A cold launch mounts it
+	 * as the Docker data root; both kinds mount its sticky volumes.
+	 */
 	cacheVolume: string | null;
 	policy: CleanupPolicy;
+	/** A warm runner's id whose network and Docker daemon the job takes. */
+	warmSlot?: string | null;
+	/** Point the runner at the Actions cache server; null leaves GitHub's cache. */
+	actionsCache?: { maxGb: number } | null;
 };
 
 const limits = (spec: Pick<RunnerSpec, "cpus" | "memoryGb">) => {
@@ -54,100 +101,322 @@ const limits = (spec: Pick<RunnerSpec, "cpus" | "memoryGb">) => {
 	return `--cpus ${Number(spec.cpus.toFixed(2))} --memory ${memory} --memory-swap ${memory} --pids-limit 4096`;
 };
 
-const labels = (spec: Pick<RunnerSpec, "jobId" | "repo">, role: string) =>
+const labels = (spec: { id: string; repo?: string | null }, role: string) =>
 	[
 		`--label ${CI_LABEL}=1`,
-		`--label ${CI_JOB_LABEL}=${spec.jobId}`,
-		`--label ${quoteForShell(`${CI_LABEL}.repo=${spec.repo}`)}`,
+		`--label ${CI_JOB_LABEL}=${spec.id}`,
+		spec.repo
+			? `--label ${quoteForShell(`${CI_LABEL}.repo=${spec.repo}`)}`
+			: "",
 		`--label ${CI_LABEL}.role=${role}`,
+	]
+		.filter(Boolean)
+		.join(" ");
+
+const utf16 = (text: string) =>
+	[...text]
+		.map(
+			(c) =>
+				`\\x${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}\\x00`,
+		)
+		.join("");
+
+// The stock runner overwrites ACTIONS_RESULTS_URL with GitHub's on every job.
+// Renaming the variable it writes (the cache server's documented patch) keeps
+// ours. Only applied when the URL is set, so a runner without it is untouched.
+const RESULTS_URL_PATCH = `s/${utf16("ACTIONS_RESULTS_URL")}/${utf16("ACTIONS_RESULTS_ORL")}/g`;
+
+const STICKY_ENV = [
+	`RUNNER_TOOL_CACHE=${TOOL_DIR}`,
+	`AGENT_TOOLSDIRECTORY=${TOOL_DIR}`,
+	`npm_config_cache=${HOME_CACHE}/npm`,
+	`npm_config_store_dir=${HOME_CACHE}/pnpm-store`,
+	`YARN_CACHE_FOLDER=${HOME_CACHE}/yarn`,
+	`GOMODCACHE=${HOME_CACHE}/go-mod`,
+];
+
+const createNetwork = (n: ReturnType<typeof ciNames>, flags: string) =>
+	`docker network create ${flags} ${n.network} >/dev/null`;
+
+const waitForDocker = (n: ReturnType<typeof ciNames>) =>
+	`i=0; until docker exec ${n.docker} docker info >/dev/null 2>&1; do i=$((i+1)); if [ "$i" -ge 60 ]; then echo "Docker-in-Docker did not start" >&2; exit 1; fi; sleep 1; done`;
+
+const actionsCacheConfig = (maxGb: number) =>
+	createHash("sha256")
+		.update(`${ACTIONS_CACHE_IMAGE}|${maxGb}`)
+		.digest("hex")
+		.slice(0, 12);
+
+/**
+ * Starts the Actions cache server unless it already runs with this config.
+ * It publishes no port: each job's network is connected to it on its own,
+ * so it never sees the host network and jobs never see each other.
+ */
+export const ensureActionsCacheScript = (maxGb: number): string => {
+	const want = actionsCacheConfig(maxGb);
+	const bytes = Math.floor(maxGb * 1024 ** 3);
+	const run = [
+		`docker run -d --name ${ACTIONS_CACHE_CONTAINER} --restart unless-stopped`,
+		`--label ${CI_SERVICE_LABEL}=actions-cache --label ${CI_LABEL}.config=${want}`,
+		"--cpus 1 --memory 512m",
+		`-e API_BASE_URL=${ACTIONS_CACHE_URL.replace(/\/$/, "")}`,
+		`-e CACHE_MAX_SIZE_BYTES=${bytes}`,
+		"-e CACHE_CLEANUP_OLDER_THAN_DAYS=30",
+		`-v ${ACTIONS_CACHE_VOLUME}:/app/.data`,
+		quoteForShell(ACTIONS_CACHE_IMAGE),
+		">/dev/null",
 	].join(" ");
+	return [
+		`have=$(docker inspect -f '{{index .Config.Labels "${CI_LABEL}.config"}} {{.State.Running}}' ${ACTIONS_CACHE_CONTAINER} 2>/dev/null || true)`,
+		`if [ "$have" != "${want} true" ]; then`,
+		`  docker rm -f ${ACTIONS_CACHE_CONTAINER} >/dev/null 2>&1 || true`,
+		`  docker volume create --label ${CI_SERVICE_LABEL}=actions-cache ${ACTIONS_CACHE_VOLUME} >/dev/null`,
+		`  ${run}`,
+		"fi",
+	].join("\n");
+};
+
+/** Connects the cache server to a job's network; sets $cache_ok on success. */
+const connectActionsCache = (network: string) =>
+	[
+		"cache_ok=",
+		`if docker network connect --alias ${ACTIONS_CACHE_ALIAS} ${network} ${ACTIONS_CACHE_CONTAINER} >/dev/null 2>&1 || docker inspect -f '{{json .NetworkSettings.Networks}}' ${ACTIONS_CACHE_CONTAINER} 2>/dev/null | grep -q '"${network}"'; then cache_ok=1; fi`,
+	].join("\n");
+
+/**
+ * Starts a warm runner: the network, work volume and Docker daemon a job
+ * needs, so a job only waits for its runner process. It holds no repository
+ * cache, since it doesn't know which repository comes next.
+ */
+export const warmSlotScript = (spec: {
+	slot: string;
+	organizationId: string;
+	cpus: number;
+	memoryGb: number;
+	dockerImage: string;
+}): string => {
+	const n = ciNames(spec.slot);
+	const warm = `--label ${CI_WARM_LABEL}=1 --label ${quoteForShell(`${CI_ORG_LABEL}=${spec.organizationId}`)}`;
+	const id = { id: spec.slot };
+	return [
+		"set -e",
+		createNetwork(n, `${labels(id, "network")} ${warm}`),
+		`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${spec.slot} ${n.work} >/dev/null`,
+		[
+			`docker run -d --rm --name ${n.docker}`,
+			`--network ${n.network} --network-alias docker`,
+			"--privileged",
+			labels(id, "docker"),
+			warm,
+			limits(spec),
+			"-e DOCKER_TLS_CERTDIR=",
+			`-v ${n.work}:${WORK_DIR}`,
+			quoteForShell(spec.dockerImage),
+			">/dev/null",
+		].join(" "),
+		waitForDocker(n),
+		`docker exec ${n.docker} chown ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR}`,
+	].join("\n");
+};
 
 /**
  * Starts a one-shot runner next to its own Docker daemon. The runner reaches
  * that daemon over a network only the two share, so `docker build` works in
  * a workflow without ever seeing the host's socket. The work directory is a
  * volume both mount at the same path, so bind mounts from a job resolve.
+ * With a warm slot, the daemon and network already run and only the runner
+ * starts.
  */
 export const launchRunnerScript = (spec: RunnerSpec): string => {
-	const n = ciNames(spec.jobId);
+	const slot = spec.warmSlot ?? spec.jobId;
+	assertSlot(spec.jobId);
+	const n = ciNames(slot);
 	const cap = limits(spec);
+	const id = { id: slot, repo: spec.repo };
 	const jit = quoteForShell(`ACTIONS_RUNNER_JITCONFIG=${spec.jitConfig}`);
 	const trim = [
 		`touch /var/lib/docker/${LAST_USED}`,
 		buildCachePrune(spec.policy).trim(),
 		`docker image prune --all --force --filter until=${Math.max(1, Math.floor(spec.policy.buildCacheAgeHours))}h >/dev/null 2>&1 || true`,
 	].join("\n");
-	const runnerCommand = `c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
+	const patch = `[ -n "$ACTIONS_RESULTS_URL" ] && { sed -i ${quoteForShell(RESULTS_URL_PATCH)} bin/Runner.Worker.dll 2>/dev/null || true; }`;
+	const runnerCommand = `${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
+	const sticky = spec.cacheVolume ? stickyVolumes(spec.cacheVolume) : null;
+	const repoLabel = `--label ${quoteForShell(`${CI_LABEL}.repo=${spec.repo}`)}`;
+	const cold = spec.warmSlot
+		? []
+		: [
+				createNetwork(n, labels(id, "network")),
+				`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${slot} ${n.work} >/dev/null`,
+				spec.cacheVolume
+					? `docker volume create --label ${CI_CACHE_LABEL}=1 ${repoLabel} ${spec.cacheVolume} >/dev/null`
+					: "",
+				[
+					`docker run -d --rm --name ${n.docker}`,
+					`--network ${n.network} --network-alias docker`,
+					"--privileged",
+					labels(id, "docker"),
+					cap,
+					"-e DOCKER_TLS_CERTDIR=",
+					`-v ${n.work}:${WORK_DIR}`,
+					spec.cacheVolume ? `-v ${spec.cacheVolume}:/var/lib/docker` : "",
+					quoteForShell(spec.dockerImage),
+					">/dev/null",
+				]
+					.filter(Boolean)
+					.join(" "),
+				waitForDocker(n),
+				`docker exec ${n.docker} chown ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR}`,
+				spec.cacheVolume
+					? `docker exec ${n.docker} sh -c ${quoteForShell(trim)} >/dev/null 2>&1 || true`
+					: "",
+			];
 	return [
 		"set -e",
-		`docker network create ${labels(spec, "network")} ${n.network} >/dev/null`,
-		`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${spec.jobId} ${n.work} >/dev/null`,
-		spec.cacheVolume
-			? `docker volume create --label ${CI_CACHE_LABEL}=1 --label ${quoteForShell(`${CI_LABEL}.repo=${spec.repo}`)} ${spec.cacheVolume} >/dev/null`
+		...cold,
+		spec.actionsCache
+			? `( ${ensureActionsCacheScript(spec.actionsCache.maxGb).replaceAll("\n", "\n  ")}\n) >/dev/null 2>&1 || true`
+			: "",
+		spec.actionsCache ? connectActionsCache(n.network) : "",
+		sticky
+			? [
+					`docker volume create --label ${CI_PART_LABEL}=tools ${repoLabel} ${sticky.tools} >/dev/null`,
+					`docker volume create --label ${CI_PART_LABEL}=home ${repoLabel} ${sticky.home} >/dev/null`,
+					`docker run --rm --user 0 --entrypoint chown -v ${sticky.tools}:/t -v ${sticky.home}:/h ${quoteForShell(spec.runnerImage)} ${RUNNER_UID}:${RUNNER_UID} /t /h >/dev/null`,
+				].join("\n")
+			: "",
+		'envf=$(mktemp); trap \'rm -f "$envf"\' EXIT; chmod 600 "$envf"',
+		`printf '%s\\n' ${jit} > "$envf"`,
+		spec.actionsCache
+			? `cache_env=; [ -n "$cache_ok" ] && cache_env="-e ACTIONS_RESULTS_URL=${ACTIONS_CACHE_URL} -e ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}"`
 			: "",
 		[
-			`docker run -d --rm --name ${n.docker}`,
-			`--network ${n.network} --network-alias docker`,
-			"--privileged",
-			labels(spec, "docker"),
+			`docker run -d --rm --name ${n.runner}`,
+			`--network ${n.network}`,
+			labels(id, "runner"),
+			`--label ${CI_LABEL}.for=${spec.jobId}`,
 			cap,
-			"-e DOCKER_TLS_CERTDIR=",
+			'--env-file "$envf"',
+			"-e DOCKER_HOST=tcp://docker:2375",
+			spec.actionsCache ? "$cache_env" : "",
 			`-v ${n.work}:${WORK_DIR}`,
-			spec.cacheVolume ? `-v ${spec.cacheVolume}:/var/lib/docker` : "",
-			quoteForShell(spec.dockerImage),
+			sticky
+				? [
+						`-v ${sticky.tools}:${TOOL_DIR}`,
+						`-v ${sticky.home}:${HOME_CACHE}`,
+						...STICKY_ENV.map((e) => `-e ${e}`),
+					].join(" ")
+				: "",
+			quoteForShell(spec.runnerImage),
+			`bash -c ${quoteForShell(runnerCommand)}`,
 			">/dev/null",
 		]
 			.filter(Boolean)
 			.join(" "),
-		`i=0; until docker exec ${n.docker} docker info >/dev/null 2>&1; do i=$((i+1)); if [ "$i" -ge 60 ]; then echo "Docker-in-Docker did not start" >&2; exit 1; fi; sleep 1; done`,
-		`docker exec ${n.docker} chown ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR}`,
-		spec.cacheVolume
-			? `docker exec ${n.docker} sh -c ${quoteForShell(trim)} >/dev/null 2>&1 || true`
-			: "",
-		'envf=$(mktemp); trap \'rm -f "$envf"\' EXIT; chmod 600 "$envf"',
-		`printf '%s\\n' ${jit} > "$envf"`,
-		[
-			`docker run -d --rm --name ${n.runner}`,
-			`--network ${n.network}`,
-			labels(spec, "runner"),
-			cap,
-			'--env-file "$envf"',
-			"-e DOCKER_HOST=tcp://docker:2375",
-			`-v ${n.work}:${WORK_DIR}`,
-			quoteForShell(spec.runnerImage),
-			`bash -c ${quoteForShell(runnerCommand)}`,
-			">/dev/null",
-		].join(" "),
 	]
 		.filter(Boolean)
 		.join("\n");
 };
 
-/** Removes a job's runner, its Docker daemon, work volume and network. */
-export const teardownScript = (jobId: string): string => {
-	const n = ciNames(jobId);
+/**
+ * Keeps a failed job's workspace: a shell container from the runner image on
+ * the job's network, with its work volume and Docker daemon, so the failure
+ * can be looked at. It exits on its own after the retention time.
+ */
+export const keepForDebugScript = (spec: {
+	slot: string;
+	repo: string;
+	runnerImage: string;
+	cpus: number;
+	memoryGb: number;
+	minutes: number;
+}): string => {
+	const n = ciNames(spec.slot);
 	return [
-		`docker rm -f -v ${n.runner} ${n.docker} >/dev/null 2>&1 || true`,
+		`docker rm -f ${n.debug} >/dev/null 2>&1 || true`,
+		[
+			`docker run -d --rm --name ${n.debug}`,
+			`--network ${n.network}`,
+			labels({ id: spec.slot, repo: spec.repo }, "debug"),
+			limits(spec),
+			"-e DOCKER_HOST=tcp://docker:2375",
+			`-v ${n.work}:${WORK_DIR}`,
+			`-w ${WORK_DIR}`,
+			"--entrypoint sleep",
+			quoteForShell(spec.runnerImage),
+			String(Math.max(60, Math.round(spec.minutes * 60) + 120)),
+			">/dev/null",
+		].join(" "),
+	].join("\n");
+};
+
+/** The runner's own output and the step log pages it hasn't uploaded yet. */
+export const liveLogScript = (slot: string): string => {
+	const n = ciNames(slot);
+	const pages =
+		"ls -1tr /home/runner/_diag/pages/*.log 2>/dev/null | tail -n 3 | xargs -r cat";
+	return [
+		`docker logs --tail 200 ${n.runner} 2>&1 || true`,
+		`echo ${quoteForShell(LIVE_LOG_MARK)}`,
+		`docker exec ${n.runner} sh -c ${quoteForShell(pages)} 2>/dev/null | tail -n 1500 || true`,
+	].join("\n");
+};
+
+/** Removes a job's runner, its Docker daemon, work volume and network. */
+export const teardownScript = (id: string): string => {
+	const n = ciNames(id);
+	return [
+		`docker rm -f -v ${n.runner} ${n.docker} ${n.debug} >/dev/null 2>&1 || true`,
 		`for i in 1 2 3 4 5; do docker volume rm ${n.work} >/dev/null 2>&1 && break; docker volume inspect ${n.work} >/dev/null 2>&1 || break; sleep 2; done`,
+		`docker network disconnect -f ${n.network} ${ACTIONS_CACHE_CONTAINER} >/dev/null 2>&1 || true`,
 		`docker network rm ${n.network} >/dev/null 2>&1 || true`,
 	].join("\n");
 };
 
-/** "<job id> <role>" for each CI container on a server. */
+/** "<job id> <role> <warm> <organization>" for each CI container on a server. */
 export const listCiContainersScript = (): string =>
-	`docker ps -a --filter label=${CI_LABEL}=1 --format '{{.Label "${CI_JOB_LABEL}"}} {{.Label "${CI_LABEL}.role"}}'`;
+	`docker ps -a --filter label=${CI_LABEL}=1 --format '{{.Label "${CI_JOB_LABEL}"}} {{.Label "${CI_LABEL}.role"}} {{.Label "${CI_WARM_LABEL}"}} {{.Label "${CI_ORG_LABEL}"}}'`;
 
-export const parseCiContainers = (stdout: string): Map<string, Set<string>> => {
-	const out = new Map<string, Set<string>>();
+export type CiSlot = { roles: Set<string>; warm: boolean; org: string | null };
+
+export const parseCiSlots = (stdout: string): Map<string, CiSlot> => {
+	const out = new Map<string, CiSlot>();
 	for (const line of stdout.split("\n")) {
-		const [job, role] = line.trim().split(/\s+/);
-		if (!job || !/^\d+$/.test(job)) continue;
-		const roles = out.get(job) ?? new Set<string>();
-		if (role) roles.add(role);
-		out.set(job, roles);
+		const [id, role, warm, org] = line.trim().split(/\s+/);
+		if (!id || !/^w?\d+$/.test(id)) continue;
+		const slot = out.get(id) ?? { roles: new Set(), warm: false, org: null };
+		if (role) slot.roles.add(role);
+		if (warm === "1") slot.warm = true;
+		if (org) slot.org = org;
+		out.set(id, slot);
 	}
 	return out;
 };
+
+/**
+ * Warm runners of an organization that no job has taken: only their Docker
+ * daemon runs, and no job record names them.
+ */
+export const idleWarmSlots = (
+	slots: Map<string, CiSlot>,
+	organizationId: string,
+	taken: Set<string>,
+): string[] =>
+	[...slots.entries()]
+		.filter(
+			([id, s]) =>
+				s.warm &&
+				s.org === organizationId &&
+				!taken.has(id) &&
+				s.roles.has("docker") &&
+				!s.roles.has("runner") &&
+				!s.roles.has("debug"),
+		)
+		.map(([id]) => id)
+		.sort();
+
+export const parseCiContainers = (stdout: string): Map<string, Set<string>> =>
+	new Map([...parseCiSlots(stdout)].map(([id, slot]) => [id, slot.roles]));
 
 /**
  * Drops per-repository caches nobody used within the age limit, and caches
@@ -170,16 +439,36 @@ for v in $(docker volume ls -q --filter label=${CI_CACHE_LABEL}=1); do
   [ -n "$(docker ps -aq --filter volume="$v")" ] && continue
   set -- $(docker run --rm -v "$v":/c:ro --entrypoint sh ${quoteForShell(input.helperImage)} -c ${quoteForShell(probe)} 2>/dev/null | tr '\\n' ' ')
   used=\${1:-0}; kb=\${2:-0}
+  [ -n "$(docker ps -aq --filter volume="$v-tools")$(docker ps -aq --filter volume="$v-home")" ] && continue
   if [ $((now - used)) -gt ${ageSeconds} ] || [ "$kb" -gt ${maxKb} ]; then
     docker volume rm "$v" >/dev/null 2>&1 && removed=$((removed + 1))
+    docker volume rm "$v-tools" "$v-home" >/dev/null 2>&1 || true
   fi
 done
 echo "Removed $removed CI caches"
 `;
 };
 
-/** Removes one repository's cache unless a job is using it. */
+/** Removes one repository's cache and sticky volumes unless a job uses them. */
 export const clearCacheScript = (volume: string): string => {
-	const v = quoteForShell(volume);
-	return `if ! docker volume inspect ${v} >/dev/null 2>&1; then echo missing; elif [ -n "$(docker ps -aq --filter volume=${v})" ]; then echo busy; else docker volume rm ${v} >/dev/null && echo removed; fi`;
+	const sticky = stickyVolumes(volume);
+	const all = [volume, sticky.tools, sticky.home].map(quoteForShell);
+	return [
+		`found=; busy=; for v in ${all.join(" ")}; do docker volume inspect "$v" >/dev/null 2>&1 || continue; found=1; [ -n "$(docker ps -aq --filter volume="$v")" ] && busy=1; done`,
+		`if [ -z "$found" ]; then echo missing; elif [ -n "$busy" ]; then echo busy; else for v in ${all.join(" ")}; do docker volume rm "$v" >/dev/null 2>&1 || true; done; echo removed; fi`,
+	].join("\n");
 };
+
+/** Removes the Actions cache server and everything it stored. */
+export const clearActionsCacheScript = (): string =>
+	[
+		`if docker volume inspect ${ACTIONS_CACHE_VOLUME} >/dev/null 2>&1 || docker inspect ${ACTIONS_CACHE_CONTAINER} >/dev/null 2>&1; then`,
+		`  docker rm -f ${ACTIONS_CACHE_CONTAINER} >/dev/null 2>&1 || true`,
+		`  docker volume rm ${ACTIONS_CACHE_VOLUME} >/dev/null 2>&1 || true`,
+		"  echo removed",
+		"else echo missing; fi",
+	].join("\n");
+
+/** Bytes the Actions cache holds on a server, or nothing when it isn't there. */
+export const actionsCacheUsageScript = (helperImage: string): string =>
+	`docker volume inspect ${ACTIONS_CACHE_VOLUME} >/dev/null 2>&1 && docker run --rm -v ${ACTIONS_CACHE_VOLUME}:/c:ro --entrypoint du ${quoteForShell(helperImage)} -sk /c 2>/dev/null | cut -f1 || true`;

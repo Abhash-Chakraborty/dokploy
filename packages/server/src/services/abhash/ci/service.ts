@@ -14,7 +14,7 @@ import {
 	type WorkflowJobPayload,
 	wantsDokployRunner,
 } from "./decide";
-import { cleanupCiLogs, recordWorkflowJob } from "./history";
+import { cleanupCiLogs, recordWorkflowJob, repoSecretValues } from "./history";
 import {
 	type CiJob,
 	findCiJob,
@@ -23,25 +23,58 @@ import {
 	listCiJobs,
 	patchCiJob,
 } from "./jobs";
-import { type CiCandidate, pickCiTarget } from "./placement";
+import { maskLiveLog } from "./log-store";
+import {
+	type CiCandidate,
+	pickCiTarget,
+	repoLimitReason,
+	sweepVerdict,
+	warmPoolDelta,
+} from "./placement";
 import {
 	cachePruneScript,
 	cacheVolumeName,
+	ciNames,
+	clearActionsCacheScript,
 	clearCacheScript,
+	idleWarmSlots,
+	keepForDebugScript,
 	launchRunnerScript,
 	listCiContainersScript,
+	liveLogScript,
 	parseCiContainers,
+	parseCiSlots,
 	teardownScript,
+	warmSlotId,
+	warmSlotScript,
 } from "./runner";
-import { type CiSettings, getCiRepo, getCiSettings } from "./settings";
+import {
+	type CiRepoSettings,
+	type CiSettings,
+	getCiRepo,
+	getCiSettings,
+	repoKey,
+} from "./settings";
+import {
+	type CiSize,
+	parseCiSize,
+	parseServerShape,
+	type ServerShape,
+	SHAPE_PROBE,
+} from "./sizes";
 
 const MAX_ATTEMPTS = 3;
 // GitHub drops a job that no runner picked up within a day.
 const QUEUE_LIMIT_MS = 24 * 60 * 60_000;
-const IDLE_LIMIT_MS = 15 * 60_000;
-const MISSING_GRACE_MS = 2 * 60_000;
+const SHAPE_TTL_MS = 60 * 60_000;
+const WARM_STARTS_PER_PASS = 2;
 
 const isActive = (status: CiJobStatus) => ACTIVE_STATUSES.includes(status);
+
+const slotOf = (job: Pick<CiJob, "id" | "slot">) => job.slot ?? job.id;
+
+const isKept = (job: Pick<CiJob, "keptUntil">, now = Date.now()) =>
+	!!job.keptUntil && Date.parse(job.keptUntil) > now;
 
 const runOn = (target: string, script: string) =>
 	target === HOST_TARGET ? execAsync(script) : execAsyncRemote(target, script);
@@ -53,11 +86,33 @@ const describe = (error: unknown) => {
 	return (lastLine || message).slice(0, 300);
 };
 
-const teardown = async (job: Pick<CiJob, "id" | "target">) => {
+const teardown = async (job: Pick<CiJob, "id" | "target" | "slot">) => {
 	if (!job.target) return;
-	await runOn(job.target, teardownScript(job.id)).catch((error) =>
+	await runOn(job.target, teardownScript(slotOf(job))).catch((error) =>
 		console.error(`[ci] teardown of job ${job.id} failed: ${describe(error)}`),
 	);
+};
+
+const shapeCache = new Map<string, { at: number; value: ServerShape | null }>();
+
+/** CPU architecture, cores and memory of a server, cached for an hour. */
+export const getServerShape = async (
+	target: string,
+): Promise<ServerShape | null> => {
+	const hit = shapeCache.get(target);
+	if (hit && Date.now() - hit.at < SHAPE_TTL_MS) return hit.value;
+	const value = await runOn(target, SHAPE_PROBE)
+		.then(({ stdout }) => parseServerShape(stdout))
+		.catch(() => null);
+	shapeCache.set(target, { at: Date.now(), value });
+	return value;
+};
+
+const jobSize = (job: Pick<CiJob, "labels">, settings: CiSettings): CiSize => {
+	const size = parseCiSize(job.labels, settings);
+	return "error" in size
+		? { ...settings, arch: null, labels: [], label: null }
+		: size;
 };
 
 type ProviderRow = NonNullable<Awaited<ReturnType<typeof providerById>>>;
@@ -96,6 +151,7 @@ export const ciTargets = async (
 		all.map(async (c) => ({
 			...c,
 			pressure: await getPressure(c.id),
+			shape: await getServerShape(c.id),
 			running: jobs.filter((j) => isActive(j.status) && j.target === c.id)
 				.length,
 		})),
@@ -112,14 +168,34 @@ export const ciCandidates = async (
 		settings.servers.includes(c.id),
 	);
 
+/** Slots no job record holds: neither running, starting nor kept for debugging. */
+const takenSlots = (jobs: CiJob[]) =>
+	new Set(
+		jobs.filter((j) => isActive(j.status) || isKept(j)).map((j) => slotOf(j)),
+	);
+
+const findWarmSlot = async (
+	target: string,
+	organizationId: string,
+): Promise<string | null> => {
+	const { stdout } = await runOn(target, listCiContainersScript());
+	const idle = idleWarmSlots(
+		parseCiSlots(stdout),
+		organizationId,
+		takenSlots(await listCiJobs()),
+	);
+	return idle[0] ?? null;
+};
+
 const launch = async (
 	job: CiJob,
 	placement: { target: string; name: string },
 	settings: CiSettings,
+	repoSettings: CiRepoSettings,
+	size: CiSize,
 ) => {
 	const attempt = job.attempts + 1;
 	const runnerName = `dokploy-${job.id}-${attempt}`;
-	const repoSettings = await getCiRepo(job.organizationId, job.repo);
 	const volume = cacheVolumeName(job.repo);
 	const busy = (await listCiJobs()).some(
 		(j) =>
@@ -132,12 +208,20 @@ const launch = async (
 	// same repository on the same server starts without the cache.
 	const cacheVolume =
 		settings.cache && !repoSettings.noCache && !busy ? volume : null;
+	// A warm runner was started at the default size, so only those jobs take one.
+	const warmSlot =
+		settings.warmRunners > 0 && repoSettings.warm && !size.label
+			? await findWarmSlot(placement.target, job.organizationId).catch(
+					() => null,
+				)
+			: null;
 	await patchCiJob(job.id, {
 		status: "starting",
 		target: placement.target,
 		targetName: placement.name,
 		runnerName,
 		cacheVolume,
+		slot: warmSlot,
 		attempts: attempt,
 		reason: null,
 	});
@@ -148,7 +232,7 @@ const launch = async (
 		const { owner, name } = splitRepo(job.repo);
 		const jitConfig = await generateJitConfig(provider, owner, name, {
 			name: runnerName,
-			labels: [...RUNNER_LABELS],
+			labels: [...new Set([...RUNNER_LABELS, ...size.labels])],
 		});
 		const { cleanup } = await getPlatformDefaults();
 		await runOn(
@@ -157,12 +241,16 @@ const launch = async (
 				jobId: job.id,
 				repo: job.repo,
 				jitConfig,
-				cpus: settings.cpus,
-				memoryGb: settings.memoryGb,
+				cpus: size.cpus,
+				memoryGb: size.memoryGb,
 				runnerImage: settings.runnerImage,
 				dockerImage: settings.dockerImage,
 				cacheVolume,
 				policy: cleanup,
+				warmSlot,
+				actionsCache: settings.actionsCache
+					? { maxGb: settings.actionsCacheGb }
+					: null,
 			}),
 		);
 		const launchedAt = new Date().toISOString();
@@ -172,7 +260,7 @@ const launch = async (
 				: { launchedAt },
 		);
 	} catch (error) {
-		await teardown({ id: job.id, target: placement.target });
+		await teardown({ id: job.id, slot: warmSlot, target: placement.target });
 		const reason = describe(error);
 		await patchCiJob(job.id, (j) =>
 			j.status !== "starting"
@@ -190,8 +278,58 @@ const launch = async (
 							targetName: null,
 							runnerName: null,
 							cacheVolume: null,
+							slot: null,
 						},
 		);
+	}
+};
+
+/**
+ * Tops each CI server up to the wanted number of warm runners, or removes
+ * the extra ones after the setting went down.
+ */
+const replenishWarmPool = async (
+	organizationId: string,
+	settings: CiSettings,
+) => {
+	const jobs = await listCiJobs();
+	const taken = takenSlots(jobs);
+	for (const target of settings.servers) {
+		try {
+			const { stdout } = await runOn(target, listCiContainersScript());
+			const idle = idleWarmSlots(parseCiSlots(stdout), organizationId, taken);
+			const delta = warmPoolDelta({
+				wanted: settings.enabled ? settings.warmRunners : 0,
+				idle: idle.length,
+				running: jobs.filter((j) => isActive(j.status) && j.target === target)
+					.length,
+				maxPerServer: settings.maxPerServer,
+			});
+			for (const slot of idle.slice(0, Math.max(0, -delta)))
+				await runOn(target, teardownScript(slot));
+			for (let i = 0; i < Math.min(delta, WARM_STARTS_PER_PASS); i++) {
+				const slot = warmSlotId();
+				try {
+					await runOn(
+						target,
+						warmSlotScript({
+							slot,
+							organizationId,
+							cpus: settings.cpus,
+							memoryGb: settings.memoryGb,
+							dockerImage: settings.dockerImage,
+						}),
+					);
+				} catch (error) {
+					await runOn(target, teardownScript(slot)).catch(() => {});
+					throw error;
+				}
+			}
+		} catch (error) {
+			console.error(
+				`[ci] warm runners on ${target} failed: ${describe(error)}`,
+			);
+		}
 	}
 };
 
@@ -248,24 +386,50 @@ const pumpOnce = async (organizationId: string) => {
 			});
 			continue;
 		}
-		const candidates = await ciCandidates(
-			organizationId,
-			settings,
-			await listCiJobs(),
-		);
+		const all = await listCiJobs();
+		const repoSettings = await getCiRepo(organizationId, job.repo);
+		const repoWait = repoLimitReason({
+			repo: job.repo,
+			limit: repoSettings.maxConcurrent,
+			running: all.filter(
+				(j) =>
+					j.organizationId === organizationId &&
+					isActive(j.status) &&
+					repoKey(j.repo) === repoKey(job.repo),
+			).length,
+		});
+		if (repoWait) {
+			if (job.reason !== repoWait)
+				await patchCiJob(job.id, { reason: repoWait });
+			// Only this repository is at its limit; other repositories may go.
+			continue;
+		}
+		const size = jobSize(job, settings);
+		const candidates = await ciCandidates(organizationId, settings, all);
 		const choice = pickCiTarget({
 			candidates,
 			maxPerServer: settings.maxPerServer,
 			maxTotal: settings.maxTotal,
+			size,
 		});
+		if ("refuse" in choice) {
+			await patchCiJob(job.id, {
+				status: "skipped",
+				reason: choice.refuse,
+				finishedAt: new Date().toISOString(),
+			});
+			continue;
+		}
 		if ("wait" in choice) {
 			if (job.reason !== choice.wait)
 				await patchCiJob(job.id, { reason: choice.wait });
 			// First in, first out: a later job must not take the slot this one waits for.
-			return;
+			break;
 		}
-		await launch(job, choice, settings);
+		await launch(job, choice, settings, repoSettings, size);
 	}
+	if (settings.warmRunners > 0)
+		await replenishWarmPool(organizationId, settings);
 };
 
 export type WebhookResult = { status: number; message: string };
@@ -327,6 +491,7 @@ export const handleWorkflowJob = async (
 		targetName: null,
 		runnerName: null,
 		cacheVolume: null,
+		labels: (workflowJob.labels ?? []).map((l) => l.toLowerCase()),
 		attempts: 0,
 		queuedAt: now,
 		launchedAt: null,
@@ -377,15 +542,23 @@ export const handleWorkflowJob = async (
 				? await findCiJobByRunner(decision.runnerName)
 				: null;
 			if (ran) {
-				await patchCiJob(ran.id, {
-					status: decision.status,
-					reason: null,
+				const keptUntil =
+					decision.status === "failed" &&
+					isActive(ran.status) &&
+					settings.keepFailedMinutes > 0
+						? await keepForDebug(ran, settings)
+						: null;
+				await patchCiJob(ran.id, (j) => ({
+					// A job the sweep already stopped keeps the reason it gave.
+					status: j.status === "timed_out" ? j.status : decision.status,
+					reason: j.status === "timed_out" ? j.reason : null,
 					finishedAt: now,
+					keptUntil,
 					workflow: workflowJob.workflow_name ?? ran.workflow,
 					name: workflowJob.name ?? ran.name,
 					url: workflowJob.html_url ?? ran.url,
-				});
-				await teardown(ran);
+				}));
+				if (!keptUntil) await teardown(ran);
 			}
 			const asked = await findCiJob(jobId);
 			if (asked && asked.id !== ran?.id) {
@@ -455,34 +628,17 @@ export const sweepCiJobs = async (): Promise<void> => {
 			.catch(() => null);
 		for (const job of list) {
 			const settings = await settingsFor(job.organizationId);
-			const since = (iso: string | null) => (iso ? now - Date.parse(iso) : 0);
-			let stop: { status: CiJobStatus; reason: string } | null = null;
-			if (
-				job.status === "running" &&
-				since(job.startedAt) > settings.timeoutMinutes * 60_000
-			) {
-				stop = {
-					status: "failed",
-					reason: `Stopped after ${settings.timeoutMinutes} minutes`,
-				};
-			} else if (
-				job.status === "waiting" &&
-				since(job.launchedAt) > IDLE_LIMIT_MS
-			) {
-				stop = {
-					status: "cancelled",
-					reason: "No job reached the runner within 15 minutes",
-				};
-			} else if (
-				present &&
-				!present.get(job.id)?.has("runner") &&
-				since(job.launchedAt) > MISSING_GRACE_MS
-			) {
-				stop = {
-					status: "error",
-					reason: "The runner stopped before GitHub reported a result",
-				};
-			}
+			const timeout =
+				(await getCiRepo(job.organizationId, job.repo)).timeoutMinutes ??
+				settings.timeoutMinutes;
+			const stop = sweepVerdict({
+				job,
+				now,
+				timeoutMinutes: timeout,
+				runnerPresent: present
+					? !!present.get(slotOf(job))?.has("runner")
+					: null,
+			});
 			if (!stop) continue;
 			await teardown(job);
 			await patchCiJob(job.id, (j) =>
@@ -493,9 +649,14 @@ export const sweepCiJobs = async (): Promise<void> => {
 		}
 	}
 
-	const orgs = new Set(
-		jobs.filter((j) => j.status === "queued").map((j) => j.organizationId),
-	);
+	for (const job of jobs) {
+		if (!job.keptUntil || isKept(job, now)) continue;
+		await teardown(job);
+		await patchCiJob(job.id, { keptUntil: null });
+	}
+
+	// Every organization with jobs gets a pass, which also refills warm runners.
+	const orgs = new Set(jobs.map((j) => j.organizationId));
 	for (const organizationId of orgs) await pumpCiQueue(organizationId);
 };
 
@@ -507,18 +668,27 @@ export const maintainCiServers = async (): Promise<void> => {
 	const jobs = await listCiJobs();
 	const { cleanup, helperImage } = await getPlatformDefaults();
 	const targets = new Set<string>();
+	const wantsWarm = new Set<string>();
 	for (const organizationId of new Set(jobs.map((j) => j.organizationId))) {
 		const settings = await getCiSettings(organizationId);
 		for (const id of settings.servers) targets.add(id);
+		if (settings.enabled && settings.warmRunners > 0)
+			wantsWarm.add(organizationId);
 	}
-	const owned = new Set(
-		jobs.filter((j) => isActive(j.status)).map((j) => j.id),
-	);
+	const owned = takenSlots(jobs);
 	for (const target of targets) {
 		try {
 			const { stdout } = await runOn(target, listCiContainersScript());
-			for (const id of parseCiContainers(stdout).keys()) {
-				if (!owned.has(id)) await teardown({ id, target });
+			for (const [id, slot] of parseCiSlots(stdout)) {
+				// An idle warm runner belongs to the pool, not to a job.
+				const pooled =
+					slot.warm &&
+					!!slot.org &&
+					wantsWarm.has(slot.org) &&
+					!slot.roles.has("runner") &&
+					!slot.roles.has("debug");
+				if (!owned.has(id) && !pooled)
+					await runOn(target, teardownScript(id)).catch(() => {});
 			}
 			await runOn(target, cachePruneScript({ policy: cleanup, helperImage }));
 		} catch (error) {
@@ -551,6 +721,115 @@ export const clearRepoCache = async (
 	};
 };
 
+const keepForDebug = async (
+	job: CiJob,
+	settings: CiSettings,
+): Promise<string | null> => {
+	if (!job.target) return null;
+	const size = jobSize(job, settings);
+	try {
+		await runOn(
+			job.target,
+			keepForDebugScript({
+				slot: slotOf(job),
+				repo: job.repo,
+				runnerImage: settings.runnerImage,
+				cpus: size.cpus,
+				memoryGb: size.memoryGb,
+				minutes: settings.keepFailedMinutes,
+			}),
+		);
+		return new Date(
+			Date.now() + settings.keepFailedMinutes * 60_000,
+		).toISOString();
+	} catch (error) {
+		console.error(
+			`[ci] keeping job ${job.id} for debugging failed: ${describe(error)}`,
+		);
+		return null;
+	}
+};
+
+export type CiDebugState = {
+	jobId: string;
+	status: CiJobStatus;
+	keptUntil: string | null;
+	/** Container to open a terminal in, on `serverId` (null for the Dokploy host). */
+	container: string | null;
+	serverId: string | null;
+	serverName: string | null;
+	/** Whether Dokploy has a runner for this job: the job asked for one and got it. */
+	dokploy: boolean;
+};
+
+/** Whether a failed job's workspace is still kept, and where. */
+export const ciDebugState = async (
+	organizationId: string,
+	jobId: string,
+): Promise<CiDebugState | null> => {
+	const job = await findCiJob(jobId);
+	if (!job || job.organizationId !== organizationId) return null;
+	const kept = isKept(job) && !!job.target;
+	return {
+		jobId: job.id,
+		status: job.status,
+		keptUntil: kept ? (job.keptUntil ?? null) : null,
+		container: kept ? ciNames(slotOf(job)).debug : null,
+		serverId:
+			kept && job.target && job.target !== HOST_TARGET ? job.target : null,
+		serverName: job.targetName,
+		dokploy: !!job.target,
+	};
+};
+
+/** Removes a kept job's workspace before its time is up. */
+export const releaseKeptJob = async (
+	organizationId: string,
+	jobId: string,
+): Promise<boolean> => {
+	const job = await findCiJob(jobId);
+	if (!job || job.organizationId !== organizationId || !job.keptUntil)
+		return false;
+	await teardown(job);
+	await patchCiJob(job.id, { keptUntil: null });
+	void pumpCiQueue(organizationId);
+	return true;
+};
+
+/**
+ * The tail of a running job's runner output and the step log it hasn't
+ * uploaded yet, masked like stored logs. Null once the runner is gone.
+ */
+export const ciLiveLog = async (
+	organizationId: string,
+	jobId: string,
+): Promise<{ lines: string[]; status: CiJobStatus } | null> => {
+	const job = await findCiJob(jobId);
+	if (!job || job.organizationId !== organizationId || !job.target) return null;
+	if (!isActive(job.status)) return { lines: [], status: job.status };
+	const { stdout } = await runOn(job.target, liveLogScript(slotOf(job)));
+	const secrets = await repoSecretValues(organizationId, job.repo);
+	return { lines: maskLiveLog(stdout, secrets), status: job.status };
+};
+
+/** Removes the Actions cache server and its data on every server CI may use. */
+export const clearActionsCache = async (
+	organizationId: string,
+): Promise<{ removed: number; unreachable: number }> => {
+	const settings = await getCiSettings(organizationId);
+	const results = await Promise.all(
+		settings.servers.map((target) =>
+			runOn(target, clearActionsCacheScript())
+				.then(({ stdout }) => stdout.trim())
+				.catch(() => "unreachable"),
+		),
+	);
+	return {
+		removed: results.filter((r) => r === "removed").length,
+		unreachable: results.filter((r) => r === "unreachable").length,
+	};
+};
+
 /** Puts runners that were mid-launch when Dokploy stopped back in the queue. */
 const recoverInterrupted = async () => {
 	for (const job of await listCiJobs()) {
@@ -563,6 +842,7 @@ const recoverInterrupted = async () => {
 			targetName: null,
 			runnerName: null,
 			cacheVolume: null,
+			slot: null,
 		});
 	}
 };

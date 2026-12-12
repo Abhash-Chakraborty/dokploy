@@ -153,7 +153,9 @@ const spec = {
 
 describe("runner command", () => {
 	const script = launchRunnerScript(spec);
-	const runLines = script.split("\n").filter((l) => l.startsWith("docker run"));
+	const runLines = script
+		.split("\n")
+		.filter((l) => l.startsWith("docker run -d"));
 
 	it("caps CPU and memory on both containers, with no swap", () => {
 		expect(runLines).toHaveLength(2);

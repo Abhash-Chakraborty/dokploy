@@ -18,6 +18,12 @@ export type CiJob = {
 	targetName: string | null;
 	runnerName: string | null;
 	cacheVolume: string | null;
+	/** Names the job's containers: the job id, or the warm runner it took. */
+	slot?: string | null;
+	/** The job's runner labels, lowercased; size and arch come from them. */
+	labels?: string[];
+	/** A failed job's workspace stays until then for debugging. */
+	keptUntil?: string | null;
 	attempts: number;
 	queuedAt: string;
 	launchedAt: string | null;

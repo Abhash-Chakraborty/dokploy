@@ -1,28 +1,58 @@
 import { busyScore, holdReason, type Pressure } from "../builds/placement";
+import type { CiJobStatus } from "./decide";
+import { type CiSize, type ServerShape, sizeMismatch } from "./sizes";
 
 export type CiCandidate = {
 	id: string;
 	name: string;
 	pressure: Pressure | null;
 	running: number;
+	shape?: ServerShape | null;
 };
 
-export type CiPlacement = { target: string; name: string } | { wait: string };
+export type CiPlacement =
+	| { target: string; name: string }
+	| { wait: string }
+	| { refuse: string };
 
-/** The least busy allowed server with a free CI slot, or why the job waits. */
+/**
+ * The least busy allowed server with a free CI slot, why the job waits, or
+ * why no allowed server could ever run a job of this size.
+ */
 export const pickCiTarget = (input: {
 	candidates: CiCandidate[];
 	maxPerServer: number;
 	maxTotal: number;
+	size?: Pick<CiSize, "cpus" | "memoryGb" | "arch" | "label"> | null;
 }): CiPlacement => {
-	const { candidates, maxPerServer, maxTotal } = input;
-	if (candidates.length === 0)
+	const { maxPerServer, maxTotal, size } = input;
+	if (input.candidates.length === 0)
 		return { wait: "No server is allowed to run CI jobs" };
-	const total = candidates.reduce((sum, c) => sum + c.running, 0);
+	const candidates = size
+		? input.candidates.filter((c) => !sizeMismatch(size, c.shape ?? null))
+		: input.candidates;
+	if (size && candidates.length === 0) {
+		const first = input.candidates[0] as CiCandidate;
+		const asked = [
+			size.label ?? `${size.cpus} CPUs`,
+			size.arch ? `on ${size.arch}` : null,
+		]
+			.filter(Boolean)
+			.join(" ");
+		return {
+			refuse: `No CI server can run ${asked}: ${first.name}${input.candidates.length > 1 ? " and the others" : ""} can't, ${sizeMismatch(size, first.shape ?? null)}`,
+		};
+	}
+	const total = input.candidates.reduce((sum, c) => sum + c.running, 0);
 	if (total >= maxTotal) return { wait: `All ${maxTotal} CI slots are in use` };
 	const withRoom = candidates.filter((c) => c.running < maxPerServer);
 	if (withRoom.length === 0)
-		return { wait: "Every CI server is running as many jobs as it may" };
+		return {
+			wait:
+				candidates.length < input.candidates.length
+					? "Every server that fits this size is running as many jobs as it may"
+					: "Every CI server is running as many jobs as it may",
+		};
 	const healthy = withRoom.filter((c) => !holdReason(c.pressure));
 	if (healthy.length === 0) {
 		const first = withRoom[0] as CiCandidate;
@@ -34,4 +64,66 @@ export const pickCiTarget = (input: {
 		.map((c) => ({ c, score: busyScore(c.pressure, c.running) }))
 		.sort((a, b) => a.score - b.score)[0]?.c as CiCandidate;
 	return { target: best.id, name: best.name };
+};
+
+/** Why a repository's next job must wait for its own running jobs, or null. */
+export const repoLimitReason = (input: {
+	repo: string;
+	running: number;
+	limit: number | null;
+}): string | null =>
+	input.limit !== null && input.running >= input.limit
+		? `${input.repo} already runs ${input.running} job${input.running === 1 ? "" : "s"}, its limit`
+		: null;
+
+/** How many warm runners to start (positive) or remove (negative) on a server. */
+export const warmPoolDelta = (input: {
+	wanted: number;
+	idle: number;
+	running: number;
+	maxPerServer: number;
+}): number => {
+	if (input.idle > input.wanted) return input.wanted - input.idle;
+	// A warm runner only helps while the server can take a job, so a full
+	// server gets no new ones; the ones it has stay for the next free slot.
+	const room = Math.max(0, input.maxPerServer - input.running);
+	return Math.max(0, Math.min(input.wanted, room) - input.idle);
+};
+
+const IDLE_LIMIT_MS = 15 * 60_000;
+const MISSING_GRACE_MS = 2 * 60_000;
+
+/** Whether the sweep stops an active runner, and how the job ends. */
+export const sweepVerdict = (input: {
+	job: {
+		status: CiJobStatus;
+		startedAt: string | null;
+		launchedAt: string | null;
+	};
+	now: number;
+	timeoutMinutes: number;
+	/** Whether the runner container is there; null when the server didn't answer. */
+	runnerPresent: boolean | null;
+}): { status: CiJobStatus; reason: string } | null => {
+	const { job, now, timeoutMinutes, runnerPresent } = input;
+	const since = (iso: string | null) => (iso ? now - Date.parse(iso) : 0);
+	if (
+		job.status === "running" &&
+		since(job.startedAt) > timeoutMinutes * 60_000
+	)
+		return {
+			status: "timed_out",
+			reason: `Timed out: stopped after ${timeoutMinutes} minutes`,
+		};
+	if (job.status === "waiting" && since(job.launchedAt) > IDLE_LIMIT_MS)
+		return {
+			status: "cancelled",
+			reason: "No job reached the runner within 15 minutes",
+		};
+	if (runnerPresent === false && since(job.launchedAt) > MISSING_GRACE_MS)
+		return {
+			status: "error",
+			reason: "The runner stopped before GitHub reported a result",
+		};
+	return null;
 };

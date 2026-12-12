@@ -119,3 +119,24 @@ export const canAccessTerminalOverWss = async (
 		return false;
 	}
 };
+
+// CI runner containers hold a job's checkout and its Docker daemon, so a
+// shell in one needs CI write (owner/admin), not just Docker read.
+export const isCiContainerName = (containerId: string): boolean =>
+	containerId.startsWith("dokploy-ci-");
+
+export const canShellIntoCiContainerOverWss = async (
+	user: WssUser,
+	session: WssSession,
+): Promise<boolean> => {
+	if (!user || !session?.activeOrganizationId) return false;
+	try {
+		const member = await findMemberByUserId(
+			user.id,
+			session.activeOrganizationId,
+		);
+		return member?.role === "owner" || member?.role === "admin";
+	} catch {
+		return false;
+	}
+};

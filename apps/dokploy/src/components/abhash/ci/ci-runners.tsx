@@ -1,3 +1,4 @@
+import { SIZE_LABELS } from "@dokploy/server/services/abhash/ci/sizes";
 import { CI_GRANTS } from "@dokploy/server/services/abhash/github/app-grants";
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
@@ -9,6 +10,7 @@ import {
 	Loader2,
 	Plus,
 	ShieldAlert,
+	SlidersHorizontal,
 	Trash2,
 	Workflow,
 } from "lucide-react";
@@ -25,6 +27,16 @@ import {
 } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { TileSkeleton } from "~/components/shared/skeletons";
+import {
+	AlertDialog,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "~/components/ui/alert-dialog";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -46,6 +58,7 @@ import {
 	SheetTitle,
 } from "~/components/ui/sheet";
 import { Switch } from "~/components/ui/switch";
+import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Settings = RouterOutputs["ci"]["settings"]["settings"];
@@ -98,6 +111,7 @@ const NumberField = ({
 	value,
 	step = 1,
 	min,
+	disabled,
 	onChange,
 }: {
 	id: string;
@@ -107,9 +121,15 @@ const NumberField = ({
 	value: number;
 	step?: number;
 	min: number;
+	disabled?: boolean;
 	onChange: (value: number) => void;
 }) => (
-	<div className="flex min-w-0 flex-col gap-1.5">
+	<div
+		className={cn(
+			"flex min-w-0 flex-col gap-1.5 transition-opacity duration-150",
+			disabled && "opacity-60",
+		)}
+	>
 		<Label htmlFor={id}>{label}</Label>
 		<div className="flex items-center gap-2">
 			<Input
@@ -117,6 +137,7 @@ const NumberField = ({
 				type="number"
 				min={min}
 				step={step}
+				disabled={disabled}
 				className="w-24 tabular-nums"
 				value={value}
 				onChange={(event) => onChange(Number(event.target.value) || min)}
@@ -292,9 +313,116 @@ const RunnerSettings = () => {
 					onChange={(memoryGb) => set({ memoryGb })}
 				/>
 			</FormGrid>
+
+			<div className="flex flex-col divide-y divide-border/60 border-t border-border/60">
+				<SettingRow
+					htmlFor="ci-actions-cache"
+					label="Shared Actions cache"
+					description="actions/cache and the setup-* actions save to a cache server on each CI server instead of GitHub. Workflows stay as they are."
+					control={
+						<>
+							<ClearActionsCache />
+							<Switch
+								id="ci-actions-cache"
+								checked={draft.actionsCache}
+								onCheckedChange={(actionsCache) => set({ actionsCache })}
+							/>
+						</>
+					}
+				/>
+			</div>
+			<FormGrid>
+				<NumberField
+					id="ci-actions-cache-size"
+					label="Actions cache size"
+					unit="GB per server"
+					hint={
+						draft.actionsCache
+							? "Least recently used entries go first."
+							: "Turn on the shared Actions cache to set its size."
+					}
+					min={1}
+					disabled={!draft.actionsCache}
+					value={draft.actionsCacheGb}
+					onChange={(actionsCacheGb) => set({ actionsCacheGb })}
+				/>
+				<NumberField
+					id="ci-warm"
+					label="Warm runners"
+					unit="per server"
+					hint="Started ahead with their Docker daemon, so a job starts in seconds. 0 turns them off."
+					min={0}
+					value={draft.warmRunners}
+					onChange={(warmRunners) => set({ warmRunners })}
+				/>
+				<NumberField
+					id="ci-keep-failed"
+					label="Keep failed jobs"
+					unit="minutes"
+					hint="Open a terminal in the workspace from the job page. 0 removes it at once."
+					min={0}
+					value={draft.keepFailedMinutes}
+					onChange={(keepFailedMinutes) => set({ keepFailedMinutes })}
+				/>
+				<NumberField
+					id="ci-timeout"
+					label="Job timeout"
+					unit="minutes"
+					hint="A job still running then is stopped and marked timed out."
+					min={10}
+					value={draft.timeoutMinutes}
+					onChange={(timeoutMinutes) => set({ timeoutMinutes })}
+				/>
+			</FormGrid>
 		</Tile>
 	);
 };
+
+const ClearActionsCache = () => {
+	const clear = api.ci.clearActionsCache.useMutation({
+		onSuccess: (r) =>
+			toast.success(
+				r.removed > 0
+					? `Actions cache cleared on ${r.removed} server${r.removed === 1 ? "" : "s"}`
+					: "There was no Actions cache to clear",
+			),
+		onError: (error) => toast.error(error.message),
+	});
+	return (
+		<AlertDialog>
+			<AlertDialogTrigger asChild>
+				<Button variant="outline" size="sm" isLoading={clear.isPending}>
+					Clear
+				</Button>
+			</AlertDialogTrigger>
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle>Clear the Actions cache?</AlertDialogTitle>
+					<AlertDialogDescription>
+						This stops and removes the cache server container on every CI
+						server, with everything it stored. Jobs running now can't save their
+						caches. The next job starts the server again, empty.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel>Cancel</AlertDialogCancel>
+					<Button variant="destructive" onClick={() => clear.mutate()}>
+						Clear Actions cache
+					</Button>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
+	);
+};
+
+const SIZE_ROWS = [
+	...Object.entries(SIZE_LABELS).map(([label, s]) => ({
+		label,
+		detail: `${s.cpus} CPUs, ${s.memoryGb} GB`,
+	})),
+	{ label: "dokploy-arm", detail: "An arm64 server" },
+	{ label: "dokploy-x64", detail: "An x64 server" },
+];
 
 const CopyButton = ({ text }: { text: string }) => {
 	const [copied, setCopied] = useState(false);
@@ -332,6 +460,32 @@ const Setup = () => {
 				job can reach. Pull requests from forks don't run unless you allow them
 				for a repository below.
 			</p>
+			<div className="flex flex-col gap-2">
+				<p className="text-sm font-medium">Sizes</p>
+				<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-1.5">
+					{SIZE_ROWS.map((row) => (
+						<li
+							key={row.label}
+							className="flex min-w-0 items-center gap-2 rounded-lg border border-border/60 py-1 pr-1 pl-3"
+						>
+							<span className="flex min-w-0 flex-1 flex-col">
+								<code className="truncate font-mono text-[13px]">
+									{row.label}
+								</code>
+								<span className="truncate text-[12px] text-muted-foreground">
+									{row.detail}
+								</span>
+							</span>
+							<CopyButton text={row.label} />
+						</li>
+					))}
+				</ul>
+				<p className="text-[13px] text-muted-foreground">
+					Add one to <code>runs-on</code>. Without one, a job gets the CPU and
+					memory set under Runners. A size no server can fit is skipped, with
+					the reason in Recent jobs.
+				</p>
+			</div>
 			<div className="flex flex-col gap-2">
 				<p className="text-sm font-medium">GitHub App permissions</p>
 				<ul className="flex flex-col gap-1 text-[13px]">
@@ -505,7 +659,13 @@ const RepositoryRow = ({ repo }: { repo: Repo }) => {
 		onError: (error) => toast.error(error.message),
 	});
 	const [secretsOpen, setSecretsOpen] = useState(false);
+	const [limitsOpen, setLimitsOpen] = useState(false);
 	const id = repo.repo.replace(/[^a-z0-9]/gi, "-");
+	const limits = [
+		repo.maxConcurrent !== null && `${repo.maxConcurrent} at once`,
+		repo.timeoutMinutes !== null && `${repo.timeoutMinutes} min timeout`,
+		!repo.warm && "no warm runners",
+	].filter(Boolean);
 
 	return (
 		<li className="flex min-w-0 flex-col gap-3 py-3 @3xl/bento:flex-row @3xl/bento:items-center">
@@ -528,6 +688,7 @@ const RepositoryRow = ({ repo }: { repo: Repo }) => {
 								? `, synced ${formatDistanceToNow(new Date(repo.lastSyncAt), { addSuffix: true })}`
 								: ", not synced yet"
 						}`}
+					{limits.length > 0 && ` · ${limits.join(", ")}`}
 				</span>
 				{repo.lastSyncError && (
 					<span className="text-[13px] text-destructive">
@@ -568,6 +729,14 @@ const RepositoryRow = ({ repo }: { repo: Repo }) => {
 					<Button
 						variant="outline"
 						size="sm"
+						onClick={() => setLimitsOpen(true)}
+					>
+						<SlidersHorizontal className="size-3.5" />
+						Limits
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
 						onClick={() => setSecretsOpen(true)}
 					>
 						<KeyRound className="size-3.5" />
@@ -597,7 +766,129 @@ const RepositoryRow = ({ repo }: { repo: Repo }) => {
 				open={secretsOpen}
 				onOpenChange={setSecretsOpen}
 			/>
+			<LimitsSheet repo={repo} open={limitsOpen} onOpenChange={setLimitsOpen} />
 		</li>
+	);
+};
+
+const optionalNumber = (text: string) => {
+	const n = Number(text);
+	return text.trim() === "" || !Number.isFinite(n) ? null : Math.round(n);
+};
+
+const LimitsSheet = ({
+	repo,
+	open,
+	onOpenChange,
+}: {
+	repo: Repo;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+}) => {
+	const utils = api.useUtils();
+	const save = api.ci.saveRepo.useMutation();
+	const [concurrent, setConcurrent] = useState("");
+	const [timeout, setTimeout_] = useState("");
+	const [warm, setWarm] = useState(true);
+	const id = `limits-${repo.repo.replace(/[^a-z0-9]/gi, "-")}`;
+
+	useEffect(() => {
+		if (open) {
+			setConcurrent(repo.maxConcurrent?.toString() ?? "");
+			setTimeout_(repo.timeoutMinutes?.toString() ?? "");
+			setWarm(repo.warm);
+		}
+	}, [open, repo]);
+
+	const submit = async () => {
+		try {
+			await save.mutateAsync({
+				repo: repo.repo,
+				maxConcurrent: optionalNumber(concurrent),
+				timeoutMinutes: optionalNumber(timeout),
+				warm,
+			});
+			await utils.ci.repos.invalidate();
+			toast.success("Saved");
+			onOpenChange(false);
+		} catch (error) {
+			toast.error(errorText(error));
+		}
+	};
+
+	return (
+		<Sheet open={open} onOpenChange={onOpenChange}>
+			<SheetContent
+				className="flex w-full flex-col gap-0 sm:max-w-md"
+				onKeyDown={(event) => {
+					if (event.key === "Enter" && (event.ctrlKey || event.metaKey))
+						void submit();
+				}}
+			>
+				<SheetHeader>
+					<SheetTitle>Limits</SheetTitle>
+					<SheetDescription>
+						How {repo.repo} shares the runners with other repositories.
+					</SheetDescription>
+				</SheetHeader>
+				<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4">
+					<div className="flex flex-col gap-1.5">
+						<Label htmlFor={`${id}-concurrent`}>Jobs at once</Label>
+						<Input
+							id={`${id}-concurrent`}
+							type="number"
+							min={1}
+							placeholder="No limit"
+							className="w-32 tabular-nums"
+							value={concurrent}
+							onChange={(event) => setConcurrent(event.target.value)}
+						/>
+						<p className="text-[13px] text-muted-foreground">
+							More wait in the queue while other repositories go ahead. Empty
+							means no limit of its own.
+						</p>
+					</div>
+					<div className="flex flex-col gap-1.5">
+						<Label htmlFor={`${id}-timeout`}>Timeout</Label>
+						<div className="flex items-center gap-2">
+							<Input
+								id={`${id}-timeout`}
+								type="number"
+								min={5}
+								placeholder="Runner default"
+								className="w-32 tabular-nums"
+								value={timeout}
+								onChange={(event) => setTimeout_(event.target.value)}
+							/>
+							<span className="text-[13px] text-muted-foreground">minutes</span>
+						</div>
+						<p className="text-[13px] text-muted-foreground">
+							A job still running then is stopped and marked timed out.
+						</p>
+					</div>
+					<SettingRow
+						htmlFor={`${id}-warm`}
+						label="Use warm runners"
+						description="Jobs start in seconds, but with an empty Docker layer cache. Turn off for repositories that build big images without a type=gha cache."
+						control={
+							<Switch
+								id={`${id}-warm`}
+								checked={warm}
+								onCheckedChange={setWarm}
+							/>
+						}
+					/>
+				</div>
+				<SheetFooter className="flex-row flex-wrap gap-2">
+					<Button isLoading={save.isPending} onClick={() => void submit()}>
+						Save
+					</Button>
+					<Button variant="ghost" onClick={() => onOpenChange(false)}>
+						Cancel
+					</Button>
+				</SheetFooter>
+			</SheetContent>
+		</Sheet>
 	);
 };
 
@@ -814,6 +1105,7 @@ const STATUS: Record<
 	skipped: { label: "Skipped", variant: "outline" },
 	error: { label: "Error", variant: "red" },
 	expired: { label: "Expired", variant: "orange" },
+	timed_out: { label: "Timed out", variant: "red" },
 };
 
 const duration = (job: Job) => {
@@ -876,6 +1168,11 @@ const RecentJobs = () => {
 										{[
 											job.branch,
 											job.targetName,
+											job.labels?.find((l) => l in SIZE_LABELS),
+											job.slot?.startsWith("w") && "warm runner",
+											job.keptUntil &&
+												Date.parse(job.keptUntil) > Date.now() &&
+												"workspace kept for debugging",
 											took,
 											formatDistanceToNow(new Date(job.queuedAt), {
 												addSuffix: true,
