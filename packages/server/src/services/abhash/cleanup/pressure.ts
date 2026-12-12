@@ -109,6 +109,8 @@ export type StepOutcome = {
 	freed: Partial<Record<CleanupCategory, number>>;
 	ran: CleanupCategory[];
 	errors: string[];
+	/** Why the run stopped before its last step (a timeout or a cancel). */
+	stopped?: string;
 };
 
 /** What a cleanup reports while it runs, so a person can follow it. */
@@ -154,9 +156,12 @@ export const runCleanupSteps = async (input: {
 	const freed: StepOutcome["freed"] = {};
 	const ran: CleanupCategory[] = [];
 	const errors: string[] = [];
+	let stopped: string | undefined;
 	for (const category of input.order ?? CLEANUP_ORDER) {
 		const under = current.percent < input.threshold;
 		if (input.signal?.aborted) {
+			const reason: unknown = input.signal.reason;
+			stopped ??= reason instanceof Error ? reason.message : "Stopped";
 			await emit({ type: "skipped", category, reason: "Stopped" });
 			continue;
 		}
@@ -196,7 +201,14 @@ export const runCleanupSteps = async (input: {
 			...(error ? { error } : {}),
 		});
 	}
-	return { before, after: current, freed, ran, errors };
+	return {
+		before,
+		after: current,
+		freed,
+		ran,
+		errors: stopped ? [...errors, `Stopped: ${stopped}`] : errors,
+		...(stopped ? { stopped } : {}),
+	};
 };
 
 // Docker's data dir, falling back to / where it isn't visible, such as from

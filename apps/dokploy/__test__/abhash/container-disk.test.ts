@@ -54,6 +54,7 @@ describe("sumDisk", () => {
 	it("marks the total incomplete when a size is missing", () => {
 		expect(sumDisk([disk(), undefined]).complete).toBe(false);
 		expect(sumDisk([disk({ logBytes: null })]).complete).toBe(false);
+		expect(sumDisk([disk({ volumes: null })]).complete).toBe(false);
 		expect(
 			sumDisk([disk({ volumes: [{ name: "v", bytes: null, shared: false }] })])
 				.complete,
@@ -109,15 +110,16 @@ describe("parseContainerDisk", () => {
 	it("joins df sizes with the per-container scan by short ID", () => {
 		const out = parseContainerDisk(df, scan);
 		const a = out[fullId("a").slice(0, 12)];
-		expect(a?.writableBytes).toBe(12 * 1024);
+		// Docker prints decimal units.
+		expect(a?.writableBytes).toBe(12_000);
 		expect(a?.logBytes).toBe(3072);
 		expect(a?.image).toEqual({
 			id: fullId("e").slice(0, 12),
 			name: "nginx:1.27",
-			bytes: 187.7 * MB,
+			bytes: 187_700_000,
 		});
 		expect(a?.volumes).toEqual([
-			{ name: "shop_data", bytes: 1.5 * 1024 ** 3, shared: true },
+			{ name: "shop_data", bytes: 1_500_000_000, shared: true },
 			{ name: "solo", bytes: null, shared: false },
 		]);
 
@@ -137,7 +139,26 @@ describe("parseContainerDisk", () => {
 		const out = parseContainerDisk("", scan);
 		const a = out[fullId("a").slice(0, 12)];
 		expect(a?.writableBytes).toBeNull();
-		expect(a?.volumes.map((v) => v.name)).toEqual(["shop_data", "solo"]);
+		expect(a?.volumes?.map((v) => v.name)).toEqual(["shop_data", "solo"]);
 		expect(parseContainerDisk("not json", "")).toEqual({});
+	});
+});
+
+describe("parseContainerDisk edge cases", () => {
+	it("lists a volume mounted at two paths once", () => {
+		const out = parseContainerDisk(
+			df,
+			`C|${fullId("a")}|sha256:${fullId("e")}|solo,solo,shop_data,`,
+		);
+		const a = out[fullId("a").slice(0, 12)];
+		expect(a?.volumes?.map((v) => v.name)).toEqual(["solo", "shop_data"]);
+		expect(a?.volumes?.[0]?.shared).toBe(false);
+	});
+
+	it("keeps volumes unknown when docker inspect gave nothing", () => {
+		const out = parseContainerDisk(df, "LOGS-OK");
+		const a = out[fullId("a").slice(0, 12)];
+		expect(a?.volumes).toBeNull();
+		expect(a && sumDisk([a]).complete).toBe(false);
 	});
 });

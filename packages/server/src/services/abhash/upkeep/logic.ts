@@ -95,9 +95,10 @@ elif ! jq -e 'type == "object"' "$f" >/dev/null 2>&1; then
 elif jq -e 'has("log-driver") or has("log-opts")' "$f" >/dev/null 2>&1; then
   echo already
 else
-  t=$(mktemp) || { echo failed; exit 0; }
-  if jq ${quoteForShell(`. + ${opts}`)} "$f" >"$t" && [ -s "$t" ] && cat "$t" >"$f"; then echo added; else echo failed; fi
-  rm -f "$t"
+  # Built next to it with the same owner and mode, then moved over it in
+  # one step, so a failed write never leaves a cut-off daemon.json.
+  t=$(mktemp "$f.XXXXXX") || { echo failed; exit 0; }
+  if cp -p "$f" "$t" && jq ${quoteForShell(`. + ${opts}`)} "$f" >"$t" && [ -s "$t" ] && mv -f "$t" "$f"; then echo added; else rm -f "$t"; echo failed; fi
 fi
 `;
 };
@@ -237,7 +238,8 @@ export const containerLogTrimPlan = (
  * Trims container logs in place. Docker keeps the live log open in append
  * mode, so the file is never removed or renamed: its tail is copied out and
  * written back over it, minus the first (cut) line so every line stays whole
- * JSON. Lines Docker writes during the copy are lost. Prints the bytes freed.
+ * JSON. Lines Docker writes during the copy are lost. Prints the bytes freed
+ * and exits nonzero when a log could not be trimmed.
  */
 export const containerLogTrimScript = (dockerRoot: string, capMb: number) => {
 	const cap = Math.max(0, Math.round(capMb)) * MB_BYTES;
@@ -246,6 +248,7 @@ ${logFilesPrelude(dockerRoot)}
 cap=${cap}
 keep=$((cap / 2))
 freed=0
+failed=0
 [ "$cap" -gt 0 ] || { echo "freed 0"; exit 0; }
 for d in "$root"/containers/*/; do
   [ -d "$d" ] || continue
@@ -253,9 +256,11 @@ for d in "$root"/containers/*/; do
     [ -f "$f" ] || continue
     s=$(size "$f")
     [ "$s" -gt "$cap" ] || continue
-    t=$(mktemp) || continue
-    if tail -c "$keep" "$f" >"$t"; then
-      tail -n +2 "$t" >"$f" && freed=$((freed + s - $(size "$f")))
+    t=$(mktemp) || { failed=1; continue; }
+    if tail -c "$keep" "$f" >"$t" && tail -n +2 "$t" >"$f"; then
+      freed=$((freed + s - $(size "$f")))
+    else
+      failed=1
     fi
     rm -f "$t"
   done
@@ -278,6 +283,8 @@ for d in "$root"/containers/*/; do
   done
 done
 echo "freed $freed"
+# The other logs were still trimmed; the step still reports the failure.
+[ "$failed" = 0 ] || { echo "Some container logs could not be trimmed" >&2; exit 1; }
 `;
 };
 

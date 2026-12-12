@@ -57,9 +57,12 @@ export const GroupedContainers = ({
 	];
 	const visible = table.getVisibleLeafColumns();
 	const columnCount = visible.length;
-	// The group's disk total sits under the Disk column when it is shown.
+	// The group's disk total sits under the Disk column when it is shown. When
+	// Disk is the first visible column, the total leads and the label follows.
 	const diskIndex = visible.findIndex((column) => column.id === "disk");
-	const leadSpan = diskIndex > 0 ? diskIndex : columnCount;
+	const diskFirst = diskIndex === 0;
+	const leadSpan =
+		diskIndex > 0 ? diskIndex : diskFirst ? columnCount - 1 : columnCount;
 
 	const toggle = (key: string) =>
 		setOpen((current) => {
@@ -105,9 +108,20 @@ export const GroupedContainers = ({
 								(row) => row.original.state === "running",
 							).length;
 							const name = group.key === OTHER ? "Other" : group.key;
+							const diskCell = (
+								<TableCell>
+									<DiskSize
+										meta={meta}
+										disks={group.rows.map(
+											(row) => meta?.disk?.[shortId(row.original.containerId)],
+										)}
+									/>
+								</TableCell>
+							);
 							return (
 								<Fragment key={group.key}>
 									<TableRow className="bg-muted/30 hover:bg-muted/50">
+										{diskFirst && diskCell}
 										<TableCell colSpan={leadSpan}>
 											<button
 												type="button"
@@ -139,17 +153,7 @@ export const GroupedContainers = ({
 												</span>
 											</button>
 										</TableCell>
-										{diskIndex > 0 && (
-											<TableCell>
-												<DiskSize
-													meta={meta}
-													disks={group.rows.map(
-														(row) =>
-															meta?.disk?.[shortId(row.original.containerId)],
-													)}
-												/>
-											</TableCell>
-										)}
+										{diskIndex > 0 && diskCell}
 										{diskIndex > 0 && columnCount - diskIndex - 1 > 0 && (
 											<TableCell colSpan={columnCount - diskIndex - 1} />
 										)}

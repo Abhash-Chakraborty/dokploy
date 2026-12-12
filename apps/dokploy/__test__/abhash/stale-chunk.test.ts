@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { isStaleChunkError, shouldReload } from "@/lib/stale-chunk";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	isStaleChunkError,
+	reloadForStaleChunk,
+	shouldReload,
+} from "@/lib/stale-chunk";
 
 describe("isStaleChunkError", () => {
 	it("knows the browser messages for a missing code file", () => {
@@ -27,5 +31,56 @@ describe("shouldReload", () => {
 		expect(shouldReload(1_000, 30_000)).toBe(false);
 		expect(shouldReload(1_000, 62_000)).toBe(true);
 		expect(shouldReload(Number.NaN, 5)).toBe(true);
+	});
+});
+
+describe("reloadForStaleChunk", () => {
+	const stubWindow = (storage: {
+		getItem: (key: string) => string | null;
+		setItem: (key: string, value: string) => void;
+	}) => {
+		const reload = vi.fn();
+		vi.stubGlobal("window", { sessionStorage: storage, location: { reload } });
+		return reload;
+	};
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("reloads once and records the guard", () => {
+		const store = new Map<string, string>();
+		const reload = stubWindow({
+			getItem: (key) => store.get(key) ?? null,
+			setItem: (key, value) => {
+				store.set(key, value);
+			},
+		});
+		expect(reloadForStaleChunk()).toBe(true);
+		expect(reloadForStaleChunk()).toBe(false);
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it("never reloads when sessionStorage can't hold the guard", () => {
+		const reload = stubWindow({
+			getItem: () => null,
+			setItem: () => {
+				throw new DOMException("quota", "QuotaExceededError");
+			},
+		});
+		expect(reloadForStaleChunk()).toBe(false);
+		expect(reloadForStaleChunk()).toBe(false);
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it("never reloads when sessionStorage can't be read", () => {
+		const reload = stubWindow({
+			getItem: () => {
+				throw new DOMException("denied", "SecurityError");
+			},
+			setItem: () => {},
+		});
+		expect(reloadForStaleChunk()).toBe(false);
+		expect(reload).not.toHaveBeenCalled();
 	});
 });

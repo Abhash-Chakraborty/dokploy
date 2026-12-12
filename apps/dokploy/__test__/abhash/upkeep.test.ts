@@ -446,6 +446,12 @@ describe("container log trim", () => {
 		expect(script).toContain(`"$d"*-json.log."$n" "$d"*-json.log."$n".gz`);
 	});
 
+	it("keeps going past a log it can't trim but fails the step", () => {
+		const script = containerLogTrimScript("/var/lib/docker", 50);
+		expect(script).toContain("t=$(mktemp) || { failed=1; continue; }");
+		expect(script).toMatch(/\[ "\$failed" = 0 \] \|\| \{[^}]*exit 1; \}/);
+	});
+
 	it("stops right away with the cap off", () => {
 		expect(containerLogTrimScript("/var/lib/docker", 0)).toContain("cap=0");
 	});
@@ -460,8 +466,11 @@ describe("capping logs in daemon.json", () => {
 			`'{"log-driver":"json-file","log-opts":{"max-size":"50m","max-file":"3"}}'`,
 		);
 		expect(script).toContain(`jq -e 'type == "object"'`);
-		// Written back over the same file, so owner and mode stay.
-		expect(script).toContain(`cat "$t" >"$f"`);
+		// Built beside it with the same owner and mode, then moved over it.
+		expect(script).toContain(`t=$(mktemp "$f.XXXXXX")`);
+		expect(script).toContain(`cp -p "$f" "$t"`);
+		expect(script).toContain(`mv -f "$t" "$f"`);
+		expect(script).not.toContain(`cat "$t" >"$f"`);
 	});
 
 	it("reports each state and treats anything else as failed", () => {

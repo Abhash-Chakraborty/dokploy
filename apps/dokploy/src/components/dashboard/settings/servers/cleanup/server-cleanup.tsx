@@ -806,6 +806,8 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 				);
 			}
 			setHidden(null);
+			// Watch this job even if the first read already finds it finished.
+			if (result.jobId) watched.current = result.jobId;
 			await current.refetch();
 		},
 		onError: (error) => {

@@ -5,6 +5,7 @@ import { db } from "../../../db";
 import { type AbhashJobActor, abhashJob } from "../../../db/schema";
 import { isFlagEnabled } from "../flags";
 import { connectionOptions, queuePrefix } from "./connection";
+import { cancelInProcess, isRunningInProcess } from "./inline";
 import {
 	getJobDefinition,
 	type JobRow,
@@ -169,6 +170,8 @@ export const cancelJob = async (jobId: string) => {
 		return true;
 	}
 	if (row.status === "running") {
+		// A job run in this process with the engine off has no worker to hear Redis.
+		if (cancelInProcess(jobId)) return true;
 		const client = await redisClient();
 		await client.publish(cancelChannel(), jobId);
 		return true;
@@ -189,6 +192,8 @@ export const reconcileJobs = async () => {
 	});
 	let interrupted = 0;
 	for (const row of open) {
+		// Still running here with the engine off; it wasn't left by a restart.
+		if (isRunningInProcess(row.id)) continue;
 		const definition = getJobDefinition(row.type);
 		const queued =
 			row.status === "queued" && definition

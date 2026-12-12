@@ -37,9 +37,12 @@ vi.mock("@dokploy/server/db", () => ({
 		}),
 		update: () => ({
 			set: (values: Record<string, unknown>) => ({
-				where: async () => {
+				where: () => {
 					const row = store.jobs.at(-1);
 					if (row) Object.assign(row, values);
+					return Object.assign(Promise.resolve(), {
+						returning: async () => (row ? [row] : []),
+					});
 				},
 			}),
 		}),
@@ -117,18 +120,30 @@ vi.mock("@dokploy/server/utils/process/execAsync", async () => {
 	};
 });
 
-const { CleanupBusyError, currentCleanup, startCleanup, imagesScriptFor } =
-	await (async () => {
-		const runs = await import("@dokploy/server/services/abhash/cleanup/runs");
-		const { imagesScript } = await import(
-			"@dokploy/server/services/abhash/cleanup/pressure"
-		);
-		const { getPlatformDefaults } = await import(
-			"@dokploy/server/services/abhash/platform-defaults"
-		);
-		const defaults = await getPlatformDefaults();
-		return { ...runs, imagesScriptFor: imagesScript(defaults.cleanup) };
-	})();
+const {
+	CleanupBusyError,
+	cancelInProcess,
+	currentCleanup,
+	startCleanup,
+	imagesScriptFor,
+} = await (async () => {
+	const runs = await import("@dokploy/server/services/abhash/cleanup/runs");
+	const { cancelInProcess } = await import(
+		"@dokploy/server/services/abhash/jobs/inline"
+	);
+	const { imagesScript } = await import(
+		"@dokploy/server/services/abhash/cleanup/pressure"
+	);
+	const { getPlatformDefaults } = await import(
+		"@dokploy/server/services/abhash/platform-defaults"
+	);
+	const defaults = await getPlatformDefaults();
+	return {
+		...runs,
+		cancelInProcess,
+		imagesScriptFor: imagesScript(defaults.cleanup),
+	};
+})();
 
 const user = { type: "user" as const, id: "u-1", name: "a@example.com" };
 const input = {
@@ -280,6 +295,63 @@ describe("Clean now in the background", () => {
 		// No spinner left behind, and a new run may start.
 		await expect(startCleanup(input, user)).resolves.toBeTruthy();
 		await settled();
+	});
+
+	it("reads a result saved before steps were tracked", async () => {
+		store.jobs.push({
+			id: "legacy-1",
+			type: "servers.cleanup",
+			status: "succeeded",
+			createdAt: new Date(),
+			startedAt: new Date(),
+			finishedAt: new Date(),
+			error: null,
+			result: { id: "run-1", status: "done", freedBytes: 5, diskAfter: 70 },
+		});
+		const view = await currentCleanup("org-1", null);
+		expect(view?.status).toBe("succeeded");
+		expect(view?.progress.finished).toBe(true);
+		expect(
+			view?.progress.steps.every((step) => step.status === "skipped"),
+		).toBe(true);
+	});
+
+	it("lets only one of two requests at the same moment start a run", async () => {
+		let open = () => {};
+		host.gate = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		const results = await Promise.allSettled([
+			startCleanup(input, user),
+			startCleanup(input, user),
+		]);
+		expect(results.map((result) => result.status).sort()).toEqual([
+			"fulfilled",
+			"rejected",
+		]);
+		expect(store.jobs).toHaveLength(1);
+		open();
+		await settled();
+	});
+
+	it("stops a cancelled run between steps and records it as cancelled", async () => {
+		let open = () => {};
+		host.gate = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		const started = await startCleanup(input, user);
+		await vi.waitFor(async () => {
+			const view = await currentCleanup("org-1", null);
+			expect(view?.progress.steps[0]?.status).toBe("running");
+		});
+		expect(cancelInProcess(started.jobId as string)).toBe(true);
+		open();
+		await settled();
+		const view = await currentCleanup("org-1", null);
+		expect(view?.status).toBe("cancelled");
+		expect(view?.progress.steps[0]?.status).toBe("done");
+		expect(view?.progress.steps.at(-1)?.status).toBe("skipped");
+		expect(view?.progress.error).toBe("Stopped: Cancelled");
 	});
 
 	it("sends an agent's request through the job engine for approval", async () => {

@@ -17,7 +17,8 @@ export type ContainerDisk = {
 	logBytes: number | null;
 	/** The image it runs. Other containers may use the same one. */
 	image: { id: string; name: string; bytes: number | null } | null;
-	volumes: ContainerVolumeDisk[];
+	/** Null when Docker gave no mount list for it, so its volumes are unknown. */
+	volumes: ContainerVolumeDisk[] | null;
 };
 
 export type DiskTotals = {
@@ -60,7 +61,9 @@ export const sumDisk = (
 		else writableBytes += disk.writableBytes;
 		if (disk.logBytes === null) complete = false;
 		else logBytes += disk.logBytes;
-		for (const volume of disk.volumes) volumes.set(volume.name, volume.bytes);
+		if (disk.volumes === null) complete = false;
+		for (const volume of disk.volumes ?? [])
+			volumes.set(volume.name, volume.bytes);
 		if (disk.image) images.set(disk.image.id, disk.image.bytes);
 	}
 	let volumeBytes = 0;

@@ -278,6 +278,12 @@ const sharedRunning = globalThis as unknown as {
 };
 sharedRunning.__abhashCleanupRunning ??= new Map();
 const running = sharedRunning.__abhashCleanupRunning;
+// Servers a "Clean now" request is being admitted for, per process.
+const sharedAdmitting = globalThis as unknown as {
+	__abhashCleanupAdmitting?: Set<string>;
+};
+sharedAdmitting.__abhashCleanupAdmitting ??= new Set();
+const admitting = sharedAdmitting.__abhashCleanupAdmitting;
 
 const BUSY_MESSAGE: Record<Exclude<CleanupTrigger, "schedule">, string> = {
 	manual:
@@ -347,7 +353,11 @@ export const runCleanup = async (input: {
 			organizationId: input.organizationId,
 			serverId: input.serverId,
 			trigger: input.trigger,
-			status: outcome.errors.length && !freedBytes ? "failed" : "done",
+			// A stopped run keeps what it freed but doesn't count as done.
+			status:
+				outcome.stopped || (outcome.errors.length && !freedBytes)
+					? "failed"
+					: "done",
 			diskBefore: outcome.before.percent,
 			diskAfter: outcome.after.percent,
 			threshold: policy.threshold,
@@ -368,6 +378,7 @@ export const runCleanup = async (input: {
 				status: row.status,
 				runId: row.id,
 				diskAfter: row.diskAfter,
+				...(outcome.stopped ? { error: `Stopped: ${outcome.stopped}` } : {}),
 			}),
 		);
 		return row;
@@ -805,12 +816,24 @@ const settleStale = async (job: JobRow): Promise<JobRow> => {
 	if (areJobWorkersRunning() || isRunningInProcess(job.id)) return job;
 	const error = "Dokploy restarted while this cleanup was running";
 	const finishedAt = new Date();
-	await db
+	// Only if it is still as read: the job may have finished in between.
+	const [updated] = await db
 		.update(abhashJob)
 		.set({ status: "interrupted", error, finishedAt })
-		.where(eq(abhashJob.id, job.id));
-	return { ...job, status: "interrupted", error, finishedAt };
+		.where(and(eq(abhashJob.id, job.id), eq(abhashJob.status, job.status)))
+		.returning();
+	if (updated) return updated;
+	return (
+		(await db.query.abhashJob.findFirst({ where: eq(abhashJob.id, job.id) })) ??
+		job
+	);
 };
+
+/** Results saved before steps were tracked hold a cleanup history row. */
+const isCleanupProgress = (value: unknown): value is CleanupProgress =>
+	!!value &&
+	typeof value === "object" &&
+	Array.isArray((value as { steps?: unknown }).steps);
 
 export type CleanupJobView = {
 	jobId: string;
@@ -830,9 +853,9 @@ export const currentCleanup = async (
 	const found = await latestCleanupJob(organizationId, serverId);
 	if (!found) return null;
 	const job = await settleStale(found);
-	const stored =
-		(job.result as CleanupProgress | null) ??
-		initialCleanupProgress(CLEANUP_ORDER, null);
+	const stored = isCleanupProgress(job.result)
+		? job.result
+		: initialCleanupProgress(CLEANUP_ORDER, null);
 	// A job that ended without finishing its steps (restart, timeout, a
 	// crash) must not leave a step spinning in the dialog.
 	const progress =
@@ -867,25 +890,34 @@ export const startCleanup = async (
 	input: z.infer<typeof cleanupJobInput>,
 	actor: AbhashJobActor,
 ) => {
+	const key = input.serverId ?? "local";
 	const here = cleanupRunningHere(input.serverId);
 	if (here) throw new CleanupBusyError(here);
-	const latest = await latestCleanupJob(input.organizationId, input.serverId);
-	if (latest && ACTIVE_JOB.has((await settleStale(latest)).status)) {
-		throw new CleanupBusyError("manual");
-	}
-	if (actor.type !== "user" || (await isFlagEnabled("jobs.enabled"))) {
-		const queued = await enqueueJobForActor(CLEANUP_JOB, input, {
+	// Held from the first check until the job row exists, so two requests
+	// at once can't both get through.
+	if (admitting.has(key)) throw new CleanupBusyError("manual");
+	admitting.add(key);
+	try {
+		const latest = await latestCleanupJob(input.organizationId, input.serverId);
+		if (latest && ACTIVE_JOB.has((await settleStale(latest)).status)) {
+			throw new CleanupBusyError("manual");
+		}
+		if (actor.type !== "user" || (await isFlagEnabled("jobs.enabled"))) {
+			const queued = await enqueueJobForActor(CLEANUP_JOB, input, {
+				actor,
+				organizationId: input.organizationId,
+			});
+			return {
+				jobId: queued.job?.id ?? null,
+				approvalId: queued.approval?.id ?? null,
+			};
+		}
+		const job = await runJobInProcess(CLEANUP_JOB, input, {
 			actor,
 			organizationId: input.organizationId,
 		});
-		return {
-			jobId: queued.job?.id ?? null,
-			approvalId: queued.approval?.id ?? null,
-		};
+		return { jobId: job.id, approvalId: null };
+	} finally {
+		admitting.delete(key);
 	}
-	const job = await runJobInProcess(CLEANUP_JOB, input, {
-		actor,
-		organizationId: input.organizationId,
-	});
-	return { jobId: job.id, approvalId: null };
 };

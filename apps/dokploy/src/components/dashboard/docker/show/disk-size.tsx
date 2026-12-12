@@ -64,7 +64,11 @@ export const DiskSize = ({
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
-				<span className="cursor-default tabular-nums underline decoration-dotted decoration-muted-foreground/50 underline-offset-4">
+				<span
+					// biome-ignore lint/a11y/noNoninteractiveTabindex: the breakdown opens on focus too
+					tabIndex={0}
+					className="cursor-default rounded-sm tabular-nums underline decoration-dotted decoration-muted-foreground/50 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+				>
 					{formatBytes(totals.totalBytes)}
 					{totals.complete ? "" : "+"}
 				</span>
@@ -75,7 +79,7 @@ export const DiskSize = ({
 					value={formatBytes(totals.writableBytes)}
 				/>
 				<Line label="Logs" value={formatBytes(totals.logBytes)} />
-				{single ? (
+				{single?.volumes ? (
 					single.volumes.map((volume) => (
 						<Line
 							key={volume.name}

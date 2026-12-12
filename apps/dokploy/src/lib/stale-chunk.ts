@@ -3,7 +3,8 @@
  * deploy asks for files that are gone and a lazy part of the page fails with
  * "error loading dynamically imported module". A reload fetches the new
  * files. It runs once per minute at most, so a file that is really missing
- * can't put the tab in a reload loop.
+ * can't put the tab in a reload loop, and never when sessionStorage can't
+ * hold that guard.
  */
 const KEY = "dokploy.staleChunkReload";
 const WINDOW_MS = 60_000;
@@ -26,16 +27,23 @@ export const shouldReload = (last: number | null, now: number) =>
 /** Reloads the page for a stale code file. Returns false when it held back. */
 export const reloadForStaleChunk = () => {
 	if (typeof window === "undefined") return false;
+	// Without a stored guard a missing file could reload the tab forever, so
+	// hold back whenever sessionStorage can't be read or written.
 	let last: number | null = null;
 	try {
 		const stored = window.sessionStorage.getItem(KEY);
 		last = stored ? Number(stored) : null;
-	} catch {}
+	} catch {
+		return false;
+	}
 	const now = Date.now();
 	if (!shouldReload(last, now)) return false;
 	try {
 		window.sessionStorage.setItem(KEY, String(now));
-	} catch {}
+		if (window.sessionStorage.getItem(KEY) !== String(now)) return false;
+	} catch {
+		return false;
+	}
 	window.location.reload();
 	return true;
 };

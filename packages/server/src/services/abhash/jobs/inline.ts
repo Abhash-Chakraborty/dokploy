@@ -6,9 +6,11 @@ import { getJobDefinition, type JobRow } from "./registry";
 
 const DEFAULT_TIMEOUT_MS = 60 * 60_000;
 
-// One set per process; Next.js bundles routes separately.
-const shared = globalThis as unknown as { __abhashInlineJobs?: Set<string> };
-shared.__abhashInlineJobs ??= new Set();
+// One map per process; Next.js bundles routes separately.
+const shared = globalThis as unknown as {
+	__abhashInlineJobs?: Map<string, AbortController>;
+};
+shared.__abhashInlineJobs ??= new Map();
 const inProcess = shared.__abhashInlineJobs;
 
 const errorMessage = (error: unknown) =>
@@ -16,6 +18,14 @@ const errorMessage = (error: unknown) =>
 
 /** True while a job started by `runJobInProcess` is still running here. */
 export const isRunningInProcess = (jobId: string) => inProcess.has(jobId);
+
+/** Signals a job running here to stop. False when it doesn't run here. */
+export const cancelInProcess = (jobId: string) => {
+	const controller = inProcess.get(jobId);
+	if (!controller) return false;
+	controller.abort(new Error("Cancelled"));
+	return true;
+};
 
 /**
  * Runs a registered job in this process when the job engine is off, with
@@ -50,10 +60,10 @@ export const runJobInProcess = async (
 		.returning();
 	if (!row) throw new Error("Could not record the job");
 
-	inProcess.add(row.id);
+	const controller = new AbortController();
+	inProcess.set(row.id, controller);
 	const secrets = new Set<string>();
 	const log = createJobLogger(row.id, secrets);
-	const controller = new AbortController();
 	const timeout = setTimeout(
 		() => controller.abort(new Error("Timed out")),
 		definition.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -84,8 +94,15 @@ export const runJobInProcess = async (
 			finish({ status: "succeeded", result: result ?? null, progress: 100 }),
 		)
 		.catch(async (error) => {
+			const cancelled =
+				controller.signal.aborted &&
+				(controller.signal.reason as Error | undefined)?.message ===
+					"Cancelled";
 			await log(`ERROR: ${errorMessage(error)}`).catch(() => {});
-			await finish({ status: "failed", error: errorMessage(error) });
+			await finish({
+				status: cancelled ? "cancelled" : "failed",
+				error: errorMessage(error),
+			});
 		})
 		.catch(() => {})
 		.finally(() => {

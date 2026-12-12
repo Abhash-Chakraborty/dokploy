@@ -140,6 +140,23 @@ describe("cleanup step events", () => {
 		expect(events.at(-1)).toMatchObject({ type: "skipped", reason: "Stopped" });
 	});
 
+	it("reports why a run stopped early", async () => {
+		const controller = new AbortController();
+		const outcome = await runCleanupSteps({
+			trigger: "manual",
+			threshold: 85,
+			order: ["buildCache", "images"],
+			signal: controller.signal,
+			measure: async () => disk(90),
+			exec: async () => {
+				controller.abort(new Error("Timed out"));
+			},
+		});
+		expect(outcome.ran).toEqual(["buildCache"]);
+		expect(outcome.stopped).toBe("Timed out");
+		expect(outcome.errors).toEqual(["Stopped: Timed out"]);
+	});
+
 	it("never lets a broken listener stop the cleanup", async () => {
 		const ran: CleanupCategory[] = [];
 		const outcome = await runCleanupSteps({
