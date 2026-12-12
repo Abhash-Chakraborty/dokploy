@@ -13,6 +13,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { desc, eq } from "drizzle-orm";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { createProductionEnvironment } from "./environment";
 
 export type Project = typeof projects.$inferSelect;
@@ -222,10 +223,13 @@ export const updateProjectById = async (
 	projectId: string,
 	projectData: Partial<Project>,
 ) => {
+	const fields = await restoreMaskedValues(projectData, () =>
+		db.query.projects.findFirst({ where: eq(projects.projectId, projectId) }),
+	);
 	const result = await db
 		.update(projects)
 		.set({
-			...projectData,
+			...fields,
 		})
 		.where(eq(projects.projectId, projectId))
 		.returning()

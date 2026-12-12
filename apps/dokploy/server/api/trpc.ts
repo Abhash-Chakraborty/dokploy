@@ -27,6 +27,7 @@ import {
 	resolveActor,
 } from "@dokploy/server/services/abhash/agents";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
+import { maskEnvInRows } from "@dokploy/server/services/abhash/secrets/env-mask";
 import {
 	checkPermission,
 	resolvePermissions,
@@ -333,16 +334,22 @@ const abhashActorGuard = t.middleware(async ({ ctx, path, type, next }) => {
 
 /**
  * Scoped access checks flip `abhashRedact.secrets` when the caller passed but
- * may not read variables at that target (a Viewer or Deployer grant). The
+ * may not reveal variables at that target (a Viewer or Deployer grant). The
  * holder is an object so the flag survives tRPC copying ctx between layers.
+ * Otherwise variable values are still masked for everyone: only the audited
+ * reveal call sets `revealed` and sends them.
  */
 const abhashSecretGuard = t.middleware(async ({ type, next }) => {
 	if (type === "subscription") return next();
-	const abhashRedact = { secrets: false };
+	const abhashRedact = { secrets: false, revealed: false };
 	const result = await next({ ctx: { abhashRedact } });
-	return result.ok && abhashRedact.secrets
-		? { ...result, data: redactSecrets(result.data) }
-		: result;
+	if (!result.ok) return result;
+	if (abhashRedact.secrets) {
+		return { ...result, data: redactSecrets(result.data) };
+	}
+	return abhashRedact.revealed
+		? result
+		: { ...result, data: maskEnvInRows(result.data) };
 });
 
 /**

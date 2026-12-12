@@ -265,20 +265,20 @@ describe("Deployer on a project", () => {
 		expect(JSON.stringify(result)).not.toContain("registry-pass");
 	});
 
-	it("leaves values alone for a Developer on the same project", async () => {
+	it("a Developer on the same project still gets values only by revealing", async () => {
 		state.bindings = [binding("developer", "project", "p1")];
 		const result = await caller(applicationRouter).one({
 			applicationId: "s1",
 		});
-		expect(result.env).toBe("DATABASE_URL=postgres://secret");
+		expect(result.env).toBe("DATABASE_URL=••••");
 	});
 
-	it("the legacy engine is untouched while per-project access is off", async () => {
+	it("the legacy engine masks values the same way while per-project access is off", async () => {
 		state.flags = {};
 		state.member = memberRow("member", { accessedServices: ["s1"] });
 		const result = await caller(applicationRouter).one({
 			applicationId: "s1",
 		});
-		expect(result.env).toBe("DATABASE_URL=postgres://secret");
+		expect(result.env).toBe("DATABASE_URL=••••");
 	});
 });

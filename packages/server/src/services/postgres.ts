@@ -16,6 +16,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, getTableColumns } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { validUniqueServerAppName } from "./project";
 
 export function getMountPath(dockerImage: string): string {
@@ -124,7 +125,10 @@ export const updatePostgresById = async (
 	postgresId: string,
 	postgresData: Partial<Postgres>,
 ) => {
-	const { appName, ...rest } = postgresData;
+	const { appName, ...fields } = postgresData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.postgres.findFirst({ where: eq(postgres.postgresId, postgresId) }),
+	);
 	const result = await db
 		.update(postgres)
 		.set({

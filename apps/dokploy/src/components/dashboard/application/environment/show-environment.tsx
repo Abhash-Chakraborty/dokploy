@@ -4,6 +4,14 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useEnvReview } from "~/components/abhash/env-table/env-review";
+import { EnvTable } from "~/components/abhash/env-table/env-table";
+import { EnvViewToggle } from "~/components/abhash/env-table/env-view-toggle";
+import {
+	useEnvView,
+	useRevealedBaseline,
+	useRevealIntoForm,
+} from "~/components/abhash/env-table/use-env-reveal";
 import { ResolvedPreview } from "~/components/abhash/vault/resolved-preview";
 import { SecretsMenu } from "~/components/abhash/vault/secrets-menu";
 import { EditorSkeleton } from "~/components/dashboard/shared/service-skeletons";
@@ -84,6 +92,11 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 		? mutationMap[type]()
 		: api.mongo.saveEnvironment.useMutation();
 
+	const [view, setView] = useEnvView();
+	const review = useEnvReview();
+	const { revealed, setRevealed, pick } = useRevealedBaseline();
+	const savedEnv = pick("env", data?.env);
+
 	const form = useForm<EnvironmentSchema>({
 		defaultValues: {
 			environment: "",
@@ -92,7 +105,18 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 		resolver: zodResolver(addEnvironmentSchema),
 	});
 
-	// Watch form value
+	const { revealNow, isRevealing } = useRevealIntoForm(form, {
+		target: type,
+		id,
+		fields: { environment: "env" },
+		onRevealed: setRevealed,
+	});
+
+	const onVisibilityChange = async (hidden: boolean) => {
+		if (!hidden) await revealNow();
+		setIsEnvVisible(hidden);
+	};
+
 	const currentEnvironment = form.watch("environment");
 	const currentCreateEnvFile = form.watch("createEnvFile");
 	const composeData =
@@ -104,20 +128,32 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 		type === "compose" &&
 		(composeData?.sourceType !== "raw" || composeData?.createEnvFile === false);
 	const hasChanges =
-		currentEnvironment !== (data?.env || "") ||
+		currentEnvironment !== savedEnv ||
 		(showCreateEnvFileToggle &&
 			currentCreateEnvFile !== (composeData?.createEnvFile ?? true));
 
 	useEffect(() => {
-		if (data) {
+		if (data && !form.formState.isDirty) {
 			form.reset({
-				environment: data.env || "",
+				environment: savedEnv,
 				createEnvFile: composeData?.createEnvFile ?? true,
 			});
 		}
-	}, [data, form]);
+	}, [data, form, savedEnv]);
 
 	const onSubmit = async (formData: EnvironmentSchema) => {
+		if (
+			view === "table" &&
+			!(await review.confirm([
+				{
+					label: "Environment variables",
+					before: savedEnv,
+					after: formData.environment,
+				},
+			]))
+		) {
+			return;
+		}
 		mutateAsync({
 			composeId: id || "",
 			libsqlId: id || "",
@@ -133,6 +169,8 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 		})
 			.then(async () => {
 				toast.success("Environments Added");
+				if (revealed) setRevealed({ ...revealed, env: formData.environment });
+				form.reset(formData);
 				await refetch();
 			})
 			.catch(() => {
@@ -142,7 +180,7 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 
 	const handleCancel = () => {
 		form.reset({
-			environment: data?.env || "",
+			environment: savedEnv,
 			createEnvFile: composeData?.createEnvFile ?? true,
 		});
 	};
@@ -166,6 +204,7 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 
 	return (
 		<Card>
+			{review.dialog}
 			<CardHeader>
 				<CardTitle>Environment variables</CardTitle>
 				<CardDescription>
@@ -188,17 +227,21 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 							})
 						}
 					/>
-					<Toggle
-						aria-label={isEnvVisible ? "Show values" : "Hide values"}
-						pressed={isEnvVisible}
-						onPressedChange={setIsEnvVisible}
-					>
-						{isEnvVisible ? (
-							<EyeOffIcon className="h-4 w-4 text-muted-foreground" />
-						) : (
-							<EyeIcon className="h-4 w-4 text-muted-foreground" />
-						)}
-					</Toggle>
+					<EnvViewToggle view={view} onChange={setView} />
+					{view === "raw" && (
+						<Toggle
+							aria-label={isEnvVisible ? "Show values" : "Hide values"}
+							pressed={isEnvVisible}
+							disabled={isRevealing}
+							onPressedChange={onVisibilityChange}
+						>
+							{isEnvVisible ? (
+								<EyeOffIcon className="h-4 w-4 text-muted-foreground" />
+							) : (
+								<EyeIcon className="h-4 w-4 text-muted-foreground" />
+							)}
+						</Toggle>
+					)}
 				</CardAction>
 			</CardHeader>
 			<CardContent>
@@ -214,22 +257,41 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 							render={({ field }) => (
 								<FormItem>
 									<FormControl className="">
-										<CodeEditor
-											style={
-												{
-													WebkitTextSecurity: isEnvVisible ? "disc" : null,
-												} as CSSProperties
-											}
-											language="properties"
-											completionSource={completionSource}
-											disabled={isEnvVisible}
-											className="font-mono"
-											wrapperClassName="compose-file-editor"
-											placeholder={`NODE_ENV=production
+										{view === "table" ? (
+											<EnvTable
+												value={field.value ?? ""}
+												onChange={field.onChange}
+												readOnly={!canWrite}
+												onReveal={revealNow}
+												isRevealing={isRevealing}
+												copySource={
+													data.environment
+														? {
+																projectId: data.environment.projectId,
+																environmentId: data.environment.environmentId,
+																target: type,
+															}
+														: undefined
+												}
+											/>
+										) : (
+											<CodeEditor
+												style={
+													{
+														WebkitTextSecurity: isEnvVisible ? "disc" : null,
+													} as CSSProperties
+												}
+												language="properties"
+												completionSource={completionSource}
+												disabled={isEnvVisible}
+												className="font-mono"
+												wrapperClassName="compose-file-editor"
+												placeholder={`NODE_ENV=production
 PORT=3000
 														`}
-											{...field}
-										/>
+												{...field}
+											/>
+										)}
 									</FormControl>
 									<FormMessage />
 								</FormItem>

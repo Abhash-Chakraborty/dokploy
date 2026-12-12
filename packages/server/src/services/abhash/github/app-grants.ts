@@ -1,6 +1,7 @@
 /** What the GitHub App asks for when it is created from the manifest. */
 export const GITHUB_APP_PERMISSIONS = {
-	contents: "read",
+	// Write lets Dokploy open pull requests that move hard-coded keys out of code.
+	contents: "write",
 	metadata: "read",
 	emails: "read",
 	pull_requests: "write",
@@ -56,3 +57,27 @@ export const missingCiGrants = (granted: {
 	).map((g) => g.permission),
 	event: !granted.events.includes(CI_EVENT),
 });
+
+/** The grant "Open a pull request" needs to move a hard-coded key out of a repo. */
+export const SECRET_PR_GRANTS = [
+	{
+		permission: "contents",
+		access: "write",
+		label: "Contents",
+		why: "Push a branch that reads hard-coded keys from the environment",
+	},
+	{
+		permission: "pull_requests",
+		access: "write",
+		label: "Pull requests",
+		why: "Open the pull request for you to review",
+	},
+] as const;
+
+/** The pull request grants an installation hasn't approved yet. */
+export const missingSecretPrGrants = (granted: {
+	permissions: Record<string, string>;
+}): string[] =>
+	SECRET_PR_GRANTS.filter(
+		(g) => rank(granted.permissions[g.permission]) < rank(g.access),
+	).map((g) => g.permission);

@@ -64,7 +64,9 @@ export type AuditAction =
 	| "suspend"
 	| "reactivate"
 	| "export"
-	| "import";
+	| "import"
+	| "reveal"
+	| "rotate";
 
 export type AuditResourceType =
 	| "project"

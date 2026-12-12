@@ -16,6 +16,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, getTableColumns } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { validUniqueServerAppName } from "./project";
 
 export type Libsql = typeof libsql.$inferSelect;
@@ -92,7 +93,10 @@ export const updateLibsqlById = async (
 	libsqlId: string,
 	libsqlData: Partial<Libsql>,
 ) => {
-	const { appName, ...rest } = libsqlData;
+	const { appName, ...fields } = libsqlData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.libsql.findFirst({ where: eq(libsql.libsqlId, libsqlId) }),
+	);
 	const result = await db
 		.update(libsql)
 		.set({

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import type { RevealConfig } from "~/components/abhash/env-table/use-env-reveal";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Badge } from "~/components/ui/badge";
@@ -80,6 +81,15 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 
 	const { data, refetch } = api.application.one.useQuery({ applicationId });
 
+	const previewReveal: RevealConfig = {
+		target: "application",
+		id: applicationId,
+		fields: {
+			env: "previewEnv",
+			buildArgs: "previewBuildArgs",
+			buildSecrets: "previewBuildSecrets",
+		},
+	};
 	const form = useForm<Schema>({
 		defaultValues: {
 			env: "",
@@ -457,6 +467,7 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 											<FormControl>
 												<Secrets
 													name="env"
+													reveal={previewReveal}
 													title="Environment Settings"
 													description="You can add environment variables to your resource."
 													placeholder={[
@@ -472,6 +483,7 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 								{data?.buildType === "dockerfile" && (
 									<Secrets
 										name="buildArgs"
+										reveal={previewReveal}
 										title="Build-time Arguments"
 										description={
 											<span>
@@ -493,6 +505,7 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 								{data?.buildType === "dockerfile" && (
 									<Secrets
 										name="buildSecrets"
+										reveal={previewReveal}
 										title="Build-time Secrets"
 										description={
 											<span>
