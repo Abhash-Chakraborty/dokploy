@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { BookIcon, CircuitBoard, GlobeIcon } from "lucide-react";
+import { BookIcon, CircuitBoard, GlobeIcon, PackagePlus } from "lucide-react";
 import React from "react";
 import {
 	MariadbIcon,
@@ -159,6 +159,23 @@ const SearchCommandDialog = ({
 						</>
 					</CommandGroup>
 					<CommandSeparator />
+					{permissions?.service.create && (
+						<>
+							<CommandGroup heading={"Servers"}>
+								<CommandItem
+									keywords={["import", "docker", "compose", "unmanaged"]}
+									onSelect={() => {
+										navigate({ to: "/dashboard/adopt" });
+										setOpen(false);
+									}}
+								>
+									<PackagePlus className="size-4 text-muted-foreground mr-2" />
+									Adopt containers
+								</CommandItem>
+							</CommandGroup>
+							<CommandSeparator />
+						</>
+					)}
 					<CommandGroup heading={"Application"} hidden={true}>
 						<CommandItem
 							onSelect={() => {

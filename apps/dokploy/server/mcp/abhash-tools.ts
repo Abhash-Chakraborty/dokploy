@@ -607,4 +607,70 @@ export const ABHASH_TOOLS: McpTool[] = [
 				}),
 			),
 	},
+	{
+		name: "list_unmanaged_containers",
+		description:
+			"Containers and compose projects on a server that Dokploy did not create, with their image, ports, volumes and state. Env values are never returned, only how many there are. Imports already made show under imports.",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				serverId: {
+					type: "string",
+					description: "Leave out for the Dokploy host.",
+				},
+			},
+		},
+		run: async (caller, args) =>
+			caller.adopt.list({ serverId: optionalStr(args.serverId) }),
+	},
+	{
+		name: "import_container",
+		description:
+			"Create a Dokploy service from a compose project or a standalone container that Dokploy did not create. It reuses the same volumes and stops or deploys nothing; call switch_over_import next. The adopt.preview endpoint shows what it would create.",
+		annotations: { destructiveHint: false, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				serverId: {
+					type: "string",
+					description: "Leave out for the Dokploy host.",
+				},
+				kind: { type: "string", enum: ["compose", "container"] },
+				name: {
+					type: "string",
+					description: "The compose project name, or the container id.",
+				},
+				projectId: { type: "string" },
+				environmentId: { type: "string" },
+			},
+			required: ["kind", "name", "projectId", "environmentId"],
+		},
+		run: async (caller, args) =>
+			caller.adopt.import({
+				serverId: optionalStr(args.serverId),
+				kind: str(args.kind, "kind") as "compose" | "container",
+				name: str(args.name, "name"),
+				projectId: str(args.projectId, "projectId"),
+				environmentId: str(args.environmentId, "environmentId"),
+			}),
+	},
+	{
+		name: "switch_over_import",
+		description:
+			"Stop the original containers of an import and deploy the Dokploy copy on the same volumes. If the deploy fails the originals start again. The originals are stopped, not removed.",
+		annotations: { destructiveHint: true, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				importId: {
+					type: "string",
+					description: "importId from import_container.",
+				},
+			},
+			required: ["importId"],
+		},
+		run: async (caller, args) =>
+			caller.adopt.switchOver({ importId: str(args.importId, "importId") }),
+	},
 ];
