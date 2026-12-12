@@ -9,6 +9,7 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { nanoid } from "nanoid";
+import type { SecretAccess } from "../../services/abhash/vault/access";
 import { organization } from "./account";
 import { encryptedText } from "./utils";
 
@@ -58,6 +59,7 @@ export const abhashSecret = pgTable(
 			.$type<AbhashSecretReminders>()
 			.notNull()
 			.default({}),
+		access: jsonb("access").$type<SecretAccess>().notNull().default({}),
 	},
 	(t) => [
 		uniqueIndex("abhash_secret_scope_name_idx").on(

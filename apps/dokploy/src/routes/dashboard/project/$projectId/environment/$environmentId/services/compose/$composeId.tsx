@@ -52,6 +52,11 @@ const ShowDomains = lazy(() =>
 		(m) => ({ default: m.ShowDomains }),
 	),
 );
+const HardcodedKeysCard = lazy(() =>
+	import("~/components/abhash/hardcoded-keys/hardcoded-keys-card").then(
+		(m) => ({ default: m.HardcodedKeysCard }),
+	),
+);
 const ShowEnvironment = lazy(() =>
 	import(
 		"~/components/dashboard/application/environment/show-environment"
@@ -280,6 +285,10 @@ function Service() {
 										<TabsContent value="environment">
 											<div className="flex flex-col gap-4 pt-2.5">
 												<ShowEnvironment id={composeId} type="compose" />
+												<HardcodedKeysCard
+													serviceType="compose"
+													serviceId={composeId}
+												/>
 											</div>
 										</TabsContent>
 									)}

@@ -17,6 +17,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, getTableColumns } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { validUniqueServerAppName } from "./project";
 
 export type Mongo = typeof mongo.$inferSelect;
@@ -92,7 +93,10 @@ export const updateMongoById = async (
 	mongoId: string,
 	mongoData: Partial<Mongo>,
 ) => {
-	const { appName, ...rest } = mongoData;
+	const { appName, ...fields } = mongoData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.mongo.findFirst({ where: eq(mongo.mongoId, mongoId) }),
+	);
 	const result = await db
 		.update(mongo)
 		.set({

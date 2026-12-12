@@ -31,7 +31,7 @@ export type RbacCtx = {
 	 * may not read environment variables at that target flips it, and the
 	 * response then has variable values and credentials masked.
 	 */
-	abhashRedact?: { secrets: boolean };
+	abhashRedact?: { secrets: boolean; revealed?: boolean };
 };
 
 type MemberFields = typeof member.$inferSelect;
@@ -262,15 +262,15 @@ export const checkScoped = async (
 const secretReads = (target: ScopeRef): Permissions => {
 	if (target.type === "project") {
 		return {
-			projectEnvVars: ["read"],
-			environmentEnvVars: ["read"],
-			envVars: ["read"],
+			projectEnvVars: ["reveal"],
+			environmentEnvVars: ["reveal"],
+			envVars: ["reveal"],
 		};
 	}
 	if (target.type === "environment") {
-		return { environmentEnvVars: ["read"], envVars: ["read"] };
+		return { environmentEnvVars: ["reveal"], envVars: ["reveal"] };
 	}
-	return { envVars: ["read"] };
+	return { envVars: ["reveal"] };
 };
 
 /** Whether variable values and credentials at `target` are hidden from this member. */

@@ -16,6 +16,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, getTableColumns } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { validUniqueServerAppName } from "./project";
 
 export type MySql = typeof mysql.$inferSelect;
@@ -95,7 +96,10 @@ export const updateMySqlById = async (
 	mysqlId: string,
 	mysqlData: Partial<MySql>,
 ) => {
-	const { appName, ...rest } = mysqlData;
+	const { appName, ...fields } = mysqlData;
+	const rest = await restoreMaskedValues(fields, () =>
+		db.query.mysql.findFirst({ where: eq(mysql.mysqlId, mysqlId) }),
+	);
 	const result = await db
 		.update(mysql)
 		.set({

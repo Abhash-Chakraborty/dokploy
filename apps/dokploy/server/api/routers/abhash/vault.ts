@@ -45,6 +45,13 @@ import {
 	setSecretValue,
 } from "@dokploy/server/services/abhash/vault";
 import {
+	accessIsRestricted,
+	allowsRight,
+	effectiveSecretRight,
+	type SecretAccess,
+	type SecretRight,
+} from "@dokploy/server/services/abhash/vault/access";
+import {
 	getReminderSettings,
 	rotationDueAt,
 	secretStatus,
@@ -68,6 +75,11 @@ type Ctx = {
 	user: { id: string; role: string; email: string };
 	session: { activeOrganizationId: string };
 };
+
+const accessSubject = z.object({
+	type: z.enum(["user", "role", "project"]),
+	id: z.string().min(1),
+});
 
 const scopeInput = z.object({
 	scopeType: z.enum(["organization", "project", "environment"]),
@@ -170,7 +182,34 @@ const resolveScope = async (
 	return scopeId;
 };
 
-const visibleSecret = async (ctx: Ctx, id: string) => {
+const inReach = (
+	reachable: Awaited<ReturnType<typeof reachableScopes>>,
+	secret: { scopeType: string; scopeId: string },
+) =>
+	reachable === "all" ||
+	secret.scopeType === "organization" ||
+	(secret.scopeType === "project"
+		? reachable.projectIds.includes(secret.scopeId)
+		: reachable.environmentIds.includes(secret.scopeId));
+
+const rightOn = (
+	ctx: Ctx,
+	reachable: Awaited<ReturnType<typeof reachableScopes>>,
+	secret: { scopeType: string; scopeId: string; access: SecretAccess },
+) =>
+	effectiveSecretRight(secret.access, {
+		userId: ctx.user.id,
+		role: ctx.user.role,
+		admin: isAdmin(ctx),
+		inScope: inReach(reachable, secret),
+		projectIds: reachable === "all" ? [] : reachable.projectIds,
+	});
+
+const visibleSecret = async (
+	ctx: Ctx,
+	id: string,
+	need: SecretRight = "use",
+) => {
 	const secret = await db.query.abhashSecret.findFirst({
 		where: and(
 			eq(abhashSecret.id, id),
@@ -180,14 +219,15 @@ const visibleSecret = async (ctx: Ctx, id: string) => {
 	if (!secret) {
 		throw new TRPCError({ code: "NOT_FOUND", message: "Secret not found" });
 	}
-	const reachable = await reachableScopes(ctx);
-	if (reachable === "all" || secret.scopeType === "organization") return secret;
-	const ok =
-		secret.scopeType === "project"
-			? reachable.projectIds.includes(secret.scopeId)
-			: reachable.environmentIds.includes(secret.scopeId);
-	if (!ok) {
+	const right = rightOn(ctx, await reachableScopes(ctx), secret);
+	if (!right) {
 		throw new TRPCError({ code: "NOT_FOUND", message: "Secret not found" });
+	}
+	if (!allowsRight(right, need)) {
+		throw new TRPCError({
+			code: "FORBIDDEN",
+			message: `This secret's access list doesn't let you ${need === "manage" ? "change" : "read"} it`,
+		});
 	}
 	return secret;
 };
@@ -375,35 +415,14 @@ export const abhashVaultRouter = createTRPCRouter({
 	list: protectedProcedure.query(async ({ ctx }) => {
 		const organizationId = ctx.session.activeOrganizationId;
 		const reachable = await reachableScopes(ctx);
-		const where =
-			reachable === "all"
-				? eq(abhashSecret.organizationId, organizationId)
-				: and(
-						eq(abhashSecret.organizationId, organizationId),
-						or(
-							eq(abhashSecret.scopeType, "organization"),
-							...(reachable.projectIds.length
-								? [
-										and(
-											eq(abhashSecret.scopeType, "project"),
-											inArray(abhashSecret.scopeId, reachable.projectIds),
-										),
-									]
-								: []),
-							...(reachable.environmentIds.length
-								? [
-										and(
-											eq(abhashSecret.scopeType, "environment"),
-											inArray(abhashSecret.scopeId, reachable.environmentIds),
-										),
-									]
-								: []),
-						),
-					);
-		const secrets = await db.query.abhashSecret.findMany({
-			where,
-			orderBy: [asc(abhashSecret.name)],
-		});
+		const secrets = (
+			await db.query.abhashSecret.findMany({
+				where: eq(abhashSecret.organizationId, organizationId),
+				orderBy: [asc(abhashSecret.name)],
+			})
+		)
+			.map((secret) => ({ secret, right: rightOn(ctx, reachable, secret) }))
+			.filter((entry) => entry.right !== null);
 		const { leadDays } = await getReminderSettings(organizationId);
 		const references = await findSecretReferences(organizationId);
 		const now = new Date();
@@ -425,10 +444,11 @@ export const abhashVaultRouter = createTRPCRouter({
 				);
 			}
 		}
-		return secrets.map((secret) => {
+		return secrets.map(({ secret, right }) => {
 			const refs = references.get(secret.id) ?? [];
 			return {
 				...secret,
+				myRight: right,
 				scopeLabel:
 					secret.scopeType === "organization"
 						? "Organization"
@@ -522,13 +542,15 @@ export const abhashVaultRouter = createTRPCRouter({
 						]
 					: []),
 			];
-			const rows = await db.query.abhashSecret.findMany({
-				where: and(
-					eq(abhashSecret.organizationId, organizationId),
-					or(...scopes),
-				),
-				orderBy: [asc(abhashSecret.name)],
-			});
+			const rows = (
+				await db.query.abhashSecret.findMany({
+					where: and(
+						eq(abhashSecret.organizationId, organizationId),
+						or(...scopes),
+					),
+					orderBy: [asc(abhashSecret.name)],
+				})
+			).filter((row) => rightOn(ctx, reachable, row) !== null);
 			const rank = { environment: 0, project: 1, organization: 2 } as const;
 			const winners = new Map<string, (typeof rows)[number]>();
 			for (const row of rows) {
@@ -554,7 +576,7 @@ export const abhashVaultRouter = createTRPCRouter({
 	markRotated: protectedProcedure
 		.input(z.object({ id: z.string() }))
 		.mutation(async ({ ctx, input }) => {
-			const secret = await visibleSecret(ctx, input.id);
+			const secret = await visibleSecret(ctx, input.id, "manage");
 			await db
 				.update(abhashSecret)
 				.set({
@@ -783,7 +805,7 @@ export const abhashVaultRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
-			const secret = await visibleSecret(ctx, input.id);
+			const secret = await visibleSecret(ctx, input.id, "manage");
 			await db
 				.update(abhashSecret)
 				.set({
@@ -807,7 +829,7 @@ export const abhashVaultRouter = createTRPCRouter({
 	setValue: protectedProcedure
 		.input(z.object({ id: z.string(), value: z.string().min(1) }))
 		.mutation(async ({ ctx, input }) => {
-			const secret = await visibleSecret(ctx, input.id);
+			const secret = await visibleSecret(ctx, input.id, "manage");
 			try {
 				const version = await setSecretValue(secret, input.value, ctx.user.id);
 				await audit(ctx, {
@@ -836,7 +858,7 @@ export const abhashVaultRouter = createTRPCRouter({
 	restoreVersion: protectedProcedure
 		.input(z.object({ id: z.string(), version: z.number().int().min(1) }))
 		.mutation(async ({ ctx, input }) => {
-			const secret = await visibleSecret(ctx, input.id);
+			const secret = await visibleSecret(ctx, input.id, "manage");
 			try {
 				const version = await restoreSecretVersion(
 					secret,
@@ -859,8 +881,8 @@ export const abhashVaultRouter = createTRPCRouter({
 	reveal: protectedProcedure
 		.input(z.object({ id: z.string(), password: z.string().min(1) }))
 		.mutation(async ({ ctx, input }) => {
-			ownerOnly(ctx);
-			const secret = await visibleSecret(ctx, input.id);
+			const secret = await visibleSecret(ctx, input.id, "read");
+			if (!accessIsRestricted(secret.access)) ownerOnly(ctx);
 			await assertPassword(ctx, input.password);
 			await audit(ctx, {
 				action: "run",
@@ -874,6 +896,59 @@ export const abhashVaultRouter = createTRPCRouter({
 			} catch (error) {
 				throw asTrpc(error);
 			}
+		}),
+
+	setAccess: protectedProcedure
+		.input(
+			z.object({
+				id: z.string(),
+				access: z.object({
+					use: z.array(accessSubject).max(100).default([]),
+					read: z.array(accessSubject).max(100).default([]),
+					manage: z.array(accessSubject).max(100).default([]),
+				}),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const secret = await visibleSecret(ctx, input.id, "manage");
+			const access: SecretAccess = input.access;
+			const keepsManager =
+				isAdmin(ctx) ||
+				!accessIsRestricted(access) ||
+				allowsRight(
+					effectiveSecretRight(access, {
+						userId: ctx.user.id,
+						role: ctx.user.role,
+						admin: false,
+						inScope: true,
+						projectIds: [],
+					}),
+					"manage",
+				);
+			if (!keepsManager) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message:
+						"Keep yourself on the manage list, or you lose access to this secret",
+				});
+			}
+			await db
+				.update(abhashSecret)
+				.set({ access, updatedBy: ctx.user.id, updatedAt: new Date() })
+				.where(eq(abhashSecret.id, secret.id));
+			await audit(ctx, {
+				action: "update",
+				resourceType: "secret",
+				resourceId: secret.id,
+				resourceName: secret.name,
+				metadata: {
+					note: "Access list changed",
+					use: access.use?.length ?? 0,
+					read: access.read?.length ?? 0,
+					manage: access.manage?.length ?? 0,
+				},
+			});
+			return true;
 		}),
 
 	remove: adminProcedure

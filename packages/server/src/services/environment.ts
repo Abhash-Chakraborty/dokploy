@@ -7,6 +7,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { asc, eq } from "drizzle-orm";
 import type { z } from "zod";
+import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 
 export type Environment = typeof environments.$inferSelect;
 
@@ -317,10 +318,15 @@ export const updateEnvironmentById = async (
 	environmentId: string,
 	environmentData: Partial<Environment>,
 ) => {
+	const fields = await restoreMaskedValues(environmentData, () =>
+		db.query.environments.findFirst({
+			where: eq(environments.environmentId, environmentId),
+		}),
+	);
 	const result = await db
 		.update(environments)
 		.set({
-			...environmentData,
+			...fields,
 		})
 		.where(eq(environments.environmentId, environmentId))
 		.returning()
