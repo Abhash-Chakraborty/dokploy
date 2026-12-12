@@ -14970,21 +14970,21 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": "false"
+          "default": false
         },
         "min_replicas": {
           "name": "min_replicas",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": "1"
+          "default": 1
         },
         "max_replicas": {
           "name": "max_replicas",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": "3"
+          "default": 3
         },
         "cpu_target": {
           "name": "cpu_target",
@@ -15003,7 +15003,7 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": "300"
+          "default": 300
         },
         "last_scaled_at": {
           "name": "last_scaled_at",
