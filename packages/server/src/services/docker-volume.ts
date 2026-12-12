@@ -3,6 +3,10 @@ import {
 	execAsyncRemote,
 } from "@dokploy/server/utils/process/execAsync";
 import { quote } from "shell-quote";
+import {
+	SYSTEM_DF_VERBOSE,
+	sharedDockerOutput,
+} from "../utils/docker/disk-usage-cache";
 import { CONTAINER_FILE_SIZE_LIMIT } from "./docker";
 
 export interface DockerVolume {
@@ -40,10 +44,7 @@ export const getVolumes = async (serverId?: string) => {
 
 export const getVolumesSize = async (serverId?: string) => {
 	try {
-		const command = "docker system df -v --format '{{json .}}'";
-		const { stdout } = serverId
-			? await execAsyncRemote(serverId, command)
-			: await execAsync(command);
+		const stdout = await sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE);
 
 		const diskUsage = JSON.parse(stdout.trim());
 		return ((diskUsage?.Volumes ?? []) as Partial<DockerVolume>[])
