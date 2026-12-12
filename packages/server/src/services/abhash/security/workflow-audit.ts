@@ -98,8 +98,10 @@ const FIXES = {
 on: pull_request
 permissions:
   contents: read`,
-	pin: (action: string) =>
-		`uses: ${action}@<full 40-character commit SHA> # ${action.split("@")[1] ?? "v1"}`,
+	pin: (action: string) => {
+		const [name, ref] = action.split("@");
+		return `uses: ${name}@<full 40-character commit SHA> # ${ref ?? "v1"}`;
+	},
 	writeAll: `permissions:
   contents: read
   # add only what a job needs, e.g. pull-requests: write`,

@@ -61,6 +61,9 @@ describe("workflow audit", () => {
 			["low", 9],
 			["low", 12],
 		]);
+		expect(found[0]?.fix).toMatch(
+			/^uses: [^@\s]+@<full 40-character commit SHA> # \S+$/,
+		);
 	});
 
 	it("finds write-all and missing permissions", () => {

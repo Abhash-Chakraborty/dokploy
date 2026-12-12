@@ -123,6 +123,23 @@ export const CiLogViewer = ({
 		return owner;
 	}, [groups]);
 
+	// Open the sections worth reading first: any with an error, else the last.
+	useEffect(() => {
+		const withError = [...groups.values()]
+			.filter((g) =>
+				all
+					.slice(g.start, g.end + 1)
+					.some((l) => l.text.startsWith("##[error]")),
+			)
+			.map((g) => g.start);
+		const last = [...groups.keys()].at(-1);
+		setOpened(
+			new Set(
+				withError.length > 0 ? withError : last !== undefined ? [last] : [],
+			),
+		);
+	}, [groups, all]);
+
 	const rows = useMemo(() => {
 		const out: Row[] = [];
 		for (let i = 0; i < all.length; i++) {
@@ -313,7 +330,8 @@ export const CiLogViewer = ({
 			)}
 			<div
 				ref={scrollRef}
-				className="h-[min(70vh,720px)] overflow-auto rounded-lg border border-border/60 bg-muted/20 font-mono text-xs leading-5"
+				className="max-h-[min(70vh,720px)] min-h-24 overflow-auto rounded-lg border border-border/60 bg-muted/20 font-mono text-xs leading-5"
+				style={{ height: virtualizer.getTotalSize() + 2 }}
 			>
 				<div
 					className="relative w-full"

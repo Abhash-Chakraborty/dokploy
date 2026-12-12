@@ -605,12 +605,11 @@ export const postCommitStatus = async (
 export const installationToken = async (p: Provider): Promise<string> => {
 	if (!p.githubAppId || !p.githubPrivateKey || !p.githubInstallationId)
 		throw new Error("This GitHub connection isn't finished");
-	const auth = createAppAuth({
-		appId: p.githubAppId,
-		privateKey: p.githubPrivateKey,
-		installationId: p.githubInstallationId,
-	});
-	const { token } = await auth({ type: "installation" });
+	// Through the client so the token request goes to this connection's
+	// GitHub (Enterprise Server included), not always to github.com.
+	const { token } = (await installationClient(p).auth({
+		type: "installation",
+	})) as { token: string };
 	return token;
 };
 
