@@ -1,4 +1,11 @@
-import { Check, CircleX, ExternalLink, Loader2, Minus } from "lucide-react";
+import {
+	Check,
+	CircleX,
+	ExternalLink,
+	Loader2,
+	Minus,
+	Pause,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -14,12 +21,25 @@ import {
 } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
+import {
+	EventList,
+	StepDecisions,
+	type TimelinePoint,
+	TrafficSplitChart,
+} from "./rollout-timeline";
 
 type Status = RouterOutputs["blueGreen"]["status"];
 type Run = NonNullable<Status["run"]>;
-type StepState = "done" | "current" | "todo" | "failed" | "skipped";
+type StepState = "done" | "current" | "paused" | "todo" | "failed" | "skipped";
 
-const ACTIVE = ["starting", "checking", "waiting", "switched", "finishing"];
+const ACTIVE = [
+	"starting",
+	"checking",
+	"waiting",
+	"canary",
+	"switched",
+	"finishing",
+];
 const RECENT_MS = 30 * 60_000;
 
 const clock = (ms: number) => {
@@ -80,6 +100,37 @@ export const stepStates = (
 	return states;
 };
 
+/** Build, start, health, one step per weight below 100, then finished. */
+export const canaryStepStates = (
+	run: Pick<Run, "phase" | "canaryStep" | "canaryPaused" | "points">,
+	weights: number[],
+): StepState[] => {
+	const total = 3 + weights.length + 1;
+	const states: StepState[] = Array.from({ length: total }, () => "todo");
+	const stepped = run.points.length > 0;
+	const at: Record<string, number> = {
+		starting: 1,
+		checking: 2,
+		canary: 3 + run.canaryStep,
+		finishing: total - 1,
+		finished: total - 1,
+	};
+	let stop = at[run.phase];
+	if (stop === undefined) stop = stepped ? 3 + run.canaryStep : 2;
+	for (let i = 0; i < stop; i++) states[i] = "done";
+	states[stop] =
+		run.phase === "finished"
+			? "done"
+			: run.phase === "failed"
+				? "failed"
+				: run.phase === "cancelled" || run.phase === "switched_back"
+					? "skipped"
+					: run.phase === "canary" && run.canaryPaused
+						? "paused"
+						: "current";
+	return states;
+};
+
 function StepIcon({ state }: { state: StepState }) {
 	if (state === "done") {
 		return (
@@ -92,6 +143,13 @@ function StepIcon({ state }: { state: StepState }) {
 		return (
 			<span className="grid size-6 place-items-center rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400">
 				<Loader2 className="size-3.5 animate-spin" aria-hidden />
+			</span>
+		);
+	}
+	if (state === "paused") {
+		return (
+			<span className="grid size-6 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+				<Pause className="size-3.5" aria-hidden />
 			</span>
 		);
 	}
@@ -116,6 +174,7 @@ const PHASE_BADGE: Record<
 	starting: { label: "Starting", variant: "blue" },
 	checking: { label: "Checking", variant: "blue" },
 	waiting: { label: "Waiting for you", variant: "yellow" },
+	canary: { label: "Canary", variant: "blue" },
 	switched: { label: "Switched", variant: "green" },
 	finishing: { label: "Finishing", variant: "blue" },
 	finished: { label: "Finished", variant: "green" },
@@ -138,7 +197,9 @@ export const BlueGreenProgress = ({
 		},
 	);
 	const [now, setNow] = useState(() => Date.now());
-	const keeping = data?.run?.phase === "switched" && !!data.run.keepUntil;
+	const keeping =
+		(data?.run?.phase === "switched" && !!data.run.keepUntil) ||
+		(data?.run?.phase === "canary" && !data.run.canaryPaused);
 	useEffect(() => {
 		if (!keeping) return;
 		const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -166,6 +227,22 @@ export const BlueGreenProgress = ({
 		onSuccess: onDone("Cancelled. The live version kept serving."),
 		onError,
 	});
+	const pause = api.blueGreen.pause.useMutation({
+		onSuccess: onDone("Paused. The traffic split stays as it is."),
+		onError,
+	});
+	const resume = api.blueGreen.resume.useMutation({
+		onSuccess: onDone("Resumed"),
+		onError,
+	});
+	const promote = api.blueGreen.promote.useMutation({
+		onSuccess: onDone("Promoted. The new version takes all traffic."),
+		onError,
+	});
+	const abort = api.blueGreen.abort.useMutation({
+		onSuccess: onDone("Aborted. All traffic is back on the live copy."),
+		onError,
+	});
 
 	const run = data?.run;
 	if (!data || !run) return null;
@@ -175,9 +252,175 @@ export const BlueGreenProgress = ({
 	).getTime();
 	if (!active && Date.now() - endedAt > RECENT_MS) return null;
 
+	const serverSkew = Date.now() - new Date(data.now).getTime();
+	if (run.strategy === "canary") {
+		const weights = run.canarySteps.filter((w) => w < 100);
+		const states = canaryStepStates(run, weights);
+		const labels = [
+			"Build",
+			"Start new copy",
+			"Health check",
+			...weights.map((w) => `${w}% of traffic`),
+			"Finished",
+		];
+		const due = run.stepStartedAt
+			? new Date(run.stepStartedAt).getTime() +
+				run.canaryStepMinutes * 60_000 +
+				serverSkew -
+				now
+			: null;
+		const badge = run.canaryPaused
+			? { label: "Paused", variant: "yellow" as const }
+			: (PHASE_BADGE[run.phase] ?? PHASE_BADGE.cancelled);
+		const points = run.points as TimelinePoint[];
+		const next = data.nextService.name;
+		return (
+			<Card span={12}>
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2">
+						Canary deploy
+						{badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
+					</CardTitle>
+					<CardDescription>
+						{run.message ??
+							"The new version takes a growing share of traffic while its errors and latency are checked."}
+					</CardDescription>
+					<CardAction className="flex flex-wrap gap-2">
+						{run.phase === "canary" &&
+							(run.canaryPaused ? (
+								<DialogAction
+									title="Resume the canary?"
+									type="default"
+									description={`The ${run.canaryWeight}% step starts over. When it passes, more traffic moves to ${next}.`}
+									onClick={() => resume.mutate({ applicationId })}
+								>
+									<Button variant="outline" isLoading={resume.isPending}>
+										Resume
+									</Button>
+								</DialogAction>
+							) : (
+								<Button
+									variant="outline"
+									isLoading={pause.isPending}
+									onClick={() => pause.mutate({ applicationId })}
+								>
+									Pause
+								</Button>
+							))}
+						{run.phase === "canary" && (
+							<>
+								<DialogAction
+									title="Promote now?"
+									type="default"
+									description={`All traffic moves to ${next} without the remaining checks. The app's usual service then takes the new version and ${next} is removed.`}
+									onClick={() => promote.mutate({ applicationId })}
+								>
+									<Button isLoading={promote.isPending}>Promote now</Button>
+								</DialogAction>
+								<DialogAction
+									title="Abort the canary?"
+									description={`All traffic goes back to the live copy in one change. ${next} is then stopped and removed after the drain time.`}
+									onClick={() => abort.mutate({ applicationId })}
+								>
+									<Button variant="ghost" isLoading={abort.isPending}>
+										Abort
+									</Button>
+								</DialogAction>
+							</>
+						)}
+						{["starting", "checking"].includes(run.phase) && (
+							<DialogAction
+								title="Cancel this deploy?"
+								description={`${next} is stopped and removed. The live version keeps serving and nothing else changes.`}
+								onClick={() => cancel.mutate({ applicationId })}
+							>
+								<Button variant="ghost" isLoading={cancel.isPending}>
+									Cancel
+								</Button>
+							</DialogAction>
+						)}
+					</CardAction>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-5">
+					<ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+						{labels.map((label, index) => (
+							<li
+								key={label}
+								className={cn(
+									"flex items-center gap-2.5 rounded-lg border border-border/60 px-3 py-2.5 text-[13px] transition-colors duration-200",
+									states[index] === "current" &&
+										"border-blue-500/40 bg-blue-500/5",
+									states[index] === "paused" &&
+										"border-amber-500/40 bg-amber-500/5",
+									states[index] === "failed" &&
+										"border-destructive/40 bg-destructive/5",
+									(states[index] === "todo" || states[index] === "skipped") &&
+										"text-muted-foreground",
+								)}
+							>
+								<StepIcon state={states[index] ?? "todo"} />
+								<span className="min-w-0 tabular-nums">{label}</span>
+							</li>
+						))}
+					</ol>
+					<div className="grid gap-3 sm:grid-cols-3">
+						<div className="flex flex-col gap-0.5 rounded-lg bg-muted/40 px-3 py-2.5">
+							<span className="text-xs text-muted-foreground">
+								Traffic on new copy
+							</span>
+							<span className="text-sm font-medium tabular-nums">
+								{run.phase === "canary"
+									? `${run.canaryWeight}%`
+									: run.active === "next"
+										? "100%"
+										: "0%"}
+							</span>
+						</div>
+						<div className="flex flex-col gap-0.5 rounded-lg bg-muted/40 px-3 py-2.5">
+							<span className="text-xs text-muted-foreground">New copy</span>
+							<span className="text-sm font-medium tabular-nums">
+								{data.nextService.running > 0
+									? `${data.nextService.running} task${data.nextService.running === 1 ? "" : "s"} running`
+									: "Not running"}
+							</span>
+						</div>
+						<div className="flex flex-col gap-0.5 rounded-lg bg-muted/40 px-3 py-2.5">
+							<span className="text-xs text-muted-foreground">Next check</span>
+							<span className="text-sm font-medium tabular-nums">
+								{run.phase !== "canary"
+									? "-"
+									: run.canaryPaused
+										? "Paused"
+										: due !== null
+											? `in ${clock(due)}`
+											: "-"}
+							</span>
+						</div>
+					</div>
+					{points.length > 0 && (
+						<div className="grid gap-4 border-t border-border/60 pt-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+							<TrafficSplitChart
+								points={points}
+								until={
+									ACTIVE.includes(run.phase)
+										? now - serverSkew
+										: new Date(run.finishedAt ?? Date.now()).getTime()
+								}
+							/>
+							<StepDecisions points={points} />
+						</div>
+					)}
+					{run.events.length > 0 && (
+						<div className="border-t border-border/60 pt-4">
+							<EventList events={run.events.slice(-5)} />
+						</div>
+					)}
+				</CardContent>
+			</Card>
+		);
+	}
 	const ask = data.settings.askBeforeSwitch;
 	const states = stepStates(run, ask);
-	const serverSkew = Date.now() - new Date(data.now).getTime();
 	const remaining = run.keepUntil
 		? new Date(run.keepUntil).getTime() + serverSkew - now
 		: null;

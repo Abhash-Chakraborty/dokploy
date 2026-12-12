@@ -35,7 +35,7 @@ architecture, and ports 2377/tcp, 7946/tcp+udp and 4789/udp open between the
 nodes.
 
 For deploys that keep the old version serving until the new one is healthy,
-see [blue-green.md](blue-green.md).
+see [rollouts.md](rollouts.md).
 
 ## Move services between servers
 

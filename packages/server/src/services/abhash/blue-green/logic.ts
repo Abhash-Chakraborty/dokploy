@@ -26,19 +26,26 @@ export type BlueGreenAction =
 	| "finish"
 	| "finished"
 	| "finishFailed"
-	| "cancel";
+	| "cancel"
+	| "abort"
+	| "fail";
 
 /** Phases where a run is under way and Dokploy owns a `-next` service. */
 export const ACTIVE_PHASES: BlueGreenPhase[] = [
 	"starting",
 	"checking",
 	"waiting",
+	"canary",
 	"switched",
 	"finishing",
 ];
 
 /** Traffic is on `-next`: a new deploy would overwrite the image both copies use. */
-export const BLOCKING_PHASES: BlueGreenPhase[] = ["switched", "finishing"];
+export const BLOCKING_PHASES: BlueGreenPhase[] = [
+	"canary",
+	"switched",
+	"finishing",
+];
 
 const ALLOWED: Record<BlueGreenAction, BlueGreenPhase[]> = {
 	start: [
@@ -54,10 +61,12 @@ const ALLOWED: Record<BlueGreenAction, BlueGreenPhase[]> = {
 	unhealthy: ["starting", "checking"],
 	switch: ["waiting"],
 	switchBack: ["switched"],
-	finish: ["switched", "finishing"],
+	finish: ["switched", "finishing", "canary"],
 	finished: ["finishing"],
 	finishFailed: ["finishing"],
 	cancel: ["starting", "checking", "waiting"],
+	abort: ["canary"],
+	fail: ["canary"],
 };
 
 const LABEL: Record<BlueGreenAction, string> = {
@@ -71,6 +80,8 @@ const LABEL: Record<BlueGreenAction, string> = {
 	finished: "finish",
 	finishFailed: "finish",
 	cancel: "cancel",
+	abort: "abort the canary",
+	fail: "fail the canary",
 };
 
 const PHASE_TEXT: Record<BlueGreenPhase, string> = {
@@ -78,6 +89,7 @@ const PHASE_TEXT: Record<BlueGreenPhase, string> = {
 	starting: "the new copy is starting",
 	checking: "the new copy is being checked",
 	waiting: "the new copy is waiting for you",
+	canary: "a canary is moving traffic step by step",
 	switched: "traffic is on the new copy",
 	finishing: "the deploy is finishing",
 	finished: "the last deploy has finished",
@@ -92,7 +104,7 @@ export class BlueGreenStateError extends Error {}
 export const transition = (
 	phase: BlueGreenPhase,
 	action: BlueGreenAction,
-	options: { askBeforeSwitch?: boolean } = {},
+	options: { askBeforeSwitch?: boolean; canary?: boolean } = {},
 ): BlueGreenPhase => {
 	if (!ALLOWED[action].includes(phase)) {
 		throw new BlueGreenStateError(
@@ -105,6 +117,7 @@ export const transition = (
 		case "check":
 			return "checking";
 		case "healthy":
+			if (options.canary) return "canary";
 			return options.askBeforeSwitch ? "waiting" : "switched";
 		case "unhealthy":
 			return "failed";
@@ -119,7 +132,10 @@ export const transition = (
 		case "finishFailed":
 			return "switched";
 		case "cancel":
+		case "abort":
 			return "cancelled";
+		case "fail":
+			return "failed";
 	}
 };
 
@@ -374,6 +390,20 @@ export const activeTargetFromConfig = (
 	return "live";
 };
 
+/**
+ * The Swarm service whose image counts as "what runs": the next copy while it
+ * carries traffic (a blue-green switch or a canary under way), else the app.
+ */
+export const servingServiceFor = (
+	row: { phase: BlueGreenPhase; active: BlueGreenTarget } | null,
+	appName: string,
+) =>
+	row &&
+	(row.phase === "canary" ||
+		(["switched", "finishing"].includes(row.phase) && row.active === "next"))
+		? nextServiceName(appName)
+		: appName;
+
 export const serviceHostFor = (appName: string, target: BlueGreenTarget) =>
 	target === "next" ? nextServiceName(appName) : appName;
 
@@ -494,14 +524,28 @@ export type ResumeAction =
 	| { kind: "none" }
 	| { kind: "abort"; reason: string }
 	| { kind: "timer"; inMs: number }
+	| { kind: "step"; inMs: number }
 	| { kind: "finish" };
 
 /** What to do with a run Dokploy finds when it starts. */
 export const resumeActionFor = (
-	row: { phase: BlueGreenPhase; keepUntil: Date | null },
+	row: {
+		phase: BlueGreenPhase;
+		keepUntil: Date | null;
+		canaryPaused?: boolean;
+		stepStartedAt?: Date | null;
+		canaryStepMinutes?: number;
+	},
 	now = Date.now(),
 ): ResumeAction => {
 	switch (row.phase) {
+		case "canary": {
+			if (row.canaryPaused) return { kind: "none" };
+			const due =
+				(row.stepStartedAt?.getTime() ?? now) +
+				(row.canaryStepMinutes ?? 0) * 60_000;
+			return { kind: "step", inMs: Math.max(0, due - now) };
+		}
 		case "starting":
 		case "checking":
 			return {

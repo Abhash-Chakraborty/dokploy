@@ -1,11 +1,17 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { quote } from "shell-quote";
+import { paths } from "../../../constants";
 import { db } from "../../../db";
 import {
 	abhashBlueGreen,
+	abhashRolloutTimeline,
 	type BlueGreenEvent,
 	type BlueGreenPhase,
 	type BlueGreenTarget,
+	type DeployStrategy,
+	type RolloutPoint,
 } from "../../../db/schema";
 import {
 	type ApplicationNested,
@@ -22,6 +28,7 @@ import { getRemoteDocker } from "../../../utils/servers/remote-docker";
 import {
 	loadOrCreateConfig,
 	loadOrCreateConfigRemote,
+	readMonitoringConfig,
 	withTraefikConfigLock,
 	writeAppTraefikConfig,
 } from "../../../utils/traefik/application";
@@ -46,19 +53,53 @@ import {
 	withoutPreviewRouter,
 	withPreviewRouter,
 } from "./logic";
+import {
+	type CanaryVerdict,
+	demuxDockerLogs,
+	firstCanaryStep,
+	judgeCanary,
+	nextCanaryStep,
+	normalizeCanarySteps,
+	releaseJobSpec,
+	releaseServiceName,
+	releaseVerdict,
+	summarizeAccessLog,
+	withCanaryWeights,
+	withoutCanary,
+} from "./rollout-logic";
 
 export * from "./logic";
+export * from "./rollout-logic";
 
 export type BlueGreenRow = typeof abhashBlueGreen.$inferSelect;
 
 export type BlueGreenSettings = Pick<
 	BlueGreenRow,
-	| "enabled"
-	| "healthPath"
-	| "healthTimeoutSeconds"
-	| "askBeforeSwitch"
-	| "keepMinutes"
->;
+	"healthPath" | "healthTimeoutSeconds" | "askBeforeSwitch" | "keepMinutes"
+> &
+	Partial<
+		Pick<
+			BlueGreenRow,
+			| "enabled"
+			| "strategy"
+			| "canarySteps"
+			| "canaryStepMinutes"
+			| "canarySticky"
+			| "canaryMaxErrorPercent"
+			| "canaryErrorRatio"
+			| "canaryLatencyRatio"
+			| "canaryMinRequests"
+			| "canaryLowTraffic"
+			| "releaseCommand"
+			| "releaseTimeoutSeconds"
+			| "drainSeconds"
+		>
+	>;
+
+/** Rows from before strategies existed only had `enabled`. */
+export const strategyOf = (
+	row: Pick<BlueGreenRow, "enabled"> & { strategy?: DeployStrategy | null },
+): DeployStrategy => row.strategy ?? (row.enabled ? "blue_green" : "rolling");
 
 export type BlueGreenApp = ApplicationNested & {
 	domains: Parameters<typeof blueGreenChecks>[0]["domains"];
@@ -91,11 +132,34 @@ export const saveBlueGreenSettings = async (
 	app: App,
 	settings: BlueGreenSettings,
 ) => {
-	if (settings.enabled) {
+	const strategy: DeployStrategy =
+		settings.strategy ?? (settings.enabled ? "blue_green" : "rolling");
+	const existing = await getBlueGreen(app.applicationId);
+	if (
+		existing &&
+		ACTIVE_PHASES.includes(existing.phase) &&
+		strategyOf(existing) !== strategy
+	) {
+		throw new BlueGreenStateError(
+			"A deploy is still moving traffic. Finish or cancel it before changing the strategy.",
+		);
+	}
+	if (strategy !== "rolling") {
 		const { blockers } = checksFor(app);
 		if (blockers.length > 0) throw new BlueGreenStateError(blockers[0]);
 	}
-	const values = { ...settings, updatedAt: new Date() };
+	const values = {
+		...settings,
+		strategy,
+		enabled: strategy !== "rolling",
+		...(settings.canarySteps && {
+			canarySteps: normalizeCanarySteps(settings.canarySteps),
+		}),
+		...(settings.releaseCommand !== undefined && {
+			releaseCommand: settings.releaseCommand?.trim() || null,
+		}),
+		updatedAt: new Date(),
+	};
 	await db
 		.insert(abhashBlueGreen)
 		.values({ applicationId: app.applicationId, organizationId, ...values })
@@ -128,8 +192,38 @@ const setState = async (
 		})
 		.where(eq(abhashBlueGreen.applicationId, row.applicationId))
 		.returning();
+	await saveTimeline(updated ?? row);
 	return updated ?? row;
 };
+
+/** Keeps a per-deployment copy of the run, so its detail view shows it later. */
+const saveTimeline = async (row: BlueGreenRow) => {
+	if (!row.deploymentId) return;
+	try {
+		const values = {
+			applicationId: row.applicationId,
+			strategy: strategyOf(row),
+			phase: row.phase,
+			events: row.events,
+			points: row.points ?? [],
+			updatedAt: new Date(),
+		};
+		await db
+			.insert(abhashRolloutTimeline)
+			.values({ deploymentId: row.deploymentId, ...values })
+			.onConflictDoUpdate({
+				target: abhashRolloutTimeline.deploymentId,
+				set: values,
+			});
+	} catch (error) {
+		console.error("[rollout] could not save the timeline", error);
+	}
+};
+
+export const getRolloutTimeline = async (deploymentId: string) =>
+	(await db.query.abhashRolloutTimeline.findFirst({
+		where: eq(abhashRolloutTimeline.deploymentId, deploymentId),
+	})) ?? null;
 
 const move = (
 	row: BlueGreenRow,
@@ -143,6 +237,7 @@ const move = (
 			...values,
 			phase: transition(row.phase, action, {
 				askBeforeSwitch: row.askBeforeSwitch,
+				canary: strategyOf(row) === "canary",
 			}),
 		},
 		message,
@@ -199,6 +294,25 @@ const removeNextService = async (app: Pick<App, "appName" | "serverId">) => {
 		if (!(await service.inspect().catch(() => null))) return;
 		await sleep(500);
 	}
+};
+
+/**
+ * Takes the next copy away once traffic has left it. With a drain time the
+ * removal waits in the background, still under the app's lock, so in-flight
+ * requests finish and a new deploy can't start a copy that this then removes.
+ */
+const retireNext = async (
+	app: Pick<App, "appName" | "serverId" | "applicationId">,
+	row: Pick<BlueGreenRow, "drainSeconds">,
+) => {
+	const drainMs = (row.drainSeconds ?? 0) * 1000;
+	if (drainMs <= 0) return removeNextService(app);
+	void withAppLock(app.applicationId, async () => {
+		await sleep(drainMs);
+		await removeNextService(app);
+	}).catch((error) =>
+		console.error("[blue-green] could not remove the next copy", error),
+	);
 };
 
 const startNextService = async (app: App) => {
@@ -326,9 +440,9 @@ const healthGate = async (
 };
 
 const deployLogger =
-	(logPath: string, serverId: string | null | undefined) =>
+	(logPath: string, serverId: string | null | undefined, tag = "blue-green") =>
 	async (line: string) => {
-		const command = `echo "${encodeBase64(`[blue-green] ${line}\n`)}" | base64 -d >> ${quote([logPath])}`;
+		const command = `echo "${encodeBase64(`[${tag}] ${line}\n`)}" | base64 -d >> ${quote([logPath])}`;
 		try {
 			if (serverId) await execAsyncRemote(serverId, command);
 			else await execAsync(command);
@@ -359,8 +473,13 @@ export const deployWithBlueGreen = async (
 	logServerId: string | null | undefined,
 ) => {
 	const row = await getBlueGreen(app.applicationId);
-	if (!row?.enabled) return false;
-	const log = deployLogger(deployment.logPath, logServerId);
+	if (!row || strategyOf(row) === "rolling") return false;
+	const strategy = strategyOf(row);
+	const log = deployLogger(
+		deployment.logPath,
+		logServerId,
+		strategy === "canary" ? "canary" : "blue-green",
+	);
 	const docker = await getRemoteDocker(app.serverId);
 	const live = await docker
 		.getService(app.appName)
@@ -414,6 +533,37 @@ export const deployWithBlueGreen = async (
 				`${reason}. Removed the new copy; the live version was not touched.`,
 			);
 			throw new Error(`Blue-green health check failed: ${reason}`);
+		}
+		if (strategy === "canary") {
+			current = await move(
+				current,
+				"healthy",
+				{
+					canaryStep: 0,
+					canaryWeight: 0,
+					canaryPaused: false,
+					points: [],
+				},
+				"The new copy is healthy",
+			);
+			try {
+				await startCanary(app, current, log);
+			} catch (error) {
+				const reason = error instanceof Error ? error.message : String(error);
+				await rewriteTraefik(
+					app,
+					(config) => withoutCanary(config, app.appName, "live"),
+					"live",
+				).catch(() => {});
+				await removeNextService(app).catch(() => {});
+				await setState(
+					current,
+					{ phase: "failed", active: "live", finishedAt: new Date() },
+					`Could not start the canary: ${reason}`,
+				);
+				throw new Error(`Canary failed to start: ${reason}`);
+			}
+			return true;
 		}
 		if (current.askBeforeSwitch) {
 			current = await move(current, "healthy", {}, "The new copy is healthy");
@@ -544,7 +694,7 @@ export const switchBack = (app: App) =>
 			{ keepUntil: null, finishedAt: new Date(), active: "live" },
 			"Switched back to the old copy and removed the new one",
 		);
-		await removeNextService(app);
+		await retireNext(app, row);
 		return updated;
 	});
 
@@ -567,41 +717,416 @@ export const cancelBlueGreen = (app: App) =>
  * traffic, then moves Traefik back and removes the next copy.
  */
 export const finishBlueGreen = (app: App) =>
-	withAppLock(app.applicationId, async () => {
-		cancelTimer(app.applicationId);
-		let row = await requireRow(app.applicationId);
-		if (row.phase !== "finishing") {
-			row = await move(
-				row,
-				"finish",
-				{ keepUntil: null },
-				"Updating the old copy to the new version",
-			);
-		}
-		try {
-			await mechanizeDockerContainer(app);
-		} catch (error) {
-			const reason = error instanceof Error ? error.message : String(error);
-			return move(
-				row,
-				"finishFailed",
-				{},
-				`The old copy could not take the new version, so traffic stays on the new copy: ${reason}`,
-			);
-		}
+	withAppLock(app.applicationId, () => finishLocked(app));
+
+const finishLocked = async (app: App) => {
+	cancelTimer(app.applicationId);
+	let row = await requireRow(app.applicationId);
+	if (strategyOf(row) === "canary" || row.phase === "canary") {
 		await rewriteTraefik(
 			app,
-			(config) => pointConfigAt(config, app.appName, "live"),
-			"live",
+			(config) => withoutCanary(config, app.appName, "next"),
+			"next",
 		);
-		await removeNextService(app);
+		row = { ...row, active: "next" };
+	}
+	if (row.phase !== "finishing") {
+		row = await move(
+			row,
+			"finish",
+			{ keepUntil: null, canaryPaused: false },
+			"Updating the old copy to the new version",
+		);
+	}
+	try {
+		await mechanizeDockerContainer(app);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
 		return move(
-			{ ...row, active: "live" },
-			"finished",
-			{ finishedAt: new Date(), active: "live" },
-			"Finished. The app runs the new version under its usual name.",
+			row,
+			"finishFailed",
+			{},
+			`The old copy could not take the new version, so traffic stays on the new copy: ${reason}`,
+		);
+	}
+	await rewriteTraefik(
+		app,
+		(config) => pointConfigAt(config, app.appName, "live"),
+		"live",
+	);
+	const finished = await move(
+		{ ...row, active: "live" },
+		"finished",
+		{ finishedAt: new Date(), active: "live" },
+		"Finished. The app runs the new version under its usual name.",
+	);
+	await retireNext(app, row);
+	return finished;
+};
+
+const thresholdsOf = (row: BlueGreenRow) => ({
+	maxErrorPercent: row.canaryMaxErrorPercent,
+	errorRatio: row.canaryErrorRatio,
+	latencyRatio: row.canaryLatencyRatio,
+	minRequests: row.canaryMinRequests,
+	lowTraffic: row.canaryLowTraffic,
+});
+
+const pushPoint = (row: BlueGreenRow, point: RolloutPoint) =>
+	[...(row.points ?? []), point].slice(-60);
+
+/** Writes the run's deploy log after the deploy itself returned. */
+const runLogger = async (row: BlueGreenRow) => {
+	if (!row.deploymentId) return async (_line: string) => {};
+	const { findDeploymentById } = await import("../../deployment");
+	const deployment = await findDeploymentById(row.deploymentId).catch(
+		() => null,
+	);
+	if (!deployment?.logPath) return async (_line: string) => {};
+	return deployLogger(
+		deployment.logPath,
+		deployment.buildServerId ?? deployment.serverId ?? null,
+		"canary",
+	);
+};
+
+const applyCanaryWeight = async (
+	app: Pick<App, "appName" | "serverId" | "applicationId">,
+	row: BlueGreenRow,
+	step: number,
+	weight: number,
+	log: (line: string) => Promise<void>,
+) => {
+	await rewriteTraefik(app, (config) =>
+		withCanaryWeights(
+			withoutPreviewRouter(config, app.appName),
+			app.appName,
+			weight,
+			{
+				sticky: row.canarySticky,
+			},
+		),
+	);
+	const now = new Date();
+	const updated = await setState(
+		row,
+		{
+			canaryStep: step,
+			canaryWeight: weight,
+			stepStartedAt: now,
+			switchedAt: row.switchedAt ?? now,
+			points: pushPoint(row, { at: now.toISOString(), weight, step }),
+		},
+		`${weight}% of traffic on the new copy`,
+	);
+	await log(
+		`Step ${step + 1}: ${weight}% of traffic on the new copy for ${row.canaryStepMinutes} min.`,
+	);
+	scheduleCanaryStep(app.applicationId, row.canaryStepMinutes * 60_000);
+	return updated;
+};
+
+const startCanary = async (
+	app: App,
+	row: BlueGreenRow,
+	log: (line: string) => Promise<void>,
+) => {
+	const first = firstCanaryStep(row.canarySteps);
+	if (first.kind === "finish") {
+		await log("The steps go straight to 100%, so the deploy finishes now.");
+		void finishBlueGreen(app).catch((error) =>
+			console.error("[canary] finish failed", error),
+		);
+		return;
+	}
+	await applyCanaryWeight(app, row, first.step, first.weight, log);
+};
+
+/** Both copies' numbers since the step began, from Traefik's access log. */
+export const readCanaryStats = async (
+	app: Pick<App, "appName" | "serverId">,
+	from: Date,
+	to = new Date(),
+) => {
+	let raw = "";
+	if (app.serverId) {
+		const file = path.join(paths(true).DYNAMIC_TRAEFIK_PATH, "access.log");
+		raw = await execAsyncRemote(
+			app.serverId,
+			`tail -n 50000 ${quote([file])} 2>/dev/null || true`,
+		)
+			.then((r) => r.stdout)
+			.catch(() => "");
+	} else {
+		raw =
+			(await readMonitoringConfig({ start: from.toISOString() }).catch(
+				() => null,
+			)) ?? "";
+	}
+	return summarizeAccessLog(raw, app.appName, { from, to });
+};
+
+const markDeployFailed = async (row: BlueGreenRow, reason: string) => {
+	if (!row.deploymentId) return;
+	const { updateDeployment } = await import("../../deployment");
+	await updateDeployment(row.deploymentId, {
+		status: "error",
+		errorMessage: reason,
+	}).catch((error) =>
+		console.error("[canary] could not mark the deploy failed", error),
+	);
+};
+
+/** Weights back to 100/0 in one write, the new copy goes, the deploy fails with the numbers. */
+const failCanary = async (
+	app: App,
+	row: BlueGreenRow,
+	verdict: CanaryVerdict,
+	point: RolloutPoint,
+	log: (line: string) => Promise<void>,
+) => {
+	cancelTimer(app.applicationId);
+	await rewriteTraefik(
+		app,
+		(config) => withoutCanary(config, app.appName, "live"),
+		"live",
+	);
+	const updated = await move(
+		{ ...row, active: "live" },
+		"fail",
+		{
+			active: "live",
+			finishedAt: new Date(),
+			canaryWeight: 0,
+			points: pushPoint(row, point),
+		},
+		`Rolled back at ${row.canaryWeight}%. ${verdict.reason}`,
+	);
+	await log(
+		`Rolled back: all traffic is on the live copy again. ${verdict.reason}`,
+	);
+	await markDeployFailed(row, `Canary rolled back. ${verdict.reason}`);
+	await retireNext(app, row);
+	return updated;
+};
+
+/** Judges the step that just ran, then moves on, holds, finishes or rolls back. */
+export const runCanaryStep = (applicationId: string) =>
+	withAppLock(applicationId, async () => {
+		const row = await getBlueGreen(applicationId);
+		if (!row || row.phase !== "canary" || row.canaryPaused) return row;
+		const app = await loadBlueGreenApp(applicationId);
+		const log = await runLogger(row);
+		const now = new Date();
+		const stats = await readCanaryStats(app, row.stepStartedAt ?? now, now);
+		const verdict = judgeCanary(stats, thresholdsOf(row));
+		const point: RolloutPoint = {
+			at: now.toISOString(),
+			weight: row.canaryWeight,
+			step: row.canaryStep,
+			verdict: verdict.verdict,
+			reason: verdict.reason,
+			live: stats.live,
+			next: stats.next,
+		};
+		await log(
+			`Step ${row.canaryStep + 1} at ${row.canaryWeight}%: ${verdict.reason}`,
+		);
+		if (verdict.verdict === "fail") {
+			return failCanary(app, row, verdict, point, log);
+		}
+		if (verdict.verdict === "hold") {
+			const held = await setState(
+				row,
+				{ stepStartedAt: now, points: pushPoint(row, point) },
+				verdict.reason,
+			);
+			scheduleCanaryStep(applicationId, row.canaryStepMinutes * 60_000);
+			return held;
+		}
+		const judged = await setState(row, { points: pushPoint(row, point) });
+		const next = nextCanaryStep(row.canarySteps, row.canaryStep);
+		if (next.kind === "finish") {
+			await log("Every step passed. Moving all traffic and finishing.");
+			return finishLocked(app);
+		}
+		return applyCanaryWeight(app, judged, next.step, next.weight, log);
+	});
+
+const requireCanary = async (applicationId: string) => {
+	const row = await requireRow(applicationId);
+	if (row.phase !== "canary") {
+		throw new BlueGreenStateError("No canary is running on this app.");
+	}
+	return row;
+};
+
+export const pauseCanary = (app: App) =>
+	withAppLock(app.applicationId, async () => {
+		const row = await requireCanary(app.applicationId);
+		if (row.canaryPaused) return row;
+		cancelTimer(app.applicationId);
+		return setState(
+			row,
+			{ canaryPaused: true },
+			`Paused at ${row.canaryWeight}%. Traffic stays split until you resume, promote or abort.`,
 		);
 	});
+
+export const resumeCanary = (app: App) =>
+	withAppLock(app.applicationId, async () => {
+		const row = await requireCanary(app.applicationId);
+		if (!row.canaryPaused) return row;
+		const updated = await setState(
+			row,
+			{ canaryPaused: false, stepStartedAt: new Date() },
+			`Resumed at ${row.canaryWeight}%. The step starts over.`,
+		);
+		scheduleCanaryStep(app.applicationId, row.canaryStepMinutes * 60_000);
+		return updated;
+	});
+
+/** Skips the remaining steps: all traffic to the new copy, then finish as blue-green does. */
+export const promoteCanary = (app: App) =>
+	withAppLock(app.applicationId, async () => {
+		const row = await requireCanary(app.applicationId);
+		cancelTimer(app.applicationId);
+		await setState(row, {}, `Promoted at ${row.canaryWeight}% by hand`);
+		return finishLocked(app);
+	});
+
+export const abortCanary = (app: App) =>
+	withAppLock(app.applicationId, async () => {
+		const row = await requireCanary(app.applicationId);
+		transition(row.phase, "abort");
+		cancelTimer(app.applicationId);
+		await rewriteTraefik(
+			app,
+			(config) => withoutCanary(config, app.appName, "live"),
+			"live",
+		);
+		const updated = await move(
+			{ ...row, active: "live" },
+			"abort",
+			{
+				active: "live",
+				finishedAt: new Date(),
+				canaryPaused: false,
+				canaryWeight: 0,
+				points: pushPoint(row, {
+					at: new Date().toISOString(),
+					weight: 0,
+					step: row.canaryStep,
+				}),
+			},
+			`Aborted at ${row.canaryWeight}%. All traffic is back on the live copy.`,
+		);
+		await retireNext(app, row);
+		return updated;
+	});
+
+const RELEASE_POLL_MS = 2000;
+
+type ReleaseTask = {
+	Status?: {
+		State?: string;
+		Err?: string;
+		ContainerStatus?: { ExitCode?: number };
+	};
+};
+
+/**
+ * Runs the app's release command once with the new image before any traffic
+ * moves. Throws when it fails or times out; the live copy is never touched.
+ */
+export const runReleaseCommand = async (
+	app: App,
+	row: Pick<BlueGreenRow, "releaseCommand" | "releaseTimeoutSeconds">,
+	log: (line: string) => Promise<void>,
+) => {
+	const command = row.releaseCommand?.trim();
+	if (!command) return;
+	const { settings, authConfig, docker } =
+		await buildApplicationServiceSettings(app);
+	const spec = releaseJobSpec(settings, app.appName, command);
+	const name = releaseServiceName(app.appName);
+	const service = docker.getService(name);
+	const remove = async () => {
+		if (await service.inspect().catch(() => null)) {
+			await service.remove().catch(() => {});
+		}
+	};
+	await remove();
+	await log(`Running the release command: ${command}`);
+	if (authConfig) await docker.createService(authConfig, spec);
+	else await docker.createService(spec);
+	const timeoutMs = row.releaseTimeoutSeconds * 1000;
+	const begin = Date.now();
+	try {
+		while (true) {
+			const tasks = (await docker
+				.listTasks({ filters: JSON.stringify({ service: [name] }) })
+				.catch(() => [])) as ReleaseTask[];
+			const task = tasks[0]?.Status;
+			const verdict = releaseVerdict(
+				task
+					? {
+							state: task.State ?? null,
+							exitCode: task.ContainerStatus?.ExitCode ?? null,
+							error: task.Err ?? null,
+						}
+					: null,
+				Date.now() - begin,
+				timeoutMs,
+			);
+			if (verdict.kind === "running") {
+				await sleep(RELEASE_POLL_MS);
+				continue;
+			}
+			const output = await service
+				.logs({ stdout: true, stderr: true, follow: false, tail: 500 })
+				.then((buffer) => demuxDockerLogs(buffer as unknown as Buffer))
+				.catch(() => "");
+			for (const line of output.split("\n").filter(Boolean)) {
+				await log(line);
+			}
+			if (verdict.kind === "failed") {
+				await log(
+					`${verdict.reason}. Nothing was switched; the live copy kept serving.`,
+				);
+				throw new Error(verdict.reason);
+			}
+			await log(
+				`Release command finished in ${Math.round((Date.now() - begin) / 1000)} s.`,
+			);
+			return;
+		}
+	} finally {
+		await remove();
+	}
+};
+
+/**
+ * A deploy's last step once the image is built: the release command, then
+ * blue-green or canary, else the rolling update `rolling` performs.
+ */
+export const startWithStrategy = async (
+	app: App,
+	deployment: { deploymentId: string; logPath: string },
+	logServerId: string | null | undefined,
+	rolling: () => Promise<unknown>,
+) => {
+	const row = await getBlueGreen(app.applicationId);
+	if (row?.releaseCommand?.trim()) {
+		await runReleaseCommand(
+			app,
+			row,
+			deployLogger(deployment.logPath, logServerId, "release"),
+		);
+	}
+	const handled = await deployWithBlueGreen(app, deployment, logServerId);
+	if (!handled) await rolling();
+};
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -639,6 +1164,21 @@ const scheduleFinish = (applicationId: string, inMs: number) => {
 	timers.set(applicationId, timer);
 };
 
+const scheduleCanaryStep = (applicationId: string, inMs: number) => {
+	cancelTimer(applicationId);
+	const timer = setTimeout(
+		() => {
+			timers.delete(applicationId);
+			runCanaryStep(applicationId).catch((error) =>
+				console.error(`[canary] step failed for ${applicationId}`, error),
+			);
+		},
+		Math.min(inMs, 2_147_000_000),
+	);
+	timer.unref?.();
+	timers.set(applicationId, timer);
+};
+
 /** Picks up runs a restart interrupted: timers restart, half-done checks are undone. */
 export const resumeBlueGreen = async () => {
 	const rows = await db.query.abhashBlueGreen.findMany({
@@ -649,6 +1189,8 @@ export const resumeBlueGreen = async () => {
 		try {
 			if (action.kind === "timer") {
 				scheduleFinish(row.applicationId, action.inMs);
+			} else if (action.kind === "step") {
+				scheduleCanaryStep(row.applicationId, action.inMs);
 			} else if (action.kind === "finish") {
 				void loadBlueGreenApp(row.applicationId)
 					.then((app) => finishBlueGreen(app))
@@ -671,6 +1213,14 @@ export const resumeBlueGreen = async () => {
 	}
 };
 
+const requestLogExists = () => {
+	try {
+		return existsSync(path.join(paths().DYNAMIC_TRAEFIK_PATH, "access.log"));
+	} catch {
+		return false;
+	}
+};
+
 export const describeBlueGreen = async (app: App) => {
 	const row = await getBlueGreen(app.applicationId);
 	const checks = checksFor(app);
@@ -684,14 +1234,39 @@ export const describeBlueGreen = async (app: App) => {
 	return {
 		settings: {
 			enabled: row?.enabled ?? false,
+			strategy: row ? strategyOf(row) : ("rolling" as DeployStrategy),
 			healthPath: row?.healthPath ?? "/",
 			healthTimeoutSeconds: row?.healthTimeoutSeconds ?? 180,
 			askBeforeSwitch: row?.askBeforeSwitch ?? false,
 			keepMinutes: row?.keepMinutes ?? 10,
+			canarySteps: row?.canarySteps ?? [5, 25, 50, 100],
+			canaryStepMinutes: row?.canaryStepMinutes ?? 3,
+			canarySticky: row?.canarySticky ?? false,
+			canaryMaxErrorPercent: row?.canaryMaxErrorPercent ?? 1,
+			canaryErrorRatio: row?.canaryErrorRatio ?? 2,
+			canaryLatencyRatio: row?.canaryLatencyRatio ?? 1.5,
+			canaryMinRequests: row?.canaryMinRequests ?? 20,
+			canaryLowTraffic: row?.canaryLowTraffic ?? "continue",
+			releaseCommand: row?.releaseCommand ?? "",
+			releaseTimeoutSeconds: row?.releaseTimeoutSeconds ?? 600,
+			drainSeconds: row?.drainSeconds ?? 30,
+			stopGracePeriodSeconds:
+				app.stopGracePeriodSwarm == null
+					? null
+					: Math.round(Number(app.stopGracePeriodSwarm) / 1e9),
 		},
 		checks,
+		requestLog: app.serverId ? null : requestLogExists(),
 		run: row
 			? {
+					strategy: strategyOf(row),
+					canaryStep: row.canaryStep,
+					canaryWeight: row.canaryWeight,
+					canaryPaused: row.canaryPaused,
+					stepStartedAt: row.stepStartedAt,
+					canaryStepMinutes: row.canaryStepMinutes,
+					canarySteps: row.canarySteps,
+					points: row.points ?? [],
 					phase: row.phase,
 					active: row.active,
 					message: row.message,

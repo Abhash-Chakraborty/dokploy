@@ -153,7 +153,7 @@ describe("mechanizeDockerContainer", () => {
 		);
 	});
 
-	it("omits StopGracePeriod when stopGracePeriodSwarm is null", async () => {
+	it("defaults StopGracePeriod to 30 s when stopGracePeriodSwarm is null", async () => {
 		const application = createApplication({ stopGracePeriodSwarm: null });
 
 		await mechanizeDockerContainer(application);
@@ -166,8 +166,8 @@ describe("mechanizeDockerContainer", () => {
 			throw new Error("createServiceMock should have been called once");
 		}
 		const [settings] = call;
-		expect(settings.TaskTemplate?.ContainerSpec).not.toHaveProperty(
-			"StopGracePeriod",
+		expect(settings.TaskTemplate?.ContainerSpec?.StopGracePeriod).toBe(
+			30_000_000_000,
 		);
 	});
 

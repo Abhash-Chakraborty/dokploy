@@ -16,6 +16,8 @@ import {
 	updateDeploymentStatus,
 } from "../../deployment";
 import { findRegistryByIdWithCredentials } from "../../registry";
+import { getBlueGreen } from "../blue-green";
+import { servingServiceFor } from "../blue-green/logic";
 import { withDefaultRegistry } from "../builds/default-registry";
 import {
 	type PromoteSide,
@@ -31,14 +33,22 @@ export type RegistryLogin = {
 	password: string | null;
 };
 
-/** The image the app's Swarm service runs, as Swarm pinned it (`repo:tag@sha256:...`). */
+/**
+ * The image the app's Swarm service runs, as Swarm pinned it (`repo:tag@sha256:...`).
+ * With `applicationId`, a blue-green or canary run that has traffic on the
+ * next copy makes that copy the source.
+ */
 export const runningImageOf = async (
 	appName: string,
 	serverId: string | null,
+	applicationId?: string,
 ): Promise<string | null> => {
 	try {
 		const docker = await getRemoteDocker(serverId);
-		const service = await docker.getService(appName).inspect();
+		const name = applicationId
+			? servingServiceFor(await getBlueGreen(applicationId), appName)
+			: appName;
+		const service = await docker.getService(name).inspect();
 		const image: string | null =
 			service.Spec?.TaskTemplate?.ContainerSpec?.Image ?? null;
 		if (!image || pinnedImage(image)) return image;
@@ -104,7 +114,11 @@ export const inspectPromoteSource = async (applicationId: string) => {
 	const app = await withDefaultRegistry(
 		await findApplicationById(applicationId),
 	);
-	const image = await runningImageOf(app.appName, app.serverId);
+	const image = await runningImageOf(
+		app.appName,
+		app.serverId,
+		app.applicationId,
+	);
 	const login = image ? await registryLoginFor(app, image) : null;
 	return {
 		app,
