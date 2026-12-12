@@ -47,6 +47,7 @@ import {
 	Search,
 	Server,
 	Settings,
+	ShieldAlert,
 	ShieldCheck,
 	SlidersHorizontal,
 	SquareTerminal,
@@ -226,6 +227,13 @@ const MENU: Menu = {
 			title: "Deployments",
 			url: "/dashboard/deployments",
 			icon: Rocket,
+			isEnabled: ({ permissions }) => !!permissions?.deployment.read,
+		},
+		{
+			isSingle: true,
+			title: "CI",
+			url: "/dashboard/ci",
+			icon: Workflow,
 			isEnabled: ({ permissions }) => !!permissions?.deployment.read,
 		},
 		{
@@ -460,10 +468,11 @@ const MENU: Menu = {
 						!!(permissions?.server.read && !isCloud),
 				},
 				{
-					title: "CI runners",
-					url: "/dashboard/settings/ci-runners",
-					description: "GitHub Actions jobs on your build servers.",
-					icon: Workflow,
+					title: "Security",
+					url: "/dashboard/settings/security",
+					description:
+						"Leaked keys, risky workflows and post-quantum readiness.",
+					icon: ShieldAlert,
 					isEnabled: ({ auth, isCloud }) =>
 						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
 				},

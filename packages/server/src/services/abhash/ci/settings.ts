@@ -129,3 +129,31 @@ export const updateCiRepo = (
 	reposWrite = next.catch(() => {});
 	return next;
 };
+
+export const ciInsightSettingsSchema = z.object({
+	logDays: z.number().int().min(1).max(365).default(30),
+	explainAutomatically: z.boolean().default(false),
+});
+
+export type CiInsightSettings = z.infer<typeof ciInsightSettingsSchema>;
+
+const insightKey = (organizationId: string) => `ci.insight:${organizationId}`;
+
+export const getCiInsightSettings = async (
+	organizationId: string,
+): Promise<CiInsightSettings> => {
+	const stored = await getSetting<unknown>(insightKey(organizationId), {});
+	const parsed = ciInsightSettingsSchema.safeParse(stored ?? {});
+	return parsed.success ? parsed.data : ciInsightSettingsSchema.parse({});
+};
+
+export const saveCiInsightSettings = (
+	organizationId: string,
+	value: CiInsightSettings,
+	updatedBy?: string,
+): Promise<void> =>
+	setSetting(
+		insightKey(organizationId),
+		ciInsightSettingsSchema.parse(value),
+		updatedBy,
+	);

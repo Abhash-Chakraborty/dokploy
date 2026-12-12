@@ -1,6 +1,7 @@
 export * from "./abhash-agents";
 export * from "./abhash-ansible";
 export * from "./abhash-backups";
+export * from "./abhash-ci";
 export * from "./abhash-engines";
 export * from "./abhash-firewall";
 export * from "./abhash-fleet";

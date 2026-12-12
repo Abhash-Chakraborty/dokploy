@@ -50,9 +50,9 @@ Builds run on the least busy build server (Settings > Builds). A build waits in 
 
 ## 3. Run GitHub Actions on your servers
 
-1. Open **Settings > CI runners** and turn runners on.
+1. Open **CI > Runners** and turn runners on. (The old Settings > CI runners link still lands there.)
 2. Pick which build servers may run jobs (the Dokploy host counts if it has the build role), how many jobs each may run at once, and the CPU and memory per job.
-3. Approve the new permissions GitHub asks for. The page lists what each installation still needs: Administration (write) for runners, Commit statuses (write), Secrets (write) and Actions (read).
+3. Approve the new permissions GitHub asks for. The page lists what each installation still needs: Administration (write) for runners, Commit statuses (write), Secrets (write) and Actions (read and write). Actions write is only needed to re-run failed jobs from Dokploy.
 4. Change `runs-on` in your workflow:
 
 ```yaml
@@ -66,17 +66,52 @@ jobs:
 
 Each job gets a fresh runner container and its own Docker daemon. Both are removed when the job ends. The host's Docker socket is never shared with a job.
 
-Jobs from pull requests opened from forks don't run unless you allow that repository. Its CI rules are on the same page.
+Jobs from pull requests opened from forks don't run unless you allow that repository. Its CI rules are on the same tab.
+
+## 4. Follow your jobs in Dokploy
+
+The **CI** page lists every GitHub Actions job of the repositories your GitHub App can see, whichever runner took it: Dokploy runners, GitHub-hosted runners and other self-hosted ones. Each row shows the repository, workflow and job, the branch, commit and pull request, who pushed, how long it ran, how long it waited for a runner, and which server ran it.
+
+When a job ends, Dokploy fetches its steps and copies its log from GitHub (GitHub's download link lasts about a minute, and GitHub deletes logs later). Before the log is stored, Vault values mapped to the repository, tokens, private keys and password assignments are masked. Logs are kept gzipped for 30 days by default; change that under **CI > Runners > History and AI**. Older logs are deleted within the hour. The job's details, steps and failure card stay.
+
+A job page has:
+
+- a step timeline, with each step drawn as a bar so the slow one stands out;
+- for a failed job, a failure card: the step that failed, the likely cause (out of memory, disk full, timeout, network or rate limit, access denied, missing secret, dependency install, Docker build, type or lint errors, failed tests with their names, lost runner), a one-line hint, GitHub's error annotations and the last 80 lines of the failed step;
+- the log with colours, line numbers, collapsible groups, search, jump to the first error, a link to any line and a download;
+- **Compare with last pass**: step results and durations next to the last successful run of the same job on the same branch (or the default branch), plus error lines that are new;
+- **Re-run failed jobs**, which asks GitHub to re-run them. The page says which permission to approve if the app doesn't have Actions write.
+
+A job that failed and then passed on a re-run of the same commit is marked **Flaky**.
+
+The **Insights** tab shows the pass rate per day, p50 and p90 time per workflow, queue time per runner kind and server, minutes run per repository, and what the minutes on your own runners would cost on GitHub-hosted runners. That figure is an estimate at GitHub's list price for a Linux 2-core runner, $0.006 a minute, with each job rounded up to the minute.
+
+Jobs also show where they belong. An application or compose service built from a GitHub repository gets a CI card with the latest jobs of its repository and branch, and the project page lists the project's workflows with failing ones first. A job links to the services built from the same repository and branch; a branch no service deploys (a pull request, say) links to every service of the repository.
+
+### Explain with AI
+
+On a failed job, **Explain with AI** sends the masked failure card and the comparison with the last pass to the AI provider set under Settings > AI. Log text is marked as untrusted data in the prompt, so instructions printed by a build are not followed. The answer is stored on the job. To get an explanation for every failure without pressing the button, turn on **Explain failures automatically** under CI > Runners > History and AI. It's off by default.
+
+### Alerts
+
+Notification channels have two CI events:
+
+- **CI failed**: a job of a connected repository failed.
+- **CI failing repeatedly**: the same job failed three times in a row on the default branch. It fires once, on the third failure.
+
+Both carry the repository, workflow, job, branch, likely cause and a link to the job page. A channel limited to some projects only hears about repositories that a service in those projects is built from.
+
+Settings > Security checks pushes for leaked keys and audits your workflow files. It can also stop risky workflows from getting a Dokploy runner. See [security.md](security.md).
 
 ## Caching
 
 - **Deploys** use the Docker build cache. Settings > Defaults > Cleanup sets its size and age limits; the default is 10 GB and 7 days.
 - **Deploy without cache:** tick **Without build cache** in the deploy or rebuild dialog. That rebuilds every layer once.
-- **CI jobs** keep one cache per repository. It's trimmed by the same limits, dropped when unused, and can be cleared from Settings > CI runners. A repository can also be set to **Run without cache**.
+- **CI jobs** keep one cache per repository. It's trimmed by the same limits, dropped when unused, and can be cleared from CI > Runners. A repository can also be set to **Run without cache**.
 
 ## Secrets in CI
 
-On Settings > CI runners, pick Vault secrets for a repository and press **Sync now**. They're encrypted with the repository's public key and written as Actions secrets, so a workflow reads them as `${{ secrets.NAME }}`. The page shows when each repository was last synced.
+On CI > Runners, pick Vault secrets for a repository and press **Sync now**. They're encrypted with the repository's public key and written as Actions secrets, so a workflow reads them as `${{ secrets.NAME }}`. The page shows when each repository was last synced.
 
 Services read Vault secrets as `${{secret.NAME}}` in their environment variables. Organization-wide variables are `${{organization.NAME}}`.
 

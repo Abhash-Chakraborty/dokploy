@@ -13,6 +13,7 @@ import {
 import { db } from "@dokploy/server/db";
 import { handleWorkflowJob } from "@dokploy/server/services/abhash/ci/service";
 import { forgetHubCache } from "@dokploy/server/services/abhash/github/hub";
+import { handlePushSecurity } from "@dokploy/server/services/abhash/security/service";
 import { Webhooks } from "@octokit/webhooks";
 import { and, eq } from "drizzle-orm";
 import { applications, compose, github } from "@/server/db/schema";
@@ -119,6 +120,13 @@ export default async function handler(
 			sendJson(res, 500, { message: "Couldn't handle the workflow job" });
 		}
 		return;
+	}
+
+	// Before the skip keywords: "[skip ci]" must not skip the leaked key check.
+	if (req.headers["x-github-event"] === "push" && !IS_CLOUD) {
+		void handlePushSecurity(githubResult.githubId, githubBody).catch((error) =>
+			console.error("[security] push check failed", error),
+		);
 	}
 
 	if (

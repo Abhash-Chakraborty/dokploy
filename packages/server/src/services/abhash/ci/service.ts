@@ -5,6 +5,7 @@ import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
 import { getHostRoles, getPressure, HOST_TARGET } from "../builds/placement";
 import { generateJitConfig, workflowRunOrigin } from "../github/hub";
 import { getPlatformDefaults } from "../platform-defaults";
+import { workflowBlocked } from "../security/service";
 import {
 	ACTIVE_STATUSES,
 	type CiJobStatus,
@@ -13,6 +14,7 @@ import {
 	type WorkflowJobPayload,
 	wantsDokployRunner,
 } from "./decide";
+import { cleanupCiLogs, recordWorkflowJob } from "./history";
 import {
 	type CiJob,
 	findCiJob,
@@ -280,6 +282,10 @@ export const handleWorkflowJob = async (
 	const provider = await providerById(githubId);
 	if (!provider) return { status: 400, message: "Unknown GitHub connection" };
 	const organizationId = provider.gitProvider.organizationId;
+	// History is a side record: a failure there must not stop a runner launch.
+	await recordWorkflowJob(githubId, organizationId, payload).catch((error) =>
+		console.error("[ci] recording the workflow job failed", error),
+	);
 	const settings = await getCiSettings(organizationId);
 	const repoSettings = await getCiRepo(organizationId, repo);
 
@@ -292,12 +298,18 @@ export const handleWorkflowJob = async (
 	) {
 		fromFork = await runFromFork(provider, repo, workflowJob.run_id);
 	}
+	const blocked =
+		payload.action === "queued" &&
+		settings.enabled &&
+		wantsDokployRunner(workflowJob.labels) &&
+		(await workflowBlocked(organizationId, githubId, repo, workflowJob.run_id));
 
 	const decision = decideWorkflowJob({
 		payload,
 		settings,
 		repo: repoSettings,
 		fromFork,
+		workflowBlocked: blocked,
 	});
 	const jobId = String(workflowJob.id);
 	const now = new Date().toISOString();
@@ -563,6 +575,7 @@ export const startCiRunners = (): void => {
 			if (tick === 0) await recoverInterrupted();
 			await sweepCiJobs();
 			if (tick % 60 === 5) await maintainCiServers();
+			if (tick % 60 === 10) await cleanupCiLogs();
 		} catch (error) {
 			console.error("[ci] sweep failed", error);
 		}

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
@@ -268,6 +269,11 @@ function Service() {
 												/>
 											)}
 											<ShowGeneralCompose composeId={composeId} />
+											{permissions?.deployment.read &&
+												data?.sourceType === "github" &&
+												data.repository && (
+													<ServiceCiCard type="compose" id={composeId} />
+												)}
 										</Bento>
 									</TabsContent>
 									{permissions?.envVars.read && (

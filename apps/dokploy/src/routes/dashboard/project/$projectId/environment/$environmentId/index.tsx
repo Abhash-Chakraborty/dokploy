@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ProjectCiSummary } from "~/components/abhash/ci/ci-service";
 import { AddAiAssistant } from "~/components/dashboard/project/add-ai-assistant";
 import { AddApplication } from "~/components/dashboard/project/add-application";
 import { AddCompose } from "~/components/dashboard/project/add-compose";
@@ -1089,6 +1090,9 @@ function EnvironmentPage() {
 								))}
 							</ul>
 						</Tile>
+						{permissions?.deployment.read && (
+							<ProjectCiSummary projectId={projectId} />
+						)}
 					</Bento>
 				)}
 				<div className="flex flex-col gap-3">

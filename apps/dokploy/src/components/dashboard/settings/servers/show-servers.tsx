@@ -23,6 +23,7 @@ import {
 	useApplyBaseline,
 } from "~/components/abhash/fleet/fleet-actions";
 import { JobsOffBanner } from "~/components/abhash/jobs/jobs-off-banner";
+import { SharedCiBadge } from "~/components/abhash/security/runner-isolation";
 import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import {
@@ -776,9 +777,12 @@ export const ShowServers = () => {
 											]
 												.filter(Boolean)
 												.join(" · "),
-											<Badge variant="secondary" className="text-[10px]">
-												dokploy
-											</Badge>,
+											<>
+												<Badge variant="secondary" className="text-[10px]">
+													dokploy
+												</Badge>
+												<SharedCiBadge serverId="__local__" />
+											</>,
 										)}
 										{liveCells(hostRow)}
 										<TableCell>
@@ -858,6 +862,7 @@ export const ShowServers = () => {
 													<Badge variant="secondary" className="text-[10px]">
 														{ROLE_LABEL[server.serverType] ?? server.serverType}
 													</Badge>
+													<SharedCiBadge serverId={server.serverId} />
 													<Badge
 														variant="outline"
 														className="text-[10px]"

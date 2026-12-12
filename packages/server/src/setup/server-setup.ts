@@ -1,6 +1,11 @@
 import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { IS_CLOUD, paths } from "@dokploy/server/constants";
+import {
+	PQ_TLS_FILE,
+	pqTlsYaml,
+	traefikSupportsHybridPq,
+} from "@dokploy/server/services/abhash/security/pq-tls";
 import { getDokployUrl } from "@dokploy/server/services/admin";
 import {
 	createServerDeployment,
@@ -753,6 +758,7 @@ const createDefaultMiddlewares = () => {
 		echo "Middlewares config already exists ✅"
 	else
 		echo "${config}" > /etc/dokploy/traefik/dynamic/middlewares.yml
+		${traefikSupportsHybridPq(TRAEFIK_VERSION) ? `echo '${Buffer.from(pqTlsYaml()).toString("base64")}' | base64 -d > /etc/dokploy/traefik/dynamic/${PQ_TLS_FILE}` : ""}
 	fi
 	`;
 	return command;

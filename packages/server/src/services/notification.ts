@@ -82,6 +82,8 @@ export const createSlackNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -118,6 +120,8 @@ export const updateSlackNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -185,6 +189,8 @@ export const createTelegramNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -221,6 +227,8 @@ export const updateTelegramNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -288,6 +296,8 @@ export const createDiscordNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -324,6 +334,8 @@ export const updateDiscordNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -394,6 +406,8 @@ export const createEmailNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -430,6 +444,8 @@ export const updateEmailNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -501,6 +517,8 @@ export const createResendNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -537,6 +555,8 @@ export const updateResendNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -604,6 +624,8 @@ export const createGotifyNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				notificationType: "gotify",
 				organizationId: organizationId,
@@ -640,6 +662,8 @@ export const updateGotifyNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				organizationId: input.organizationId,
 			})
@@ -706,6 +730,8 @@ export const createNtfyNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				notificationType: "ntfy",
 				organizationId: organizationId,
@@ -742,6 +768,8 @@ export const updateNtfyNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				organizationId: input.organizationId,
 			})
@@ -808,6 +836,8 @@ export const createCustomNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -844,6 +874,8 @@ export const updateCustomNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -943,6 +975,8 @@ export const createLarkNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -979,6 +1013,8 @@ export const updateLarkNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -1043,6 +1079,8 @@ export const createTeamsNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -1079,6 +1117,8 @@ export const updateTeamsNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -1160,6 +1200,8 @@ export const createMattermostNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -1196,6 +1238,8 @@ export const updateMattermostNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
@@ -1264,6 +1308,8 @@ export const createPushoverNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 				notificationType: "pushover",
@@ -1302,6 +1348,8 @@ export const updatePushoverNotification = async (
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
 				scheduleFailure: input.scheduleFailure,
+				ciFailure: input.ciFailure,
+				ciFailingRepeatedly: input.ciFailingRepeatedly,
 				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})

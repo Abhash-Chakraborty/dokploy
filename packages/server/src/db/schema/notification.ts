@@ -45,6 +45,8 @@ export const notifications = pgTable("notification", {
 	containerHealth: boolean("containerHealth").notNull().default(false),
 	userLogin: boolean("userLogin").notNull().default(false),
 	scheduleFailure: boolean("scheduleFailure").notNull().default(false),
+	ciFailure: boolean("ciFailure").notNull().default(false),
+	ciFailingRepeatedly: boolean("ciFailingRepeatedly").notNull().default(false),
 	// Null or empty means the channel hears about every project.
 	projectIds: text("projectIds").array(),
 	notificationType: notificationType("notificationType").notNull(),
@@ -272,6 +274,8 @@ export const notificationsSchema = createInsertSchema(notifications);
 // Optional so API clients written before these fields existed keep working.
 const notificationScope = {
 	scheduleFailure: z.boolean().optional(),
+	ciFailure: z.boolean().optional(),
+	ciFailingRepeatedly: z.boolean().optional(),
 	projectIds: z.array(z.string().min(1)).nullish(),
 };
 

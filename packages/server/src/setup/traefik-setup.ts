@@ -17,6 +17,11 @@ import type {
 import { parse, stringify } from "yaml";
 import { paths } from "../constants";
 import { getPlatformDefaults } from "../services/abhash/platform-defaults";
+import {
+	PQ_TLS_FILE,
+	pqTlsYaml,
+	traefikSupportsHybridPq,
+} from "../services/abhash/security/pq-tls";
 import { sleep } from "../utils/process/execAsync";
 import { getRemoteDocker } from "../utils/servers/remote-docker";
 import type { FileConfig } from "../utils/traefik/file-types";
@@ -678,4 +683,12 @@ export const createDefaultMiddlewares = () => {
 	const yamlStr = getDefaultMiddlewares();
 	mkdirSync(DYNAMIC_TRAEFIK_PATH, { recursive: true });
 	writeFileSync(middlewaresPath, yamlStr, "utf8");
+	// A new install starts with hybrid post-quantum TLS; existing ones opt in on the Security page.
+	if (traefikSupportsHybridPq(TRAEFIK_VERSION)) {
+		writeFileSync(
+			path.join(DYNAMIC_TRAEFIK_PATH, PQ_TLS_FILE),
+			pqTlsYaml(),
+			"utf8",
+		);
+	}
 };

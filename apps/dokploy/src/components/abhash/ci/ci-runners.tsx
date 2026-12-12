@@ -1,4 +1,5 @@
 import { CI_GRANTS } from "@dokploy/server/services/abhash/github/app-grants";
+import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import {
 	Check,
@@ -7,12 +8,14 @@ import {
 	KeyRound,
 	Loader2,
 	Plus,
+	ShieldAlert,
 	Trash2,
 	Workflow,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DocsLinks } from "~/components/abhash/docs-links";
+import { RunnerIsolationHint } from "~/components/abhash/security/runner-isolation";
 import {
 	Bento,
 	EmptyState,
@@ -57,19 +60,33 @@ const RUNS_ON = "runs-on: [self-hosted, dokploy]";
 const errorText = (error: unknown) =>
 	error instanceof Error ? error.message : "Something went wrong";
 
+export const CiRunnersContent = () => (
+	<Bento>
+		<RunnerSettings />
+		<Setup />
+		<Repositories />
+		<RecentJobs />
+	</Bento>
+);
+
 export const CiRunnersPage = () => (
 	<PageContainer>
 		<PageHeader
 			title="CI runners"
 			description={DESCRIPTION}
-			actions={<DocsLinks guide="ci-cd" />}
+			actions={
+				<div className="flex flex-wrap gap-2">
+					<Button variant="outline" size="sm" asChild>
+						<Link to="/dashboard/settings/security">
+							<ShieldAlert className="size-4" />
+							Security
+						</Link>
+					</Button>
+					<DocsLinks guide="ci-cd" />
+				</div>
+			}
 		/>
-		<Bento>
-			<RunnerSettings />
-			<Setup />
-			<Repositories />
-			<RecentJobs />
-		</Bento>
+		<CiRunnersContent />
 	</PageContainer>
 );
 
@@ -233,6 +250,7 @@ const RunnerSettings = () => {
 					A job waits while a server's disk or memory is at 95% or more, and
 					starts once there's room.
 				</p>
+				<RunnerIsolationHint />
 			</div>
 
 			<FormGrid>

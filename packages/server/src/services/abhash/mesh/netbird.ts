@@ -128,9 +128,12 @@ export const netbird = (context: ProviderContext): MeshProvider => {
 
 		joinCommand(key: string, hostname: string) {
 			const dns = context.settings.manageDns ? "" : " --disable-dns";
+			const rosenpass = context.settings.rosenpass
+				? " --enable-rosenpass --rosenpass-permissive"
+				: "";
 			return [
 				"curl -fsSL https://pkgs.netbird.io/install.sh | sh",
-				`netbird up --setup-key '${key}' --management-url '${context.baseUrl}' --hostname '${hostname}'${dns} --allow-server-ssh=false`,
+				`netbird up --setup-key '${key}' --management-url '${context.baseUrl}' --hostname '${hostname}'${dns}${rosenpass} --allow-server-ssh=false`,
 			].join(" && ");
 		},
 
