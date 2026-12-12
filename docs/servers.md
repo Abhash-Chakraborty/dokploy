@@ -55,16 +55,21 @@ Agents and scripts can do the same with the `fleet.evacuate` endpoint or the
 
 ## A server just for databases
 
-Add the machine as a server, then under Settings > Defaults set "New databases
-go to" to it. The create-database dialog picks that server for you, and API
+For several database servers, use the database pool (Servers > Database pool):
+new databases go to the member with the most room. See [scale.md](scale.md),
+which also covers moving databases with little downtime, read replicas and
+apps that scale on load.
+
+With a single database server, add the machine as a server, then under
+Settings > Defaults set "New databases go to" to it. The create-database dialog picks that server for you, and API
 calls that don't name a `serverId` use it too, except libSQL, whose API
 requires one. Passing `serverId: null` still means the Dokploy server.
 
-Dokploy runs each database as a single container on one server. It doesn't
-replicate a database across servers, and replicas or high availability don't
-apply to databases: two Postgres containers on one volume would corrupt it.
-For a highly available Postgres you'd run a replicated setup yourself, such as
-Patroni or a managed service, and point your apps at it. Backups and
+Dokploy runs each database as a single container on one server. Swarm
+replicas and high availability don't apply to databases: two Postgres
+containers on one volume would corrupt it. Postgres and Redis can have read
+replicas on other servers instead, promoted by hand (see scale.md). Automatic
+failover needs a tool such as Patroni or a managed service. Backups and
 point-in-time recovery cover the "server died" case for a single database.
 
 "Spread across nodes" is for stateless apps: give an app several replicas, or

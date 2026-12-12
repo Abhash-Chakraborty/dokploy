@@ -1,5 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { BookIcon, CircuitBoard, GlobeIcon, PackagePlus } from "lucide-react";
+import {
+	BookIcon,
+	CircuitBoard,
+	Database,
+	GlobeIcon,
+	PackagePlus,
+} from "lucide-react";
 import React from "react";
 import {
 	MariadbIcon,
@@ -171,6 +177,22 @@ const SearchCommandDialog = ({
 								>
 									<PackagePlus className="size-4 text-muted-foreground mr-2" />
 									Adopt containers
+								</CommandItem>
+								<CommandItem
+									keywords={[
+										"database",
+										"servers",
+										"placement",
+										"replica",
+										"move",
+									]}
+									onSelect={() => {
+										navigate({ to: "/dashboard/database-pool" });
+										setOpen(false);
+									}}
+								>
+									<Database className="size-4 text-muted-foreground mr-2" />
+									Database pool
 								</CommandItem>
 							</CommandGroup>
 							<CommandSeparator />

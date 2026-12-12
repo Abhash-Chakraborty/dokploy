@@ -58,6 +58,12 @@ const ShowDatabaseAdvancedSettings = lazy(() =>
 	),
 );
 
+const DatabaseScaleTab = lazy(() =>
+	import("~/components/abhash/scale/database-scale-tab").then((m) => ({
+		default: m.DatabaseScaleTab,
+	})),
+);
+
 export const Route = createFileRoute(
 	"/dashboard/project/$projectId/environment/$environmentId/services/redis/$redisId",
 )({
@@ -173,6 +179,9 @@ function Redis() {
 												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
 											)}
 										{permissions?.service.create && (
+											<TabsTrigger value="scale">Scale</TabsTrigger>
+										)}
+										{permissions?.service.create && (
 											<TabsTrigger value="advanced">Advanced</TabsTrigger>
 										)}
 									</TabsList>
@@ -255,6 +264,18 @@ function Redis() {
 													serverId={data?.serverId || ""}
 													appName={data?.appName || ""}
 													serviceId={data?.redisId}
+												/>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.service.create && (
+										<TabsContent value="scale">
+											<div className="pt-2.5">
+												<DatabaseScaleTab
+													engine="redis"
+													databaseId={redisId}
+													serverId={data?.serverId}
+													name={data?.name}
 												/>
 											</div>
 										</TabsContent>
