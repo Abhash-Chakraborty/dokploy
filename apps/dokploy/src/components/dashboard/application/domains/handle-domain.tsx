@@ -1,3 +1,4 @@
+import { defaultDomainPort } from "@dokploy/server/services/abhash/builds/runtime-port";
 import { isMeshAddress } from "@dokploy/server/services/abhash/edge/config";
 import {
 	INVALID_HOSTNAME_MESSAGE,
@@ -275,6 +276,11 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 		},
 	);
 	const zoneShown = !!dnsZone && zoneHost === host?.trim();
+	const defaultPort = defaultDomainPort(
+		application && "buildType" in application
+			? application
+			: { sourceType: null, buildType: null },
+	);
 	const recordIp =
 		!application?.serverId || viaMain
 			? mainIp?.toString()
@@ -356,6 +362,7 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 				composeId: id,
 			}),
 			...data,
+			port: data.port ?? defaultPort,
 			customEntrypoint: data.useCustomEntrypoint ? data.customEntrypoint : null,
 		})
 			.then(async (result) => {
@@ -772,7 +779,10 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 													for Java)
 												</FormDescription>
 												<FormControl>
-													<NumberInput placeholder={"3000"} {...field} />
+													<NumberInput
+														placeholder={String(defaultPort)}
+														{...field}
+													/>
 												</FormControl>
 												<FormMessage />
 											</FormItem>

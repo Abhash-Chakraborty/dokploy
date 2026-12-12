@@ -15,6 +15,7 @@ export const createGithub = async (
 	input: z.infer<typeof apiCreateGithub>,
 	organizationId: string,
 	userId: string,
+	options: { sharedWithOrganization?: boolean } = {},
 ) => {
 	return await db.transaction(async (tx) => {
 		const newGitProvider = await tx
@@ -24,6 +25,7 @@ export const createGithub = async (
 				organizationId: organizationId,
 				name: input.name,
 				userId: userId,
+				sharedWithOrganization: options.sharedWithOrganization ?? false,
 			})
 			.returning()
 			.then((response) => response[0]);

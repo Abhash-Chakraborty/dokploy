@@ -18,6 +18,11 @@ import {
 import { execAsync, execAsyncRemote } from "../utils/process/execAsync";
 import { getRemoteDocker } from "../utils/servers/remote-docker";
 import { withResolvedVaultRefs } from "../utils/vault";
+import { withDefaultRegistry } from "./abhash/builds/default-registry";
+import {
+	type RuntimePortSource,
+	withRuntimePort,
+} from "./abhash/builds/runtime-port";
 import { type Application, findApplicationById } from "./application";
 import { findDeploymentById } from "./deployment";
 import type { Environment } from "./environment";
@@ -60,7 +65,9 @@ export const createRollback = async (
 			gitlab,
 			gitea,
 			...rest
-		} = await findApplicationById(deployment.applicationId);
+		} = await withDefaultRegistry(
+			await findApplicationById(deployment.applicationId),
+		);
 
 		const registry = rest.registryId
 			? await findRegistryByIdWithCredentials(rest.registryId)
@@ -257,10 +264,17 @@ const rollbackApplication = async (
 	);
 
 	const bindsMount = generateBindMounts(mounts);
-	const envVariables = prepareEnvironmentVariables(
-		env,
-		resolvedContext.environment.project.env,
-		resolvedContext.environment.env,
+	const envVariables = withRuntimePort(
+		prepareEnvironmentVariables(
+			env,
+			resolvedContext.environment.project.env,
+			resolvedContext.environment.env,
+		),
+		{
+			sourceType: resolvedContext.sourceType,
+			buildType: resolvedContext.buildType,
+			domains: (resolvedContext as Partial<RuntimePortSource>).domains,
+		},
 	);
 
 	let rollbackImage = image;

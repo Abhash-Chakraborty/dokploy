@@ -20,7 +20,31 @@ On **Repositories**, press **Deploy** next to a repository. The sheet reads the 
 | `compose.yaml` or `docker-compose.yml` | A Compose stack |
 | Neither | An app built by Railpack, which detects the stack |
 
+The sheet also names the framework it found in `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Gemfile` or `composer.json`, for example "Next.js · built with Railpack". That's for your information; Railpack builds all of them.
+
 You can change that, the branch, the project and the server. **Deploy** creates the project and the service, turns on push-to-deploy and starts the first build. From then on, every push to that branch deploys again, and GitHub shows the result as a commit status.
+
+If you add a domain whose zone is in **Settings > DNS**, the sheet creates its DNS record too.
+
+### Ports
+
+Apps built by Railpack, Nixpacks or a buildpack get a `PORT` variable at runtime: the container port of the app's first domain, or 3000 when it has none. Most frameworks listen on `PORT`, so the domain works without looking up which port the framework picks by default. Add your own `PORT` on the **Environment** tab to override it. Apps built from a Dockerfile or a Docker image don't get one, since their authors pick the port. Static builds serve with nginx on port 80, so their domains default to 80.
+
+### Deploy links
+
+The link icon on a repository's row (**Copy deploy link**) copies a link that opens the deploy sheet for it:
+
+```
+https://dokploy.example.com/dashboard/repositories?deploy=owner/repo
+```
+
+Add `&branch=<name>` to start from another branch. The link works for anyone signed in to your Dokploy whose GitHub connection can see the repository; for everyone else the page says that no connected installation can see it.
+
+To put it in a README as a badge:
+
+```markdown
+[![Deploy on Dokploy](https://img.shields.io/badge/deploy-Dokploy-blue)](https://dokploy.example.com/dashboard/repositories?deploy=owner/repo)
+```
 
 Builds run on the least busy build server (Settings > Builds). A build waits in the queue while that server's disk or memory is at 95% or more, and the queue shows why it's waiting.
 

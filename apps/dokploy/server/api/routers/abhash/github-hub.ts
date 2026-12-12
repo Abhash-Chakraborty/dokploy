@@ -63,6 +63,7 @@ const deployInput = repoInput.extend({
 			host: z.string().trim().min(1).max(253),
 			port: z.number().int().min(1).max(65535),
 			https: z.boolean().default(true),
+			createDnsRecord: z.boolean().optional(),
 		})
 		.optional(),
 	deployNow: z.boolean().default(true),
@@ -199,6 +200,7 @@ const deployRepository = async (
 			https: input.domain.https,
 			certificateType: input.domain.https ? "letsencrypt" : "none",
 			customCertResolver: "",
+			createDnsRecord: input.domain.createDnsRecord,
 		});
 	if (input.deployNow)
 		await caller.application.deploy({ applicationId: app.applicationId });
@@ -248,6 +250,21 @@ export const abhashGithubHubRouter = createTRPCRouter({
 			);
 			return { accounts, deployed };
 		}),
+
+	// GitHub account type per connection, so Settings can tell an
+	// organization's connection that nobody else can use yet.
+	accountTypes: protectedProcedure.query(async ({ ctx }) => {
+		const providers = await providersFor(ctx);
+		const entries = await Promise.all(
+			providers.map(async (p) => {
+				const account = await installationAccount(p).catch(() => null);
+				return account ? ([p.githubId, account.type] as const) : null;
+			}),
+		);
+		return Object.fromEntries(
+			entries.filter((e): e is NonNullable<typeof e> => e !== null),
+		) as Record<string, string>;
+	}),
 
 	detect: protectedProcedure.input(repoInput).query(async ({ ctx, input }) => {
 		const provider = await providerFor(ctx, input.githubId);

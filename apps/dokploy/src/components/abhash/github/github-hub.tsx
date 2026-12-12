@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
 	ExternalLink,
 	GitBranch,
+	Link2,
 	Loader2,
 	Lock,
 	Plus,
@@ -22,6 +23,7 @@ import {
 	GithubIcon,
 	GitlabIcon,
 } from "~/components/icons/data-tools-icons";
+import { AlertBlock } from "~/components/shared/alert-block";
 import { EmptyState } from "~/components/shared/layout";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -44,8 +46,10 @@ import {
 	SheetTitle,
 } from "~/components/ui/sheet";
 import { Textarea } from "~/components/ui/textarea";
+import { bundledIcons } from "~/lib/bundled-icons";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
+import { useDebounce } from "~/utils/hooks/use-debounce";
 
 type Overview = RouterOutputs["githubHub"]["overview"];
 type Account = Overview["accounts"][number];
@@ -67,7 +71,27 @@ const ago = (iso: string | null) => {
 const serviceUrl = (d: Overview["deployed"][string][number]) =>
 	`/dashboard/project/${d.projectId}/environment/${d.environmentId}/services/${d.type}/${d.id}`;
 
-export function GithubHub() {
+const deployLink = (fullName: string) =>
+	`${window.location.origin}/dashboard/repositories?deploy=${fullName}`;
+
+const copyDeployLink = async (fullName: string) => {
+	try {
+		await navigator.clipboard.writeText(deployLink(fullName));
+		toast.success("Deploy link copied");
+	} catch {
+		toast.error("Couldn't copy the link");
+	}
+};
+
+export type DeployRequest = { repo: string; branch?: string };
+
+export function GithubHub({
+	request,
+	onRequestDone,
+}: {
+	request?: DeployRequest;
+	onRequestDone?: () => void;
+}) {
 	const utils = api.useUtils();
 	const { data, isLoading, isFetching } = api.githubHub.overview.useQuery(
 		undefined,
@@ -75,7 +99,30 @@ export function GithubHub() {
 	);
 	const [account, setAccount] = useState(ALL);
 	const [query, setQuery] = useState("");
-	const [selected, setSelected] = useState<Repo | null>(null);
+	const [selected, setSelected] = useState<{
+		repo: Repo;
+		branch?: string;
+	} | null>(null);
+	const [pending, setPending] = useState<DeployRequest | null>(null);
+
+	useEffect(() => {
+		if (!request) return;
+		setPending(request);
+		onRequestDone?.();
+	}, [request, onRequestDone]);
+
+	const pendingRepo = useMemo(() => {
+		const target = pending?.repo.trim().toLowerCase();
+		return data?.accounts
+			.flatMap((a) => a.repos)
+			.find((r) => r.fullName.toLowerCase() === target);
+	}, [pending, data]);
+
+	useEffect(() => {
+		if (!pending || !pendingRepo) return;
+		setSelected({ repo: pendingRepo, branch: pending.branch });
+		setPending(null);
+	}, [pending, pendingRepo]);
 
 	useEffect(() => {
 		if (account !== ALL && !data?.accounts.some((a) => a.githubId === account))
@@ -109,12 +156,26 @@ export function GithubHub() {
 			</div>
 		);
 
-	if (!data || data.accounts.length === 0) return <ConnectProviders />;
+	const missingNotice = pending && !pendingRepo && (
+		<AlertBlock type="warning">
+			No connected GitHub installation can see {pending.repo}. Give the GitHub
+			App access to that repository, then refresh.
+		</AlertBlock>
+	);
+
+	if (!data || data.accounts.length === 0)
+		return (
+			<div className="flex flex-col gap-6">
+				{missingNotice}
+				<ConnectProviders />
+			</div>
+		);
 
 	const installable = data.accounts.find((a) => a.appUrl);
 
 	return (
 		<div className="flex flex-col gap-6">
+			{missingNotice}
 			<div className="flex flex-wrap items-center gap-2">
 				<AccountPill
 					active={account === ALL}
@@ -234,9 +295,18 @@ export function GithubHub() {
 										</a>
 									</Button>
 									<Button
+										variant="ghost"
+										size="icon-sm"
+										onClick={() => copyDeployLink(repo.fullName)}
+										aria-label={`Copy deploy link for ${repo.fullName}`}
+										title="Copy deploy link"
+									>
+										<Link2 className="size-4" />
+									</Button>
+									<Button
 										size="sm"
 										variant={deployed.length ? "outline" : "default"}
-										onClick={() => setSelected(repo)}
+										onClick={() => setSelected({ repo })}
 									>
 										{deployed.length ? "Deploy again" : "Deploy"}
 									</Button>
@@ -247,7 +317,11 @@ export function GithubHub() {
 				</ul>
 			)}
 
-			<DeploySheet repo={selected} onClose={() => setSelected(null)} />
+			<DeploySheet
+				repo={selected?.repo ?? null}
+				initialBranch={selected?.branch}
+				onClose={() => setSelected(null)}
+			/>
 			<ConnectProviders compact />
 		</div>
 	);
@@ -295,11 +369,33 @@ function AccountPill({
 	);
 }
 
+const BUILT_WITH = {
+	dockerfile: "built from its Dockerfile",
+	railpack: "built with Railpack",
+	nixpacks: "built with Nixpacks",
+} as const;
+
+function FrameworkIcon({ slug }: { slug: string | null }) {
+	const icon = slug ? bundledIcons.find((i) => i.slug === slug) : undefined;
+	if (!icon) return null;
+	return (
+		<svg
+			viewBox="0 0 24 24"
+			className="size-4 shrink-0 fill-current"
+			aria-hidden="true"
+		>
+			<path d={icon.path} />
+		</svg>
+	);
+}
+
 function DeploySheet({
 	repo,
+	initialBranch,
 	onClose,
 }: {
 	repo: Repo | null;
+	initialBranch?: string;
 	onClose: () => void;
 }) {
 	const navigate = useNavigate();
@@ -328,7 +424,7 @@ function DeploySheet({
 
 	useEffect(() => {
 		if (!repo) return;
-		setBranch(repo.defaultBranch);
+		setBranch(initialBranch || repo.defaultBranch);
 		setName(repo.name);
 		setProjectId(NEW_PROJECT);
 		setEnvironmentId("");
@@ -339,7 +435,7 @@ function DeploySheet({
 		setPort("");
 		setHttps(true);
 		setDeployNow(true);
-	}, [repo]);
+	}, [repo, initialBranch]);
 
 	const environments =
 		projects?.find((p) => p.projectId === projectId)?.environments ?? [];
@@ -374,6 +470,19 @@ function DeploySheet({
 	}, [detect.data, envTouched]);
 
 	const portNumber = port ? Number(port) : 3000;
+	const zoneHost = useDebounce(host.trim(), 400);
+	const { data: dnsZone } = api.domain.dnsZone.useQuery(
+		{ host: zoneHost },
+		{
+			enabled:
+				!!repo &&
+				kind === "application" &&
+				zoneHost.includes(".") &&
+				!zoneHost.endsWith("sslip.io"),
+			staleTime: 60_000,
+		},
+	);
+	const zoneMatches = !!dnsZone && zoneHost === host.trim();
 	const domainValid =
 		!host.trim() ||
 		(Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535);
@@ -413,7 +522,12 @@ function DeploySheet({
 			env: env.trim() ? env : undefined,
 			domain:
 				kind === "application" && host.trim()
-					? { host: host.trim(), port: portNumber, https }
+					? {
+							host: host.trim(),
+							port: portNumber,
+							https,
+							createDnsRecord: zoneMatches,
+						}
 					: undefined,
 			deployNow,
 		});
@@ -436,7 +550,23 @@ function DeploySheet({
 								Looking at the repository
 							</span>
 						) : detect.data ? (
-							<span>{detect.data.reason}</span>
+							<div className="flex flex-col gap-1">
+								{detect.data.framework && kind === "application" && (
+									<span className="inline-flex items-center gap-2 font-medium">
+										<FrameworkIcon slug={detect.data.framework.icon} />
+										{detect.data.framework.name} · {BUILT_WITH[buildType]}
+									</span>
+								)}
+								<span
+									className={cn(
+										detect.data.framework &&
+											kind === "application" &&
+											"text-muted-foreground",
+									)}
+								>
+									{detect.data.reason}
+								</span>
+							</div>
 						) : (
 							<span className="text-muted-foreground">
 								Couldn't read the branch. Check its name.
@@ -584,6 +714,11 @@ function DeploySheet({
 									onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
 								/>
 							</div>
+							{zoneMatches && dnsZone && (
+								<p className="text-muted-foreground text-xs">
+									Creates the DNS record in {dnsZone.zoneName}
+								</p>
+							)}
 							{host.trim() && (
 								<Label className="flex items-center gap-2 font-normal">
 									<Checkbox
@@ -705,7 +840,7 @@ function ConnectProviders({ compact = false }: { compact?: boolean }) {
 							<li className="flex gap-2">
 								<span className="text-muted-foreground">1</span>
 								Create the app under your organization (or your personal
-								account).
+								account), and share it with your team.
 							</li>
 							<li className="flex gap-2">
 								<span className="text-muted-foreground">2</span>

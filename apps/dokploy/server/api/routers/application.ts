@@ -42,6 +42,7 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { assertAppNameAccess } from "@dokploy/server/services/abhash/app-access";
+import { withDefaultRegistry } from "@dokploy/server/services/abhash/builds/default-registry";
 import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
 import {
 	cleanupDeletedApp,
@@ -368,7 +369,9 @@ export const applicationRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				deployment: ["create"],
 			});
-			const application = await findApplicationById(input.applicationId);
+			const application = await withDefaultRegistry(
+				await findApplicationById(input.applicationId),
+			);
 
 			try {
 				await updateApplicationStatus(input.applicationId, "idle");

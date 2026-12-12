@@ -94,6 +94,7 @@ describe("github setup handler — host validation", () => {
 			expect.objectContaining({ githubUrl: "https://acme.ghe.com" }),
 			ORG,
 			USER,
+			{ sharedWithOrganization: false },
 		);
 	});
 
@@ -104,6 +105,7 @@ describe("github setup handler — host validation", () => {
 			expect.objectContaining({ githubUrl: "https://acme.ghe.com" }),
 			ORG,
 			USER,
+			{ sharedWithOrganization: false },
 		);
 	});
 
@@ -114,6 +116,7 @@ describe("github setup handler — host validation", () => {
 			expect.objectContaining({ githubUrl: "https://github.corp.acme.com" }),
 			ORG,
 			USER,
+			{ sharedWithOrganization: false },
 		);
 	});
 
@@ -124,6 +127,7 @@ describe("github setup handler — host validation", () => {
 			expect.objectContaining({ githubUrl: "https://github.com" }),
 			ORG,
 			USER,
+			{ sharedWithOrganization: false },
 		);
 	});
 });

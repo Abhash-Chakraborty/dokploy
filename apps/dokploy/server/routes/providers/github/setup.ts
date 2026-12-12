@@ -6,7 +6,10 @@ import {
 	validateRequest,
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
-import { addInstallation } from "@dokploy/server/services/abhash/github/hub";
+import {
+	addInstallation,
+	forgetHubCache,
+} from "@dokploy/server/services/abhash/github/hub";
 import { hasPermission } from "@dokploy/server/services/permission";
 import { eq } from "drizzle-orm";
 import { Octokit } from "octokit";
@@ -36,7 +39,7 @@ export default async function handler(
 		session: { activeOrganizationId: session.activeOrganizationId },
 	};
 
-	const [action] = state?.split(":") ?? [];
+	const [action, , , share] = state?.split(":") ?? [];
 	if (!(await hasPermission(ctx, { gitProviders: ["create"] }))) {
 		return sendJson(res, 403, { error: "Forbidden" });
 	}
@@ -55,6 +58,12 @@ export default async function handler(
 			"POST /app-manifests/{code}/conversions",
 			{ code },
 		);
+		// Older links carry no share flag: an app made under a GitHub
+		// organization is meant for the team.
+		const owner = data.owner as { type?: string } | null | undefined;
+		const sharedWithOrganization = share
+			? share === "shared"
+			: owner?.type === "Organization";
 
 		await createGithub(
 			{
@@ -69,6 +78,7 @@ export default async function handler(
 			},
 			session.activeOrganizationId,
 			user.id,
+			{ sharedWithOrganization },
 		);
 	} else if (action === "gh_setup") {
 		const githubId = state?.split(":")[1];
@@ -108,6 +118,9 @@ export default async function handler(
 			})
 			.where(eq(github.githubId, githubId))
 			.returning();
+		// GitHub sends people back here after they change which repositories
+		// the app may read, so the Repositories page must not show the old list.
+		forgetHubCache();
 	}
 
 	redirect(res, 307, "/dashboard/settings/git-providers");

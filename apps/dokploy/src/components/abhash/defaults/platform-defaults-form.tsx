@@ -6,10 +6,19 @@ import { useShowAfter } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Defaults = RouterOutputs["platformDefaults"]["get"];
+
+const NO_REGISTRY = "\u0000none";
 
 const DATABASES: [keyof Defaults["databaseImages"], string][] = [
 	["postgres", "PostgreSQL"],
@@ -105,6 +114,7 @@ export const PlatformDefaultsForm = () => {
 	const utils = api.useUtils();
 	const { data } = api.platformDefaults.get.useQuery();
 	const save = api.platformDefaults.save.useMutation();
+	const { data: registries } = api.registry.all.useQuery();
 	const [draft, setDraft] = useState<Defaults | null>(null);
 
 	useEffect(() => {
@@ -223,8 +233,8 @@ export const PlatformDefaultsForm = () => {
 
 				<Tile
 					span={4}
-					title="New domains"
-					description="What the generate button in a domain dialog fills in."
+					title="New services"
+					description="What a service uses when its own settings leave it blank."
 				>
 					<FormGrid>
 						<Field
@@ -244,6 +254,46 @@ export const PlatformDefaultsForm = () => {
 									})
 								}
 							/>
+						</Field>
+						<Field
+							id="default-registry"
+							label="Registry"
+							hint="Builds on another server push here, and rollbacks keep their images here. An app's own registry wins."
+						>
+							<Select
+								value={draft.defaultRegistryId ?? NO_REGISTRY}
+								onValueChange={(value) =>
+									setDraft({
+										...draft,
+										defaultRegistryId:
+											value === NO_REGISTRY ? undefined : value,
+									})
+								}
+							>
+								<SelectTrigger id="default-registry">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value={NO_REGISTRY}>None</SelectItem>
+									{registries?.map((registry) => (
+										<SelectItem
+											key={registry.registryId}
+											value={registry.registryId}
+										>
+											{registry.registryName}
+										</SelectItem>
+									))}
+									{draft.defaultRegistryId &&
+										registries &&
+										!registries.some(
+											(r) => r.registryId === draft.defaultRegistryId,
+										) && (
+											<SelectItem value={draft.defaultRegistryId}>
+												Not available here
+											</SelectItem>
+										)}
+								</SelectContent>
+							</Select>
 						</Field>
 					</FormGrid>
 				</Tile>

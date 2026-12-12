@@ -81,6 +81,8 @@ export const createSlackNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -115,6 +117,8 @@ export const updateSlackNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -180,6 +184,8 @@ export const createTelegramNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -214,6 +220,8 @@ export const updateTelegramNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -279,6 +287,8 @@ export const createDiscordNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -313,6 +323,8 @@ export const updateDiscordNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -381,6 +393,8 @@ export const createEmailNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -415,6 +429,8 @@ export const updateEmailNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -484,6 +500,8 @@ export const createResendNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -518,6 +536,8 @@ export const updateResendNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -583,6 +603,8 @@ export const createGotifyNotification = async (
 				dockerCleanup: input.dockerCleanup,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				notificationType: "gotify",
 				organizationId: organizationId,
 			})
@@ -617,6 +639,8 @@ export const updateGotifyNotification = async (
 				dockerCleanup: input.dockerCleanup,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				organizationId: input.organizationId,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -681,6 +705,8 @@ export const createNtfyNotification = async (
 				dockerCleanup: input.dockerCleanup,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				notificationType: "ntfy",
 				organizationId: organizationId,
 			})
@@ -715,6 +741,8 @@ export const updateNtfyNotification = async (
 				dockerCleanup: input.dockerCleanup,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				organizationId: input.organizationId,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -779,6 +807,8 @@ export const createCustomNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -813,6 +843,8 @@ export const updateCustomNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -910,6 +942,8 @@ export const createLarkNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -944,6 +978,8 @@ export const updateLarkNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -1006,6 +1042,8 @@ export const createTeamsNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -1040,6 +1078,8 @@ export const updateTeamsNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -1119,6 +1159,8 @@ export const createMattermostNotification = async (
 				organizationId: organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -1153,6 +1195,8 @@ export const updateMattermostNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -1219,6 +1263,8 @@ export const createPushoverNotification = async (
 				dockerCleanup: input.dockerCleanup,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 				notificationType: "pushover",
 				organizationId: organizationId,
@@ -1255,6 +1301,8 @@ export const updatePushoverNotification = async (
 				organizationId: input.organizationId,
 				serverThreshold: input.serverThreshold,
 				containerHealth: input.containerHealth,
+				scheduleFailure: input.scheduleFailure,
+				projectIds: input.projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))

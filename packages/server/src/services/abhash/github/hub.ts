@@ -96,8 +96,9 @@ export type HubRepo = {
 export const installationRepos = async (p: Provider): Promise<HubRepo[]> => {
 	const hit = repoCache.get(p.githubId);
 	if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
-	const repos = (await installationClient(p).paginate(
-		installationClient(p).rest.apps.listReposAccessibleToInstallation,
+	const client = installationClient(p);
+	const repos = (await client.paginate(
+		client.rest.apps.listReposAccessibleToInstallation,
 		{ per_page: 100 },
 	)) as unknown as {
 		name: string;
@@ -135,9 +136,16 @@ export type Detected = {
 	reason: string;
 };
 
+export type Framework = {
+	name: string;
+	/** A slug in the bundled simple-icons set, when it has one. */
+	icon: string | null;
+};
+
 export type DetectedRepository = Detected & {
 	port: number | null;
 	envKeys: string[];
+	framework: Framework | null;
 };
 
 const ENV_EXAMPLES = [".env.example", ".env.sample"];
@@ -196,6 +204,89 @@ export const detectFromFiles = (files: string[]): Detected => {
 	};
 };
 
+const NODE_FRAMEWORKS: [test: (dep: string) => boolean, Framework][] = [
+	[(d) => d === "next", { name: "Next.js", icon: "nextdotjs" }],
+	[(d) => d === "nuxt" || d === "nuxt3", { name: "Nuxt", icon: "nuxt" }],
+	[(d) => d.startsWith("@remix-run/"), { name: "Remix", icon: null }],
+	[(d) => d === "@sveltejs/kit", { name: "SvelteKit", icon: "svelte" }],
+	[(d) => d === "astro", { name: "Astro", icon: "astro" }],
+	[(d) => d === "@angular/core", { name: "Angular", icon: "angular" }],
+	[(d) => d === "@nestjs/core", { name: "NestJS", icon: "nestjs" }],
+	[(d) => d === "hono", { name: "Hono", icon: null }],
+	[(d) => d === "fastify", { name: "Fastify", icon: "fastify" }],
+	[(d) => d === "express", { name: "Express", icon: "express" }],
+	[(d) => d === "vite", { name: "Vite", icon: "vite" }],
+];
+
+const PYTHON_FRAMEWORKS: [pkg: string, Framework][] = [
+	["fastapi", { name: "FastAPI", icon: "fastapi" }],
+	["django", { name: "Django", icon: "django" }],
+	["flask", { name: "Flask", icon: "flask" }],
+];
+
+const FRAMEWORK_MANIFESTS = [
+	"package.json",
+	"requirements.txt",
+	"pyproject.toml",
+	"Gemfile",
+	"composer.json",
+];
+
+const parseJson = (text: string | null | undefined) => {
+	try {
+		const value = text ? JSON.parse(text) : null;
+		return value && typeof value === "object" ? value : null;
+	} catch {
+		return null;
+	}
+};
+
+const dependencyNames = (
+	manifest: Record<string, unknown> | null,
+	keys = ["dependencies", "devDependencies"],
+) =>
+	keys.flatMap((key) => {
+		const deps = manifest?.[key];
+		return deps && typeof deps === "object" ? Object.keys(deps) : [];
+	});
+
+const mentionsPackage = (text: string, pkg: string) =>
+	new RegExp(`(^|[\\s"'\\[,])${pkg}(?![\\w-])`, "im").test(text);
+
+/**
+ * Names the framework from root files, keyed by file name with their text
+ * (null when only presence matters or the read failed).
+ */
+export const detectFramework = (
+	files: Record<string, string | null>,
+): Framework | null => {
+	const byName = new Map(
+		Object.entries(files).map(([name, text]) => [name.toLowerCase(), text]),
+	);
+	if (byName.has("package.json")) {
+		const deps = dependencyNames(parseJson(byName.get("package.json")));
+		for (const [test, framework] of NODE_FRAMEWORKS)
+			if (deps.some(test)) return framework;
+	}
+	const python = [
+		byName.get("requirements.txt"),
+		byName.get("pyproject.toml"),
+	].join("\n");
+	for (const [pkg, framework] of PYTHON_FRAMEWORKS)
+		if (mentionsPackage(python, pkg)) return framework;
+	if (byName.has("go.mod")) return { name: "Go", icon: "go" };
+	if (mentionsPackage(byName.get("gemfile") ?? "", "rails"))
+		return { name: "Rails", icon: "rubyonrails" };
+	const composer = dependencyNames(parseJson(byName.get("composer.json")), [
+		"require",
+	]);
+	if (composer.includes("laravel/framework"))
+		return { name: "Laravel", icon: "laravel" };
+	if (byName.has("index.html") && !byName.has("package.json"))
+		return { name: "Static site", icon: null };
+	return null;
+};
+
 export const detectRepository = async (
 	p: Provider,
 	owner: string,
@@ -231,14 +322,25 @@ export const detectRepository = async (
 			? files.find((f) => f.toLowerCase() === "dockerfile")
 			: undefined;
 	const envExample = files.find((f) => ENV_EXAMPLES.includes(f.toLowerCase()));
-	const [dockerfileText, envText] = await Promise.all([
+	const manifests = new Set(FRAMEWORK_MANIFESTS.map((f) => f.toLowerCase()));
+	const [dockerfileText, envText, frameworkFiles] = await Promise.all([
 		dockerfile ? readFile(dockerfile) : null,
 		envExample ? readFile(envExample) : null,
+		Promise.all(
+			files.map(
+				async (f) =>
+					[
+						f,
+						manifests.has(f.toLowerCase()) ? await readFile(f) : null,
+					] as const,
+			),
+		),
 	]);
 	return {
 		...detected,
 		port: dockerfileText ? exposedPort(dockerfileText) : null,
 		envKeys: envText ? envExampleKeys(envText) : [],
+		framework: detectFramework(Object.fromEntries(frameworkFiles)),
 	};
 };
 
@@ -320,7 +422,8 @@ export const deployedByRepo = async (
 /**
  * One GitHub App can be installed on several organizations. Each extra
  * installation gets its own provider row (webhooks find their provider by
- * installation id), sharing the app's credentials.
+ * installation id), sharing the app's credentials. An installation on a
+ * GitHub organization is shared with the team from the start.
  */
 export const addInstallation = async (
 	sourceGithubId: string,
@@ -360,6 +463,7 @@ export const addInstallation = async (
 		},
 		organizationId,
 		userId,
+		{ sharedWithOrganization: account?.type === "Organization" },
 	);
 	if (!created) return null;
 	await db

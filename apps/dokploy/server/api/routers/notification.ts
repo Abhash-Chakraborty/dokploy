@@ -1,4 +1,5 @@
 import {
+	coversProject,
 	createCustomNotification,
 	createDiscordNotification,
 	createEmailNotification,
@@ -518,6 +519,32 @@ export const notificationRouter = createTRPCRouter({
 			where: eq(notifications.organizationId, ctx.session.activeOrganizationId),
 		});
 	}),
+	forProject: withPermission("notification", "read")
+		.input(z.object({ projectId: z.string().min(1) }))
+		.query(async ({ input, ctx }) => {
+			const list = await db.query.notifications.findMany({
+				columns: {
+					notificationId: true,
+					name: true,
+					notificationType: true,
+					projectIds: true,
+					appDeploy: true,
+					appBuildError: true,
+					databaseBackup: true,
+					volumeBackup: true,
+					containerHealth: true,
+					scheduleFailure: true,
+				},
+				orderBy: desc(notifications.createdAt),
+				where: eq(
+					notifications.organizationId,
+					ctx.session.activeOrganizationId,
+				),
+			});
+			return list.filter((notification) =>
+				coversProject(notification.projectIds, input.projectId),
+			);
+		}),
 	receiveNotification: publicProcedure
 		.input(
 			z.object({

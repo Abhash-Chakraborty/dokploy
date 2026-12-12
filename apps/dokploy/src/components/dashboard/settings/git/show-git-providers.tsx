@@ -47,6 +47,28 @@ export const ShowGitProviders = () => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const isOrgAdmin =
 		currentMember?.role === "owner" || currentMember?.role === "admin";
+	const { data: accountTypes } = api.githubHub.accountTypes.useQuery(
+		undefined,
+		{
+			enabled: !!data?.some(
+				(p) =>
+					p.providerType === "github" && p.isOwner && !p.sharedWithOrganization,
+			),
+			staleTime: 10 * 60_000,
+		},
+	);
+	const share = async (gitProviderId: string, checked: boolean) => {
+		await toggleShare({ gitProviderId, sharedWithOrganization: checked })
+			.then(() => {
+				toast.success(
+					checked ? "Provider shared with organization" : "Provider unshared",
+				);
+				refetch();
+			})
+			.catch(() => {
+				toast.error("Error updating sharing");
+			});
+	};
 
 	const addButtons = permissions?.gitProviders.create ? (
 		<div className="flex flex-wrap items-center gap-2">
@@ -239,6 +261,22 @@ export const ShowGitProviders = () => {
 												<Users className="mr-1 size-3" />
 												Shared with you
 											</Badge>
+										) : isGithub &&
+											!gitProvider.sharedWithOrganization &&
+											gitProvider.github?.githubId &&
+											accountTypes?.[gitProvider.github.githubId] ===
+												"Organization" ? (
+											<span className="truncate text-[13px] text-muted-foreground">
+												Only you can use this connection ·{" "}
+												<button
+													type="button"
+													disabled={isToggling}
+													className="text-foreground underline-offset-4 hover:underline disabled:opacity-50"
+													onClick={() => share(gitProvider.gitProviderId, true)}
+												>
+													Share with organization
+												</button>
+											</span>
 										) : (
 											<span className="truncate text-[13px] text-muted-foreground">
 												{gitProvider.sharedWithOrganization
@@ -256,23 +294,9 @@ export const ShowGitProviders = () => {
 															aria-label="Share with the organization"
 															disabled={isToggling}
 															checked={gitProvider.sharedWithOrganization}
-															onCheckedChange={async (checked) => {
-																await toggleShare({
-																	gitProviderId: gitProvider.gitProviderId,
-																	sharedWithOrganization: checked,
-																})
-																	.then(() => {
-																		toast.success(
-																			checked
-																				? "Provider shared with organization"
-																				: "Provider unshared",
-																		);
-																		refetch();
-																	})
-																	.catch(() => {
-																		toast.error("Error updating sharing");
-																	});
-															}}
+															onCheckedChange={(checked) =>
+																share(gitProvider.gitProviderId, checked)
+															}
 														/>
 													</span>
 												</TooltipTrigger>

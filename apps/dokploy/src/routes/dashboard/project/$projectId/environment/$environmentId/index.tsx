@@ -30,6 +30,7 @@ import { AddTemplate } from "~/components/dashboard/project/add-template";
 import { AdvancedEnvironmentSelector } from "~/components/dashboard/project/advanced-environment-selector";
 import { DuplicateProject } from "~/components/dashboard/project/duplicate-project";
 import { EnvironmentVariables } from "~/components/dashboard/project/environment-variables";
+import { ProjectNotifications } from "~/components/dashboard/project/project-notifications";
 import { ProjectEnvironment } from "~/components/dashboard/projects/project-environment";
 import { ProjectAccessDialog } from "~/components/dashboard/settings/users/project-assignments/project-access-dialog";
 import {
@@ -889,6 +890,9 @@ function EnvironmentPage() {
 										</Button>
 									}
 								/>
+							)}
+							{permissions?.notification.read && (
+								<ProjectNotifications projectId={projectId} />
 							)}
 							{(permissions?.projectEnvVars.read ||
 								permissions?.environmentEnvVars.read) && (

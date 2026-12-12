@@ -12,6 +12,7 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { handleWorkflowJob } from "@dokploy/server/services/abhash/ci/service";
+import { forgetHubCache } from "@dokploy/server/services/abhash/github/hub";
 import { Webhooks } from "@octokit/webhooks";
 import { and, eq } from "drizzle-orm";
 import { applications, compose, github } from "@/server/db/schema";
@@ -93,6 +94,15 @@ export default async function handler(
 
 	if (req.headers["x-github-event"] === "ping") {
 		sendJson(res, 200, { message: "Ping received, webhook is active" });
+		return;
+	}
+
+	if (
+		req.headers["x-github-event"] === "installation_repositories" ||
+		req.headers["x-github-event"] === "installation"
+	) {
+		forgetHubCache();
+		sendJson(res, 200, { message: "Repository list refreshed" });
 		return;
 	}
 
