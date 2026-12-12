@@ -2,6 +2,7 @@ import { exec, execFile } from "node:child_process";
 import util from "node:util";
 import { findServerById } from "@dokploy/server/services/server";
 import { Client } from "ssh2";
+import { connectAddress } from "../../services/abhash/ssh/address";
 import {
 	elevate,
 	elevationMode,
@@ -209,6 +210,7 @@ const execAsyncRemoteRaw = async (
 	if (pooled) return pooled;
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
+	const host = await connectAddress(server);
 
 	let stdout = "";
 	let stderr = "";
@@ -309,7 +311,7 @@ const execAsyncRemoteRaw = async (
 				}
 			})
 			.connect({
-				host: server.ipAddress,
+				host,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,
@@ -346,6 +348,7 @@ const writeFileRemoteRaw = async (
 ): Promise<void> => {
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
+	const host = await connectAddress(server);
 
 	return new Promise((resolve, reject) => {
 		const conn = new Client();
@@ -394,7 +397,7 @@ const writeFileRemoteRaw = async (
 				);
 			})
 			.connect({
-				host: server.ipAddress,
+				host,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,
