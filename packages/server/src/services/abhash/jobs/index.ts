@@ -3,6 +3,7 @@ import "../backups/jobs";
 import "../webhooks";
 import "../firewall/apply";
 import "../fleet/crash-watch";
+import "../fleet/evacuate";
 import "../fleet/jobs";
 import "../mesh/jobs";
 import "../ssh/facts";

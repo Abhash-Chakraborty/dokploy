@@ -1,3 +1,4 @@
+import { IS_CLOUD } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
 import {
 	abhashServerGroup,
@@ -14,12 +15,25 @@ import {
 	getEdgeServerIds,
 	setEdgeForwarding,
 } from "@dokploy/server/services/abhash/edge";
+import {
+	EVACUATE_JOB,
+	type EvacuateInput,
+	type EvacuationItem,
+	findActiveEvacuation,
+	latestEvacuation,
+	startEvacuation,
+} from "@dokploy/server/services/abhash/fleet/evacuate";
 import { enqueueJob } from "@dokploy/server/services/abhash/jobs";
 import {
 	closeConnection,
 	collectFacts,
 	ensureMeta,
 } from "@dokploy/server/services/abhash/ssh";
+import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
+import {
+	getAccessibleServerIds,
+	getServicesByServerId,
+} from "@dokploy/server/services/server";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -43,7 +57,172 @@ const ownServer = async (organizationId: string, serverId: string) => {
 	return row;
 };
 
+const accessibleServer = async (
+	ctx: {
+		session: { userId: string; activeOrganizationId: string };
+	},
+	serverId: string,
+) => {
+	const row = await ownServer(ctx.session.activeOrganizationId, serverId);
+	const accessibleIds = await getAccessibleServerIds(ctx.session);
+	if (!accessibleIds.has(serverId))
+		throw new TRPCError({ code: "NOT_FOUND", message: "Server not found" });
+	return row;
+};
+
 export const abhashFleetRouter = createTRPCRouter({
+	/** The latest "move all services" run for a server, with each service's state. */
+	evacuation: protectedProcedure
+		.input(z.object({ serverId: z.string().min(1) }))
+		.query(async ({ ctx, input }) => {
+			await accessibleServer(ctx, input.serverId);
+			const job = await latestEvacuation(
+				ctx.session.activeOrganizationId,
+				input.serverId,
+			);
+			if (!job) return null;
+			const jobInput = job.input as EvacuateInput;
+			const stored = (job.result as { items?: EvacuationItem[] } | null)?.items;
+			const items: EvacuationItem[] =
+				stored ??
+				jobInput.services.map((service) => ({
+					...service,
+					status: "waiting" as const,
+				}));
+			return {
+				jobId: job.id,
+				status: job.status,
+				error: job.error,
+				targetServerId: jobInput.targetServerId,
+				removeSourceData: jobInput.removeSourceData,
+				createdAt: job.createdAt,
+				finishedAt: job.finishedAt,
+				items,
+			};
+		}),
+
+	/** Moves the picked services off a server one at a time, as a background job. */
+	evacuate: protectedProcedure
+		.input(
+			z.object({
+				serverId: z.string().min(1),
+				targetServerId: z.string().min(1).nullable(),
+				removeSourceData: z.boolean().default(false),
+				services: z
+					.array(
+						z.object({
+							serviceType: z.enum([
+								"application",
+								"compose",
+								"postgres",
+								"mysql",
+								"mariadb",
+								"mongo",
+								"redis",
+								"libsql",
+							]),
+							serviceId: z.string().min(1),
+						}),
+					)
+					.min(1)
+					.max(500),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const source = await accessibleServer(ctx, input.serverId);
+			if (input.targetServerId === input.serverId) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Pick a different server to move the services to",
+				});
+			}
+			if (input.targetServerId) {
+				await accessibleServer(ctx, input.targetServerId);
+			} else if (IS_CLOUD) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "The Dokploy server is not available as a target",
+				});
+			}
+			if (await findActiveEvacuation(organizationId, input.serverId)) {
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: `Services are already being moved off ${source.name}`,
+				});
+			}
+			const onServer = new Map(
+				(await getServicesByServerId(input.serverId)).map((service) => [
+					`${service.type}:${service.id}`,
+					service,
+				]),
+			);
+			const services: EvacuateInput["services"] = [];
+			for (const picked of input.services) {
+				const service = onServer.get(
+					`${picked.serviceType}:${picked.serviceId}`,
+				);
+				if (!service) {
+					throw new TRPCError({
+						code: "BAD_REQUEST",
+						message: `A picked service is no longer on ${source.name}. Reopen the dialog and try again.`,
+					});
+				}
+				// The same rights a single move takes: it removes the source service.
+				await checkServicePermissionAndAccess(ctx, service.id, {
+					service: ["create", "delete"],
+					deployment: ["create"],
+				});
+				services.push({
+					serviceType: service.type,
+					serviceId: service.id,
+					name: service.name,
+					projectName: service.projectName,
+				});
+			}
+			const actor = ctx.actor ?? {
+				type: "user" as const,
+				id: ctx.user.id,
+				name: ctx.user.email,
+			};
+			try {
+				const queued = await startEvacuation(
+					{
+						organizationId,
+						sourceServerId: input.serverId,
+						sourceName: source.name,
+						targetServerId: input.targetServerId,
+						removeSourceData: input.removeSourceData,
+						services,
+					},
+					actor,
+				);
+				await audit(ctx, {
+					action: "move",
+					resourceType: "server",
+					resourceId: input.serverId,
+					resourceName: source.name,
+					metadata: {
+						job: EVACUATE_JOB,
+						services: services.length,
+						targetServerId: input.targetServerId,
+						removeSourceData: input.removeSourceData,
+						approval: !!queued.approval,
+					},
+				});
+				return {
+					jobId: queued.job?.id ?? null,
+					approvalId: queued.approval?.id ?? null,
+				};
+			} catch (error) {
+				if (error instanceof TRPCError) throw error;
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}),
+
 	list: adminProcedure.query(async ({ ctx }) => {
 		const organizationId = ctx.session.activeOrganizationId;
 		const servers = await db.query.server.findMany({

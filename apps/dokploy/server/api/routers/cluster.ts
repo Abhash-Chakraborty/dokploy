@@ -4,9 +4,18 @@ import {
 	execAsync,
 	execAsyncRemote,
 	findServerById,
+	getAccessibleServerIds,
 	getRemoteDocker,
+	getServicesByServerId,
 } from "@dokploy/server";
+import { db } from "@dokploy/server/db";
+import { server } from "@dokploy/server/db/schema";
+import {
+	joinServerToSwarm,
+	managerJoinInfo,
+} from "@dokploy/server/services/abhash/fleet/swarm-join";
 import { TRPCError } from "@trpc/server";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { quote } from "shell-quote";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
@@ -16,6 +25,22 @@ import {
 	requireSensitiveVerification,
 	withPermission,
 } from "../trpc";
+
+const assertManagerAccess = async (
+	ctx: { session: { userId: string; activeOrganizationId: string } },
+	serverId: string | undefined,
+) => {
+	await assertServerAccess(ctx.session, serverId ?? null);
+	if (serverId) {
+		const targetServer = await findServerById(serverId);
+		if (targetServer.organizationId !== ctx.session.activeOrganizationId) {
+			throw new TRPCError({
+				code: "UNAUTHORIZED",
+				message: "You don't have access to this server.",
+			});
+		}
+	}
+};
 
 export const clusterRouter = createTRPCRouter({
 	getNodes: withPermission("docker", "read")
@@ -153,5 +178,88 @@ export const clusterRouter = createTRPCRouter({
 				command: `docker swarm join --token ${result.JoinTokens.Manager} ${ip}:2377`,
 				version: docker_version.Version,
 			};
+		}),
+
+	joinOptions: withPermission("server", "create")
+		.input(z.object({ serverId: z.string().optional() }))
+		.query(async ({ input, ctx }) => {
+			await assertManagerAccess(ctx, input.serverId);
+			const manager = await managerJoinInfo(input.serverId ?? null);
+			const accessibleIds = await getAccessibleServerIds(ctx.session);
+			const rows = await db.query.server.findMany({
+				where: and(
+					eq(server.organizationId, ctx.session.activeOrganizationId),
+					eq(server.serverStatus, "active"),
+					isNotNull(server.sshKeyId),
+				),
+				columns: {
+					serverId: true,
+					name: true,
+					ipAddress: true,
+					serverType: true,
+				},
+				orderBy: desc(server.createdAt),
+			});
+			return {
+				address: manager.address,
+				servers: rows.filter(
+					(row) =>
+						row.serverId !== input.serverId && accessibleIds.has(row.serverId),
+				),
+			};
+		}),
+
+	joinServer: withPermission("server", "create")
+		.input(
+			z.object({
+				serverId: z.string().optional(),
+				joinServerId: z.string().min(1),
+				role: z.enum(["worker", "manager"]),
+				address: z.string().trim().min(1).max(255),
+				leaveCurrentSwarm: z.boolean().default(false),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			await assertManagerAccess(ctx, input.serverId);
+			await assertManagerAccess(ctx, input.joinServerId);
+			const joining = await findServerById(input.joinServerId);
+			if (joining.serverStatus !== "active" || !joining.sshKeyId) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: `${joining.name} is not connected over SSH.`,
+				});
+			}
+			const dokployServices = input.leaveCurrentSwarm
+				? (await getServicesByServerId(joining.serverId)).length
+				: 0;
+			try {
+				const result = await joinServerToSwarm({
+					managerServerId: input.serverId ?? null,
+					serverId: joining.serverId,
+					serverName: joining.name,
+					role: input.role,
+					address: input.address,
+					leaveCurrentSwarm: input.leaveCurrentSwarm,
+					dokployServices,
+				});
+				await audit(ctx, {
+					action: "create",
+					resourceType: "cluster",
+					resourceId: result.nodeId,
+					resourceName: joining.name,
+					metadata: {
+						role: input.role,
+						joinedServerId: joining.serverId,
+						leftSwarm: result.leftSwarm,
+					},
+				});
+				return result;
+			} catch (error) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: error instanceof Error ? error.message : String(error),
+					cause: error,
+				});
+			}
 		}),
 });

@@ -433,6 +433,62 @@ export const ABHASH_TOOLS: McpTool[] = [
 			),
 	},
 	{
+		name: "move_all_services",
+		description:
+			"Move every application, compose stack and database off a server to another one, one at a time, with their volumes. Pass dokploy as targetServerId for the Dokploy server. Destructive: this usually needs a person's approval, and the reply tells you which. Follow it with get_job; its result lists each service's state.",
+		annotations: { destructiveHint: true, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				serverId: { type: "string", description: "Server to empty." },
+				targetServerId: {
+					type: "string",
+					description:
+						'Server to move to, or "dokploy" for the Dokploy server.',
+				},
+				serviceIds: {
+					type: "array",
+					items: { type: "string" },
+					description: "Only these services. Defaults to all of them.",
+				},
+				removeSourceData: {
+					type: "boolean",
+					description:
+						"Delete volumes on the old server after each move. Defaults to false.",
+				},
+			},
+			required: ["serverId", "targetServerId"],
+		},
+		run: async (caller, args) => {
+			const serverId = str(args.serverId, "serverId");
+			const only = Array.isArray(args.serviceIds)
+				? new Set(strings(args.serviceIds, "serviceIds"))
+				: null;
+			const services = (await caller.server.getServices({ serverId }))
+				.filter((service) => !only || only.has(service.id))
+				.map((service) => ({
+					serviceType: service.type,
+					serviceId: service.id,
+				}));
+			if (services.length === 0)
+				return {
+					status: "nothing_to_move",
+					hint: "The server runs no services.",
+				};
+			return queued(
+				await caller.fleet.evacuate({
+					serverId,
+					targetServerId:
+						str(args.targetServerId, "targetServerId") === "dokploy"
+							? null
+							: (args.targetServerId as string),
+					removeSourceData: bool(args.removeSourceData, false),
+					services,
+				}),
+			);
+		},
+	},
+	{
 		name: "plan_firewall",
 		description:
 			"The firewall rules that would be applied to a server, and why each one is there. This is the dry run for apply_firewall.",

@@ -10,6 +10,7 @@ import {
 	DialogTrigger,
 } from "~/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { JoinServer } from "./join-server";
 import { AddManager } from "./manager/add-manager";
 import { AddWorker } from "./workers/add-worker";
 
@@ -59,11 +60,15 @@ export const AddNode = ({ serverId }: Props) => {
 					</DialogDescription>
 				</DialogHeader>
 				<div className="flex flex-col gap-2">
-					<Tabs defaultValue="worker">
+					<Tabs defaultValue="server">
 						<TabsList>
+							<TabsTrigger value="server">Your servers</TabsTrigger>
 							<TabsTrigger value="worker">Worker</TabsTrigger>
 							<TabsTrigger value="manager">Manager</TabsTrigger>
 						</TabsList>
+						<TabsContent value="server" className="pt-4 overflow-hidden">
+							<JoinServer serverId={serverId} />
+						</TabsContent>
 						<TabsContent value="worker" className="pt-4 overflow-hidden">
 							<AddWorker serverId={serverId} />
 						</TabsContent>

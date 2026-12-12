@@ -1,6 +1,6 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { AlertTriangle, Database } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -262,6 +262,18 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 	};
 
 	const platformDefaults = usePlatformDefaults();
+	const defaultServerId = servers?.some(
+		(server) => server.serverId === platformDefaults?.defaultDatabaseServerId,
+	)
+		? platformDefaults?.defaultDatabaseServerId
+		: undefined;
+
+	useEffect(() => {
+		if (visible && defaultServerId && !form.getValues("serverId")) {
+			form.setValue("serverId", defaultServerId);
+		}
+	}, [visible, defaultServerId, form]);
+
 	const defaultImages = {
 		...dockerImageDefaultPlaceholder,
 		...platformDefaults?.databaseImages,
@@ -474,7 +486,7 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 												<FormLabel>Select a Server</FormLabel>
 												<Select
 													onValueChange={field.onChange}
-													defaultValue={
+													value={
 														field.value ||
 														(showLocalOption ? "dokploy" : undefined)
 													}
@@ -492,9 +504,11 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 																<SelectItem value="dokploy">
 																	<span className="flex items-center gap-2 justify-between w-full">
 																		<span>Dokploy</span>
-																		<span className="text-muted-foreground text-xs self-center">
-																			Default
-																		</span>
+																		{!defaultServerId && (
+																			<span className="text-muted-foreground text-xs self-center">
+																				Default
+																			</span>
+																		)}
 																	</span>
 																</SelectItem>
 															)}
@@ -503,7 +517,14 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 																	key={server.serverId}
 																	value={server.serverId}
 																>
-																	{server.name}
+																	<span className="flex items-center gap-2 justify-between w-full">
+																		<span>{server.name}</span>
+																		{server.serverId === defaultServerId && (
+																			<span className="text-muted-foreground text-xs self-center">
+																				Default
+																			</span>
+																		)}
+																	</span>
 																</SelectItem>
 															))}
 															<SelectLabel>

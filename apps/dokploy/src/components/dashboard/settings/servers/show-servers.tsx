@@ -2,6 +2,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import copy from "copy-to-clipboard";
 import {
 	Activity,
+	ArrowRightLeft,
 	ListChecks as BaselineIcon,
 	LockKeyhole,
 	Pencil,
@@ -62,6 +63,7 @@ import { ShowServerActions } from "./actions/show-server-actions";
 import { DeleteServerModal } from "./delete-server-modal";
 import { DriftWarning, formatMb, LoadCell, Usage } from "./fleet-cells";
 import { HandleServers } from "./handle-servers";
+import { MoveAllServices } from "./move-all-services";
 import { ShowServerSecurity } from "./security/show-server-security";
 import { SetupServer } from "./setup-server";
 import { ShowMonitoringModal } from "./show-monitoring-modal";
@@ -510,6 +512,22 @@ export const ShowServers = () => {
 										<Activity className="size-4" />
 									</Button>
 								</ShowServerActions>
+							</span>
+						</RowAction>
+					)}
+				</Slot>
+				<Slot>
+					{server.sshKeyId && !isBuildServer && (
+						<RowAction label="Move all services">
+							<span>
+								<MoveAllServices
+									serverId={server.serverId}
+									serverName={server.name}
+								>
+									<Button variant="ghost" size="icon" className={iconButton}>
+										<ArrowRightLeft className="size-4" />
+									</Button>
+								</MoveAllServices>
 							</span>
 						</RowAction>
 					)}
