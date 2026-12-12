@@ -190,6 +190,7 @@ export const hostCommand = (
 ) =>
 	[
 		`docker run --rm -i --privileged --pid=host --network=host --label com.abhash.baseline=1 -v /:/host --entrypoint chroot ${quoteForShell(helperImage)} /host sh -c ${quoteForShell("if command -v nsenter >/dev/null 2>&1; then exec nsenter -t 1 -m -u -i -n -p -- sh -s; else exec sh -s; fi")} <<'${marker}'`,
+		"DOKPLOY_HOST_HELPER=1",
 		script,
 		marker,
 	].join("\n");

@@ -24,6 +24,7 @@ import { hostCommand } from "@dokploy/server/services/abhash/baseline/service";
 import type { CompiledRule } from "@dokploy/server/services/abhash/firewall/compile";
 import { keptRules } from "@dokploy/server/services/abhash/firewall/compile";
 import {
+	guardOwnRule,
 	render,
 	renderDockerChain,
 } from "@dokploy/server/services/abhash/firewall/render";
@@ -289,7 +290,7 @@ describe("SSH settings", () => {
 		expect(sshdDropIn(false)).toContain("PasswordAuthentication no");
 		expect(sshdDropIn(false)).toContain("PermitRootLogin prohibit-password");
 		expect(sshdDropIn(true)).not.toContain("PasswordAuthentication");
-		expect(sshdDropIn(true)).toContain("MaxAuthTries 3");
+		expect(sshdDropIn(true)).not.toContain("MaxAuthTries");
 		expect(sshdDropIn(true)).toContain("LoginGraceTime 30");
 	});
 
@@ -359,5 +360,41 @@ describe("the host", () => {
 		expect(command).toContain("--network=host");
 		expect(command).toContain("--pid=host");
 		expect(command).toContain("nsenter -t 1");
+	});
+});
+
+describe("guardOwnRule", () => {
+	const own = (lines: string) =>
+		`d=$(mktemp -d); printf '%s\\n' ${lines} > "$d/own.rules"; DIR=$d; ufw() { echo added; };`;
+	const run = (setup: string, line: string) =>
+		execFileSync("sh", ["-c", `${setup} ${guardOwnRule(line)}`], {
+			encoding: "utf8",
+		}).trim();
+	const ssh =
+		"ufw limit from any to any port 22 proto tcp comment 'dokploy:auto:ssh'";
+	it("keeps the owner's rule for the same port from anywhere", () => {
+		expect(run(own(`'ufw allow 22/tcp'`), ssh)).toBe(
+			"kept the owner's rule for 22/tcp",
+		);
+		expect(run(own(`'ufw allow 22'`), ssh)).toBe(
+			"kept the owner's rule for 22/tcp",
+		);
+	});
+	it("adds Dokploy's rule when the owner's is for another source or port", () => {
+		expect(
+			run(
+				own(
+					`'ufw allow from 10.0.0.0/8 to any port 22 proto tcp' 'ufw allow 2222/tcp'`,
+				),
+				ssh,
+			),
+		).toBe("added");
+	});
+	it("matches a source-restricted rule only for the same source", () => {
+		const mesh =
+			"ufw allow from 100.64.0.0/10 to any port 22 proto tcp comment 'dokploy:auto:ssh'";
+		expect(
+			run(own(`'ufw allow from 100.64.0.0/10 to any port 22 proto tcp'`), mesh),
+		).toBe("kept the owner's rule for 22/tcp");
 	});
 });

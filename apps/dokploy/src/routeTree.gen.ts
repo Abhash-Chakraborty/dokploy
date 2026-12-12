@@ -29,6 +29,7 @@ import { Route as DashboardGithubRouteImport } from './routes/dashboard/github'
 import { Route as DashboardHomeRouteImport } from './routes/dashboard/home'
 import { Route as DashboardLogsRouteImport } from './routes/dashboard/logs'
 import { Route as DashboardMonitoringRouteImport } from './routes/dashboard/monitoring'
+import { Route as DashboardNetworkRouteImport } from './routes/dashboard/network'
 import { Route as DashboardNetworksRouteImport } from './routes/dashboard/networks'
 import { Route as DashboardOverviewRouteImport } from './routes/dashboard/overview'
 import { Route as DashboardProjectsRouteImport } from './routes/dashboard/projects'
@@ -42,7 +43,6 @@ import { Route as DashboardSystemHealthRouteImport } from './routes/dashboard/sy
 import { Route as DashboardTerminalsRouteImport } from './routes/dashboard/terminals'
 import { Route as DashboardTraefikRouteImport } from './routes/dashboard/traefik'
 import { Route as DashboardUpkeepRouteImport } from './routes/dashboard/upkeep'
-import { Route as DashboardNetworkRouteImport } from './routes/dashboard/network'
 import { Route as DashboardVaultRouteImport } from './routes/dashboard/vault'
 import { Route as DashboardCiIndexRouteImport } from './routes/dashboard/ci/index'
 import { Route as DashboardSandboxesIndexRouteImport } from './routes/dashboard/sandboxes/index'
@@ -199,6 +199,11 @@ const DashboardMonitoringRoute = DashboardMonitoringRouteImport.update({
   path: '/monitoring',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardNetworkRoute = DashboardNetworkRouteImport.update({
+  id: '/network',
+  path: '/network',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardNetworksRoute = DashboardNetworksRouteImport.update({
   id: '/networks',
   path: '/networks',
@@ -262,11 +267,6 @@ const DashboardTraefikRoute = DashboardTraefikRouteImport.update({
 const DashboardUpkeepRoute = DashboardUpkeepRouteImport.update({
   id: '/upkeep',
   path: '/upkeep',
-  getParentRoute: () => DashboardRouteRoute,
-} as any)
-const DashboardNetworkRoute = DashboardNetworkRouteImport.update({
-  id: '/network',
-  path: '/network',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardVaultRoute = DashboardVaultRouteImport.update({
@@ -621,6 +621,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/home': typeof DashboardHomeRoute
   '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
+  '/dashboard/network': typeof DashboardNetworkRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
@@ -634,7 +635,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
   '/dashboard/upkeep': typeof DashboardUpkeepRoute
-  '/dashboard/network': typeof DashboardNetworkRoute
   '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
@@ -711,6 +711,7 @@ export interface FileRoutesByTo {
   '/dashboard/home': typeof DashboardHomeRoute
   '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
+  '/dashboard/network': typeof DashboardNetworkRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
@@ -724,7 +725,6 @@ export interface FileRoutesByTo {
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
   '/dashboard/upkeep': typeof DashboardUpkeepRoute
-  '/dashboard/network': typeof DashboardNetworkRoute
   '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
@@ -802,6 +802,7 @@ export interface FileRoutesById {
   '/dashboard/home': typeof DashboardHomeRoute
   '/dashboard/logs': typeof DashboardLogsRoute
   '/dashboard/monitoring': typeof DashboardMonitoringRoute
+  '/dashboard/network': typeof DashboardNetworkRoute
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
@@ -815,7 +816,6 @@ export interface FileRoutesById {
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
   '/dashboard/upkeep': typeof DashboardUpkeepRoute
-  '/dashboard/network': typeof DashboardNetworkRoute
   '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
@@ -894,6 +894,7 @@ export interface FileRouteTypes {
     | '/dashboard/home'
     | '/dashboard/logs'
     | '/dashboard/monitoring'
+    | '/dashboard/network'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
@@ -907,7 +908,6 @@ export interface FileRouteTypes {
     | '/dashboard/terminals'
     | '/dashboard/traefik'
     | '/dashboard/upkeep'
-    | '/dashboard/network'
     | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
@@ -984,6 +984,7 @@ export interface FileRouteTypes {
     | '/dashboard/home'
     | '/dashboard/logs'
     | '/dashboard/monitoring'
+    | '/dashboard/network'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
@@ -997,7 +998,6 @@ export interface FileRouteTypes {
     | '/dashboard/terminals'
     | '/dashboard/traefik'
     | '/dashboard/upkeep'
-    | '/dashboard/network'
     | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
@@ -1074,6 +1074,7 @@ export interface FileRouteTypes {
     | '/dashboard/home'
     | '/dashboard/logs'
     | '/dashboard/monitoring'
+    | '/dashboard/network'
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
@@ -1087,7 +1088,6 @@ export interface FileRouteTypes {
     | '/dashboard/terminals'
     | '/dashboard/traefik'
     | '/dashboard/upkeep'
-    | '/dashboard/network'
     | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
@@ -1298,6 +1298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardMonitoringRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/network': {
+      id: '/dashboard/network'
+      path: '/network'
+      fullPath: '/dashboard/network'
+      preLoaderRoute: typeof DashboardNetworkRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/networks': {
       id: '/dashboard/networks'
       path: '/networks'
@@ -1387,13 +1394,6 @@ declare module '@tanstack/react-router' {
       path: '/upkeep'
       fullPath: '/dashboard/upkeep'
       preLoaderRoute: typeof DashboardUpkeepRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
-    '/dashboard/network': {
-      id: '/dashboard/network'
-      path: '/network'
-      fullPath: '/dashboard/network'
-      preLoaderRoute: typeof DashboardNetworkRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/vault': {
@@ -1789,6 +1789,7 @@ interface DashboardRouteRouteChildren {
   DashboardHomeRoute: typeof DashboardHomeRoute
   DashboardLogsRoute: typeof DashboardLogsRoute
   DashboardMonitoringRoute: typeof DashboardMonitoringRoute
+  DashboardNetworkRoute: typeof DashboardNetworkRoute
   DashboardNetworksRoute: typeof DashboardNetworksRoute
   DashboardOverviewRoute: typeof DashboardOverviewRoute
   DashboardProjectsRoute: typeof DashboardProjectsRoute
@@ -1802,7 +1803,6 @@ interface DashboardRouteRouteChildren {
   DashboardTerminalsRoute: typeof DashboardTerminalsRoute
   DashboardTraefikRoute: typeof DashboardTraefikRoute
   DashboardUpkeepRoute: typeof DashboardUpkeepRoute
-  DashboardNetworkRoute: typeof DashboardNetworkRoute
   DashboardVaultRoute: typeof DashboardVaultRoute
   DashboardSandboxesSandboxIdRoute: typeof DashboardSandboxesSandboxIdRoute
   DashboardSettingsAgentsRoute: typeof DashboardSettingsAgentsRoute
@@ -1871,6 +1871,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardHomeRoute: DashboardHomeRoute,
   DashboardLogsRoute: DashboardLogsRoute,
   DashboardMonitoringRoute: DashboardMonitoringRoute,
+  DashboardNetworkRoute: DashboardNetworkRoute,
   DashboardNetworksRoute: DashboardNetworksRoute,
   DashboardOverviewRoute: DashboardOverviewRoute,
   DashboardProjectsRoute: DashboardProjectsRoute,
@@ -1884,7 +1885,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardTerminalsRoute: DashboardTerminalsRoute,
   DashboardTraefikRoute: DashboardTraefikRoute,
   DashboardUpkeepRoute: DashboardUpkeepRoute,
-  DashboardNetworkRoute: DashboardNetworkRoute,
   DashboardVaultRoute: DashboardVaultRoute,
   DashboardSandboxesSandboxIdRoute: DashboardSandboxesSandboxIdRoute,
   DashboardSettingsAgentsRoute: DashboardSettingsAgentsRoute,

@@ -126,6 +126,26 @@ export const render = (rules: CompiledRule[]): RenderedFirewall => {
 
 export const RULES_DIR = "/etc/dokploy/abhash/firewall";
 
+/**
+ * Puts ufw and iptables back exactly as they were. A reload never turns ufw
+ * off, so when it was off before (or just installed), restoring its files
+ * and reloading left it on with deny-incoming: a lockout after a rollback.
+ * ufw goes back to its old on/off state first, then the saved iptables
+ * state is restored over whatever ufw rebuilt.
+ */
+export const UFW_RESTORE = (dir: string) => `if [ -d "${dir}/ufw.backup" ]; then
+	rm -rf /etc/ufw && cp -a "${dir}/ufw.backup" /etc/ufw
+fi
+if command -v ufw >/dev/null 2>&1; then
+	if [ "$(cat "${dir}/ufw.was" 2>/dev/null)" = active ]; then
+		ufw reload >/dev/null 2>&1 || true
+	else
+		ufw --force disable >/dev/null 2>&1 || true
+	fi
+fi
+iptables-restore < "${dir}/iptables.backup" 2>/dev/null || true
+if [ -s "${dir}/ip6tables.backup" ]; then ip6tables-restore < "${dir}/ip6tables.backup" 2>/dev/null || true; fi`;
+
 const afterRules = (
 	file: string,
 	block: string,
@@ -152,14 +172,43 @@ fi`;
  * goes at the top of the file: appended at the end it wiped any DOCKER-USER
  * rules other tools had written earlier in it.
  */
+const regexEscape = (value: string) =>
+	value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/**
+ * ufw merges a rule into an existing one with the same source, port and
+ * protocol, so adding Dokploy's would quietly take over the owner's rule
+ * (and remove it with Dokploy's later). Where the owner already has a rule
+ * for the same source, port and protocol, theirs stays and Dokploy's is
+ * left out.
+ */
+export const guardOwnRule = (line: string) => {
+	const match =
+		/^ufw [a-z]+ from (\S+) to any port (\S+) proto (\S+) comment /.exec(line);
+	if (!match) return line;
+	const [, from, port, proto] = match as unknown as [
+		string,
+		string,
+		string,
+		string,
+	];
+	const p = regexEscape(port);
+	const pattern =
+		from === "any"
+			? `^ufw [a-z]+ (in )?((${p}/${proto}|${p})( |$)|(from any )?to any port ${p}( proto ${proto})?( |$))`
+			: `^ufw [a-z]+ (in )?from ${regexEscape(from)} to any port ${p}( proto ${proto})?( |$)`;
+	return `if grep -Eq '${pattern}' "$DIR/own.rules"; then echo "kept the owner's rule for ${port}/${proto}"; else ${line}; fi`;
+};
+
 export const rulesSection = (
 	rendered: RenderedFirewall,
 	defaultIncoming: "deny" | "allow",
-) => `ufw show added 2>/dev/null | grep "comment 'dokploy:" | sed 's/^ufw /ufw --force delete /' > "$DIR/owned.delete" || true
+) => `ufw show added 2>/dev/null | grep "^ufw " | grep -v "comment 'dokploy:" > "$DIR/own.rules" || true
+ufw show added 2>/dev/null | grep "comment 'dokploy:" | sed 's/^ufw /ufw --force delete /' > "$DIR/owned.delete" || true
 if [ -s "$DIR/owned.delete" ]; then sh "$DIR/owned.delete" >/dev/null; fi
 ufw default ${defaultIncoming} incoming >/dev/null
 ufw default allow outgoing >/dev/null
-${rendered.ufw.join("\n")}
+${rendered.ufw.map(guardOwnRule).join("\n")}
 ufw --force enable >/dev/null
 ${afterRules("/etc/ufw/after.rules", rendered.dockerBlock, "DOCKERBLOCK")}
 ${afterRules("/etc/ufw/after6.rules", rendered.dockerBlock6, "DOCKERBLOCK6")}
@@ -180,9 +229,12 @@ mkdir -p "$DIR"
 # 1. Snapshot, so the rollback has something to restore.
 iptables-save > "$DIR/iptables.backup"
 ip6tables-save > "$DIR/ip6tables.backup" 2>/dev/null || true
+rm -rf "$DIR/ufw.backup"
+echo inactive > "$DIR/ufw.was"
 if command -v ufw >/dev/null 2>&1; then
 	cp -a /etc/ufw "$DIR/ufw.backup" 2>/dev/null || true
 	ufw status verbose > "$DIR/ufw.before" 2>/dev/null || true
+	if ufw status 2>/dev/null | grep -q "Status: active"; then echo active > "$DIR/ufw.was"; fi
 fi
 
 cat > "$DIR/rollback.sh" <<'ROLLBACK'
@@ -190,12 +242,7 @@ cat > "$DIR/rollback.sh" <<'ROLLBACK'
 set -eu
 DIR=${RULES_DIR}
 [ -f "$DIR/confirmed" ] && exit 0
-iptables-restore < "$DIR/iptables.backup" 2>/dev/null || true
-[ -s "$DIR/ip6tables.backup" ] && ip6tables-restore < "$DIR/ip6tables.backup" 2>/dev/null || true
-if [ -d "$DIR/ufw.backup" ]; then
-	rm -rf /etc/ufw && cp -a "$DIR/ufw.backup" /etc/ufw
-	ufw reload >/dev/null 2>&1 || true
-fi
+${UFW_RESTORE("$DIR")}
 echo "dokploy firewall rolled back at $(date -Is)" >> "$DIR/rollback.log"
 ROLLBACK
 chmod +x "$DIR/rollback.sh"

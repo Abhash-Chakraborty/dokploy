@@ -9,6 +9,7 @@ import {
 	type RenderedFirewall,
 	RULES_DIR,
 	rulesSection,
+	UFW_RESTORE,
 } from "../firewall/render";
 
 export const BASELINE_DIR = "/etc/dokploy/abhash/baseline";
@@ -87,8 +88,13 @@ echo "SSH_PORT=$("$SSHD" -T 2>/dev/null | awk '$1=="port"{print $2; exit}')"
 if grep -Eqi '^[[:space:]]*Include[[:space:]].*sshd_config\\.d' /etc/ssh/sshd_config 2>/dev/null; then echo "SSHD_INCLUDE=yes"; else echo "SSHD_INCLUDE=no"; fi
 echo "PW=$( { journalctl -u ssh -u sshd --since '30 days ago' --no-pager -q 2>/dev/null; cat /var/log/auth.log /var/log/auth.log.1 /var/log/secure /var/log/secure-* 2>/dev/null; } | grep -c 'Accepted \\(password\\|keyboard-interactive\\)' || true)"
 echo "MESH=$(ip -o -4 addr show 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | grep -E '^100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.' | head -1)"
+if command -v ss >/dev/null 2>&1; then
 ss -tlnpH 2>/dev/null | awk '{print "L tcp " $4 " " $6}'
 ss -ulnpH 2>/dev/null | awk '{print "L udp " $4 " " $6}'
+else
+netstat -tlnp 2>/dev/null | awk '$1 ~ /^tcp/ && $6 == "LISTEN" {split($7, p, "/"); print "L tcp " $4 " users:((\\"" p[2] "\\""}'
+netstat -ulnp 2>/dev/null | awk '$1 ~ /^udp/ {split($6, p, "/"); print "L udp " $4 " users:((\\"" p[2] "\\""}'
+fi
 docker ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null | sed 's/^/D /'
 true
 `;
@@ -205,7 +211,9 @@ export const sshdDropIn = (keepPasswords: boolean) =>
 	[
 		"# Written by Dokploy's security baseline. Remove this file to undo it.",
 		...(keepPasswords ? [] : SSHD_KEYS_ONLY),
-		"MaxAuthTries 3",
+		// No MaxAuthTries: an agent holding several keys (1Password and the
+		// like) offers them one by one, and a low limit locks its owner out.
+		// Repeated failures are handled by fail2ban or ufw limit instead.
 		"LoginGraceTime 30",
 	].join("\n") + "\n";
 
@@ -261,6 +269,7 @@ APT::Periodic::Unattended-Upgrade "1";
 `;
 
 const firewallPiece = (rendered: RenderedFirewall) => `piece_firewall() {
+	[ "$ROLLBACK_OK" = yes ] || { echo "RESULT skipped this host has no systemd, so a rollback couldn't outlive Dokploy's helper; left alone rather than risk a lockout"; return 0; }
 	if [ "\${FIREWALLD:-}" = active ]; then
 		echo "RESULT skipped firewalld is running here; Dokploy doesn't replace it"
 		return 0
@@ -282,6 +291,7 @@ ${rulesSection(rendered, "deny")}
 const sshPiece = (keepPasswords: boolean) => {
 	const content = sshdDropIn(keepPasswords);
 	return `piece_ssh() {
+	[ "$ROLLBACK_OK" = yes ] || { echo "RESULT skipped this host has no systemd, so a rollback couldn't outlive Dokploy's helper; left alone rather than risk a lockout"; return 0; }
 	F=${SSHD_DROPIN}
 	if [ ! -d /etc/ssh/sshd_config.d ] || ! grep -Eqi '^[[:space:]]*Include[[:space:]].*sshd_config\\.d' /etc/ssh/sshd_config 2>/dev/null; then
 		echo "RESULT skipped sshd_config doesn't read sshd_config.d, so a drop-in would do nothing"
@@ -397,6 +407,7 @@ export const baselineScript = (options: BaselineScriptOptions) => {
 BDIR=${BASELINE_DIR}
 mkdir -p "$BDIR"
 ${PM_DETECT}
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then echo active > "$BDIR/ufw.was"; else echo inactive > "$BDIR/ufw.was"; fi
 if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then FIREWALLD=active; fi
 ${INSTALL}
 ${SERVICE}
@@ -411,14 +422,7 @@ cat > "$BDIR/rollback.sh" <<'ROLLBACK'
 #!/bin/sh
 BDIR=${BASELINE_DIR}
 [ -f "$BDIR/confirmed" ] && exit 0
-iptables-restore < "$BDIR/iptables.backup" 2>/dev/null || true
-[ -s "$BDIR/ip6tables.backup" ] && ip6tables-restore < "$BDIR/ip6tables.backup" 2>/dev/null
-if [ -d "$BDIR/ufw.backup" ]; then
-	rm -rf /etc/ufw && cp -a "$BDIR/ufw.backup" /etc/ufw
-	ufw reload >/dev/null 2>&1 || true
-elif command -v ufw >/dev/null 2>&1; then
-	ufw --force disable >/dev/null 2>&1 || true
-fi
+${UFW_RESTORE("$BDIR")}
 if [ -f "$BDIR/sshd.backup" ]; then cp "$BDIR/sshd.backup" ${SSHD_DROPIN}; else rm -f ${SSHD_DROPIN}; fi
 systemctl reload ssh >/dev/null 2>&1 || systemctl reload sshd >/dev/null 2>&1 || kill -HUP "$(cat /run/sshd.pid 2>/dev/null)" 2>/dev/null || true
 echo "dokploy baseline rolled back at $(date -Is)" >> "$BDIR/rollback.log"
@@ -431,10 +435,16 @@ if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
 fi
 if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ] && systemd-run --unit=dokploy-baseline-rollback --on-active=${Math.trunc(options.rollbackSeconds)} "$BDIR/rollback.sh" >/dev/null 2>&1; then
 	echo systemd > "$BDIR/rollback.mode"
+	ROLLBACK_OK=yes
+elif [ "\${DOKPLOY_HOST_HELPER:-}" = 1 ]; then
+	# A background sleep would die with the helper container, leaving no rollback.
+	echo none > "$BDIR/rollback.mode"
+	ROLLBACK_OK=no
 else
 	nohup sh -c 'sleep ${Math.trunc(options.rollbackSeconds)}; ${BASELINE_DIR}/rollback.sh' >/dev/null 2>&1 &
 	echo $! > "$BDIR/rollback.pid"
 	echo nohup > "$BDIR/rollback.mode"
+	ROLLBACK_OK=yes
 fi
 echo ARMED
 

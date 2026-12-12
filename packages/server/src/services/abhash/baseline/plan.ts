@@ -60,7 +60,9 @@ export const computeKept = (
 		if (listener.protocol === "udp" && CLIENT_UDP_PORTS.has(listener.port)) {
 			continue;
 		}
-		const docker = /^(docker-proxy|dockerd)$/.test(listener.process);
+		// docker-proxy is a published container port. dockerd's own sockets
+		// (its API, Swarm's 2377 and 7946) are host listeners like any other.
+		const docker = listener.process === "docker-proxy";
 		if (!docker && !inputOpen) continue;
 		add({
 			protocol: listener.protocol,
