@@ -25,6 +25,7 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
+import { applyDefaultDatabaseServer } from "@dokploy/server/services/abhash/database-placement";
 import {
 	addNewService,
 	assertNoTraefikLabels,
@@ -64,6 +65,10 @@ export const mongoRouter = createTRPCRouter({
 	create: protectedProcedure
 		.input(apiCreateMongo)
 		.mutation(async ({ input, ctx }) => {
+			input.serverId = await applyDefaultDatabaseServer(
+				input.serverId,
+				ctx.session,
+			);
 			await assertHostRunsServices(input.serverId);
 			try {
 				const environment = await findEnvironmentById(input.environmentId);

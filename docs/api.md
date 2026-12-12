@@ -28,6 +28,7 @@ curl -X POST https://<your-panel>/api/application.deploy \
 | `deployment.*` | Deployment history and the queue, including why a job waits |
 | `platformDefaults.hostRoles` | What the Dokploy host does: builds, services or both |
 | `vault.*` | Secrets, providers, usage and organization variables |
+| `adopt.list`, `adopt.preview`, `adopt.import`, `adopt.switchOver`, `adopt.removeOriginals` | Containers and compose projects Dokploy didn't start, and bringing them under Dokploy (see [servers.md](servers.md)) |
 
 ## For AI agents (MCP)
 
@@ -56,6 +57,7 @@ Point an MCP client at `https://<your-panel>/api/mcp` with an API key. Every too
 | `backup_health`, `run_backup`, `run_restore_drill` | Backup state, a backup now, a restore drill |
 | `recovery_window`, `recover_to_point_in_time` | Postgres point-in-time recovery |
 | `list_playbooks`, `run_playbook` | Ansible runs |
+| `list_unmanaged_containers`, `import_container`, `switch_over_import` | Find containers started outside Dokploy, import one, and switch over to the managed copy (needs approval in the assistant) |
 | `list_jobs`, `get_job`, `get_job_log`, `wait_for_approval` | Follow background jobs and approvals |
 | `list_repositories` | Repositories across every connected account, and what's deployed from each |
 | `deploy_repository` | Create a service from a repository (`owner`, `repo`) and deploy it |

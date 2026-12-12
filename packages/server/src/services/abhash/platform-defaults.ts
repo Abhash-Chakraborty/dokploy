@@ -69,6 +69,8 @@ export const platformDefaultsSchema = z.object({
 	// Builds that run on another server push here when the app names no
 	// registry, and rollbacks keep their images here.
 	defaultRegistryId: z.string().min(1).optional(),
+	// Where a new database goes when the request doesn't name a server.
+	defaultDatabaseServerId: z.string().min(1).optional(),
 	logs: z
 		.object({
 			// How long Dokploy keeps its own server log.

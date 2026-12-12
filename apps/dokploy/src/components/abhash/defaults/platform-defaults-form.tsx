@@ -19,6 +19,7 @@ import { api, type RouterOutputs } from "~/utils/api";
 type Defaults = RouterOutputs["platformDefaults"]["get"];
 
 const NO_REGISTRY = "\u0000none";
+const NO_SERVER = "\u0000host";
 
 const DATABASES: [keyof Defaults["databaseImages"], string][] = [
 	["postgres", "PostgreSQL"],
@@ -115,6 +116,8 @@ export const PlatformDefaultsForm = () => {
 	const { data } = api.platformDefaults.get.useQuery();
 	const save = api.platformDefaults.save.useMutation();
 	const { data: registries } = api.registry.all.useQuery();
+	const { data: servers } = api.server.withSSHKey.useQuery();
+	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const [draft, setDraft] = useState<Defaults | null>(null);
 
 	useEffect(() => {
@@ -289,6 +292,45 @@ export const PlatformDefaultsForm = () => {
 											(r) => r.registryId === draft.defaultRegistryId,
 										) && (
 											<SelectItem value={draft.defaultRegistryId}>
+												Not available here
+											</SelectItem>
+										)}
+								</SelectContent>
+							</Select>
+						</Field>
+						<Field
+							id="default-database-server"
+							label="New databases go to"
+							hint="Postgres, Redis and the other databases start here unless you pick another server when you create one."
+						>
+							<Select
+								value={draft.defaultDatabaseServerId ?? NO_SERVER}
+								onValueChange={(value) =>
+									setDraft({
+										...draft,
+										defaultDatabaseServerId:
+											value === NO_SERVER ? undefined : value,
+									})
+								}
+							>
+								<SelectTrigger id="default-database-server">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value={NO_SERVER}>
+										{isCloud ? "Pick each time" : "Dokploy server"}
+									</SelectItem>
+									{servers?.map((server) => (
+										<SelectItem key={server.serverId} value={server.serverId}>
+											{server.name}
+										</SelectItem>
+									))}
+									{draft.defaultDatabaseServerId &&
+										servers &&
+										!servers.some(
+											(s) => s.serverId === draft.defaultDatabaseServerId,
+										) && (
+											<SelectItem value={draft.defaultDatabaseServerId}>
 												Not available here
 											</SelectItem>
 										)}

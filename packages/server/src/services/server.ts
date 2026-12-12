@@ -202,7 +202,9 @@ export interface ServerService {
 	type: (typeof SERVICE_TYPES_BY_SERVER)[number]["type"];
 	name: string;
 	projectId: string;
+	projectName: string;
 	environmentId: string;
+	environmentName: string;
 	url: string;
 }
 
@@ -268,7 +270,9 @@ export const getServicesByServerId = async (
 				type,
 				name: row.name,
 				projectId,
+				projectName: row.environment.project.name as string,
 				environmentId,
+				environmentName: row.environment.name as string,
 				url: `/dashboard/project/${projectId}/environment/${environmentId}/services/${type}/${row[idColumn]}`,
 			});
 		}
