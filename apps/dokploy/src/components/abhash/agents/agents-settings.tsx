@@ -33,6 +33,7 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { api, type RouterOutputs } from "~/utils/api";
+import { AssistantActivity } from "./assistant-activity";
 import { AssistantPolicyTiles } from "./assistant-policy";
 
 type Agent = RouterOutputs["agents"]["list"][number];
@@ -400,6 +401,7 @@ export const AgentsSettings = () => {
 			<Bento>
 				<Approvals />
 				<AssistantPolicyTiles />
+				<AssistantActivity />
 
 				{!agents &&
 					[0, 1, 2].map((tile) => (

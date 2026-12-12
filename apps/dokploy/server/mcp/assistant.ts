@@ -1,7 +1,8 @@
-import type {
-	AssistantDenial,
-	AssistantMode,
-	AssistantPolicy,
+import {
+	type AssistantDenial,
+	type AssistantMode,
+	type AssistantPolicy,
+	toolAllowed,
 } from "@dokploy/server/services/abhash/agents/assistant";
 import {
 	redactForAssistant,
@@ -62,7 +63,7 @@ export const assistantToolList = (
 	TOOLS.filter(
 		(entry) =>
 			!entry.revealsSecrets &&
-			!policy.disabledTools.includes(entry.name) &&
+			toolAllowed(policy, entry.name) &&
 			(mode !== "ask" || isReadOnly(entry)),
 	);
 
@@ -83,7 +84,7 @@ export const forModel = (value: unknown) => clip(redactForAssistant(value));
 export const errorText = (error: unknown) =>
 	redactText(error instanceof Error ? error.message : String(error));
 
-const describeAction = (name: string, args: Record<string, unknown>) => {
+export const describeAction = (name: string, args: Record<string, unknown>) => {
 	const title = name.replaceAll("_", " ");
 	const details = Object.entries(redactForAssistant(args))
 		.map(
@@ -103,6 +104,7 @@ export type ActionStatus =
 	| "blocked";
 
 export interface AssistantAction {
+	id?: string;
 	tool: string;
 	args: Record<string, unknown>;
 	summary: string;
@@ -115,6 +117,9 @@ export interface ToolTrace {
 	tool: string;
 	ms: number;
 	ok: boolean;
+	id?: string;
+	input?: Record<string, unknown>;
+	output?: string;
 }
 
 export interface AssistantReply {
@@ -134,6 +139,8 @@ export interface AssistantToolOptions {
 	gate?: () => AssistantDenial | null;
 	/** Called after each write the assistant ran itself, to audit it. */
 	onAction?: (action: AssistantAction) => Promise<void> | void;
+	/** Called when a write waits for the person, so the panel can show it now. */
+	onPending?: (action: AssistantAction) => void;
 }
 
 /** Tool calls one request may make, across all its steps. */
@@ -167,15 +174,16 @@ export const buildAssistantTools = (
 			inputSchema: jsonSchema<Record<string, unknown>>(
 				entry.inputSchema as Parameters<typeof jsonSchema>[0],
 			),
-			execute: async (args: Record<string, unknown>) => {
+			execute: async (args: Record<string, unknown>, { toolCallId }) => {
 				calls += 1;
 				if (calls > budget) {
-					trace.push({ tool: entry.name, ms: 0, ok: false });
+					trace.push({ tool: entry.name, ms: 0, ok: false, id: toolCallId });
 					return "Error: this request has used all its tool calls. Answer with what you have.";
 				}
 				const started = Date.now();
 				if (!readOnly) {
 					const action: AssistantAction = {
+						id: toolCallId,
 						tool: entry.name,
 						args,
 						summary: describeAction(entry.name, args),
@@ -188,7 +196,8 @@ export const buildAssistantTools = (
 					};
 					if (approval) {
 						actions.push(action);
-						trace.push({ tool: entry.name, ms: 0, ok: true });
+						options.onPending?.(action);
+						trace.push({ tool: entry.name, ms: 0, ok: true, id: toolCallId });
 						return {
 							status: "awaiting_confirmation",
 							note: "Not run. The user has to approve it in the assistant panel.",
