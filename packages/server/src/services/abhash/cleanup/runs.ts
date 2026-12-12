@@ -35,6 +35,7 @@ import { defineJob } from "../jobs/registry";
 import { sendFactsNotification } from "../notify";
 import { getPlatformDefaults } from "../platform-defaults";
 import { quoteForShell } from "../ssh/elevate";
+import { runTidy, runTidyStep, tidyPreview } from "../upkeep/tidy";
 import {
 	buildCacheScript,
 	type CacheVolume,
@@ -169,6 +170,11 @@ const execCategory = async (
 			return;
 		case "logs":
 			await removeLogs(serverId);
+			return;
+		case "platformImages":
+		case "journal":
+		case "packages":
+			await runTidyStep(serverId, category);
 			return;
 		default:
 			return;
@@ -342,6 +348,7 @@ export const recordScheduledCleanup = async (
 	let error: string | null = null;
 	try {
 		await cleanup();
+		await runTidy(serverId);
 	} catch (caught) {
 		error = caught instanceof Error ? caught.message : String(caught);
 	}
@@ -432,6 +439,9 @@ export const startDiskPressureWatch = () => {
 	scheduleJob("cleanup-disk-pressure", "*/10 * * * *", () => {
 		void checkDiskPressure().catch(() => undefined);
 	});
+	void import("../upkeep/watch")
+		.then((module) => module.startUpkeepWatch())
+		.catch(() => undefined);
 };
 
 export type CleanupPreviewItem = {
@@ -440,12 +450,14 @@ export type CleanupPreviewItem = {
 	bytes: number;
 	/** Only removed while the disk is over the threshold. */
 	onlyWhenFull?: boolean;
+	/** System tidy: only removed when tidying is on for the server. */
+	tidy?: boolean;
 };
 
 export const cleanupPreview = async (serverId: string | null) => {
 	const policy = await getPressurePolicy(serverId);
 	const defaults = await getPlatformDefaults();
-	const [disk, report, ciContainers, caches, logs] = await Promise.all([
+	const [disk, report, ciContainers, caches, logs, tidy] = await Promise.all([
 		measureDisk(serverId),
 		run(serverId, cleanupReport({ ...defaults.cleanup, imageAgeHours: 24 }))
 			.then((result) => {
@@ -468,6 +480,7 @@ export const cleanupPreview = async (serverId: string | null) => {
 			.catch(() => 0),
 		ciCaches(serverId).catch(() => [] as CacheVolume[]),
 		orphanLogs(serverId).catch(() => []),
+		tidyPreview(serverId),
 	]);
 	const reclaimableCache = (report.buildCache ?? "").split("|")[1] ?? "";
 	const evictable = cacheEvictionOrder(caches);
@@ -494,8 +507,26 @@ export const cleanupPreview = async (serverId: string | null) => {
 			count: logs.length,
 			bytes: logs.reduce((sum, file) => sum + file.sizeBytes, 0),
 		},
+		{
+			category: "platformImages",
+			count: tidy.images.length,
+			bytes: tidy.imageBytes,
+			tidy: true,
+		},
+		{
+			category: "journal",
+			count: tidy.journalFreeBytes > 0 ? 1 : 0,
+			bytes: tidy.journalFreeBytes,
+			tidy: true,
+		},
+		{
+			category: "packages",
+			count: tidy.packageCacheBytes > 0 ? 1 : 0,
+			bytes: tidy.packageCacheBytes,
+			tidy: true,
+		},
 	];
-	return { disk, policy, items };
+	return { disk, policy, tidy, items };
 };
 
 const SERVICE_TABLES = [

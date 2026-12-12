@@ -35,6 +35,7 @@ import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecretsRouter } from "./routers/abhash/secrets";
 import { abhashSecurityRouter } from "./routers/abhash/security";
 import { abhashSsoRouter } from "./routers/abhash/sso";
+import { abhashUpkeepRouter } from "./routers/abhash/upkeep";
 import { abhashVaultRouter } from "./routers/abhash/vault";
 import { abhashWhitelabelingRouter } from "./routers/abhash/whitelabeling";
 import { adminRouter } from "./routers/admin";
@@ -158,6 +159,7 @@ export const appRouter = createTRPCRouter({
 	ci: abhashCiRouter,
 	ciRuns: abhashCiRunsRouter,
 	cleanup: abhashCleanupRouter,
+	upkeep: abhashUpkeepRouter,
 	securityCenter: abhashSecurityRouter,
 	hostAccess: abhashHostAccessRouter,
 	live: abhashLiveRouter,

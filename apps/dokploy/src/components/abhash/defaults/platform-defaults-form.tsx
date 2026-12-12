@@ -212,7 +212,7 @@ export const PlatformDefaultsForm = () => {
 				<Tile
 					span={8}
 					title="Cleanup"
-					description="How much every Docker cleanup keeps, scheduled or run by hand, on every server. Volumes are never touched."
+					description="How much every Docker cleanup keeps, scheduled or run by hand, on every server, and how big container logs may grow. Volumes are never touched."
 				>
 					<FormGrid className="@5xl/bento:grid-cols-3">
 						{CLEANUP.map(([key, label, unit, hint, min]) => (
@@ -231,6 +231,48 @@ export const PlatformDefaultsForm = () => {
 								/>
 							</Field>
 						))}
+						<Field
+							id="container-log-size"
+							label="Container log size"
+							hint="Per log file, for services without their own log driver. Applied on the next deploy. 0 leaves logs to Docker."
+						>
+							<Seconds
+								id="container-log-size"
+								min={0}
+								unit="MB"
+								value={draft.containerLogs.maxSizeMb}
+								onChange={(value) =>
+									setDraft({
+										...draft,
+										containerLogs: {
+											...draft.containerLogs,
+											maxSizeMb: number(value),
+										},
+									})
+								}
+							/>
+						</Field>
+						<Field
+							id="container-log-files"
+							label="Log files kept"
+							hint="Rotated files per container. New servers get the same limits at setup."
+						>
+							<Seconds
+								id="container-log-files"
+								min={1}
+								unit="files"
+								value={draft.containerLogs.maxFiles}
+								onChange={(value) =>
+									setDraft({
+										...draft,
+										containerLogs: {
+											...draft.containerLogs,
+											maxFiles: number(value),
+										},
+									})
+								}
+							/>
+						</Field>
 					</FormGrid>
 				</Tile>
 

@@ -25,6 +25,8 @@ import {
 } from "@dokploy/server/setup/traefik-setup";
 import slug from "slugify";
 import { Client } from "ssh2";
+import { currentLogLimits } from "../services/abhash/upkeep/log-limits";
+import { daemonLogScript } from "../services/abhash/upkeep/logic";
 import { recreateDirectory } from "../utils/filesystem/directory";
 import { setupMonitoring } from "./monitoring-setup";
 
@@ -248,6 +250,7 @@ ${installRClone()}
 
 echo -e "4. Installing Docker. "
 ${installDocker()}
+${daemonLogScript(currentLogLimits())}
 
 echo -e "5. Setting up Docker Swarm"
 ${setupSwarm()}
@@ -284,6 +287,7 @@ ${setupPermissions()}
 		: `
 echo -e "2. Installing Docker. "
 ${installDocker()}
+${daemonLogScript(currentLogLimits())}
 
 echo -e "3. Setting up Directories"
 ${setupMainDirectory()}
@@ -569,6 +573,7 @@ fi
 
 echo -e "3. Check Docker Installation. "
 if ! [ -x "$(command -v docker)" ]; then
+    DOCKER_FRESH_INSTALL=1
     echo " - Docker is not installed. Installing Docker. It may take a while."
     case "$OS_TYPE" in
         "almalinux" | "rocky" | "centos" | "rhel" | "ol")

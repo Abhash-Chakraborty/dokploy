@@ -6,6 +6,7 @@ import {
 	ListChecks as BaselineIcon,
 	Database,
 	Eraser,
+	LifeBuoy,
 	LockKeyhole,
 	PackagePlus,
 	Pencil,
@@ -16,6 +17,7 @@ import {
 	ShieldCheck,
 	Terminal,
 	Trash2,
+	Wrench,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -64,7 +66,11 @@ import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { TerminalModal } from "../web-server/terminal-modal";
 import { ShowServerActions } from "./actions/show-server-actions";
-import { CleanupSummaryTile, ServerCleanup } from "./cleanup/server-cleanup";
+import {
+	CleanupSummaryTile,
+	formatBytes,
+	ServerCleanup,
+} from "./cleanup/server-cleanup";
 import { DeleteServerModal } from "./delete-server-modal";
 import { DriftWarning, formatMb, LoadCell, Usage } from "./fleet-cells";
 import { HandleServers } from "./handle-servers";
@@ -191,6 +197,39 @@ export const ShowServers = () => {
 		(fleet?.servers ?? []).map((row) => [row.serverId, row.meta]),
 	);
 	const isAdmin = !!fleet;
+	const { data: logSizes, isPending: logsPending } = api.upkeep.logs.useQuery(
+		undefined,
+		{ enabled: isAdmin, retry: false, refetchOnWindowFocus: false },
+	);
+	const logsOf = new Map(
+		(logSizes ?? []).map((row) => [row.serverId ?? "local", row]),
+	);
+	const logCell = (key: string) => {
+		const entry = logsOf.get(key);
+		return (
+			<TableCell className="hidden text-right lg:table-cell">
+				{!isAdmin ? (
+					<span className="text-muted-foreground">—</span>
+				) : logsPending ? (
+					<span className="inline-block h-3 w-10 animate-pulse rounded bg-muted" />
+				) : !entry || entry.bytes === null ? (
+					<span className="text-muted-foreground">—</span>
+				) : (
+					<span className="flex flex-col items-end">
+						<span className="tabular-nums">{formatBytes(entry.bytes)}</span>
+						{entry.unlimited > 0 && (
+							<span
+								className="text-[11px] text-amber-500"
+								title="These services write logs without a size cap. They get the default limits on their next deploy."
+							>
+								{entry.unlimited} without limits
+							</span>
+						)}
+					</span>
+				)}
+			</TableCell>
+		);
+	};
 	const applyBaseline = useApplyBaseline();
 	const [filter, setFilter] = useState("");
 	const [tag, setTag] = useState(ALL_TAGS);
@@ -630,6 +669,22 @@ export const ShowServers = () => {
 							<RotateCcw className="size-4" />
 							Re-probe
 						</Button>
+						{isAdmin && (
+							<>
+								<Button variant="ghost" size="sm" asChild>
+									<Link to="/dashboard/upkeep">
+										<Wrench className="size-4" />
+										Upkeep
+									</Link>
+								</Button>
+								<Button variant="ghost" size="sm" asChild>
+									<Link to="/dashboard/recovery">
+										<LifeBuoy className="size-4" />
+										Recovery
+									</Link>
+								</Button>
+							</>
+						)}
 						<Button variant="ghost" size="sm" asChild>
 							<Link to="/dashboard/database-pool">
 								<Database className="size-4" />
@@ -792,6 +847,9 @@ export const ShowServers = () => {
 									<TableHead className="text-right">Disk</TableHead>
 									<TableHead className="text-right">Memory</TableHead>
 									<TableHead className="text-right">Load</TableHead>
+									<TableHead className="hidden text-right lg:table-cell">
+										Logs
+									</TableHead>
 									<TableHead className="w-0" />
 								</TableRow>
 							</TableHeader>
@@ -817,6 +875,7 @@ export const ShowServers = () => {
 											</>,
 										)}
 										{liveCells(hostRow)}
+										{logCell("local")}
 										<TableCell>
 											<div className="flex justify-end gap-0.5">
 												{accessButton("local", "Dokploy host")}
@@ -931,6 +990,7 @@ export const ShowServers = () => {
 												/>,
 											)}
 											{liveCells(row)}
+											{logCell(server.serverId)}
 											<TableCell>
 												<div className="flex justify-end gap-0.5">
 													{serverActions(server)}

@@ -4,7 +4,9 @@ import {
 	CircuitBoard,
 	Database,
 	GlobeIcon,
+	LifeBuoy,
 	PackagePlus,
+	Wrench,
 } from "lucide-react";
 import React from "react";
 import {
@@ -193,6 +195,33 @@ const SearchCommandDialog = ({
 								>
 									<Database className="size-4 text-muted-foreground mr-2" />
 									Database pool
+								</CommandItem>
+								<CommandItem
+									keywords={[
+										"maintenance",
+										"disk",
+										"forecast",
+										"certificates",
+										"right-sizing",
+										"memory",
+									]}
+									onSelect={() => {
+										navigate({ to: "/dashboard/upkeep" });
+										setOpen(false);
+									}}
+								>
+									<Wrench className="size-4 text-muted-foreground mr-2" />
+									Upkeep
+								</CommandItem>
+								<CommandItem
+									keywords={["restore", "disaster", "drill", "backup", "lost"]}
+									onSelect={() => {
+										navigate({ to: "/dashboard/recovery" });
+										setOpen(false);
+									}}
+								>
+									<LifeBuoy className="size-4 text-muted-foreground mr-2" />
+									Recovery
 								</CommandItem>
 							</CommandGroup>
 							<CommandSeparator />

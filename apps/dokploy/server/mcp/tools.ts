@@ -5,6 +5,7 @@ import { CICD_TOOLS } from "./cicd-tools";
 import { DEPLOY_TOOLS } from "./deploy-tools";
 import { SCALE_TOOLS } from "./scale-tools";
 import { SECURITY_TOOLS } from "./security-tools";
+import { UPKEEP_TOOLS } from "./upkeep-tools";
 
 type Caller = ReturnType<(typeof appRouter)["createCaller"]>;
 
@@ -355,6 +356,7 @@ TOOLS.push(
 	...SCALE_TOOLS,
 	...BLUE_GREEN_TOOLS,
 	...DEPLOY_TOOLS,
+	...UPKEEP_TOOLS,
 );
 for (const tool of TOOLS) {
 	tool.annotations ??= { readOnlyHint: true };

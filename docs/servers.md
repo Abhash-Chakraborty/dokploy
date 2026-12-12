@@ -123,6 +123,8 @@ under the line:
    cache a running job holds.
 5. Deployment logs no kept deployment points at. Each service keeps its last
    ten deployments.
+6. With system tidy on for the server: old Dokploy and Traefik images, the
+   system journal and package caches. See [Upkeep](upkeep.md#system-tidy).
 
 It never removes any other volume and never stops anything that runs.
 
@@ -137,3 +139,6 @@ a Remove button that asks first.
 Agents get three MCP tools: `get_cleanup_report`, `preview_cleanup` and
 `run_cleanup`. The last one is destructive, so it waits for a person's
 approval when the API key asks for that.
+
+For log limits, disk forecasts, the weekly digest, restore drills of Dokploy
+itself and right-sizing, see [Upkeep and recovery](upkeep.md).

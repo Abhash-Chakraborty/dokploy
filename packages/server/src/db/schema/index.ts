@@ -16,6 +16,7 @@ export * from "./abhash-middleware";
 export * from "./abhash-previews";
 export * from "./abhash-rbac";
 export * from "./abhash-scale";
+export * from "./abhash-upkeep";
 export * from "./abhash-sso";
 export * from "./abhash-vault";
 export * from "./abhash-webhooks";
