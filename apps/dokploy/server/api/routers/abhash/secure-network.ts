@@ -284,13 +284,27 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		)
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
-			await run(() => need(client, "setDeviceTags")(input.id, input.tags));
+			const owned = `tag:${prefixOf(row)}-`;
+			if (input.tags.some((tag) => tag.startsWith(owned))) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: `Tags starting with ${owned} are Dokploy's and set on its own`,
+				});
+			}
+			// Dokploy's server tag carries the rules that let it reach the
+			// server; replacing the tag list must not drop it.
+			const device = (await run(() => need(client, "listDevices")())).find(
+				(item) => item.id === input.id,
+			);
+			const kept = (device?.tags ?? []).filter((tag) => tag.startsWith(owned));
+			const tags = [...kept, ...input.tags];
+			await run(() => need(client, "setDeviceTags")(input.id, tags));
 			await audit(ctx, {
 				action: "update",
 				resourceType: "security",
 				resourceId: input.id,
 				resourceName: "mesh device tags",
-				metadata: { provider: row.name, tags: input.tags },
+				metadata: { provider: row.name, tags },
 			});
 			return true;
 		}),

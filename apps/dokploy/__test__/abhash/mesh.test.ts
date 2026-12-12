@@ -135,7 +135,9 @@ describe("netbird", () => {
 
 	it("reports an API error instead of pretending it worked", async () => {
 		routes = {};
-		await expect(netbird(context()).listPeers()).rejects.toThrow(/failed: 404/);
+		await expect(netbird(context()).listPeers()).rejects.toThrow(
+			/refused GET \/api\/peers \(404\): not stubbed/,
+		);
 	});
 });
 

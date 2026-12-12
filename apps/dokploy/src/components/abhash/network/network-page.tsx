@@ -205,29 +205,26 @@ export const NetworkPage = () => {
 			<Bento>
 				<Stats overview={overview} />
 				{overview.error && (
-					<Tile span={12}>
+					<div className="col-span-full">
 						<AlertBlock type="error">{overview.error}</AlertBlock>
-					</Tile>
+					</div>
 				)}
 				{overview.provider.lastSyncError && (
-					<Tile span={12}>
+					<div className="col-span-full">
 						<AlertBlock type="warning">
 							The last sync failed: {overview.provider.lastSyncError}
 						</AlertBlock>
-					</Tile>
+					</div>
 				)}
 				{!controlPeer && (
-					<Tile span={12}>
+					<div className="col-span-full">
 						<AlertBlock type="info">
-							<span className="flex items-center gap-2">
-								<MeshIcon kind={overview.provider.kind} className="size-4" />
-								Mark the machine Dokploy runs on under Devices (its menu, This
-								is Dokploy's machine). It then joins {overview.provider.prefix}
-								-control so the rules that let Dokploy reach your servers match
-								it.
-							</span>
+							Mark the machine Dokploy runs on under Devices (its menu, This is
+							Dokploy's machine). It then joins {overview.provider.prefix}
+							-control so the rules that let Dokploy reach your servers match
+							it.
 						</AlertBlock>
-					</Tile>
+					</div>
 				)}
 			</Bento>
 

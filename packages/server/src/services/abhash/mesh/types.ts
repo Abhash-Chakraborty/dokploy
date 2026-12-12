@@ -261,6 +261,15 @@ type RequestOptions = RequestInit & {
 	raw?: boolean;
 };
 
+const reasonOf = (text: string) => {
+	try {
+		const body = JSON.parse(text) as { message?: unknown; error?: unknown };
+		const reason = body.message ?? body.error;
+		if (typeof reason === "string" && reason) return reason.slice(0, 400);
+	} catch {}
+	return text.slice(0, 200);
+};
+
 /** Like `request`, but also returns the response headers (ETags). */
 export const send = async <T>(
 	context: ProviderContext,
@@ -282,7 +291,7 @@ export const send = async <T>(
 	const text = await response.text();
 	if (!response.ok) {
 		throw new MeshApiError(
-			`${init.method ?? "GET"} ${path} failed: ${response.status} ${text.slice(0, 200)}`,
+			`The network server refused ${init.method ?? "GET"} ${path} (${response.status}): ${reasonOf(text)}`,
 			response.status,
 		);
 	}

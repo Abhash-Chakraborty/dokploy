@@ -18,7 +18,7 @@ Dokploy only offers what the provider's API offers. If an endpoint answers 404 (
 
 ## Dokploy's own entries
 
-Dokploy writes a few things into the network: the `<prefix>-control` and `<prefix>-servers` groups and the `<prefix>-control-to-servers` and `<prefix>-swarm` policies on NetBird, and the matching `tag:<prefix>-*` owners and grants on Tailscale and Headscale. The prefix is `dokploy` unless you changed it. These show with a Dokploy badge. Edits to them from this page or the policy file are refused; change the SSH port or swarm setting in Settings > Secure network and Dokploy updates them.
+Dokploy writes a few things into the network: the `<prefix>-control` and `<prefix>-servers` groups and the `<prefix>-control-to-servers` and `<prefix>-swarm` policies on NetBird, and the matching `tag:<prefix>-*` owners and grants on Tailscale and Headscale. The prefix is `dokploy` unless you changed it. These show with a Dokploy badge. Edits to them from this page or the policy file are refused, and editing a device's tags keeps the `tag:<prefix>-*` ones it already has; change the SSH port or swarm setting in Settings > Secure network and Dokploy updates them.
 
 Under Devices, open the menu of the machine Dokploy runs on and pick **This is Dokploy's machine**. Dokploy then keeps it in `<prefix>-control` (or gives it `tag:<prefix>-control`), so the rule that lets Dokploy reach servers over SSH matches it.
 
