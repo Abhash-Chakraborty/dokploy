@@ -22,6 +22,7 @@ import { Route as DashboardAdoptRouteImport } from './routes/dashboard/adopt'
 import { Route as DashboardAnalyticsRouteImport } from './routes/dashboard/analytics'
 import { Route as DashboardBackupsRouteImport } from './routes/dashboard/backups'
 import { Route as DashboardCommandCenterRouteImport } from './routes/dashboard/command-center'
+import { Route as DashboardDatabasePoolRouteImport } from './routes/dashboard/database-pool'
 import { Route as DashboardDeploymentsRouteImport } from './routes/dashboard/deployments'
 import { Route as DashboardDockerRouteImport } from './routes/dashboard/docker'
 import { Route as DashboardGithubRouteImport } from './routes/dashboard/github'
@@ -158,6 +159,11 @@ const DashboardBackupsRoute = DashboardBackupsRouteImport.update({
 const DashboardCommandCenterRoute = DashboardCommandCenterRouteImport.update({
   id: '/command-center',
   path: '/command-center',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardDatabasePoolRoute = DashboardDatabasePoolRouteImport.update({
+  id: '/database-pool',
+  path: '/database-pool',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardDeploymentsRoute = DashboardDeploymentsRouteImport.update({
@@ -590,6 +596,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/backups': typeof DashboardBackupsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
+  '/dashboard/database-pool': typeof DashboardDatabasePoolRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
@@ -676,6 +683,7 @@ export interface FileRoutesByTo {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/backups': typeof DashboardBackupsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
+  '/dashboard/database-pool': typeof DashboardDatabasePoolRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
@@ -763,6 +771,7 @@ export interface FileRoutesById {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/backups': typeof DashboardBackupsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
+  '/dashboard/database-pool': typeof DashboardDatabasePoolRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/github': typeof DashboardGithubRoute
@@ -851,6 +860,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/backups'
     | '/dashboard/command-center'
+    | '/dashboard/database-pool'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/github'
@@ -937,6 +947,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/backups'
     | '/dashboard/command-center'
+    | '/dashboard/database-pool'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/github'
@@ -1023,6 +1034,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/backups'
     | '/dashboard/command-center'
+    | '/dashboard/database-pool'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/github'
@@ -1199,6 +1211,13 @@ declare module '@tanstack/react-router' {
       path: '/command-center'
       fullPath: '/dashboard/command-center'
       preLoaderRoute: typeof DashboardCommandCenterRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/database-pool': {
+      id: '/dashboard/database-pool'
+      path: '/database-pool'
+      fullPath: '/dashboard/database-pool'
+      preLoaderRoute: typeof DashboardDatabasePoolRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/deployments': {
@@ -1706,6 +1725,7 @@ interface DashboardRouteRouteChildren {
   DashboardAnalyticsRoute: typeof DashboardAnalyticsRoute
   DashboardBackupsRoute: typeof DashboardBackupsRoute
   DashboardCommandCenterRoute: typeof DashboardCommandCenterRoute
+  DashboardDatabasePoolRoute: typeof DashboardDatabasePoolRoute
   DashboardDeploymentsRoute: typeof DashboardDeploymentsRoute
   DashboardDockerRoute: typeof DashboardDockerRoute
   DashboardGithubRoute: typeof DashboardGithubRoute
@@ -1784,6 +1804,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardAnalyticsRoute: DashboardAnalyticsRoute,
   DashboardBackupsRoute: DashboardBackupsRoute,
   DashboardCommandCenterRoute: DashboardCommandCenterRoute,
+  DashboardDatabasePoolRoute: DashboardDatabasePoolRoute,
   DashboardDeploymentsRoute: DashboardDeploymentsRoute,
   DashboardDockerRoute: DashboardDockerRoute,
   DashboardGithubRoute: DashboardGithubRoute,

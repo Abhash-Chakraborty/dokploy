@@ -126,6 +126,12 @@ const ContainerPaidMonitoring = lazy(() =>
 	).then((m) => ({ default: m.ContainerPaidMonitoring })),
 );
 
+const AppScaleTab = lazy(() =>
+	import("~/components/abhash/scale/app-scale-tab").then((m) => ({
+		default: m.AppScaleTab,
+	})),
+);
+
 export const Route = createFileRoute(
 	"/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId",
 )({
@@ -272,6 +278,9 @@ function Service() {
 											((data?.serverId && isCloud) || !data?.server) && (
 												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
 											)}
+										{permissions?.service.create && (
+											<TabsTrigger value="scale">Scale</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="advanced">Advanced</TabsTrigger>
 										)}
@@ -430,6 +439,13 @@ function Service() {
 											<ShowPatches id={applicationId} type="application" />
 										</div>
 									</TabsContent>
+									{permissions?.service.create && (
+										<TabsContent value="scale">
+											<div className="pt-2.5">
+												<AppScaleTab applicationId={applicationId} />
+											</div>
+										</TabsContent>
+									)}
 									{permissions?.service.create && (
 										<TabsContent value="advanced">
 											<Bento className="pt-2.5">
