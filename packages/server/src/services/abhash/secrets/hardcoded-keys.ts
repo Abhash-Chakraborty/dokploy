@@ -63,28 +63,22 @@ export const heldHits = (texts: HeldTexts): HeldHit[] =>
 		if (source === "env") return [];
 		const text = texts[source];
 		if (!text) return [];
-		return findHardcodedSecrets(text, HELD_FILENAME[source])
-			.filter(
-				(hit) =>
-					source !== "env" ||
-					(hit.rule !== "generic-secret" && hit.rule !== "url-password"),
-			)
-			.map((hit) => ({
-				id: findingId([source, hit.line, fingerprint(hit.value)]),
-				kind: "held" as const,
-				source,
-				path: HELD_LABEL[source],
-				line: hit.line,
-				column: hit.column,
-				rule: hit.rule,
-				ruleLabel: secretRuleLabel(hit.rule),
-				preview: hit.preview,
-				suggestedName: suggestVariableName(hit.rule, assignedName(text, hit)),
-				targets: targetsFor(source),
-				rotateUrl: rotationUrl(hit.rule) ?? null,
-				value: hit.value,
-				text,
-			}));
+		return findHardcodedSecrets(text, HELD_FILENAME[source]).map((hit) => ({
+			id: findingId([source, hit.line, fingerprint(hit.value)]),
+			kind: "held" as const,
+			source,
+			path: HELD_LABEL[source],
+			line: hit.line,
+			column: hit.column,
+			rule: hit.rule,
+			ruleLabel: secretRuleLabel(hit.rule),
+			preview: hit.preview,
+			suggestedName: suggestVariableName(hit.rule, assignedName(text, hit)),
+			targets: targetsFor(source),
+			rotateUrl: rotationUrl(hit.rule) ?? null,
+			value: hit.value,
+			text,
+		}));
 	});
 
 export const publicFinding = ({
