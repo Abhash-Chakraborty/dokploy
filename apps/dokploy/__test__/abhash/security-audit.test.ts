@@ -208,8 +208,8 @@ describe("quantum readiness", () => {
 
 	it("reads the mesh and SSH over it", () => {
 		const servers = [
-			{ name: "a", ipAddress: "100.80.1.2" },
-			{ name: "b", ipAddress: "203.0.113.9" },
+			{ name: "a", overMesh: true },
+			{ name: "b", overMesh: false },
 		];
 		const withMesh = {
 			...base,

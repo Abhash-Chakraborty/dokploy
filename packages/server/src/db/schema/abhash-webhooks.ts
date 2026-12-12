@@ -20,6 +20,8 @@ export const WEBHOOK_EVENTS = [
 	"approval.requested",
 	"server.offline",
 	"firewall.drift",
+	"security.baseline",
+	"security.drift",
 	"secret.expiring",
 ] as const;
 

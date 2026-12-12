@@ -579,6 +579,111 @@ export const ABHASH_TOOLS: McpTool[] = [
 			),
 	},
 	{
+		name: "plan_security_baseline",
+		description:
+			"What the security baseline would do on a server (or `host` for the machine Dokploy runs on): the pieces that run, the firewall rules and the ports kept open. Changes nothing.",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				target: {
+					type: "string",
+					description: "A serverId, or `host`.",
+				},
+			},
+			required: ["target"],
+		},
+		run: async (caller, args) =>
+			caller.baseline.plan({ target: str(args.target, "target") }),
+	},
+	{
+		name: "apply_security_baseline",
+		description:
+			"Apply the security baseline: firewall, SSH key login, fail2ban, automatic security updates and kernel network settings. Ports in use the first time stay open. Firewall and SSH changes roll back on their own if the server can't be reached afterwards.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				targets: {
+					type: "array",
+					items: { type: "string" },
+					description: "serverIds, or `host`.",
+				},
+				pieces: {
+					type: "array",
+					items: {
+						type: "string",
+						enum: ["firewall", "ssh", "fail2ban", "updates", "sysctl"],
+					},
+					description: "Only these pieces. Leave out for all of them.",
+				},
+			},
+			required: ["targets"],
+		},
+		run: async (caller, args) =>
+			queued(
+				await caller.baseline.applyNow({
+					targets: strings(args.targets, "targets"),
+					...(args.pieces !== undefined
+						? {
+								pieces: strings(args.pieces, "pieces") as (
+									| "firewall"
+									| "ssh"
+									| "fail2ban"
+									| "updates"
+									| "sysctl"
+								)[],
+							}
+						: {}),
+				}),
+			),
+	},
+	{
+		name: "list_open_ports",
+		description:
+			"Ports open to the internet because the security baseline kept them (they were in use when it first ran), and databases opened to the internet on purpose.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.baseline.openPorts(),
+	},
+	{
+		name: "set_open_port",
+		description:
+			"Narrow a kept port to the mesh, close it, or open it again. Applies the firewall to that server.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				target: { type: "string", description: "A serverId, or `host`." },
+				protocol: { type: "string", enum: ["tcp", "udp"] },
+				port: { type: "number" },
+				scope: { type: "string", enum: ["any", "mesh", "closed"] },
+			},
+			required: ["target", "protocol", "port", "scope"],
+		},
+		run: async (caller, args) => {
+			const protocol = str(args.protocol, "protocol");
+			const scope = str(args.scope, "scope");
+			if (protocol !== "tcp" && protocol !== "udp") {
+				throw new Error("`protocol` must be tcp or udp");
+			}
+			if (scope !== "any" && scope !== "mesh" && scope !== "closed") {
+				throw new Error("`scope` must be any, mesh or closed");
+			}
+			if (typeof args.port !== "number") {
+				throw new Error("`port` is required and must be a number");
+			}
+			return queued(
+				await caller.baseline.setPort({
+					target: str(args.target, "target"),
+					protocol,
+					port: args.port,
+					scope,
+				}),
+			);
+		},
+	},
+	{
 		name: "mesh_status",
 		description:
 			"The secure network: the active provider and which servers are on it.",

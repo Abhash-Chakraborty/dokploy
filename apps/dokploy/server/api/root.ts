@@ -6,6 +6,7 @@ import { abhashAnsibleRouter } from "./routers/abhash/ansible";
 import { abhashAssistantRouter } from "./routers/abhash/assistant";
 import { abhashAuditLogRouter } from "./routers/abhash/audit-log";
 import { abhashBackupsRouter } from "./routers/abhash/backups";
+import { abhashBaselineRouter } from "./routers/abhash/baseline";
 import { abhashBlueGreenRouter } from "./routers/abhash/blue-green";
 import { abhashCiRouter } from "./routers/abhash/ci";
 import { abhashCiRunsRouter } from "./routers/abhash/ci-runs";
@@ -190,6 +191,7 @@ export const appRouter = createTRPCRouter({
 	mesh: abhashMeshRouter,
 	previews: abhashPreviewsRouter,
 	firewall: abhashFirewallRouter,
+	baseline: abhashBaselineRouter,
 	abhashBackups: abhashBackupsRouter,
 	engines: abhashEnginesRouter,
 	middlewares: abhashMiddlewaresRouter,
