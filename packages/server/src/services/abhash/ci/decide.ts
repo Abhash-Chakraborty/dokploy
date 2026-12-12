@@ -1,4 +1,5 @@
 import type { CiRepoSettings, CiSettings } from "./settings";
+import { isSizeLabel, parseCiSize } from "./sizes";
 
 export const RUNNER_LABELS = ["self-hosted", "dokploy"] as const;
 // Labels a JIT runner answers to besides its own: the defaults GitHub adds.
@@ -52,7 +53,8 @@ export type CiJobStatus =
 	| "cancelled"
 	| "skipped"
 	| "error"
-	| "expired";
+	| "expired"
+	| "timed_out";
 
 export const ACTIVE_STATUSES: CiJobStatus[] = [
 	"starting",
@@ -119,7 +121,8 @@ export const decideWorkflowJob = (input: {
 		const lower = l.toLowerCase();
 		return (
 			!(RUNNER_LABELS as readonly string[]).includes(lower) &&
-			!IMPLIED_LABELS.has(lower)
+			!IMPLIED_LABELS.has(lower) &&
+			!isSizeLabel(lower)
 		);
 	});
 	if (extra.length > 0)
@@ -127,6 +130,8 @@ export const decideWorkflowJob = (input: {
 			kind: "skip",
 			reason: `Asks for labels the runner doesn't have: ${extra.join(", ")}`,
 		};
+	const size = parseCiSize(job.labels, { cpus: 1, memoryGb: 1 });
+	if ("error" in size) return { kind: "skip", reason: size.error };
 	if (!settings.enabled) return { kind: "skip", reason: "CI runners are off" };
 	if (fromFork !== false && !repo.allowForks)
 		return {

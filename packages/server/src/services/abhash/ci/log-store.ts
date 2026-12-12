@@ -76,6 +76,19 @@ export const redactCiLog = (text: string, secrets: Iterable<string>) =>
 	redactCredentials(redactKnown(text, secrets));
 
 /** Keeps the end of an oversized log, where failures are. */
+/** Separates runner output from step log pages in a live log read. */
+export const LIVE_LOG_MARK = "::dokploy-live-pages::";
+
+/** Masks live runner output the same way stored logs are masked. */
+export const maskLiveLog = (stdout: string, secrets: string[]): string[] => {
+	const [runner = "", pages = ""] = stdout.split(`${LIVE_LOG_MARK}\n`);
+	const text = [runner.trimEnd(), pages.trimEnd()].filter(Boolean).join("\n");
+	if (!text) return [];
+	return redactCiLog(text, secrets)
+		.split("\n")
+		.map((line) => line.replace(/^\uFEFF/, ""));
+};
+
 export const capLog = (text: string, maxBytes = CI_LOG_MAX_BYTES) => {
 	const size = Buffer.byteLength(text, "utf8");
 	if (size <= maxBytes) return text;

@@ -178,7 +178,7 @@ export const CICD_TOOLS: McpTool[] = [
 	{
 		name: "configure_ci",
 		description:
-			"Change CI runner settings. Only the fields you pass change. servers takes server ids, or __local__ for the Dokploy host.",
+			"Change CI runner settings. Only the fields you pass change. servers takes server ids, or __local__ for the Dokploy host. Jobs pick a size with the runs-on labels dokploy-2cpu, dokploy-4cpu or dokploy-8cpu, and an architecture with dokploy-arm or dokploy-x64.",
 		annotations: { destructiveHint: false, idempotentHint: true },
 		inputSchema: {
 			type: "object",
@@ -194,12 +194,32 @@ export const CICD_TOOLS: McpTool[] = [
 					description: "Keep a Docker cache per repository.",
 				},
 				timeoutMinutes: { type: "number" },
+				actionsCache: {
+					type: "boolean",
+					description:
+						"Run a GitHub Actions cache server on each CI server, so actions/cache and setup-* caches stay local.",
+				},
+				actionsCacheGb: {
+					type: "number",
+					description:
+						"Size cap of the Actions cache per server; least recently used entries go first.",
+				},
+				warmRunners: {
+					type: "number",
+					description:
+						"Runners kept started on each CI server, 0 to 16. Jobs at the default size take one when ready.",
+				},
+				keepFailedMinutes: {
+					type: "number",
+					description:
+						"Minutes a failed job's workspace stays for a debug terminal. 0 removes it at once.",
+				},
 			},
 		},
 		run: async (caller, args) => {
 			const { settings } = await caller.ci.settings();
 			const next: Record<string, unknown> = { ...settings };
-			for (const key of ["enabled", "cache"]) {
+			for (const key of ["enabled", "cache", "actionsCache"]) {
 				const v = maybeBool(args[key]);
 				if (v !== undefined) next[key] = v;
 			}
@@ -209,6 +229,9 @@ export const CICD_TOOLS: McpTool[] = [
 				"cpus",
 				"memoryGb",
 				"timeoutMinutes",
+				"actionsCacheGb",
+				"warmRunners",
+				"keepFailedMinutes",
 			]) {
 				const v = maybeNumber(args[key]);
 				if (v !== undefined) next[key] = v;
@@ -220,7 +243,7 @@ export const CICD_TOOLS: McpTool[] = [
 	{
 		name: "set_ci_repository",
 		description:
-			"Per-repository CI rules: allow jobs from fork pull requests (off by default) and run without cache.",
+			"Per-repository CI rules: allow jobs from fork pull requests (off by default), run without cache, how many jobs may run at once, a timeout of its own, and whether jobs take warm runners.",
 		annotations: { destructiveHint: false, idempotentHint: true },
 		inputSchema: {
 			type: "object",
@@ -228,6 +251,20 @@ export const CICD_TOOLS: McpTool[] = [
 				...repoArg,
 				allowForks: { type: "boolean" },
 				noCache: { type: "boolean" },
+				maxConcurrent: {
+					type: ["number", "null"],
+					description: "Jobs that may run at once. null removes the limit.",
+				},
+				timeoutMinutes: {
+					type: ["number", "null"],
+					description:
+						"Stop and mark a job timed out after this long. null uses the runner setting.",
+				},
+				warm: {
+					type: "boolean",
+					description:
+						"Take a warm runner when one is ready. Warm runners start with an empty Docker layer cache.",
+				},
 			},
 			required: ["repo"],
 		},
@@ -236,7 +273,56 @@ export const CICD_TOOLS: McpTool[] = [
 				repo: text(args.repo, "repo"),
 				allowForks: maybeBool(args.allowForks),
 				noCache: maybeBool(args.noCache),
+				maxConcurrent:
+					args.maxConcurrent === null ? null : maybeNumber(args.maxConcurrent),
+				timeoutMinutes:
+					args.timeoutMinutes === null
+						? null
+						: maybeNumber(args.timeoutMinutes),
+				warm: maybeBool(args.warm),
 			}),
+	},
+	{
+		name: "ci_debug_status",
+		description:
+			"Whether a failed Dokploy CI job's workspace is still kept for debugging, until when, and the container a terminal opens in. Takes GitHub's workflow job id.",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				jobId: {
+					type: "string",
+					description:
+						"GitHub's workflow job id, the jobId field of list_ci_runs.",
+				},
+			},
+			required: ["jobId"],
+		},
+		run: async (caller, args) =>
+			caller.ci.debugState({ jobId: text(args.jobId, "jobId") }),
+	},
+	{
+		name: "release_ci_debug",
+		description:
+			"Remove a failed CI job's kept workspace now: its shell container, Docker daemon and files.",
+		annotations: { destructiveHint: true, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				jobId: { type: "string", description: "GitHub's workflow job id." },
+			},
+			required: ["jobId"],
+		},
+		run: async (caller, args) =>
+			caller.ci.releaseKept({ jobId: text(args.jobId, "jobId") }),
+	},
+	{
+		name: "clear_actions_cache",
+		description:
+			"Delete the shared GitHub Actions cache on every CI server. Jobs running now lose cache saves; the next job starts the cache server again, empty.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.ci.clearActionsCache(),
 	},
 	{
 		name: "clear_ci_cache",

@@ -3,7 +3,11 @@ import { findServerById, IS_CLOUD, validateRequest } from "@dokploy/server";
 import { spawn } from "node-pty";
 import { Client } from "ssh2";
 import { WebSocketServer } from "ws";
-import { canAccessDockerOverWss } from "./authorize";
+import {
+	canAccessDockerOverWss,
+	canShellIntoCiContainerOverWss,
+	isCiContainerName,
+} from "./authorize";
 import { containerBelongsToService } from "./container-ownership";
 import { hasPlanOverWss } from "./plan";
 import {
@@ -93,6 +97,13 @@ export const setupDockerContainerTerminalWebSocketServer = (
 		if (
 			serviceId &&
 			!(await containerBelongsToService(serviceId, containerId, serverId))
+		) {
+			ws.close(4003, "Not authorized");
+			return;
+		}
+		if (
+			isCiContainerName(containerId) &&
+			!(await canShellIntoCiContainerOverWss(user, session))
 		) {
 			ws.close(4003, "Not authorized");
 			return;

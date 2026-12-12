@@ -11,3 +11,4 @@ export * from "./sealed-box";
 export * from "./secrets-sync";
 export * from "./service";
 export * from "./settings";
+export * from "./sizes";

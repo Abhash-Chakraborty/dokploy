@@ -4,6 +4,7 @@ import {
 	ciForService,
 	ciInsightSettingsSchema,
 	ciInsights,
+	ciLiveLog,
 	ciRunFacets,
 	ciRunLog,
 	ciRunStats,
@@ -108,6 +109,17 @@ export const abhashCiRunsRouter = createTRPCRouter({
 			});
 			if (!log) throw notFound();
 			return { notice: UNTRUSTED, ...log };
+		}),
+
+	/** A running Dokploy job's runner output, masked; polled by the job page. */
+	liveLog: readable
+		.input(z.object({ jobId: z.string().regex(/^\d{1,20}$/) }))
+		.query(async ({ ctx, input }) => {
+			const live = await ciLiveLog(
+				ctx.session.activeOrganizationId,
+				input.jobId,
+			).catch(() => null);
+			return live ? { notice: UNTRUSTED, ...live } : null;
 		}),
 
 	search: readable

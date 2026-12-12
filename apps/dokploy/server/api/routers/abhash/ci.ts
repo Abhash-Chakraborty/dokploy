@@ -1,15 +1,18 @@
 import { haveGithubRequirements } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import {
+	ciDebugState,
 	ciRepoSettingsSchema,
 	ciSecretMappingSchema,
 	ciSettingsSchema,
 	ciTargets,
+	clearActionsCache,
 	clearRepoCache,
 	getCiRepos,
 	getCiSettings,
 	listCiJobs,
 	pumpCiQueue,
+	releaseKeptJob,
 	repoKey,
 	saveCiSettings,
 	syncRepoSecrets,
@@ -104,6 +107,9 @@ export const abhashCiRouter = createTRPCRouter({
 				githubId: z.string().min(1).nullable().optional(),
 				allowForks: z.boolean().optional(),
 				noCache: z.boolean().optional(),
+				maxConcurrent: ciRepoSettingsSchema.shape.maxConcurrent.optional(),
+				timeoutMinutes: ciRepoSettingsSchema.shape.timeoutMinutes.optional(),
+				warm: z.boolean().optional(),
 				secrets: z.array(ciSecretMappingSchema).max(100).optional(),
 			}),
 		)
@@ -144,6 +150,9 @@ export const abhashCiRouter = createTRPCRouter({
 				metadata: {
 					allowForks: input.allowForks,
 					noCache: input.noCache,
+					maxConcurrent: input.maxConcurrent,
+					timeoutMinutes: input.timeoutMinutes,
+					warm: input.warm,
 					secrets: input.secrets?.map((s) => s.name),
 				},
 			});
@@ -176,6 +185,44 @@ export const abhashCiRouter = createTRPCRouter({
 				metadata: result,
 			});
 			return result;
+		}),
+
+	clearActionsCache: adminProcedure.mutation(async ({ ctx }) => {
+		const result = await clearActionsCache(ctx.session.activeOrganizationId);
+		await audit(ctx, {
+			action: "delete",
+			resourceType: "docker",
+			resourceName: "ci actions cache",
+			metadata: result,
+		});
+		return result;
+	}),
+
+	/** Whether a failed job's runner workspace is kept, for the job page. */
+	debugState: adminProcedure
+		.input(z.object({ jobId: z.string().regex(/^\d{1,20}$/) }))
+		.query(({ ctx, input }) =>
+			ciDebugState(ctx.session.activeOrganizationId, input.jobId),
+		),
+
+	releaseKept: adminProcedure
+		.input(z.object({ jobId: z.string().regex(/^\d{1,20}$/) }))
+		.mutation(async ({ ctx, input }) => {
+			const released = await releaseKeptJob(
+				ctx.session.activeOrganizationId,
+				input.jobId,
+			);
+			if (!released)
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "This job's workspace isn't kept anymore.",
+				});
+			await audit(ctx, {
+				action: "delete",
+				resourceType: "docker",
+				resourceName: `ci kept job ${input.jobId}`,
+			});
+			return true;
 		}),
 
 	syncSecrets: adminProcedure
