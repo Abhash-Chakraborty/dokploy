@@ -1709,6 +1709,13 @@
       "when": 1797116650310,
       "tag": "0243_abhash_secrets_access",
       "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "7",
+      "when": 1797203050310,
+      "tag": "0244_abhash_assistant_threads",
+      "breakpoints": true
     }
   ]
 }

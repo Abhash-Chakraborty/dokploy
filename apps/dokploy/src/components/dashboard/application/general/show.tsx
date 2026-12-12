@@ -111,6 +111,7 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 								<Button
 									variant="default"
 									isLoading={data?.applicationStatus === "running"}
+									data-agent-id="service:deploy"
 								>
 									<Tooltip>
 										<TooltipTrigger asChild>

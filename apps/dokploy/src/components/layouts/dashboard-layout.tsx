@@ -2,6 +2,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
 import { api } from "~/utils/api";
 import { useWhitelabeling } from "~/utils/hooks/use-whitelabeling";
+import { AssistantProvider } from "../assistant/assistant-context";
 import { useHubSpotChat } from "../shared/analytics";
 import { RouteErrorBoundary } from "../shared/route-error-boundary";
 import Page from "./side";
@@ -64,15 +65,22 @@ export const DashboardLayout = ({ children, metaName }: Props) => {
 	}
 
 	return (
-		<>
+		<AssistantProvider>
 			{metaName && <title>{`${metaName} | ${appName}`}</title>}
-			<Page>
+			<Page
+				aside={
+					<Suspense>
+						<AiSidebar />
+					</Suspense>
+				}
+			>
 				<RouteErrorBoundary>{children}</RouteErrorBoundary>
 			</Page>
-			<Suspense>
-				<AiSidebar />
-				{haveRootAccess === true && <ImpersonationBar />}
-			</Suspense>
-		</>
+			{haveRootAccess === true && (
+				<Suspense>
+					<ImpersonationBar />
+				</Suspense>
+			)}
+		</AssistantProvider>
 	);
 };

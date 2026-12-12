@@ -6,12 +6,94 @@ import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Policy = RouterOutputs["assistant"]["policy"]["get"]["policy"];
 type Mode = Policy["modes"][number];
 type CapKey = keyof Policy["caps"];
+type Level = Policy["levels"]["roles"][string];
+type Group = Policy["groups"][number];
+
+const LEVELS: { value: Level; label: string }[] = [
+	{ value: "off", label: "Off" },
+	{ value: "read", label: "Read-only" },
+	{ value: "full", label: "Full" },
+];
+
+const GROUPS: { value: Group; label: string; help: string }[] = [
+	{
+		value: "deploy",
+		label: "Deploys",
+		help: "Deploy, roll back, read deployments",
+	},
+	{
+		value: "env",
+		label: "Variables and secrets",
+		help: "Change variables, create Vault secrets",
+	},
+	{ value: "domains", label: "Domains", help: "Add domains to services" },
+	{
+		value: "servers",
+		label: "Servers",
+		help: "Fleet, containers, firewall, playbooks",
+	},
+	{
+		value: "backups",
+		label: "Backups",
+		help: "Run backups, restore drills, recovery",
+	},
+	{ value: "ci", label: "CI", help: "Runs, logs, reruns, CI settings" },
+	{
+		value: "security",
+		label: "Security",
+		help: "Leaked keys and workflow findings",
+	},
+	{
+		value: "ui",
+		label: "Using the page",
+		help: "Point at, open and press things in the browser",
+	},
+];
+
+const roleLevel = (policy: Policy, role: string): Level =>
+	policy.levels.roles[role] ??
+	(policy.everyone || policy.roles.includes(role) ? "full" : "off");
+
+const LevelPicker = ({
+	label,
+	value,
+	disabled,
+	onChange,
+}: {
+	label: string;
+	value: Level;
+	disabled?: boolean;
+	onChange: (level: Level) => void;
+}) => (
+	<Tabs value={value} onValueChange={(next) => onChange(next as Level)}>
+		<TabsList variant="segmented" aria-label={label} className="h-7">
+			{LEVELS.map((level) => (
+				<TabsTrigger
+					key={level.value}
+					value={level.value}
+					disabled={disabled}
+					className="px-2.5 text-xs"
+				>
+					{level.label}
+				</TabsTrigger>
+			))}
+		</TabsList>
+	</Tabs>
+);
 
 const MODE_ROWS: { value: Mode; label: string; help: string }[] = [
 	{ value: "ask", label: "Ask", help: "Looks things up. Changes nothing." },
@@ -147,7 +229,7 @@ export const AssistantPolicyTiles = () => {
 			<Tile
 				span={6}
 				title="Assistant"
-				description="Who can use the assistant on every page. It acts with each person's own access."
+				description="Who can use it. Off hides it, read-only keeps it to looking things up, full allows changes. It always acts with the person's own access."
 				actions={<Saved at={savedAt} />}
 			>
 				<div className="divide-y divide-border/70">
@@ -163,90 +245,79 @@ export const AssistantPolicyTiles = () => {
 							/>
 						}
 					/>
-					<SettingRow
-						htmlFor="assistant-everyone"
-						label="Everyone in the organization"
-						description={
-							policy.everyone
-								? undefined
-								: "Only the roles and people picked below."
-						}
-						control={
-							<Switch
-								id="assistant-everyone"
-								checked={policy.everyone}
-								disabled={!policy.enabled}
-								onCheckedChange={(everyone) => update({ everyone })}
-							/>
-						}
-					/>
 				</div>
-				{!policy.everyone && policy.enabled && (
-					<div className="flex flex-col gap-3">
-						<fieldset className="flex flex-col gap-2">
-							<legend className="mb-1 text-[13px] text-muted-foreground">
-								Roles
-							</legend>
-							<div className="flex flex-wrap gap-x-4 gap-y-2">
-								{roles.map((role) => (
-									<div key={role} className="flex items-center gap-2">
-										<Checkbox
-											id={`assistant-role-${role}`}
-											checked={policy.roles.includes(role)}
-											onCheckedChange={(on) =>
-												update({
-													roles: toggle(policy.roles, role, on === true),
-												})
-											}
-										/>
-										<label
-											htmlFor={`assistant-role-${role}`}
-											className="text-sm capitalize"
+				<div className="flex flex-col gap-1">
+					<p className="text-[13px] text-muted-foreground">By role</p>
+					<ul className="flex flex-col divide-y divide-border/50">
+						{roles.map((role) => (
+							<li
+								key={role}
+								className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-1.5"
+							>
+								<span className="text-sm capitalize">{role}</span>
+								<LevelPicker
+									label={`Assistant for ${role}`}
+									value={roleLevel(policy, role)}
+									disabled={!policy.enabled}
+									onChange={(level) =>
+										update({
+											levels: {
+												...policy.levels,
+												roles: { ...policy.levels.roles, [role]: level },
+											},
+										})
+									}
+								/>
+							</li>
+						))}
+					</ul>
+				</div>
+				{people.length > 0 && (
+					<div className="flex flex-col gap-1">
+						<p className="text-[13px] text-muted-foreground">
+							By person, over their role
+						</p>
+						<ul className="flex max-h-56 flex-col divide-y divide-border/50 overflow-y-auto">
+							{people.map((entry) => (
+								<li
+									key={entry.userId}
+									className="flex min-h-11 items-center gap-2 py-1.5 text-sm"
+								>
+									<span className="min-w-0 flex-1 truncate">
+										{entry.user.email}
+									</span>
+									<span className="shrink-0 text-xs capitalize text-muted-foreground">
+										{entry.role}
+									</span>
+									<Select
+										value={policy.levels.users[entry.userId] ?? "role"}
+										disabled={!policy.enabled}
+										onValueChange={(value) => {
+											const users = { ...policy.levels.users };
+											if (value === "role") delete users[entry.userId];
+											else users[entry.userId] = value as Level;
+											update({ levels: { ...policy.levels, users } });
+										}}
+									>
+										<SelectTrigger
+											size="sm"
+											className="w-32 shrink-0"
+											aria-label={`Assistant for ${entry.user.email}`}
 										>
-											{role}
-										</label>
-									</div>
-								))}
-							</div>
-						</fieldset>
-						{people.length > 0 && (
-							<fieldset className="flex flex-col gap-1">
-								<legend className="mb-1 text-[13px] text-muted-foreground">
-									Also these people
-								</legend>
-								<ul className="flex max-h-48 flex-col overflow-y-auto">
-									{people.map((entry) => (
-										<li
-											key={entry.userId}
-											className="flex min-h-9 items-center gap-2 text-sm"
-										>
-											<Checkbox
-												id={`assistant-user-${entry.userId}`}
-												checked={policy.userIds.includes(entry.userId)}
-												onCheckedChange={(on) =>
-													update({
-														userIds: toggle(
-															policy.userIds,
-															entry.userId,
-															on === true,
-														),
-													})
-												}
-											/>
-											<label
-												htmlFor={`assistant-user-${entry.userId}`}
-												className="min-w-0 flex-1 truncate"
-											>
-												{entry.user.email}
-											</label>
-											<span className="shrink-0 text-xs capitalize text-muted-foreground">
-												{entry.role}
-											</span>
-										</li>
-									))}
-								</ul>
-							</fieldset>
-						)}
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="role">Role's setting</SelectItem>
+											{LEVELS.map((level) => (
+												<SelectItem key={level.value} value={level.value}>
+													{level.label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</li>
+							))}
+						</ul>
 					</div>
 				)}
 			</Tile>
@@ -313,6 +384,34 @@ export const AssistantPolicyTiles = () => {
 							/>
 						}
 					/>
+				</div>
+			</Tile>
+
+			<Tile
+				span={12}
+				title="Tool groups"
+				description="Whole areas the assistant may touch. A turned-off group hides its tools from everyone, read-only tools included."
+			>
+				<div className="grid gap-x-8 @3xl/bento:grid-cols-2">
+					{GROUPS.map((group) => (
+						<SettingRow
+							key={group.value}
+							htmlFor={`assistant-group-${group.value}`}
+							label={group.label}
+							description={group.help}
+							control={
+								<Switch
+									id={`assistant-group-${group.value}`}
+									checked={policy.groups.includes(group.value)}
+									onCheckedChange={(on) =>
+										update({
+											groups: toggle(policy.groups, group.value, on) as Group[],
+										})
+									}
+								/>
+							}
+						/>
+					))}
 				</div>
 			</Tile>
 
