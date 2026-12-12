@@ -1,4 +1,5 @@
 import { execAsync, execAsyncRemote } from "../process/execAsync";
+import { SYSTEM_DF_VERBOSE, sharedDockerOutput } from "./disk-usage-cache";
 import { parseSizeToBytes } from "./utils";
 
 export type PruneScope =
@@ -71,8 +72,6 @@ interface DfOutput {
 	BuildCache?: DfBuildCache[];
 }
 
-const SERVICES_MARK = "---dokploy-services---";
-
 const toCount = (value: string | undefined) => {
 	const parsed = Number.parseInt(value ?? "", 10);
 	// Docker reports "N/A" for images whose container count it can't determine;
@@ -116,15 +115,19 @@ const imageRef = (image: DfImage) => {
 export const getPrunePreview = async (
 	serverId?: string | null,
 ): Promise<PrunePreview> => {
-	const command = `docker system df -v --format "{{json .}}"; echo "${SERVICES_MARK}"; docker service ls -q 2>/dev/null | xargs -r docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>/dev/null || true`;
+	const servicesCommand = `docker service ls -q 2>/dev/null | xargs -r docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>/dev/null || true`;
 
 	let parsed: DfOutput;
 	let serviceImages = new Set<string>();
 	try {
-		const { stdout } = serverId
-			? await execAsyncRemote(serverId, command)
-			: await execAsync(command);
-		const [df = "", services = ""] = stdout.split(SERVICES_MARK);
+		// The df part is the slow one. Join a run that is already going, but never
+		// reuse an older result, so a preview right after a prune shows what is left.
+		const [df, { stdout: services }] = await Promise.all([
+			sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE, 0),
+			serverId
+				? execAsyncRemote(serverId, servicesCommand)
+				: execAsync(servicesCommand),
+		]);
 		parsed = JSON.parse(df.trim());
 		serviceImages = new Set(
 			services

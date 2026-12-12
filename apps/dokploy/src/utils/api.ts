@@ -1,6 +1,7 @@
 import {
 	createWSClient,
 	httpBatchLink,
+	httpBatchStreamLink,
 	httpLink,
 	splitLink,
 	TRPCClientError,
@@ -17,21 +18,7 @@ import {
 	requestSensitiveVerification,
 	VERIFICATION_CANCELLED_MESSAGE,
 } from "~/lib/sensitive-action";
-
-// A read that stalls on the network (seen behind Cloudflare over HTTP/3) would otherwise leave a page
-// pending forever with nothing drawn. Reads give up and are retried by React Query; mutations such as
-// deploys and cleanups may legitimately run long, so they keep the browser's own timeout.
-const QUERY_TIMEOUT_MS = 20_000;
-
-export const fetchWithReadTimeout: typeof fetch = (input, init) => {
-	if ((init?.method ?? "GET").toUpperCase() !== "GET")
-		return fetch(input, init);
-	const timeout = AbortSignal.timeout(QUERY_TIMEOUT_MS);
-	const signal = init?.signal
-		? AbortSignal.any([init.signal, timeout])
-		: timeout;
-	return fetch(input, { ...init, signal });
-};
+import { fetchWithReadTimeout } from "./read-timeout";
 
 // Smaller batches: one failed request then costs a few queries instead of every query on the page.
 const BATCH_LIMITS = { maxURLLength: 2000, maxItems: 10 } as const;
@@ -120,11 +107,23 @@ export const links =
 							transformer: superjson,
 							fetch: fetchWithReadTimeout,
 						}),
-						false: httpBatchLink({
-							url: `${getBaseUrl()}/api/trpc`,
-							transformer: superjson,
-							fetch: fetchWithReadTimeout,
-							...BATCH_LIMITS,
+						// Reads are streamed: every query in a batch resolves as soon as its own result is
+						// ready, so one slow server check no longer holds up, or times out, the fast queries
+						// that happened to share its batch. Mutations stay on the plain batch link.
+						false: splitLink({
+							condition: (op) => op.type === "query",
+							true: httpBatchStreamLink({
+								url: `${getBaseUrl()}/api/trpc`,
+								transformer: superjson,
+								fetch: fetchWithReadTimeout,
+								...BATCH_LIMITS,
+							}),
+							false: httpBatchLink({
+								url: `${getBaseUrl()}/api/trpc`,
+								transformer: superjson,
+								fetch: fetchWithReadTimeout,
+								...BATCH_LIMITS,
+							}),
 						}),
 					}),
 				}),

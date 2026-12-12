@@ -22,6 +22,7 @@ import {
 	redis,
 	server,
 } from "../../../db/schema";
+import { forgetDockerOutput } from "../../../utils/docker/disk-usage-cache";
 import {
 	getDockerDiskUsage,
 	parseSizeToBytes,
@@ -317,6 +318,8 @@ export const runCleanup = async (input: {
 		});
 	} finally {
 		running.delete(key);
+		// Sizes remembered from before the cleanup are wrong now.
+		forgetDockerOutput(input.serverId);
 	}
 };
 
@@ -461,7 +464,8 @@ export const cleanupPreview = async (serverId: string | null) => {
 	const policy = await getPressurePolicy(serverId);
 	const defaults = await getPlatformDefaults();
 	const [disk, report, ciContainers, caches, logs, tidy] = await Promise.all([
-		measureDisk(serverId),
+		// A disk reading that fails leaves the rest of the preview usable.
+		measureDisk(serverId).catch(() => null),
 		run(serverId, cleanupReport({ ...defaults.cleanup, imageAgeHours: 24 }))
 			.then((result) => {
 				const line = result.stdout.trim().split("\n").pop() ?? "{}";

@@ -468,7 +468,7 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 		.filter((entry) => new Date(entry.createdAt).getTime() > weekAgo)
 		.reduce((sum, entry) => sum + entry.freedBytes, 0);
 	const last = runs[0];
-	const disk = preview.data?.disk.percent;
+	const disk = preview.data?.disk?.percent;
 	const threshold = policy?.threshold ?? 85;
 	const tidyOn = preview.data?.tidy.policy.enabled ?? false;
 	const total = (preview.data?.items ?? [])

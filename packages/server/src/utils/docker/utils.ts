@@ -25,6 +25,12 @@ import type { RedisNested } from "../databases/redis";
 import { execAsync, execAsyncRemote } from "../process/execAsync";
 import { spawnAsync } from "../process/spawnAsync";
 import { getRemoteDocker } from "../servers/remote-docker";
+import {
+	forgetDockerOutput,
+	SYSTEM_DF,
+	SYSTEM_DF_VERBOSE,
+	sharedDockerOutput,
+} from "./disk-usage-cache";
 import { normalizeSwarmHealthCheck } from "./health-check";
 
 interface RegistryAuth {
@@ -233,6 +239,8 @@ export const cleanupContainers = async (serverId?: string) => {
 		console.error(error);
 
 		throw error;
+	} finally {
+		forgetDockerOutput(serverId);
 	}
 };
 
@@ -247,6 +255,8 @@ export const cleanupImages = async (serverId?: string) => {
 		console.error(error);
 
 		throw error;
+	} finally {
+		forgetDockerOutput(serverId);
 	}
 };
 
@@ -263,6 +273,8 @@ export const cleanupVolumes = async (serverId?: string) => {
 		console.error(error);
 
 		throw error;
+	} finally {
+		forgetDockerOutput(serverId);
 	}
 };
 
@@ -279,6 +291,8 @@ export const cleanupBuilders = async (serverId?: string) => {
 		console.error(error);
 
 		throw error;
+	} finally {
+		forgetDockerOutput(serverId);
 	}
 };
 
@@ -295,6 +309,8 @@ export const cleanupSystem = async (serverId?: string) => {
 		console.error(error);
 
 		throw error;
+	} finally {
+		forgetDockerOutput(serverId);
 	}
 };
 
@@ -325,10 +341,7 @@ export const parseSizeToBytes = (size: string): number => {
 export const getDockerDiskUsage = async (
 	serverId?: string,
 ): Promise<DockerDiskUsageItem[]> => {
-	const command = "docker system df --format '{{json .}}'";
-	const { stdout } = serverId
-		? await execAsyncRemote(serverId, command)
-		: await execAsync(command);
+	const stdout = await sharedDockerOutput(serverId, SYSTEM_DF);
 
 	const lines = stdout.trim().split("\n").filter(Boolean);
 	return lines.map((line) => {
@@ -361,10 +374,7 @@ export const getBuildCache = async (
 	serverId?: string,
 ): Promise<DockerBuildCacheItem[]> => {
 	try {
-		const command = "docker system df -v --format '{{json .}}'";
-		const { stdout } = serverId
-			? await execAsyncRemote(serverId, command)
-			: await execAsync(command);
+		const stdout = await sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE);
 
 		const diskUsage = JSON.parse(stdout.trim());
 		return ((diskUsage?.BuildCache ?? []) as Record<string, string>[]).map(
@@ -415,6 +425,7 @@ export const cleanupAll = async (serverId?: string) => {
 			);
 		}
 	}
+	forgetDockerOutput(serverId);
 };
 
 export const cleanupAllBackground = async (serverId?: string) => {
@@ -430,6 +441,7 @@ export const cleanupAllBackground = async (serverId?: string) => {
 			}),
 	)
 		.then((results) => {
+			forgetDockerOutput(serverId);
 			const failed = results.filter((r) => r.status === "rejected");
 			if (failed.length > 0) {
 				console.error(`Docker cleanup: ${failed.length} operations failed`);
