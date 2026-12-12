@@ -462,7 +462,7 @@ export const ABHASH_TOOLS: McpTool[] = [
 			const result = await caller.cleanup.run({
 				serverId: cleanupTarget(args.serverId),
 			});
-			return result.run ? { status: "done", run: result.run } : queued(result);
+			return queued(result);
 		},
 	},
 	{

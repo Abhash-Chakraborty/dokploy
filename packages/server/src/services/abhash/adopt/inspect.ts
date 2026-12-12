@@ -1,3 +1,8 @@
+import {
+	COMPOSE_PROJECT_LABEL,
+	groupByApp,
+} from "../../../utils/docker/container-groups";
+
 export type DockerInspect = {
 	Id: string;
 	Name?: string;
@@ -69,8 +74,6 @@ export type ContainerInfo = {
 	composeWorkingDir: string | null;
 };
 
-const COMPOSE_PROJECT = "com.docker.compose.project";
-
 const ANONYMOUS_VOLUME = /^[0-9a-f]{64}$/;
 
 export const parsePorts = (
@@ -140,7 +143,7 @@ export const parseInspect = (raw: DockerInspect): ContainerInfo => {
 			maxRetries: raw.HostConfig?.RestartPolicy?.MaximumRetryCount ?? 0,
 		},
 		networks: Object.keys(raw.NetworkSettings?.Networks ?? {}).sort(),
-		composeProject: labels[COMPOSE_PROJECT] || null,
+		composeProject: labels[COMPOSE_PROJECT_LABEL] || null,
 		composeService: labels["com.docker.compose.service"] || null,
 		composeConfigFiles: list(labels["com.docker.compose.project.config_files"]),
 		composeWorkingDir: labels["com.docker.compose.project.working_dir"] || null,
@@ -236,19 +239,15 @@ export const groupUnmanaged = (
 	const unmanaged = all.filter(
 		(container) => managedReason(container, appNames) === null,
 	);
-	const byProject = new Map<string, ContainerInfo[]>();
-	const standalone: ContainerInfo[] = [];
-	for (const container of unmanaged) {
-		if (container.composeProject) {
-			const list = byProject.get(container.composeProject) ?? [];
-			list.push(container);
-			byProject.set(container.composeProject, list);
-		} else {
-			standalone.push(container);
-		}
-	}
-	const projects = [...byProject.entries()]
-		.map(([project, containers]) => {
+	// Swarm and Dokploy containers are filtered out above, so only compose
+	// projects are left to group by.
+	const { groups, rest: standalone } = groupByApp(unmanaged, (container) =>
+		container.composeProject
+			? { key: container.composeProject, kind: "compose" }
+			: null,
+	);
+	const projects = groups
+		.map(({ key: project, items: containers }) => {
 			const withFiles =
 				containers.find((c) => c.composeConfigFiles.length > 0) ??
 				containers[0];

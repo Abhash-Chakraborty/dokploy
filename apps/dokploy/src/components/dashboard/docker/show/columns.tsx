@@ -1,3 +1,5 @@
+import { shortId } from "@dokploy/server/utils/docker/container-disk";
+import { appGroupOf } from "@dokploy/server/utils/docker/container-groups";
 import type { ColumnDef } from "@tanstack/react-table";
 import copy from "copy-to-clipboard";
 import { ArrowUpDown, MoreHorizontal } from "lucide-react";
@@ -19,11 +21,22 @@ import { ShowContainerNetworks } from "../networks/show-container-networks";
 import { RemoveContainerDialog } from "../remove/remove-container";
 import { DockerTerminalModal } from "../terminal/docker-terminal-modal";
 import { UploadFileModal } from "../upload/upload-file-modal";
+import { type ContainersTableMeta, DiskSize } from "./disk-size";
 import type { Container } from "./show-containers";
+
+/** The search box matches a container's name or the app it belongs to. */
+export const matchesContainer = (container: Container, query: string) => {
+	const needle = query.trim().toLowerCase();
+	if (!needle) return true;
+	if (container.name.toLowerCase().includes(needle)) return true;
+	return !!appGroupOf(container)?.key.toLowerCase().includes(needle);
+};
 
 export const columns: ColumnDef<Container>[] = [
 	{
 		accessorKey: "name",
+		filterFn: (row, _columnId, value) =>
+			matchesContainer(row.original, String(value ?? "")),
 		header: ({ column }) => {
 			return (
 				<Button
@@ -128,6 +141,20 @@ export const columns: ColumnDef<Container>[] = [
 				<div className="max-w-[16rem] truncate lowercase" title={value}>
 					{value}
 				</div>
+			);
+		},
+	},
+	{
+		id: "disk",
+		header: "Disk",
+		enableSorting: false,
+		cell: ({ row, table }) => {
+			const meta = table.options.meta as ContainersTableMeta | undefined;
+			return (
+				<DiskSize
+					meta={meta}
+					disks={[meta?.disk?.[shortId(row.original.containerId)]]}
+				/>
 			);
 		},
 	},

@@ -2,6 +2,10 @@ import {
 	acmeCertificates,
 	BACKUP_STALE_HOURS,
 	backupStale,
+	capDaemonLogsScript,
+	containerLogInventoryScript,
+	containerLogTrimPlan,
+	containerLogTrimScript,
 	DEFAULT_LOG_LIMITS,
 	daemonLogScript,
 	forecastDisk,
@@ -9,6 +13,9 @@ import {
 	mergeDaemonLogConfig,
 	oldPlatformImages,
 	type PlatformImage,
+	parseContainerLogInventory,
+	parseDaemonCapState,
+	parseDockerRoot,
 	parseMemoryUsage,
 	parseServiceInventory,
 	percentile,
@@ -325,5 +332,144 @@ describe("right-sizing", () => {
 		expect(parseMemoryUsage("312.5MiB / 1.5GiB")).toBe(Math.round(312.5 * MB));
 		expect(parseMemoryUsage("1.25GiB / 2GiB")).toBe(Math.round(1.25 * GB));
 		expect(serviceOfContainer("my-app-abc123.1.x7f9k2")).toBe("my-app-abc123");
+	});
+});
+
+describe("container log trim", () => {
+	const live = (container: number, mb: number) => ({
+		container,
+		n: 0,
+		bytes: mb * MB,
+	});
+	const rotated = (container: number, n: number, mb: number) => ({
+		container,
+		n,
+		bytes: mb * MB,
+	});
+
+	it("keeps the newest half of a live log over the cap", () => {
+		expect(containerLogTrimPlan([live(1, 3500), live(2, 10)], 50)).toEqual({
+			totalBytes: 3510 * MB,
+			freeBytes: 3475 * MB,
+			files: 1,
+		});
+	});
+
+	it("leaves logs at or under the cap alone", () => {
+		expect(containerLogTrimPlan([live(1, 50), live(2, 1)], 50)).toEqual({
+			totalBytes: 51 * MB,
+			freeBytes: 0,
+			files: 0,
+		});
+	});
+
+	it("removes the oldest rotated files until the container fits", () => {
+		const plan = containerLogTrimPlan(
+			[live(1, 30), rotated(1, 1, 30), rotated(1, 2, 30), rotated(1, 3, 30)],
+			50,
+		);
+		// 120 MB: .3 and .2 go, .1 and the live log stay at 60 MB, still over
+		// the cap, so .1 goes too.
+		expect(plan).toEqual({
+			totalBytes: 120 * MB,
+			freeBytes: 90 * MB,
+			files: 3,
+		});
+		const fits = containerLogTrimPlan(
+			[live(1, 10), rotated(1, 1, 20), rotated(1, 2, 30)],
+			50,
+		);
+		expect(fits).toEqual({ totalBytes: 60 * MB, freeBytes: 30 * MB, files: 1 });
+	});
+
+	it("counts each container on its own", () => {
+		const plan = containerLogTrimPlan(
+			[live(1, 40), rotated(1, 1, 40), live(2, 40)],
+			50,
+		);
+		expect(plan.freeBytes).toBe(40 * MB);
+		expect(plan.files).toBe(1);
+	});
+
+	it("does nothing with the cap off", () => {
+		expect(containerLogTrimPlan([live(1, 3500)], 0)).toEqual({
+			totalBytes: 3500 * MB,
+			freeBytes: 0,
+			files: 0,
+		});
+	});
+
+	it("parses the inventory and the daemon state", () => {
+		expect(
+			parseContainerLogInventory(
+				"1 0 1024\n1 2 300\n2 0 7\nnoise here\ndaemon capped\n",
+			),
+		).toEqual({
+			files: [
+				{ container: 1, n: 0, bytes: 1024 },
+				{ container: 1, n: 2, bytes: 300 },
+				{ container: 2, n: 0, bytes: 7 },
+			],
+			daemon: "capped",
+		});
+		expect(parseContainerLogInventory("")).toEqual({
+			files: [],
+			daemon: null,
+		});
+	});
+
+	it("reads the Docker data dir or falls back", () => {
+		expect(parseDockerRoot("/data/docker\n")).toBe("/data/docker");
+		expect(parseDockerRoot("/srv/docker/")).toBe("/srv/docker");
+		expect(parseDockerRoot("")).toBe("/var/lib/docker");
+		expect(parseDockerRoot("Cannot connect to the Docker daemon")).toBe(
+			"/var/lib/docker",
+		);
+	});
+
+	it("quotes the data dir and only lists json logs", () => {
+		const script = containerLogInventoryScript("/data/it's docker");
+		expect(script).toContain(`root='/data/it'\\''s docker'`);
+		expect(script).toContain(`for d in "$root"/containers/*/; do`);
+		expect(script).toContain(`"$d"*-json.log "$d"*-json.log.*`);
+		expect(script).toContain('echo "daemon $c"');
+	});
+
+	it("rewrites the live log in place and never moves it", () => {
+		const script = containerLogTrimScript("/var/lib/docker", 50);
+		expect(script).toContain(`cap=${50 * MB}`);
+		expect(script).toContain("keep=$((cap / 2))");
+		expect(script).toContain(`tail -c "$keep" "$f" >"$t"`);
+		// Drops the cut first line, then writes over the open file.
+		expect(script).toContain(`tail -n +2 "$t" >"$f"`);
+		expect(script).not.toMatch(/\bmv\b/);
+		expect(script).toContain(`"$d"*-json.log."$n" "$d"*-json.log."$n".gz`);
+	});
+
+	it("stops right away with the cap off", () => {
+		expect(containerLogTrimScript("/var/lib/docker", 0)).toContain("cap=0");
+	});
+});
+
+describe("capping logs in daemon.json", () => {
+	it("never restarts Docker and never overwrites log settings", () => {
+		const script = capDaemonLogsScript(DEFAULT_LOG_LIMITS);
+		expect(script).not.toMatch(/restart/);
+		expect(script).toContain(`has("log-driver") or has("log-opts")`);
+		expect(script).toContain(
+			`'{"log-driver":"json-file","log-opts":{"max-size":"50m","max-file":"3"}}'`,
+		);
+		expect(script).toContain(`jq -e 'type == "object"'`);
+		// Written back over the same file, so owner and mode stay.
+		expect(script).toContain(`cat "$t" >"$f"`);
+	});
+
+	it("reports each state and treats anything else as failed", () => {
+		expect(parseDaemonCapState("added\n")).toBe("added");
+		expect(parseDaemonCapState("already")).toBe("already");
+		expect(parseDaemonCapState("invalid")).toBe("invalid");
+		expect(parseDaemonCapState("nojq")).toBe("nojq");
+		expect(parseDaemonCapState("permission denied")).toBe("failed");
+		expect(parseDaemonCapState("")).toBe("failed");
 	});
 });

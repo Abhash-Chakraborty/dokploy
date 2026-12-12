@@ -15,8 +15,15 @@ import { Toaster } from "~/components/ui/sonner";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { fetchDocumentProps } from "~/lib/api-fetch";
 import type { DocumentProps } from "~/lib/endpoints";
+import {
+	installStaleChunkReload,
+	isStaleChunkError,
+	reloadForStaleChunk,
+} from "~/lib/stale-chunk";
 import type { RouterContext } from "~/router";
 import appCss from "../styles.css?url";
+
+installStaleChunkReload();
 
 const DEFAULT_DESCRIPTION =
 	"The Open Source alternative to Netlify, Vercel, Heroku.";
@@ -117,5 +124,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 	shellComponent: RootDocument,
 	component: Outlet,
 	notFoundComponent: () => <ErrorPage statusCode={404} />,
-	errorComponent: () => <ErrorPage statusCode={500} />,
+	errorComponent: ({ error }) => {
+		if (isStaleChunkError(error)) reloadForStaleChunk();
+		return <ErrorPage statusCode={500} />;
+	},
 });

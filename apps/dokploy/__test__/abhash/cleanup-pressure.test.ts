@@ -140,6 +140,7 @@ describe("runCleanupSteps", () => {
 			"ciContainers",
 			"ciCaches",
 			"logs",
+			"containerLogs",
 			"journal",
 			"packages",
 		]);
@@ -167,6 +168,7 @@ describe("runCleanupSteps", () => {
 			"platformImages",
 			"ciContainers",
 			"logs",
+			"containerLogs",
 			"journal",
 			"packages",
 		]);
@@ -180,6 +182,7 @@ describe("runCleanupSteps", () => {
 			"ciContainers",
 			"ciCaches",
 			"logs",
+			"containerLogs",
 			"journal",
 			"packages",
 		]);

@@ -2,21 +2,46 @@ import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
 import { getSetting, setSetting } from "../flags";
 import { getPlatformDefaults } from "../platform-defaults";
 import { quoteForShell } from "../ssh/elevate";
-import { oldPlatformImages, type PlatformImage } from "./logic";
+import {
+	capDaemonLogsScript,
+	containerLogInventoryScript,
+	containerLogTrimPlan,
+	containerLogTrimScript,
+	DEFAULT_LOG_LIMITS,
+	oldPlatformImages,
+	type PlatformImage,
+	parseContainerLogInventory,
+	parseDaemonCapState,
+	parseDockerRoot,
+} from "./logic";
 
-export type TidyPolicy = { enabled: boolean; journalSizeMb: number };
+export type TidyPolicy = {
+	enabled: boolean;
+	journalSizeMb: number;
+	/** Per container; bigger logs get trimmed. 0 leaves them alone. */
+	containerLogMaxMb: number;
+};
 
-export const DEFAULT_TIDY: TidyPolicy = { enabled: false, journalSizeMb: 500 };
+export const DEFAULT_TIDY: TidyPolicy = {
+	enabled: false,
+	journalSizeMb: 500,
+	containerLogMaxMb: DEFAULT_LOG_LIMITS.maxSizeMb,
+};
 
 const tidyKey = (serverId: string | null) =>
 	`cleanup.tidy.${serverId ?? "local"}`;
 
+/** Without its own cap, a server follows the org's container log size. */
 export const getTidyPolicy = async (
 	serverId: string | null,
-): Promise<TidyPolicy> => ({
-	...DEFAULT_TIDY,
-	...(await getSetting<Partial<TidyPolicy> | null>(tidyKey(serverId), null)),
-});
+): Promise<TidyPolicy> => {
+	const { containerLogs } = await getPlatformDefaults();
+	return {
+		...DEFAULT_TIDY,
+		containerLogMaxMb: containerLogs.maxSizeMb,
+		...(await getSetting<Partial<TidyPolicy> | null>(tidyKey(serverId), null)),
+	};
+};
 
 export const setTidyPolicy = async (
 	serverId: string | null,
@@ -41,6 +66,43 @@ const onHost = async (serverId: string | null, command: string) => {
 	return execAsync(
 		`docker run --rm --privileged --label com.abhash.tidy=1 -v /:/host --entrypoint chroot ${quoteForShell(helperImage)} /host sh -c ${quoteForShell(command)}`,
 	);
+};
+
+/**
+ * Asked where Dokploy runs Docker commands, then handed to the script on
+ * the host, since the chroot or SSH shell may not reach the daemon itself.
+ */
+const dockerRoot = async (serverId: string | null) =>
+	parseDockerRoot(
+		(
+			await run(
+				serverId,
+				"docker info --format '{{.DockerRootDir}}' 2>/dev/null || true",
+			).catch(() => ({ stdout: "" }))
+		).stdout,
+	);
+
+export const containerLogInventory = async (serverId: string | null) =>
+	parseContainerLogInventory(
+		(
+			await onHost(
+				serverId,
+				containerLogInventoryScript(await dockerRoot(serverId)),
+			)
+		).stdout,
+	);
+
+/**
+ * Writes the org's container log limits into daemon.json when it has no log
+ * settings. Docker is not restarted: containers created after its next
+ * restart get the limits, the tidy trim keeps the others in check.
+ */
+export const capDaemonLogs = async (serverId: string | null) => {
+	const { containerLogs } = await getPlatformDefaults();
+	const limits =
+		containerLogs.maxSizeMb > 0 ? containerLogs : DEFAULT_LOG_LIMITS;
+	const { stdout } = await onHost(serverId, capDaemonLogsScript(limits));
+	return { state: parseDaemonCapState(stdout), limits };
 };
 
 const SIZES_SCRIPT = `
@@ -111,6 +173,12 @@ export type TidyPreview = {
 	journalBytes: number;
 	journalFreeBytes: number;
 	packageCacheBytes: number;
+	containerLogBytes: number;
+	containerLogFreeBytes: number;
+	/** Files a trim would cut or remove. */
+	containerLogFiles: number;
+	/** What daemon.json says about logs; null when it could not be read. */
+	daemonLogs: "capped" | "custom" | "none" | null;
 	images: { id: string; ref: string; sizeBytes: number }[];
 	imageBytes: number;
 };
@@ -130,14 +198,19 @@ export const tidyPreview = async (
 	serverId: string | null,
 ): Promise<TidyPreview> => {
 	const policy = await getTidyPolicy(serverId);
-	const [sizes, images] = await Promise.all([
+	const [sizes, images, logs] = await Promise.all([
 		hostSizes(serverId).catch(() => ({
 			journalBytes: 0,
 			packageCacheBytes: 0,
 		})),
 		platformImagesToRemove(serverId).catch(() => [] as PlatformImage[]),
+		containerLogInventory(serverId).catch(() => ({
+			files: [],
+			daemon: null,
+		})),
 	]);
 	const { journalBytes, packageCacheBytes } = sizes;
+	const trim = containerLogTrimPlan(logs.files, policy.containerLogMaxMb);
 	const unique = [
 		...new Map(images.map((image) => [image.id, image])).values(),
 	];
@@ -149,6 +222,10 @@ export const tidyPreview = async (
 			journalBytes - policy.journalSizeMb * 1024 * 1024,
 		),
 		packageCacheBytes,
+		containerLogBytes: trim.totalBytes,
+		containerLogFreeBytes: trim.freeBytes,
+		containerLogFiles: trim.files,
+		daemonLogs: logs.daemon,
 		images: unique.map((image) => ({
 			id: image.id,
 			ref: `${image.repository}:${image.tag}`,
@@ -158,7 +235,11 @@ export const tidyPreview = async (
 	};
 };
 
-export type TidyCategory = "platformImages" | "journal" | "packages";
+export type TidyCategory =
+	| "platformImages"
+	| "containerLogs"
+	| "journal"
+	| "packages";
 
 /** One tidy step. Does nothing unless tidying is on for the server. */
 export const runTidyStep = async (
@@ -171,6 +252,15 @@ export const runTidyStep = async (
 		await onHost(serverId, journalScript(policy.journalSizeMb));
 	} else if (category === "packages") {
 		await onHost(serverId, PACKAGES_SCRIPT);
+	} else if (category === "containerLogs") {
+		if (policy.containerLogMaxMb <= 0) return;
+		await onHost(
+			serverId,
+			containerLogTrimScript(
+				await dockerRoot(serverId),
+				policy.containerLogMaxMb,
+			),
+		);
 	} else {
 		const refs = (await platformImagesToRemove(serverId)).map(
 			(image) => `${image.repository}:${image.tag}`,
@@ -188,7 +278,12 @@ export const runTidyStep = async (
 };
 
 export const runTidy = async (serverId: string | null) => {
-	for (const category of ["platformImages", "journal", "packages"] as const) {
+	for (const category of [
+		"platformImages",
+		"containerLogs",
+		"journal",
+		"packages",
+	] as const) {
 		await runTidyStep(serverId, category).catch(() => undefined);
 	}
 };

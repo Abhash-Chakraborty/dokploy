@@ -1,4 +1,5 @@
 import { X509Certificate } from "node:crypto";
+import { quoteForShell } from "../ssh/elevate";
 
 export type LogLimits = { maxSizeMb: number; maxFiles: number };
 
@@ -62,6 +63,221 @@ elif $SUDO_CMD jq '. + ${opts}' "$DAEMON_JSON" > /tmp/dokploy-daemon.json 2>/dev
 else
 	echo " - $DAEMON_JSON is not valid JSON, container log limits were not set."
 fi
+`;
+};
+
+export type DaemonCapState =
+	| "added"
+	| "already"
+	| "invalid"
+	| "nojq"
+	| "failed";
+
+/**
+ * Adds json-file limits to /etc/docker/daemon.json for a server that is
+ * already running. Same rule as daemonLogScript: any log setting someone
+ * chose stays, and Docker is never restarted, so only containers created
+ * after its next restart get the limits. Prints one state word.
+ */
+export const capDaemonLogsScript = (limits: LogLimits = DEFAULT_LOG_LIMITS) => {
+	const opts = JSON.stringify({
+		"log-driver": "json-file",
+		"log-opts": logOptions(limits),
+	});
+	return `
+f=/etc/docker/daemon.json
+if [ ! -e "$f" ] || ! grep -q '[^[:space:]]' "$f" 2>/dev/null; then
+  if mkdir -p /etc/docker && printf '%s\\n' ${quoteForShell(opts)} >"$f"; then echo added; else echo failed; fi
+elif ! command -v jq >/dev/null 2>&1; then
+  if grep -Eq '"log-(driver|opts)"' "$f"; then echo already; else echo nojq; fi
+elif ! jq -e 'type == "object"' "$f" >/dev/null 2>&1; then
+  echo invalid
+elif jq -e 'has("log-driver") or has("log-opts")' "$f" >/dev/null 2>&1; then
+  echo already
+else
+  t=$(mktemp) || { echo failed; exit 0; }
+  if jq ${quoteForShell(`. + ${opts}`)} "$f" >"$t" && [ -s "$t" ] && cat "$t" >"$f"; then echo added; else echo failed; fi
+  rm -f "$t"
+fi
+`;
+};
+
+export const parseDaemonCapState = (stdout: string): DaemonCapState => {
+	const word = stdout.trim().split(/\s+/).pop();
+	return word === "added" ||
+		word === "already" ||
+		word === "invalid" ||
+		word === "nojq"
+		? word
+		: "failed";
+};
+
+/** Docker's data dir as `docker info` printed it, or the usual one. */
+export const parseDockerRoot = (stdout: string) => {
+	const line = stdout.trim().split("\n").pop()?.trim() ?? "";
+	return line.startsWith("/") && !line.includes("..")
+		? line.replace(/\/+$/, "") || "/var/lib/docker"
+		: "/var/lib/docker";
+};
+
+// Shared by the inventory and the trim, so both read the same files:
+// `<id>-json.log` is the live log (n=0), `<id>-json.log.N[.gz]` are the
+// rotated ones, N=1 the newest. Anything else in the folder is left alone.
+const logFilesPrelude = (dockerRoot: string) => `
+root=${quoteForShell(dockerRoot)}
+size() { s=$(stat -c %s "$1" 2>/dev/null || wc -c <"$1" | tr -d ' '); echo "\${s:-0}"; }
+logn() { n=\${1##*-json.log}; n=\${n#.}; n=\${n%.gz}; case $n in '') n=0 ;; *[!0-9]*) n=- ;; esac; }
+`;
+
+/**
+ * One line per container log: `<container> <n> <bytes>`, the container as a
+ * running number so odd folder names never reach the output. A last line
+ * says whether daemon.json caps logs: `daemon capped|custom|none`.
+ */
+export const containerLogInventoryScript = (dockerRoot: string) => `
+${logFilesPrelude(dockerRoot)}
+i=0
+for d in "$root"/containers/*/; do
+  [ -d "$d" ] || continue
+  i=$((i + 1))
+  for f in "$d"*-json.log "$d"*-json.log.*; do
+    [ -f "$f" ] || continue
+    logn "$f"; [ "$n" = - ] && continue
+    echo "$i $n $(size "$f")"
+  done
+done
+c=none
+if grep -q max-size /etc/docker/daemon.json 2>/dev/null; then c=capped
+elif grep -Eq '"log-(driver|opts)"' /etc/docker/daemon.json 2>/dev/null; then c=custom
+fi
+echo "daemon $c"
+`;
+
+export type ContainerLogFile = { container: number; n: number; bytes: number };
+
+export const parseContainerLogInventory = (stdout: string) => {
+	const files: ContainerLogFile[] = [];
+	let daemon: "capped" | "custom" | "none" | null = null;
+	for (const line of stdout.split("\n")) {
+		const parts = line.trim().split(/\s+/);
+		if (parts[0] === "daemon") {
+			const state = parts[1];
+			if (state === "capped" || state === "custom" || state === "none") {
+				daemon = state;
+			}
+			continue;
+		}
+		const [container, n, bytes] = parts.map(Number);
+		if (
+			parts.length !== 3 ||
+			!Number.isInteger(container) ||
+			!Number.isInteger(n) ||
+			!Number.isFinite(bytes)
+		) {
+			continue;
+		}
+		files.push({
+			container: container as number,
+			n: n as number,
+			bytes: bytes as number,
+		});
+	}
+	return { files, daemon };
+};
+
+const MB_BYTES = 1024 * 1024;
+
+/**
+ * What containerLogTrimScript frees, computed the same way: per container, a
+ * live log over the cap keeps its last half-cap, then the oldest rotated
+ * files go until the container's logs fit under the cap. A cap of 0 is off.
+ */
+export const containerLogTrimPlan = (
+	files: ContainerLogFile[],
+	capMb: number,
+) => {
+	const totalBytes = files.reduce((sum, file) => sum + file.bytes, 0);
+	if (!(capMb > 0)) return { totalBytes, freeBytes: 0, files: 0 };
+	const cap = Math.round(capMb) * MB_BYTES;
+	const keep = Math.floor(cap / 2);
+	const byContainer = new Map<number, ContainerLogFile[]>();
+	for (const file of files) {
+		byContainer.set(file.container, [
+			...(byContainer.get(file.container) ?? []),
+			file,
+		]);
+	}
+	let freeBytes = 0;
+	let touched = 0;
+	for (const group of byContainer.values()) {
+		let total = 0;
+		for (const file of group) {
+			if (file.n === 0 && file.bytes > cap) {
+				freeBytes += file.bytes - keep;
+				touched++;
+				total += keep;
+			} else {
+				total += file.bytes;
+			}
+		}
+		const rotated = group
+			.filter((file) => file.n > 0)
+			.sort((a, b) => b.n - a.n);
+		for (const file of rotated) {
+			if (total <= cap) break;
+			freeBytes += file.bytes;
+			total -= file.bytes;
+			touched++;
+		}
+	}
+	return { totalBytes, freeBytes, files: touched };
+};
+
+/**
+ * Trims container logs in place. Docker keeps the live log open in append
+ * mode, so the file is never removed or renamed: its tail is copied out and
+ * written back over it, minus the first (cut) line so every line stays whole
+ * JSON. Lines Docker writes during the copy are lost. Prints the bytes freed.
+ */
+export const containerLogTrimScript = (dockerRoot: string, capMb: number) => {
+	const cap = Math.max(0, Math.round(capMb)) * MB_BYTES;
+	return `
+${logFilesPrelude(dockerRoot)}
+cap=${cap}
+keep=$((cap / 2))
+freed=0
+[ "$cap" -gt 0 ] || { echo "freed 0"; exit 0; }
+for d in "$root"/containers/*/; do
+  [ -d "$d" ] || continue
+  for f in "$d"*-json.log; do
+    [ -f "$f" ] || continue
+    s=$(size "$f")
+    [ "$s" -gt "$cap" ] || continue
+    t=$(mktemp) || continue
+    if tail -c "$keep" "$f" >"$t"; then
+      tail -n +2 "$t" >"$f" && freed=$((freed + s - $(size "$f")))
+    fi
+    rm -f "$t"
+  done
+  total=0
+  max=0
+  for f in "$d"*-json.log "$d"*-json.log.*; do
+    [ -f "$f" ] || continue
+    logn "$f"; [ "$n" = - ] && continue
+    total=$((total + $(size "$f")))
+    [ "$n" -gt "$max" ] && max=$n
+  done
+  n=$max
+  while [ "$n" -gt 0 ] && [ "$total" -gt "$cap" ]; do
+    for f in "$d"*-json.log."$n" "$d"*-json.log."$n".gz; do
+      [ -f "$f" ] || continue
+      s=$(size "$f")
+      rm -f -- "$f" && total=$((total - s)) && freed=$((freed + s))
+    done
+    n=$((n - 1))
+  done
+done
+echo "freed $freed"
 `;
 };
 

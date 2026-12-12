@@ -19,6 +19,7 @@ import { upsertSchedule } from "./scheduler";
 import { startJobWorkers, stopJobWorkers } from "./worker";
 
 export * from "./builtin";
+export * from "./inline";
 export * from "./logs";
 export * from "./queue";
 export * from "./registry";

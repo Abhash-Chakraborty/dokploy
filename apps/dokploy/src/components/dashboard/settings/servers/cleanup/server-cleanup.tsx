@@ -1,20 +1,26 @@
 import { formatDistanceToNow } from "date-fns";
 import {
 	Boxes,
+	CheckCircle2,
+	CircleDashed,
 	Container,
 	Database,
 	Eraser,
 	FileText,
 	HardDrive,
 	Layers,
+	Loader2,
+	Logs,
 	type LucideIcon,
+	MinusCircle,
 	Package,
 	PackageOpen,
 	ScrollText,
 	Trash2,
 	Workflow,
+	XCircle,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -30,6 +36,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "~/components/ui/dialog";
+import { Progress } from "~/components/ui/progress";
 import {
 	Select,
 	SelectContent,
@@ -51,6 +58,7 @@ type Category =
 	| "ciCaches"
 	| "logs"
 	| "platformImages"
+	| "containerLogs"
 	| "journal"
 	| "packages";
 
@@ -62,6 +70,7 @@ const CATEGORY: Record<Category, { label: string; icon: LucideIcon }> = {
 	ciCaches: { label: "CI caches", icon: Database },
 	logs: { label: "Old deployment logs", icon: FileText },
 	platformImages: { label: "Old Dokploy and Traefik images", icon: Container },
+	containerLogs: { label: "Container logs", icon: Logs },
 	journal: { label: "System journal", icon: ScrollText },
 	packages: { label: "Package caches", icon: Package },
 };
@@ -75,6 +84,10 @@ const TRIGGER: Record<string, string> = {
 const THRESHOLDS = [70, 75, 80, 85, 90, 95];
 
 const JOURNAL_SIZES = [100, 250, 500, 1000, 2000];
+
+const LOG_CAPS = [0, 20, 50, 100, 200, 500, 1000];
+
+const sizeLabel = (mb: number) => (mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`);
 
 export const formatBytes = (bytes: number) => {
 	if (!bytes) return "0 B";
@@ -152,6 +165,8 @@ const RunRow = ({ run }: { run: Run }) => {
 const TIDY_NOTE: Partial<Record<Category, string>> = {
 	platformImages:
 		"Unused versions older than the running one. The running and previous versions stay for rollback.",
+	containerLogs:
+		"Logs over the cap keep their newest half. Older rotated files go first.",
 	journal: "Trimmed down to the size set in system tidy.",
 	packages: "apt, apk or dnf download caches. Installed packages stay.",
 };
@@ -185,6 +200,7 @@ const PreviewRow = ({
 					<span className="text-sm font-medium">{label}</span>
 					<span className="ml-auto text-xs text-muted-foreground tabular-nums">
 						{category === "buildCache" ||
+						category === "containerLogs" ||
 						category === "journal" ||
 						category === "packages"
 							? formatBytes(bytes)
@@ -285,13 +301,86 @@ const PressureSettings = ({
 	);
 };
 
-const TidySettings = ({
+const CAP_RESULT: Record<string, { ok: boolean; text: string }> = {
+	already: {
+		ok: true,
+		text: "Docker already has log settings here. Left as they are.",
+	},
+	invalid: {
+		ok: false,
+		text: "/etc/docker/daemon.json is not valid JSON. Nothing changed.",
+	},
+	nojq: {
+		ok: false,
+		text: "jq is not installed, so daemon.json was not changed.",
+	},
+	failed: { ok: false, text: "Could not write /etc/docker/daemon.json." },
+};
+
+const ContainerLogCap = ({
 	serverId,
-	policy,
+	tidy,
 }: {
 	serverId: string | null;
-	policy: { enabled: boolean; journalSizeMb: number };
+	tidy: RouterOutputs["cleanup"]["preview"]["tidy"];
 }) => {
+	const utils = api.useUtils();
+	const cap = api.upkeep.capContainerLogs.useMutation({
+		onSuccess: async (result) => {
+			if (result.state === "added") {
+				toast.success(
+					`Capped at ${result.limits.maxSizeMb} MB x ${result.limits.maxFiles} files`,
+					{
+						description:
+							"Applies to containers created after Docker's next restart. Tidy trims the ones running now.",
+					},
+				);
+			} else {
+				const outcome = CAP_RESULT[result.state] ?? CAP_RESULT.failed;
+				if (outcome?.ok) toast.info(outcome.text);
+				else toast.error(outcome?.text);
+			}
+			await utils.cleanup.preview.invalidate({ serverId });
+		},
+		onError: (error) => toast.error(error.message),
+	});
+	const daemon = tidy.daemonLogs;
+	return (
+		<div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-3">
+			<span className="flex flex-col gap-0.5">
+				<span className="text-sm font-medium">Cap new containers</span>
+				<span className="text-xs text-muted-foreground">
+					{daemon === "capped"
+						? "Docker caps new container logs here."
+						: daemon === "custom"
+							? "Docker has its own log settings here."
+							: "Adds a size cap to daemon.json. Docker is not restarted."}
+				</span>
+			</span>
+			{daemon !== "capped" && daemon !== "custom" && (
+				<DialogAction
+					type="default"
+					title="Cap container logs?"
+					description="Adds a log size cap to /etc/docker/daemon.json. Docker is not restarted, so it applies to containers created after its next restart. Tidy trims the logs of containers running now."
+					onClick={() => cap.mutate({ serverId })}
+				>
+					<Button variant="outline" size="sm" isLoading={cap.isPending}>
+						Cap
+					</Button>
+				</DialogAction>
+			)}
+		</div>
+	);
+};
+
+const TidySettings = ({
+	serverId,
+	tidy,
+}: {
+	serverId: string | null;
+	tidy: RouterOutputs["cleanup"]["preview"]["tidy"];
+}) => {
+	const { policy } = tidy;
 	const utils = api.useUtils();
 	const save = api.upkeep.setTidyPolicy.useMutation({
 		onSuccess: async () => {
@@ -300,17 +389,18 @@ const TidySettings = ({
 		},
 		onError: (error) => toast.error(error.message),
 	});
-	const update = (next: { enabled?: boolean; journalSizeMb?: number }) =>
+	const update = (next: Partial<typeof policy>) =>
 		save.mutate({
 			serverId,
 			enabled: next.enabled ?? policy.enabled,
 			journalSizeMb: next.journalSizeMb ?? policy.journalSizeMb,
+			containerLogMaxMb: next.containerLogMaxMb ?? policy.containerLogMaxMb,
 		});
 	return (
 		<Tile
 			span={5}
 			title="System tidy"
-			description="Part of every cleanup on this server once on: the journal, package caches and old Dokploy and Traefik images."
+			description="Part of every cleanup on this server once on: the journal, package caches, container logs and old Dokploy and Traefik images."
 		>
 			<div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-3">
 				<span className="flex flex-col gap-0.5">
@@ -355,12 +445,49 @@ const TidySettings = ({
 							.sort((a, b) => a - b)
 							.map((value) => (
 								<SelectItem key={value} value={String(value)}>
-									{value >= 1000 ? `${value / 1000} GB` : `${value} MB`}
+									{sizeLabel(value)}
 								</SelectItem>
 							))}
 					</SelectContent>
 				</Select>
 			</div>
+			<div
+				className={cn(
+					"flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-3 transition-opacity duration-150",
+					(!policy.enabled || policy.containerLogMaxMb === 0) && "opacity-60",
+				)}
+			>
+				<span className="flex flex-col gap-0.5">
+					<span className="text-sm font-medium">Container log cap</span>
+					<span className="text-xs text-muted-foreground tabular-nums">
+						{`${formatBytes(tidy.containerLogBytes)} now`}
+						{policy.containerLogMaxMb > 0 &&
+							`, a trim frees ${formatBytes(tidy.containerLogFreeBytes)}`}
+						.
+					</span>
+				</span>
+				<Select
+					value={String(policy.containerLogMaxMb)}
+					disabled={save.isPending}
+					onValueChange={(value) =>
+						update({ containerLogMaxMb: Number(value) })
+					}
+				>
+					<SelectTrigger className="w-28" aria-label="Container log cap">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{[...new Set([...LOG_CAPS, policy.containerLogMaxMb])]
+							.sort((a, b) => a - b)
+							.map((value) => (
+								<SelectItem key={value} value={String(value)}>
+									{value === 0 ? "Off" : sizeLabel(value)}
+								</SelectItem>
+							))}
+					</SelectContent>
+				</Select>
+			</div>
+			<ContainerLogCap serverId={serverId} tidy={tidy} />
 		</Tile>
 	);
 };
@@ -438,6 +565,187 @@ const OrphanVolumes = ({ serverId }: { serverId: string | null }) => {
 	);
 };
 
+type CurrentRun = NonNullable<RouterOutputs["cleanup"]["current"]>;
+type Step = CurrentRun["progress"]["steps"][number];
+
+const ACTIVE = new Set(["queued", "running"]);
+/** A finished run stays on screen this long, so its errors can be read. */
+const RECENT_MS = 60 * 60_000;
+
+const STEP_ICON: Record<Step["status"], ReactNode> = {
+	waiting: <CircleDashed className="size-4 text-muted-foreground" />,
+	running: <Loader2 className="size-4 animate-spin text-blue-500" />,
+	done: <CheckCircle2 className="size-4 text-green-500" />,
+	failed: <XCircle className="size-4 text-red-500" />,
+	skipped: <MinusCircle className="size-4 text-muted-foreground" />,
+};
+
+const formatDuration = (ms: number) => {
+	const seconds = Math.max(0, Math.round(ms / 1000));
+	if (seconds < 60) return `${seconds}s`;
+	const minutes = Math.floor(seconds / 60);
+	return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+};
+
+const stepTime = (step: Step, now: number) => {
+	if (!step.startedAt) return null;
+	const end = step.finishedAt ? new Date(step.finishedAt).getTime() : now;
+	return formatDuration(end - new Date(step.startedAt).getTime());
+};
+
+/** Re-renders every second while a run is going, for the running clocks. */
+const useNow = (ticking: boolean) => {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		if (!ticking) return;
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [ticking]);
+	return now;
+};
+
+const runHeadline = (run: CurrentRun, active: boolean) => {
+	const { steps } = run.progress;
+	if (run.status === "queued") return "Waiting to start";
+	if (active) {
+		const index = steps.findIndex((step) => step.status === "running");
+		const step = steps[index];
+		return step
+			? `Step ${index + 1} of ${steps.length}: ${CATEGORY[step.category]?.label ?? step.category}`
+			: "Measuring the disk";
+	}
+	if (run.status === "interrupted") return "Stopped by a restart";
+	if (run.status === "cancelled") return "Cancelled";
+	if (run.status === "failed") return "Cleanup failed";
+	return steps.some((step) => step.status === "failed")
+		? "Finished with errors"
+		: "Finished";
+};
+
+const CleanupProgressTile = ({
+	run,
+	active,
+	onHide,
+}: {
+	run: CurrentRun;
+	active: boolean;
+	onHide: () => void;
+}) => {
+	const now = useNow(active);
+	const { progress } = run;
+	const over = progress.steps.filter(
+		(step) => step.status !== "waiting" && step.status !== "running",
+	).length;
+	const percent = progress.finished
+		? 100
+		: Math.round((over / Math.max(progress.steps.length, 1)) * 100);
+	const failedSteps = progress.steps.filter(
+		(step) => step.status === "failed",
+	).length;
+	const started = run.startedAt ?? run.createdAt;
+	const elapsed = formatDuration(
+		(run.finishedAt ? new Date(run.finishedAt).getTime() : now) -
+			new Date(started).getTime(),
+	);
+	// A failure outside any step, e.g. SSH refused, has no step to show on.
+	const runError =
+		progress.error ??
+		(run.status === "failed" && failedSteps === 0 ? run.error : null);
+
+	return (
+		<Tile
+			span={12}
+			title="Clean now: progress"
+			description={
+				active
+					? "You can close this window. The cleanup keeps running and shows here when you come back."
+					: `Started ${formatDistanceToNow(new Date(started), { addSuffix: true })}, took ${elapsed}.`
+			}
+			actions={
+				!active && (
+					<Button variant="ghost" size="sm" onClick={onHide}>
+						Hide
+					</Button>
+				)
+			}
+		>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+				<span className="font-medium">{runHeadline(run, active)}</span>
+				<span className="text-muted-foreground tabular-nums">
+					{formatBytes(progress.freedBytes)} freed
+				</span>
+				{progress.diskBefore !== null && (
+					<span className="tabular-nums">
+						<span className={usageTone(progress.diskBefore)}>
+							{progress.diskBefore}%
+						</span>
+						<span className="text-muted-foreground"> → </span>
+						<span className={usageTone(progress.diskNow ?? 0)}>
+							{progress.diskNow ?? "?"}%
+						</span>
+					</span>
+				)}
+				{active && (
+					<span className="ml-auto text-xs text-muted-foreground tabular-nums">
+						{elapsed}
+					</span>
+				)}
+			</div>
+			<Progress value={percent} className="h-1.5" />
+			{runError && <AlertBlock type="error">{runError}</AlertBlock>}
+			{run.status === "interrupted" && (
+				<AlertBlock type="warning">
+					Dokploy restarted during this cleanup. Skipped steps did not run.
+					Press Clean now to run them.
+				</AlertBlock>
+			)}
+			<ul className="grid gap-x-6 sm:grid-cols-2">
+				{progress.steps.map((step) => {
+					const time = stepTime(step, now);
+					return (
+						<li
+							key={step.category}
+							className="flex flex-col gap-0.5 border-b border-border/50 py-2"
+						>
+							<div className="flex items-center gap-2 text-sm">
+								{STEP_ICON[step.status]}
+								<span
+									className={cn(
+										"truncate",
+										(step.status === "waiting" || step.status === "skipped") &&
+											"text-muted-foreground",
+									)}
+								>
+									{CATEGORY[step.category]?.label ?? step.category}
+								</span>
+								<span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+									{step.status === "done" || step.status === "failed"
+										? `${formatBytes(step.freedBytes)}${time ? ` · ${time}` : ""}`
+										: step.status === "running"
+											? time
+											: step.status === "skipped"
+												? "Skipped"
+												: "Waiting"}
+								</span>
+							</div>
+							{step.message && step.status === "failed" && (
+								<p className="pl-6 font-mono text-xs break-words text-red-600 dark:text-red-400">
+									{step.message}
+								</p>
+							)}
+							{step.message && step.status === "skipped" && (
+								<p className="pl-6 text-xs text-muted-foreground">
+									{step.message}
+								</p>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		</Tile>
+	);
+};
+
 const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 	const utils = api.useUtils();
 	const history = api.cleanup.history.useQuery({ serverId });
@@ -445,20 +753,66 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 		{ serverId },
 		{ retry: false, refetchOnWindowFocus: false },
 	);
+	const current = api.cleanup.current.useQuery(
+		{ serverId },
+		{
+			retry: false,
+			refetchInterval: (query) =>
+				query.state.data && ACTIVE.has(query.state.data.status) ? 2_000 : false,
+		},
+	);
+	const [hidden, setHidden] = useState<string | null>(null);
+	const live = current.data;
+	const active = !!live && ACTIVE.has(live.status);
+	const showProgress =
+		!!live &&
+		hidden !== live.jobId &&
+		(active ||
+			(!!live.finishedAt &&
+				Date.now() - new Date(live.finishedAt).getTime() < RECENT_MS));
+
+	// When a run this window watched ends, refresh what it changed.
+	const watched = useRef<string | null>(null);
+	useEffect(() => {
+		if (!live) return;
+		if (active) {
+			watched.current = live.jobId;
+			return;
+		}
+		if (watched.current !== live.jobId) return;
+		watched.current = null;
+		const freed = formatBytes(live.progress.freedBytes);
+		if (live.status === "succeeded") {
+			toast.success(
+				`Cleanup finished: freed ${freed}, disk at ${live.progress.diskNow ?? "?"}%`,
+			);
+		} else {
+			toast.error(`Cleanup ${live.status}: ${live.error ?? `freed ${freed}`}`);
+		}
+		void Promise.all([
+			utils.cleanup.history.invalidate({ serverId }),
+			utils.cleanup.preview.invalidate({ serverId }),
+			utils.cleanup.summary.invalidate(),
+		]);
+	}, [live, active, serverId, utils]);
+
 	const run = api.cleanup.run.useMutation({
 		onSuccess: async (result) => {
-			if (result.run) {
+			if (result.approvalId) {
+				toast.info("Cleanup waits for a person to approve it");
+			} else {
 				toast.success(
-					`Freed ${formatBytes(result.run.freedBytes)}, disk at ${result.run.diskAfter ?? "?"}%`,
+					"Cleanup started. You can close this window; it keeps running.",
 				);
 			}
-			await Promise.all([
-				utils.cleanup.history.invalidate({ serverId }),
-				utils.cleanup.preview.invalidate({ serverId }),
-				utils.cleanup.summary.invalidate(),
-			]);
+			setHidden(null);
+			await current.refetch();
 		},
-		onError: (error) => toast.error(error.message),
+		onError: (error) => {
+			toast.error(error.message);
+			// A conflict means a run is going; show it.
+			void current.refetch();
+		},
 	});
 
 	const runs = history.data?.runs ?? [];
@@ -513,6 +867,14 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 				hint={policy?.defaulted ? "Default for this server type" : "Set here"}
 			/>
 
+			{showProgress && live && (
+				<CleanupProgressTile
+					run={live}
+					active={active}
+					onHide={() => setHidden(live.jobId)}
+				/>
+			)}
+
 			{preview.isPending ? (
 				<TileSkeleton span={7} lines={5} />
 			) : (
@@ -537,16 +899,22 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 							<DialogAction
 								type="default"
 								title="Clean this server now?"
-								description={`Removes build cache, unused images older than a day, finished CI containers and old deployment logs.${tidyOn ? " System tidy also trims the journal, clears package caches and removes old Dokploy and Traefik images." : ""} CI caches go too, oldest first, while the disk is over ${threshold}%. No other volumes are touched and nothing running is stopped.`}
+								description={`Removes build cache, unused images older than a day, finished CI containers and old deployment logs.${tidyOn ? " System tidy also trims container logs and the journal, clears package caches and removes old Dokploy and Traefik images." : ""} CI caches go too, oldest first, while the disk is over ${threshold}%. No other volumes are touched and nothing running is stopped.`}
 								onClick={() => run.mutate({ serverId })}
+								disabled={active}
 							>
 								<Button
 									size="sm"
-									isLoading={run.isPending}
-									disabled={!!preview.error}
+									isLoading={run.isPending || active}
+									disabled={!!preview.error || active}
+									title={
+										active
+											? "A cleanup is running on this server. Its progress shows above."
+											: undefined
+									}
 								>
 									<Eraser className="size-4" />
-									Clean now
+									{active ? "Cleaning" : "Clean now"}
 								</Button>
 							</DialogAction>
 						</>
@@ -590,7 +958,7 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 			)}
 
 			{preview.data ? (
-				<TidySettings serverId={serverId} policy={preview.data.tidy.policy} />
+				<TidySettings serverId={serverId} tidy={preview.data.tidy} />
 			) : (
 				<TileSkeleton span={5} lines={4} />
 			)}

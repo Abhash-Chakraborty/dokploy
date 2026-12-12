@@ -21,6 +21,7 @@ import {
 	writeContainerFile,
 } from "@dokploy/server";
 import { assertAppNameAccess } from "@dokploy/server/services/abhash/app-access";
+import { getContainerDisk } from "@dokploy/server/services/abhash/containers/disk";
 import { checkPermission } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -55,6 +56,24 @@ export const dockerRouter = createTRPCRouter({
 				}
 			}
 			return await getContainers(input.serverId);
+		}),
+
+	// Read-only and slow (docker system df -v), so the list loads without it.
+	getContainerDisk: withPermission("docker", "read")
+		.input(
+			z.object({
+				serverId: z.string().optional(),
+			}),
+		)
+		.query(async ({ input, ctx }) => {
+			await assertServerAccess(ctx.session, input.serverId ?? null);
+			if (input.serverId) {
+				const server = await findServerById(input.serverId);
+				if (server.organizationId !== ctx.session?.activeOrganizationId) {
+					throw new TRPCError({ code: "UNAUTHORIZED" });
+				}
+			}
+			return await getContainerDisk(input.serverId);
 		}),
 
 	// Host-level diagnostics, so this requires docker.read AND server.read.

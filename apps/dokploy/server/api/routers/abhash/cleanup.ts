@@ -4,6 +4,7 @@ import {
 	cleanupHistory,
 	cleanupPreview,
 	cleanupSummary,
+	currentCleanup,
 	getPressurePolicy,
 	listOrphanVolumes,
 	removeOrphanVolume,
@@ -82,6 +83,13 @@ export const abhashCleanupRouter = createTRPCRouter({
 		return cleanupPreview(input.serverId).catch(asBadRequest);
 	}),
 
+	/** The newest "Clean now" run on a server with each step's state, or null. */
+	current: adminProcedure.input(target).query(async ({ ctx, input }) => {
+		await assertServerAccess(ctx.session, input.serverId);
+		return currentCleanup(ctx.session.activeOrganizationId, input.serverId);
+	}),
+
+	/** Starts a cleanup in the background; follow it with `current`. */
 	run: adminProcedure.input(target).mutation(async ({ ctx, input }) => {
 		const { name } = await checkTarget(ctx.session, input.serverId);
 		const actor = ctx.actor ?? {
