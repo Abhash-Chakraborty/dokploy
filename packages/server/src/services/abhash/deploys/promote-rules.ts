@@ -21,6 +21,22 @@ export const pinnedImage = (image: string | null | undefined) => {
 	return { ref: `${repo}@${digest}`, repo, digest };
 };
 
+const repoOf = (image: string) => {
+	const name = image.split("@")[0] ?? image;
+	const slash = name.lastIndexOf("/");
+	const colon = name.lastIndexOf(":");
+	const repo = colon > slash ? name.slice(0, colon) : name;
+	return repo.replace(/^(docker\.io\/)?(library\/)?/, "");
+};
+
+/** `image` pinned to the digest of its own repository among `repoDigests`, or null. */
+export const pinWithRepoDigest = (image: string, repoDigests: string[]) => {
+	const repo = repoOf(image);
+	const match = repoDigests.find((d) => repoOf(d) === repo);
+	const digest = match?.slice(match.indexOf("@sha256:") + 1);
+	return digest?.startsWith("sha256:") ? `${image}@${digest}` : null;
+};
+
 /**
  * Why `source`'s running image can't go to `target`, or null when it can.
  * `registryHost` is the registry the image was pushed to; without one the

@@ -7,6 +7,7 @@ import {
 import {
 	type PromoteSide,
 	pinnedImage,
+	pinWithRepoDigest,
 	promoteMatchScore,
 	promoteRefusal,
 	promoteTitle,
@@ -421,5 +422,32 @@ describe("promote", () => {
 		expect(promoteTitle(source, "sha256:0123456789abcdef")).toBe(
 			"Promoted from staging/api @ sha256:0123456789ab",
 		);
+	});
+});
+
+describe("pinWithRepoDigest", () => {
+	const digest = `sha256:${"a".repeat(64)}`;
+	it("pins a Docker Hub image with the digest of its own repository", () => {
+		expect(
+			pinWithRepoDigest("hashicorp/http-echo:1.0", [
+				`other/thing@sha256:${"b".repeat(64)}`,
+				`hashicorp/http-echo@${digest}`,
+			]),
+		).toBe(`hashicorp/http-echo:1.0@${digest}`);
+	});
+	it("matches official images written with or without docker.io/library", () => {
+		expect(
+			pinWithRepoDigest("nginx:1.27", [`docker.io/library/nginx@${digest}`]),
+		).toBe(`nginx:1.27@${digest}`);
+	});
+	it("keeps registry ports apart from tags", () => {
+		expect(
+			pinWithRepoDigest("localhost:5000/app:latest", [
+				`localhost:5000/app@${digest}`,
+			]),
+		).toBe(`localhost:5000/app:latest@${digest}`);
+	});
+	it("returns null for a locally built image with no digest", () => {
+		expect(pinWithRepoDigest("app-x:latest", [])).toBeNull();
 	});
 });

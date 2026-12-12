@@ -20,6 +20,7 @@ import { withDefaultRegistry } from "../builds/default-registry";
 import {
 	type PromoteSide,
 	pinnedImage,
+	pinWithRepoDigest,
 	promoteRefusal,
 	promoteTitle,
 } from "./promote-rules";
@@ -38,7 +39,17 @@ export const runningImageOf = async (
 	try {
 		const docker = await getRemoteDocker(serverId);
 		const service = await docker.getService(appName).inspect();
-		return service.Spec?.TaskTemplate?.ContainerSpec?.Image ?? null;
+		const image: string | null =
+			service.Spec?.TaskTemplate?.ContainerSpec?.Image ?? null;
+		if (!image || pinnedImage(image)) return image;
+		// Swarm leaves the digest off when the image was only in the local
+		// Docker (no registry resolve at deploy time); the pulled image still
+		// records the digest it came from.
+		const inspected = await docker
+			.getImage(image)
+			.inspect()
+			.catch(() => null);
+		return pinWithRepoDigest(image, inspected?.RepoDigests ?? []) ?? image;
 	} catch {
 		return null;
 	}
