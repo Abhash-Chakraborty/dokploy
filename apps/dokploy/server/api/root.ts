@@ -28,6 +28,7 @@ import { abhashMeshRouter } from "./routers/abhash/mesh";
 import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
 import { abhashPreviewsRouter } from "./routers/abhash/previews";
+import { abhashScaleRouter } from "./routers/abhash/scale";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecretsRouter } from "./routers/abhash/secrets";
 import { abhashSecurityRouter } from "./routers/abhash/security";
@@ -175,6 +176,7 @@ export const appRouter = createTRPCRouter({
 	auditLog: abhashAuditLogRouter,
 	abhashJobs: abhashJobsRouter,
 	assistant: abhashAssistantRouter,
+	scale: abhashScaleRouter,
 	vault: abhashVaultRouter,
 	agents: abhashAgentsRouter,
 	ansible: abhashAnsibleRouter,

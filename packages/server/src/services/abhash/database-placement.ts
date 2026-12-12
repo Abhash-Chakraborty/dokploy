@@ -3,6 +3,7 @@ import { db } from "../../db";
 import { server } from "../../db/schema";
 import { getAccessibleServerIds } from "../server";
 import { getPlatformDefaults } from "./platform-defaults";
+import { placeInPool } from "./scale/pool";
 
 export type DatabaseServerCandidate = {
 	serverId: string;
@@ -39,6 +40,9 @@ export const applyDefaultDatabaseServer = async (
 	session: { userId: string; activeOrganizationId: string },
 ) => {
 	if (requested !== undefined) return requested;
+	const accessible = await getAccessibleServerIds(session);
+	const pooled = await placeInPool(session.activeOrganizationId, accessible);
+	if (pooled?.best) return pooled.best.serverId;
 	const { defaultDatabaseServerId } = await getPlatformDefaults();
 	if (!defaultDatabaseServerId) return undefined;
 	const defaultServer =
@@ -54,6 +58,6 @@ export const applyDefaultDatabaseServer = async (
 	return chooseDatabaseServer(requested, {
 		defaultServer,
 		organizationId: session.activeOrganizationId,
-		accessible: await getAccessibleServerIds(session),
+		accessible,
 	});
 };

@@ -6,6 +6,7 @@ import "../firewall/apply";
 import "../fleet/crash-watch";
 import "../fleet/evacuate";
 import "../fleet/jobs";
+import "../scale/autoscale";
 import "../mesh/jobs";
 import "../ssh/facts";
 import "../vault/credentials";
@@ -48,6 +49,13 @@ const startEngine = async () => {
 		type: "containers.watch-crashes",
 		input: {},
 		cron: "*/2 * * * *",
+		organizationId: null,
+	});
+	await upsertSchedule({
+		id: "apps.autoscale",
+		type: "apps.autoscale",
+		input: {},
+		cron: "* * * * *",
 		organizationId: null,
 	});
 	await upsertSchedule({

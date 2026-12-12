@@ -262,11 +262,22 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 	};
 
 	const platformDefaults = usePlatformDefaults();
-	const defaultServerId = servers?.some(
-		(server) => server.serverId === platformDefaults?.defaultDatabaseServerId,
+	const { data: placement } = api.scale.placement.useQuery(undefined, {
+		enabled: visible,
+	});
+	const poolServerId = servers?.some(
+		(server) => server.serverId === placement?.best?.serverId,
 	)
-		? platformDefaults?.defaultDatabaseServerId
+		? placement?.best?.serverId
 		: undefined;
+	const defaultServerId =
+		poolServerId ??
+		(servers?.some(
+			(server) => server.serverId === platformDefaults?.defaultDatabaseServerId,
+		)
+			? platformDefaults?.defaultDatabaseServerId
+			: undefined);
+	const selectedServerId = form.watch("serverId");
 
 	useEffect(() => {
 		if (visible && defaultServerId && !form.getValues("serverId")) {
@@ -521,7 +532,9 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 																		<span>{server.name}</span>
 																		{server.serverId === defaultServerId && (
 																			<span className="text-muted-foreground text-xs self-center">
-																				Default
+																				{server.serverId === poolServerId
+																					? "Most room in the pool"
+																					: "Default"}
 																			</span>
 																		)}
 																	</span>
@@ -534,6 +547,12 @@ export const AddDatabase = ({ environmentId, projectName }: Props) => {
 														</SelectGroup>
 													</SelectContent>
 												</Select>
+												{poolServerId && selectedServerId === poolServerId && (
+													<p className="text-xs text-muted-foreground">
+														Picked from the database pool:{" "}
+														{placement?.best?.reason}.
+													</p>
+												)}
 												<FormMessage />
 											</FormItem>
 										)}

@@ -4,6 +4,7 @@ import {
 	Activity,
 	ArrowRightLeft,
 	ListChecks as BaselineIcon,
+	Database,
 	Eraser,
 	LockKeyhole,
 	PackagePlus,
@@ -628,6 +629,12 @@ export const ShowServers = () => {
 						>
 							<RotateCcw className="size-4" />
 							Re-probe
+						</Button>
+						<Button variant="ghost" size="sm" asChild>
+							<Link to="/dashboard/database-pool">
+								<Database className="size-4" />
+								Database pool
+							</Link>
 						</Button>
 						{permissions?.service.create && (
 							<Button variant="ghost" size="sm" asChild>

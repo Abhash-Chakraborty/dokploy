@@ -63,6 +63,12 @@ const ShowDatabaseAdvancedSettings = lazy(() =>
 	),
 );
 
+const DatabaseScaleTab = lazy(() =>
+	import("~/components/abhash/scale/database-scale-tab").then((m) => ({
+		default: m.DatabaseScaleTab,
+	})),
+);
+
 export const Route = createFileRoute(
 	"/dashboard/project/$projectId/environment/$environmentId/services/mysql/$mysqlId",
 )({
@@ -183,6 +189,9 @@ function MySql() {
 												)}
 											<TabsTrigger value="backups">Backups</TabsTrigger>
 											{permissions?.service.create && (
+												<TabsTrigger value="scale">Scale</TabsTrigger>
+											)}
+											{permissions?.service.create && (
 												<TabsTrigger value="advanced">Advanced</TabsTrigger>
 											)}
 										</TabsList>
@@ -255,6 +264,18 @@ function MySql() {
 												/>
 											</div>
 										</TabsContent>
+										{permissions?.service.create && (
+											<TabsContent value="scale">
+												<div className="pt-2.5">
+													<DatabaseScaleTab
+														engine="mysql"
+														databaseId={mysqlId}
+														serverId={data?.serverId}
+														name={data?.name}
+													/>
+												</div>
+											</TabsContent>
+										)}
 										{permissions?.service.create && (
 											<TabsContent value="advanced">
 												<div className="flex flex-col gap-4 pt-2.5">
