@@ -1,3 +1,7 @@
+import {
+	activeTargetFromConfig,
+	serviceHostFor,
+} from "@dokploy/server/services/abhash/blue-green/logic";
 import { scopedMiddlewareRefs } from "@dokploy/server/services/abhash/middlewares/refs";
 import type { Domain } from "@dokploy/server/services/domain";
 import type { ApplicationNested } from "../builders";
@@ -69,7 +73,13 @@ const applyDomain = async (app: ApplicationNested, domain: Domain) => {
 		delete config.http.routers[routerNameSecure];
 	}
 
-	config.http.services[serviceName] = createServiceConfig(appName, domain);
+	// While a blue-green deploy has traffic on the next copy, a new or edited
+	// domain must follow it rather than land on the old copy.
+	const target = activeTargetFromConfig(config, appName);
+	config.http.services[serviceName] = createServiceConfig(
+		serviceHostFor(appName, target),
+		domain,
+	);
 
 	await createPathMiddlewares(app, domain);
 

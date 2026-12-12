@@ -6,6 +6,7 @@ import { abhashAnsibleRouter } from "./routers/abhash/ansible";
 import { abhashAssistantRouter } from "./routers/abhash/assistant";
 import { abhashAuditLogRouter } from "./routers/abhash/audit-log";
 import { abhashBackupsRouter } from "./routers/abhash/backups";
+import { abhashBlueGreenRouter } from "./routers/abhash/blue-green";
 import { abhashCiRouter } from "./routers/abhash/ci";
 import { abhashCiRunsRouter } from "./routers/abhash/ci-runs";
 import { abhashCleanupRouter } from "./routers/abhash/cleanup";
@@ -177,6 +178,7 @@ export const appRouter = createTRPCRouter({
 	abhashJobs: abhashJobsRouter,
 	assistant: abhashAssistantRouter,
 	scale: abhashScaleRouter,
+	blueGreen: abhashBlueGreenRouter,
 	vault: abhashVaultRouter,
 	agents: abhashAgentsRouter,
 	ansible: abhashAnsibleRouter,

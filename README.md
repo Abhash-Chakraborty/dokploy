@@ -15,6 +15,7 @@ Dokploy is a free, self-hostable Platform as a Service (PaaS) that simplifies th
 
 - [CI/CD](docs/ci-cd.md): connect GitHub, deploy in two clicks, run GitHub Actions on your own servers, caching and secrets.
 - [API and agents](docs/api.md): Swagger, the OpenAPI document, API keys and the MCP tools.
+- [Blue-green deploys](docs/blue-green.md): start the new version next to the old one, check it, switch, and switch back in one click.
 
 ## ✨ Features
 

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { BlueGreenProgress } from "~/components/abhash/blue-green/blue-green-progress";
 import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
@@ -34,6 +35,11 @@ const ShowClusterSettings = lazy(() =>
 	import(
 		"~/components/dashboard/application/advanced/cluster/show-cluster-settings"
 	).then((m) => ({ default: m.ShowClusterSettings })),
+);
+const BlueGreenSettings = lazy(() =>
+	import("~/components/abhash/blue-green/blue-green-settings").then((m) => ({
+		default: m.BlueGreenSettings,
+	})),
 );
 const ShowPorts = lazy(() =>
 	import("~/components/dashboard/application/advanced/ports/show-port").then(
@@ -290,6 +296,9 @@ function Service() {
 									<TabsContent value="general">
 										<Bento className="pt-2.5">
 											{permissions?.deployment.read && (
+												<BlueGreenProgress applicationId={applicationId} />
+											)}
+											{permissions?.deployment.read && (
 												<ServicePreview
 													serviceId={applicationId}
 													type="application"
@@ -453,6 +462,7 @@ function Service() {
 												<ShowResources id={applicationId} type="application" />
 												<ShowBuildServer applicationId={applicationId} />
 												<ShowHighAvailability applicationId={applicationId} />
+												<BlueGreenSettings applicationId={applicationId} />
 												<ShowClusterSettings
 													id={applicationId}
 													type="application"

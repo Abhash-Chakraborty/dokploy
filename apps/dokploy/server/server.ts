@@ -355,6 +355,12 @@ const main = async () => {
 		await initAbhashJobs().catch((e) =>
 			console.error("[abhash-jobs] startup failed", e),
 		);
+		const { resumeBlueGreen } = await import(
+			"@dokploy/server/services/abhash/blue-green"
+		);
+		await resumeBlueGreen().catch((e) =>
+			console.error("[blue-green] resume failed", e),
+		);
 		console.log("Starting Deployment Worker");
 		const { startDeploymentWorker } = await import(
 			"@/server/queues/queueSetup"

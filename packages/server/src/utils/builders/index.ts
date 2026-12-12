@@ -124,11 +124,9 @@ export const getBuildCommand = async (rawApplication: ApplicationNested) => {
 	return command;
 };
 
-export const mechanizeDockerContainer = async (
+/** The Swarm spec a deploy hands to `appName`; blue-green builds its next copy from the same spec. */
+export const buildApplicationServiceSettings = async (
 	rawApplication: ApplicationNested,
-	withServiceMutation?: (
-		mutate: () => Promise<true>,
-	) => Promise<true | undefined>,
 ) => {
 	const application = await withResolvedVaultRefs(rawApplication);
 	const {
@@ -252,6 +250,19 @@ export const mechanizeDockerContainer = async (
 				},
 		UpdateConfig,
 	};
+
+	return { settings, authConfig, docker };
+};
+
+export const mechanizeDockerContainer = async (
+	rawApplication: ApplicationNested,
+	withServiceMutation?: (
+		mutate: () => Promise<true>,
+	) => Promise<true | undefined>,
+) => {
+	const { appName } = rawApplication;
+	const { settings, authConfig, docker } =
+		await buildApplicationServiceSettings(rawApplication);
 
 	const service = docker.getService(appName);
 	const inspect = await service.inspect().catch((error) => {
