@@ -58,6 +58,9 @@ const findingId = (parts: (string | number)[]) =>
  */
 export const heldHits = (texts: HeldTexts): HeldHit[] =>
 	(Object.keys(HELD_FILENAME) as HeldSource[]).flatMap((source) => {
+		// The service's own variables are where a moved key belongs: they are
+		// encrypted at rest and masked in the UI, so they aren't "hard-coded".
+		if (source === "env") return [];
 		const text = texts[source];
 		if (!text) return [];
 		return findHardcodedSecrets(text, HELD_FILENAME[source])

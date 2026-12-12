@@ -6,6 +6,23 @@ import {
 } from "@dokploy/server/lib/encryption";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// The keyring lives under BASE_PATH, which in tests is the same .docker
+// folder a local dev server uses; a key rotated there must not leak in.
+vi.mock("@dokploy/server/constants", async (original) => {
+	const actual = await original<typeof import("@dokploy/server/constants")>();
+	const { mkdtempSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { join } = await import("node:path");
+	const base = mkdtempSync(join(tmpdir(), "dokploy-encryption-test-"));
+	return {
+		...actual,
+		paths: (...args: Parameters<typeof actual.paths>) => ({
+			...actual.paths(...args),
+			BASE_PATH: base,
+		}),
+	};
+});
+
 describe("encryptValue / decryptValue", () => {
 	it("round-trips a value", () => {
 		const value =
