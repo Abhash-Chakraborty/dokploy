@@ -1730,6 +1730,13 @@
       "when": 1797375850310,
       "tag": "0246_abhash_scale",
       "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1797462250310,
+      "tag": "0247_abhash_blue_green",
+      "breakpoints": true
     }
   ]
 }

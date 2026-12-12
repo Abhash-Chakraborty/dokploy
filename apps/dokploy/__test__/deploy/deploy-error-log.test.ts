@@ -17,6 +17,7 @@ vi.mock("@dokploy/server/db", () => {
 			query: {
 				applications: { findFirst: vi.fn() },
 				patch: { findMany: vi.fn().mockResolvedValue([]) },
+				abhashBlueGreen: { findFirst: vi.fn().mockResolvedValue(undefined) },
 			},
 		},
 	};

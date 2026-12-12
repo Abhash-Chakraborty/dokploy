@@ -42,6 +42,7 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { assertAppNameAccess } from "@dokploy/server/services/abhash/app-access";
+import { nextServiceName } from "@dokploy/server/services/abhash/blue-green/logic";
 import { withDefaultRegistry } from "@dokploy/server/services/abhash/builds/default-registry";
 import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
 import {
@@ -442,6 +443,11 @@ export const applicationRouter = createTRPCRouter({
 				async () => await removeEdgeRoutes(application.appName),
 				async () =>
 					await removeService(application?.appName, application.serverId),
+				async () =>
+					await removeService(
+						nextServiceName(application.appName),
+						application.serverId,
+					),
 				async () =>
 					await cleanupDeletedApp({
 						appName: application.appName,

@@ -2,6 +2,7 @@ export * from "./abhash-agents";
 export * from "./abhash-ansible";
 export * from "./abhash-assistant";
 export * from "./abhash-backups";
+export * from "./abhash-blue-green";
 export * from "./abhash-ci";
 export * from "./abhash-cleanup";
 export * from "./abhash-engines";

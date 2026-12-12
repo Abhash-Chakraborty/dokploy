@@ -31,6 +31,11 @@ import { createTraefikConfig } from "@dokploy/server/utils/traefik/application";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
+import {
+	assertBlueGreenAllowsDeploy,
+	type BlueGreenApp,
+	deployWithBlueGreen,
+} from "./abhash/blue-green";
 import { withDefaultRegistry } from "./abhash/builds/default-registry";
 import {
 	buildNoteCommand,
@@ -193,6 +198,20 @@ export const updateApplicationStatus = async (
 	return application;
 };
 
+/** Blue-green apps start a second copy instead of updating the live one. */
+const startApplicationService = async (
+	application: Awaited<ReturnType<typeof findApplicationById>>,
+	deployment: { deploymentId: string; logPath: string },
+	logServerId: string | null | undefined,
+) => {
+	const handled = await deployWithBlueGreen(
+		application as unknown as BlueGreenApp,
+		deployment,
+		logServerId,
+	);
+	if (!handled) await mechanizeDockerContainer(application);
+};
+
 /** A one-off "deploy without cache" reuses the app's own Clean cache switch. */
 const withoutCache = <T extends { cleanCache: boolean | null }>(
 	application: T,
@@ -233,6 +252,7 @@ export const deployApplication = async ({
 	const commitStatus = startDeployStatus(application, buildLink);
 
 	try {
+		await assertBlueGreenAllowsDeploy(applicationId);
 		const buildTargetKey = serverId ?? HOST_TARGET;
 		const previousImageId =
 			application.sourceType === "docker"
@@ -270,7 +290,7 @@ export const deployApplication = async ({
 			await execAsync(commandWithLog);
 		}
 
-		await mechanizeDockerContainer(application);
+		await startApplicationService(application, deployment, serverId);
 		removeSupersededImage(
 			[...new Set([buildTargetKey, application.serverId ?? HOST_TARGET])],
 			previousImageId,
@@ -362,6 +382,7 @@ export const rebuildApplication = async ({
 	});
 
 	try {
+		await assertBlueGreenAllowsDeploy(applicationId);
 		const buildTargetKey = serverId ?? HOST_TARGET;
 		const previousImageId =
 			application.sourceType === "docker"
@@ -376,7 +397,7 @@ export const rebuildApplication = async ({
 		} else {
 			await execAsync(commandWithLog);
 		}
-		await mechanizeDockerContainer(application);
+		await startApplicationService(application, deployment, serverId);
 		removeSupersededImage(
 			[...new Set([buildTargetKey, application.serverId ?? HOST_TARGET])],
 			previousImageId,
