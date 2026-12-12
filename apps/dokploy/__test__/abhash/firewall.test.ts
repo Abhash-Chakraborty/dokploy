@@ -63,6 +63,28 @@ describe("rendering the Docker chain", () => {
 		expect(block).toContain("default-deny");
 	});
 
+	it("only blocks new connections, never replies to outgoing ones", () => {
+		const drops = block.split("\n").filter((line) => line.includes("-j DROP"));
+		expect(drops.length).toBeGreaterThan(0);
+		for (const line of drops) expect(line).toContain("--ctstate NEW");
+		const allow = block
+			.split("\n")
+			.find((line) => line.includes("-j RETURN") && line.includes("5432"));
+		expect(allow).not.toContain("--ctstate");
+	});
+
+	it("blocks a denied source only for new connections", () => {
+		const denied = renderDockerChain([
+			rule({
+				chain: "docker",
+				port: "8000",
+				from: "203.0.113.9",
+				action: "deny",
+			}),
+		]);
+		expect(denied).toMatch(/-s 203\.0\.113\.9 .*--ctstate NEW .*-j DROP/);
+	});
+
 	it("hooks the chain into DOCKER-USER", () => {
 		expect(block).toContain(`-A DOCKER-USER -j ${MANAGED_CHAIN}`);
 	});

@@ -56,6 +56,9 @@ export const renderDockerChain = (
 		":DOCKER-USER - [0:0]",
 		`-F ${MANAGED_CHAIN}`,
 	];
+	// Blocks only match new connections. Replies to a connection a container
+	// opened to some other host carry that host's port as the original
+	// destination port, and must never be dropped by a rule meant for this one.
 	// A port that anything is allowed to reach is closed to everyone else,
 	// but only after every rule for it has had its say: closing it straight
 	// after the first allow would stop a second allowed source ever matching.
@@ -80,13 +83,13 @@ export const renderDockerChain = (
 		if (!otherFamily) {
 			const from = source === "any" ? "" : ` -s ${source}`;
 			lines.push(
-				`-A ${MANAGED_CHAIN}${from} -p ${rule.protocol} -m conntrack --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
+				`-A ${MANAGED_CHAIN}${from} -p ${rule.protocol} -m conntrack${target === "RETURN" ? "" : " --ctstate NEW"} --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
 			);
 		}
 		if (target === "RETURN" && !closed.has(`${rule.protocol}:${port}`)) {
 			closed.set(
 				`${rule.protocol}:${port}`,
-				`-A ${MANAGED_CHAIN} -p ${rule.protocol} -m conntrack --ctorigdstport ${port} -j DROP -m comment --comment "dokploy:${assertOrigin(rule.origin)}:default-deny"`,
+				`-A ${MANAGED_CHAIN} -p ${rule.protocol} -m conntrack --ctstate NEW --ctorigdstport ${port} -j DROP -m comment --comment "dokploy:${assertOrigin(rule.origin)}:default-deny"`,
 			);
 		}
 	}

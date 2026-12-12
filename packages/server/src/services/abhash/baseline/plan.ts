@@ -4,7 +4,7 @@ import type {
 	BaselineStep,
 	KeptPort,
 } from "../../../db/schema";
-import { cidrContains } from "../firewall/cidr";
+import { cidrContains, meshSubnetFromIp } from "../firewall/cidr";
 import type { CompiledRule } from "../firewall/compile";
 import type { Discovery } from "./scripts";
 
@@ -153,11 +153,7 @@ export const hostRules = (input: {
 	return rules;
 };
 
-export const meshSubnetOf = (meshIp: string | null) => {
-	if (!meshIp) return null;
-	const parts = meshIp.split(".");
-	return parts.length === 4 ? `${parts[0]}.${parts[1]}.0.0/16` : null;
-};
+export const meshSubnetOf = (meshIp: string | null) => meshSubnetFromIp(meshIp);
 
 export type BaselineExpectation = {
 	firewallHash: string | null;

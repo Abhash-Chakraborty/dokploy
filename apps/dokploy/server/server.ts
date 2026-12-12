@@ -41,6 +41,7 @@ import {
 	DOCUMENT_PROPS_ENDPOINT,
 	type DocumentProps,
 } from "../src/lib/endpoints";
+import { hstsHeader } from "./hsts";
 import { sendJson } from "./http";
 import { createStartBridge } from "./start-bridge";
 import { createStaticHandler } from "./static";
@@ -288,6 +289,8 @@ const main = async () => {
 			for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
 				res.setHeader(key, value);
 			}
+			const hsts = hstsHeader(req.headers["x-forwarded-proto"]);
+			if (hsts) res.setHeader("Strict-Transport-Security", hsts);
 			try {
 				const url = new URL(req.url ?? "/", "http://localhost");
 				if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {

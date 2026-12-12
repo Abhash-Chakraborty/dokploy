@@ -1,6 +1,7 @@
 import {
 	cidrContains,
 	isCidr,
+	meshSubnetFromIp,
 } from "@dokploy/server/services/abhash/firewall/cidr";
 import { describe, expect, it } from "vitest";
 
@@ -58,5 +59,21 @@ describe("cidrContains", () => {
 	it("only calls other families equal to themselves", () => {
 		expect(cidrContains("fd00::/8", "fd00::/8")).toBe(true);
 		expect(cidrContains("fd00::/8", "fd00::1")).toBe(false);
+	});
+});
+
+describe("meshSubnetFromIp", () => {
+	it("uses the whole CGNAT range for Tailscale and NetBird addresses", () => {
+		expect(meshSubnetFromIp("100.67.37.73")).toBe("100.64.0.0/10");
+		expect(meshSubnetFromIp("100.121.197.40")).toBe("100.64.0.0/10");
+	});
+
+	it("keeps the server's /16 for other meshes", () => {
+		expect(meshSubnetFromIp("10.8.3.4")).toBe("10.8.0.0/16");
+	});
+
+	it("returns null without a usable address", () => {
+		expect(meshSubnetFromIp(null)).toBeNull();
+		expect(meshSubnetFromIp("fd7a::1")).toBeNull();
 	});
 });
