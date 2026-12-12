@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getSetting, setSetting } from "./flags";
+import { rememberLogLimits } from "./upkeep/log-limits";
 
 const KEY = "platform.defaults";
 
@@ -77,6 +78,14 @@ export const platformDefaultsSchema = z.object({
 			retentionDays: z.number().int().min(1).max(365).default(14),
 		})
 		.prefault({}),
+	// Applied on the next deploy to every service without its own log driver.
+	// A size of 0 leaves logging to Docker's own settings.
+	containerLogs: z
+		.object({
+			maxSizeMb: z.number().int().min(0).max(10_240).default(50),
+			maxFiles: z.number().int().min(1).max(100).default(3),
+		})
+		.prefault({}),
 });
 
 export type PlatformDefaults = z.infer<typeof platformDefaultsSchema>;
@@ -85,10 +94,16 @@ export const getPlatformDefaults = async (): Promise<PlatformDefaults> => {
 	// Also read during first-time setup (Traefik), before the database exists.
 	const stored = await getSetting<unknown>(KEY, {}).catch(() => ({}));
 	const parsed = platformDefaultsSchema.safeParse(stored ?? {});
-	return parsed.success ? parsed.data : platformDefaultsSchema.parse({});
+	const value = parsed.success ? parsed.data : platformDefaultsSchema.parse({});
+	rememberLogLimits(value.containerLogs);
+	return value;
 };
 
-export const savePlatformDefaults = (
+export const savePlatformDefaults = async (
 	value: PlatformDefaults,
 	updatedBy?: string,
-) => setSetting(KEY, platformDefaultsSchema.parse(value), updatedBy);
+) => {
+	const parsed = platformDefaultsSchema.parse(value);
+	await setSetting(KEY, parsed, updatedBy);
+	rememberLogLimits(parsed.containerLogs);
+};

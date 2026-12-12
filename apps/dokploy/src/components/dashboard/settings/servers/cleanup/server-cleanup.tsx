@@ -1,13 +1,16 @@
 import { formatDistanceToNow } from "date-fns";
 import {
 	Boxes,
+	Container,
 	Database,
 	Eraser,
 	FileText,
 	HardDrive,
 	Layers,
 	type LucideIcon,
+	Package,
 	PackageOpen,
+	ScrollText,
 	Trash2,
 	Workflow,
 } from "lucide-react";
@@ -46,7 +49,10 @@ type Category =
 	| "containers"
 	| "ciContainers"
 	| "ciCaches"
-	| "logs";
+	| "logs"
+	| "platformImages"
+	| "journal"
+	| "packages";
 
 const CATEGORY: Record<Category, { label: string; icon: LucideIcon }> = {
 	buildCache: { label: "Build cache", icon: HardDrive },
@@ -55,6 +61,9 @@ const CATEGORY: Record<Category, { label: string; icon: LucideIcon }> = {
 	ciContainers: { label: "Finished CI containers", icon: Workflow },
 	ciCaches: { label: "CI caches", icon: Database },
 	logs: { label: "Old deployment logs", icon: FileText },
+	platformImages: { label: "Old Dokploy and Traefik images", icon: Container },
+	journal: { label: "System journal", icon: ScrollText },
+	packages: { label: "Package caches", icon: Package },
 };
 
 const TRIGGER: Record<string, string> = {
@@ -64,6 +73,8 @@ const TRIGGER: Record<string, string> = {
 };
 
 const THRESHOLDS = [70, 75, 80, 85, 90, 95];
+
+const JOURNAL_SIZES = [100, 250, 500, 1000, 2000];
 
 export const formatBytes = (bytes: number) => {
 	if (!bytes) return "0 B";
@@ -138,20 +149,34 @@ const RunRow = ({ run }: { run: Run }) => {
 	);
 };
 
+const TIDY_NOTE: Partial<Record<Category, string>> = {
+	platformImages:
+		"Unused versions older than the running one. The running and previous versions stay for rollback.",
+	journal: "Trimmed down to the size set in system tidy.",
+	packages: "apt, apk or dnf download caches. Installed packages stay.",
+};
+
 const PreviewRow = ({
 	category,
 	count,
 	bytes,
 	note,
+	muted,
 }: {
 	category: Category;
 	count: number;
 	bytes: number;
 	note?: ReactNode;
+	muted?: boolean;
 }) => {
 	const { label, icon: Icon } = CATEGORY[category];
 	return (
-		<li className="flex items-start gap-3 rounded-lg bg-muted/40 p-3">
+		<li
+			className={cn(
+				"flex items-start gap-3 rounded-lg bg-muted/40 p-3 transition-opacity duration-150",
+				muted && "opacity-60",
+			)}
+		>
 			<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
 				<Icon className="size-4" aria-hidden />
 			</span>
@@ -159,7 +184,9 @@ const PreviewRow = ({
 				<div className="flex flex-wrap items-baseline gap-2">
 					<span className="text-sm font-medium">{label}</span>
 					<span className="ml-auto text-xs text-muted-foreground tabular-nums">
-						{category === "buildCache"
+						{category === "buildCache" ||
+						category === "journal" ||
+						category === "packages"
 							? formatBytes(bytes)
 							: `${count} · ${formatBytes(bytes)}`}
 					</span>
@@ -254,6 +281,86 @@ const PressureSettings = ({
 				If cleaning can't get under the line, channels with server threshold
 				alerts get a "Disk almost full" message.
 			</p>
+		</Tile>
+	);
+};
+
+const TidySettings = ({
+	serverId,
+	policy,
+}: {
+	serverId: string | null;
+	policy: { enabled: boolean; journalSizeMb: number };
+}) => {
+	const utils = api.useUtils();
+	const save = api.upkeep.setTidyPolicy.useMutation({
+		onSuccess: async () => {
+			toast.success("Saved");
+			await utils.cleanup.preview.invalidate({ serverId });
+		},
+		onError: (error) => toast.error(error.message),
+	});
+	const update = (next: { enabled?: boolean; journalSizeMb?: number }) =>
+		save.mutate({
+			serverId,
+			enabled: next.enabled ?? policy.enabled,
+			journalSizeMb: next.journalSizeMb ?? policy.journalSizeMb,
+		});
+	return (
+		<Tile
+			span={5}
+			title="System tidy"
+			description="Part of every cleanup on this server once on: the journal, package caches and old Dokploy and Traefik images."
+		>
+			<div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-3">
+				<span className="flex flex-col gap-0.5">
+					<span className="text-sm font-medium">Tidy the system</span>
+					<span className="text-xs text-muted-foreground">
+						{policy.enabled
+							? "On. Runs with the nightly, pressure and manual cleanups."
+							: "Off. Only Docker leftovers are cleaned."}
+					</span>
+				</span>
+				<Switch
+					checked={policy.enabled}
+					aria-label="Tidy the system"
+					disabled={save.isPending}
+					onCheckedChange={(enabled) => update({ enabled })}
+				/>
+			</div>
+			<div
+				className={cn(
+					"flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-3 transition-opacity duration-150",
+					!policy.enabled && "opacity-60",
+				)}
+			>
+				<span className="flex flex-col gap-0.5">
+					<span className="text-sm font-medium">Journal size</span>
+					<span className="text-xs text-muted-foreground">
+						{policy.enabled
+							? "Older journal entries go past this size."
+							: "Used when system tidy is on."}
+					</span>
+				</span>
+				<Select
+					value={String(policy.journalSizeMb)}
+					disabled={save.isPending}
+					onValueChange={(value) => update({ journalSizeMb: Number(value) })}
+				>
+					<SelectTrigger className="w-28" aria-label="Journal size">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{[...new Set([...JOURNAL_SIZES, policy.journalSizeMb])]
+							.sort((a, b) => a - b)
+							.map((value) => (
+								<SelectItem key={value} value={String(value)}>
+									{value >= 1000 ? `${value / 1000} GB` : `${value} MB`}
+								</SelectItem>
+							))}
+					</SelectContent>
+				</Select>
+			</div>
 		</Tile>
 	);
 };
@@ -363,8 +470,10 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 	const last = runs[0];
 	const disk = preview.data?.disk.percent;
 	const threshold = policy?.threshold ?? 85;
+	const tidyOn = preview.data?.tidy.policy.enabled ?? false;
 	const total = (preview.data?.items ?? [])
 		.filter((item) => !item.onlyWhenFull || (disk ?? 0) >= threshold)
+		.filter((item) => !item.tidy || tidyOn)
 		.reduce((sum, item) => sum + item.bytes, 0);
 	const value = (node: ReactNode, loading: boolean) =>
 		loading ? <Skeleton className="my-1.5 h-5 w-16" /> : node;
@@ -428,7 +537,7 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 							<DialogAction
 								type="default"
 								title="Clean this server now?"
-								description={`Removes build cache, unused images older than a day, finished CI containers and old deployment logs. CI caches go too, oldest first, while the disk is over ${threshold}%. No other volumes are touched and nothing running is stopped.`}
+								description={`Removes build cache, unused images older than a day, finished CI containers and old deployment logs.${tidyOn ? " System tidy also trims the journal, clears package caches and removes old Dokploy and Traefik images." : ""} CI caches go too, oldest first, while the disk is over ${threshold}%. No other volumes are touched and nothing running is stopped.`}
 								onClick={() => run.mutate({ serverId })}
 							>
 								<Button
@@ -453,14 +562,19 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 									category={item.category}
 									count={item.count}
 									bytes={item.bytes}
+									muted={item.tidy && !preview.data?.tidy.policy.enabled}
 									note={
-										item.onlyWhenFull
-											? `Only while the disk is over ${threshold}%, least recently used first. Caches a running job holds stay.`
-											: item.category === "images"
-												? "Untagged, or older than a day, and not used by any container, running or stopped."
-												: item.category === "logs"
-													? "Log files no kept deployment points at."
-													: undefined
+										item.tidy
+											? preview.data?.tidy.policy.enabled
+												? TIDY_NOTE[item.category]
+												: `${TIDY_NOTE[item.category]} Off: turn on system tidy to include it.`
+											: item.onlyWhenFull
+												? `Only while the disk is over ${threshold}%, least recently used first. Caches a running job holds stay.`
+												: item.category === "images"
+													? "Untagged, or older than a day, and not used by any container, running or stopped."
+													: item.category === "logs"
+														? "Log files no kept deployment points at."
+														: undefined
 									}
 								/>
 							))}
@@ -475,8 +589,14 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 				<TileSkeleton span={5} lines={4} />
 			)}
 
+			{preview.data ? (
+				<TidySettings serverId={serverId} policy={preview.data.tidy.policy} />
+			) : (
+				<TileSkeleton span={5} lines={4} />
+			)}
+
 			<Tile
-				span={12}
+				span={7}
 				title="Recent cleanups"
 				description="Every run, scheduled, on disk pressure or by hand, with what it freed."
 			>

@@ -1,0 +1,329 @@
+import {
+	acmeCertificates,
+	BACKUP_STALE_HOURS,
+	backupStale,
+	DEFAULT_LOG_LIMITS,
+	daemonLogScript,
+	forecastDisk,
+	longStopped,
+	mergeDaemonLogConfig,
+	oldPlatformImages,
+	type PlatformImage,
+	parseMemoryUsage,
+	parseServiceInventory,
+	percentile,
+	rightsize,
+	serviceLogDriver,
+	serviceOfContainer,
+	suggestedMemory,
+	topGrowers,
+} from "@dokploy/server/services/abhash/upkeep/logic";
+import { describe, expect, it } from "vitest";
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+const DAY = 24 * 60 * 60_000;
+
+describe("daemon.json log limits", () => {
+	it("adds json-file limits when nothing about logs is set", () => {
+		const { config, changed } = mergeDaemonLogConfig({
+			"live-restore": true,
+			"default-address-pools": [{ base: "10.10.0.0/16", size: 24 }],
+		});
+		expect(changed).toBe(true);
+		expect(config).toEqual({
+			"live-restore": true,
+			"default-address-pools": [{ base: "10.10.0.0/16", size: 24 }],
+			"log-driver": "json-file",
+			"log-opts": { "max-size": "50m", "max-file": "3" },
+		});
+	});
+
+	it("never overwrites a log driver or options someone chose", () => {
+		const journald = { "log-driver": "journald", "live-restore": true };
+		expect(mergeDaemonLogConfig(journald)).toEqual({
+			config: journald,
+			changed: false,
+		});
+		const opts = { "log-opts": { "max-size": "10m" } };
+		expect(mergeDaemonLogConfig(opts)).toEqual({
+			config: opts,
+			changed: false,
+		});
+	});
+
+	it("only restarts Docker in setup when it was just installed", () => {
+		const script = daemonLogScript(DEFAULT_LOG_LIMITS);
+		expect(script).toContain(`has("log-driver") or has("log-opts")`);
+		expect(script).toMatch(
+			/if \[ "\$DOCKER_FRESH_INSTALL" = "1" \]; then\s+\$SUDO_CMD systemctl restart docker/,
+		);
+		expect(script).toContain("Dokploy does not restart it for you");
+	});
+});
+
+describe("service log driver", () => {
+	it("keeps the service's own driver", () => {
+		expect(
+			serviceLogDriver(
+				{ Name: "loki", Options: { url: "x" } },
+				DEFAULT_LOG_LIMITS,
+			),
+		).toEqual({ Name: "loki", Options: { url: "x" } });
+	});
+
+	it("uses the default limits only when the service sets no driver", () => {
+		expect(serviceLogDriver(null, DEFAULT_LOG_LIMITS)).toEqual({
+			Name: "json-file",
+			Options: { "max-size": "50m", "max-file": "3" },
+		});
+		expect(
+			serviceLogDriver({ Options: { a: "b" } }, { maxSizeMb: 20, maxFiles: 5 }),
+		).toEqual({
+			Name: "json-file",
+			Options: { "max-size": "20m", "max-file": "5" },
+		});
+	});
+
+	it("leaves logging to Docker when the default is off", () => {
+		expect(
+			serviceLogDriver(undefined, { maxSizeMb: 0, maxFiles: 3 }),
+		).toBeUndefined();
+		expect(serviceLogDriver(undefined, null)).toBeUndefined();
+	});
+});
+
+describe("old Dokploy and Traefik images", () => {
+	const image = (
+		id: string,
+		repository: string,
+		tag: string,
+		daysAgo: number,
+	): PlatformImage => ({
+		id,
+		repository,
+		tag,
+		createdAt: Date.now() - daysAgo * DAY,
+		sizeBytes: 500 * MB,
+	});
+
+	it("keeps the running image and the previous version", () => {
+		const images = [
+			image("d4", "ghcr.io/someone/dokploy", "v0.45.0", 1),
+			image("d3", "ghcr.io/someone/dokploy", "v0.44.0", 8),
+			image("d2", "ghcr.io/someone/dokploy", "v0.43.0", 15),
+			image("d1", "dokploy/dokploy", "v0.25.0", 90),
+			image("t3", "traefik", "v3.6", 2),
+			image("t2", "traefik", "v3.5", 30),
+			image("t1", "traefik", "v3.4", 60),
+			image("x1", "nginx", "1", 100),
+		];
+		const removed = oldPlatformImages(images, new Set(["d4", "t2"]));
+		expect(removed.map((row) => row.id)).toEqual(["d2", "d1"]);
+	});
+
+	it("never removes an image a container uses, even an old one", () => {
+		const images = [
+			image("new", "traefik", "v3.6", 1),
+			image("old", "traefik", "v2.11", 400),
+			image("mid", "traefik", "v3.0", 100),
+		];
+		const removed = oldPlatformImages(images, new Set(["new", "old"]));
+		expect(removed).toEqual([]);
+	});
+
+	it("keeps the two newest when nothing runs them", () => {
+		const images = [
+			image("a", "ghcr.io/x/dokploy", "3", 1),
+			image("b", "ghcr.io/x/dokploy", "2", 2),
+			image("c", "ghcr.io/x/dokploy", "1", 3),
+		];
+		expect(oldPlatformImages(images, new Set()).map((row) => row.id)).toEqual([
+			"c",
+		]);
+	});
+
+	it("keeps a newer unused image and ignores other repositories", () => {
+		const images = [
+			image("next", "ghcr.io/x/dokploy", "next", 0),
+			image("run", "ghcr.io/x/dokploy", "cur", 5),
+			image("prev", "ghcr.io/x/dokploy", "prev", 10),
+			image("app", "ghcr.io/x/dokploy-app", "1", 50),
+		];
+		const removed = oldPlatformImages(images, new Set(["run"]));
+		expect(removed).toEqual([]);
+	});
+});
+
+describe("disk forecast", () => {
+	const total = 100 * GB;
+	const series = (days: number, perDay: number, start: number, noise = 0) =>
+		Array.from({ length: days * 4 + 1 }, (_, i) => ({
+			at: i * (DAY / 4),
+			usedBytes:
+				start + (perDay * i) / 4 + (noise ? noise * Math.sin(i * 2.3) : 0),
+		}));
+
+	it("is hidden on a flat disk", () => {
+		expect(forecastDisk(series(10, 0, 50 * GB), total).daysToFull).toBeNull();
+	});
+
+	it("gives days to full on a growing disk", () => {
+		const forecast = forecastDisk(series(10, 1 * GB, 50 * GB), total);
+		expect(forecast.bytesPerDay).toBeCloseTo(GB, -3);
+		expect(forecast.daysToFull).toBe(40);
+	});
+
+	it("is hidden on a shrinking disk", () => {
+		const forecast = forecastDisk(series(10, -1 * GB, 70 * GB), total);
+		expect(forecast.bytesPerDay).toBeLessThan(0);
+		expect(forecast.daysToFull).toBeNull();
+	});
+
+	it("ignores noise around a flat line but sees a trend through noise", () => {
+		expect(
+			forecastDisk(series(14, 0, 50 * GB, 3 * GB), total).daysToFull,
+		).toBeNull();
+		const noisy = forecastDisk(series(14, 2 * GB, 40 * GB, 1 * GB), total);
+		expect(noisy.daysToFull).not.toBeNull();
+		expect(noisy.daysToFull).toBeGreaterThanOrEqual(14);
+		expect(noisy.daysToFull).toBeLessThanOrEqual(18);
+	});
+
+	it("needs at least two days of readings", () => {
+		expect(
+			forecastDisk(series(1, 5 * GB, 50 * GB), total).daysToFull,
+		).toBeNull();
+		expect(forecastDisk([], total).daysToFull).toBeNull();
+	});
+});
+
+describe("growth and inventory", () => {
+	it("lists what grew, biggest first", () => {
+		expect(
+			topGrowers(
+				{ volumes: 10, images: 50, containerLogs: 5, journal: 3 },
+				{ volumes: 30, images: 40, containerLogs: 6, journal: 3 },
+			),
+		).toEqual([
+			{ category: "volumes", bytes: 20 },
+			{ category: "containerLogs", bytes: 1 },
+		]);
+	});
+
+	it("finds services scaled to zero for 30 days", () => {
+		const now = Date.parse("2026-12-12T00:00:00Z");
+		const rows = parseServiceInventory(
+			[
+				"old-app-abc123|0|2026-10-01 10:00:00.123 +0000 UTC|",
+				"new-app-abc123|0|2026-12-01 10:00:00 +0000 UTC|json-file",
+				"live-app-abc123|2|2026-01-01 10:00:00 +0000 UTC|",
+				"global-abc123|-|2026-01-01 10:00:00 +0000 UTC|",
+			].join("\n"),
+		);
+		expect(rows.map((row) => row.logDriver)).toEqual([
+			null,
+			"json-file",
+			null,
+			null,
+		]);
+		expect(longStopped(rows, now).map((row) => row.name)).toEqual([
+			"old-app-abc123",
+		]);
+	});
+
+	it("reads acme.json certificates from every resolver", () => {
+		const pem = "-----BEGIN CERTIFICATE-----\nAAA\n-----END CERTIFICATE-----\n";
+		const json = JSON.stringify({
+			letsencrypt: {
+				Certificates: [{ certificate: Buffer.from(pem).toString("base64") }],
+			},
+			other: { Certificates: null },
+		});
+		expect(acmeCertificates(json)).toEqual([pem]);
+		expect(acmeCertificates("not json")).toEqual([]);
+	});
+});
+
+describe("backup staleness", () => {
+	const now = Date.parse("2026-12-12T12:00:00Z");
+
+	it("is stale with no successful backup at all", () => {
+		expect(backupStale(null, now)).toBe(true);
+	});
+
+	it("is fresh inside 48 hours and stale after", () => {
+		expect(BACKUP_STALE_HOURS).toBe(48);
+		expect(backupStale(new Date(now - 47 * 3_600_000), now)).toBe(false);
+		expect(backupStale(new Date(now - 49 * 3_600_000).toISOString(), now)).toBe(
+			true,
+		);
+	});
+});
+
+describe("right-sizing", () => {
+	const week = (bytes: number, count = 336) =>
+		Array.from({ length: count }, (_, i) => bytes + (i % 10) * MB);
+
+	it("suggests p95 x 1.5 rounded for an oversized service", () => {
+		const result = rightsize({
+			limitBytes: 2 * GB,
+			reservationBytes: 1 * GB,
+			samples: week(200 * MB),
+			spanDays: 7,
+		});
+		expect(result?.reason).toBe("oversized");
+		expect(result?.p95Bytes).toBe(209 * MB);
+		expect(result?.suggestedBytes).toBe(320 * MB);
+		expect(result?.currentBytes).toBe(GB);
+	});
+
+	it("leaves a service using 30% or more alone", () => {
+		expect(
+			rightsize({
+				limitBytes: null,
+				reservationBytes: 1 * GB,
+				samples: week(320 * MB),
+				spanDays: 7,
+			}),
+		).toBeNull();
+	});
+
+	it("sizes a service with no limits", () => {
+		const result = rightsize({
+			limitBytes: null,
+			reservationBytes: null,
+			samples: week(900 * MB),
+			spanDays: 7.5,
+		});
+		expect(result?.reason).toBe("no-limit");
+		expect(result?.suggestedBytes).toBe(1536 * MB);
+	});
+
+	it("waits for a full week of samples", () => {
+		expect(
+			rightsize({
+				limitBytes: null,
+				reservationBytes: null,
+				samples: week(100 * MB),
+				spanDays: 3,
+			}),
+		).toBeNull();
+		expect(
+			rightsize({
+				limitBytes: null,
+				reservationBytes: null,
+				samples: week(100 * MB, 10),
+				spanDays: 7,
+			}),
+		).toBeNull();
+	});
+
+	it("rounds and parses the way docker stats prints", () => {
+		expect(suggestedMemory(10 * MB)).toBe(64 * MB);
+		expect(percentile([5, 1, 3, 2, 4], 95)).toBe(5);
+		expect(parseMemoryUsage("312.5MiB / 1.5GiB")).toBe(Math.round(312.5 * MB));
+		expect(parseMemoryUsage("1.25GiB / 2GiB")).toBe(Math.round(1.25 * GB));
+		expect(serviceOfContainer("my-app-abc123.1.x7f9k2")).toBe("my-app-abc123");
+	});
+});

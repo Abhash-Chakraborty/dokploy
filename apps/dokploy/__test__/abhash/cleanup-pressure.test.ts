@@ -132,13 +132,16 @@ describe("pressureDue", () => {
 });
 
 describe("runCleanupSteps", () => {
-	it("runs build cache, images, CI containers, CI caches, then logs", () => {
+	it("runs build cache, images, CI, logs, then the system tidy steps", () => {
 		expect(CLEANUP_ORDER).toEqual([
 			"buildCache",
 			"images",
+			"platformImages",
 			"ciContainers",
 			"ciCaches",
 			"logs",
+			"journal",
+			"packages",
 		]);
 	});
 
@@ -161,8 +164,11 @@ describe("runCleanupSteps", () => {
 		expect(server.ran).toEqual([
 			"buildCache",
 			"images",
+			"platformImages",
 			"ciContainers",
 			"logs",
+			"journal",
+			"packages",
 		]);
 
 		const full = fakeServer(95, { buildCache: 1, images: 1, ciContainers: 1 });
@@ -170,9 +176,12 @@ describe("runCleanupSteps", () => {
 		expect(full.ran).toEqual([
 			"buildCache",
 			"images",
+			"platformImages",
 			"ciContainers",
 			"ciCaches",
 			"logs",
+			"journal",
+			"packages",
 		]);
 	});
 

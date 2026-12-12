@@ -256,7 +256,7 @@ describe("mechanizeDockerContainer", () => {
 		expect(settings.TaskTemplate?.LogDriver).toEqual(logDriver);
 	});
 
-	it("omits LogDriver when logDriverSwarm has no driver name", async () => {
+	it("caps logs with the default limits when logDriverSwarm has no driver name", async () => {
 		const application = createApplication({
 			logDriverSwarm: { Options: { "max-size": "10m" } },
 		});
@@ -268,7 +268,10 @@ describe("mechanizeDockerContainer", () => {
 			throw new Error("createServiceMock should have been called once");
 		}
 		const [settings] = call;
-		expect(settings.TaskTemplate).not.toHaveProperty("LogDriver");
+		expect(settings.TaskTemplate?.LogDriver).toEqual({
+			Name: "json-file",
+			Options: { "max-size": "50m", "max-file": "3" },
+		});
 	});
 
 	it("normalizes pasted health check JSON before creating a service", async () => {

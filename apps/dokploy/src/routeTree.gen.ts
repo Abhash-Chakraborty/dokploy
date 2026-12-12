@@ -32,6 +32,7 @@ import { Route as DashboardMonitoringRouteImport } from './routes/dashboard/moni
 import { Route as DashboardNetworksRouteImport } from './routes/dashboard/networks'
 import { Route as DashboardOverviewRouteImport } from './routes/dashboard/overview'
 import { Route as DashboardProjectsRouteImport } from './routes/dashboard/projects'
+import { Route as DashboardRecoveryRouteImport } from './routes/dashboard/recovery'
 import { Route as DashboardRepositoriesRouteImport } from './routes/dashboard/repositories'
 import { Route as DashboardRequestsRouteImport } from './routes/dashboard/requests'
 import { Route as DashboardSchedulesRouteImport } from './routes/dashboard/schedules'
@@ -40,6 +41,7 @@ import { Route as DashboardSwarmRouteImport } from './routes/dashboard/swarm'
 import { Route as DashboardSystemHealthRouteImport } from './routes/dashboard/system-health'
 import { Route as DashboardTerminalsRouteImport } from './routes/dashboard/terminals'
 import { Route as DashboardTraefikRouteImport } from './routes/dashboard/traefik'
+import { Route as DashboardUpkeepRouteImport } from './routes/dashboard/upkeep'
 import { Route as DashboardVaultRouteImport } from './routes/dashboard/vault'
 import { Route as DashboardCiIndexRouteImport } from './routes/dashboard/ci/index'
 import { Route as DashboardSandboxesIndexRouteImport } from './routes/dashboard/sandboxes/index'
@@ -211,6 +213,11 @@ const DashboardProjectsRoute = DashboardProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardRecoveryRoute = DashboardRecoveryRouteImport.update({
+  id: '/recovery',
+  path: '/recovery',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardRepositoriesRoute = DashboardRepositoriesRouteImport.update({
   id: '/repositories',
   path: '/repositories',
@@ -249,6 +256,11 @@ const DashboardTerminalsRoute = DashboardTerminalsRouteImport.update({
 const DashboardTraefikRoute = DashboardTraefikRouteImport.update({
   id: '/traefik',
   path: '/traefik',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardUpkeepRoute = DashboardUpkeepRouteImport.update({
+  id: '/upkeep',
+  path: '/upkeep',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardVaultRoute = DashboardVaultRouteImport.update({
@@ -606,6 +618,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/recovery': typeof DashboardRecoveryRoute
   '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
@@ -614,6 +627,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
+  '/dashboard/upkeep': typeof DashboardUpkeepRoute
   '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
@@ -693,6 +707,7 @@ export interface FileRoutesByTo {
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/recovery': typeof DashboardRecoveryRoute
   '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
@@ -701,6 +716,7 @@ export interface FileRoutesByTo {
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
+  '/dashboard/upkeep': typeof DashboardUpkeepRoute
   '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
@@ -781,6 +797,7 @@ export interface FileRoutesById {
   '/dashboard/networks': typeof DashboardNetworksRoute
   '/dashboard/overview': typeof DashboardOverviewRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
+  '/dashboard/recovery': typeof DashboardRecoveryRoute
   '/dashboard/repositories': typeof DashboardRepositoriesRoute
   '/dashboard/requests': typeof DashboardRequestsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
@@ -789,6 +806,7 @@ export interface FileRoutesById {
   '/dashboard/system-health': typeof DashboardSystemHealthRoute
   '/dashboard/terminals': typeof DashboardTerminalsRoute
   '/dashboard/traefik': typeof DashboardTraefikRoute
+  '/dashboard/upkeep': typeof DashboardUpkeepRoute
   '/dashboard/vault': typeof DashboardVaultRoute
   '/dashboard/sandboxes/$sandboxId': typeof DashboardSandboxesSandboxIdRoute
   '/dashboard/settings/agents': typeof DashboardSettingsAgentsRoute
@@ -870,6 +888,7 @@ export interface FileRouteTypes {
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/recovery'
     | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
@@ -878,6 +897,7 @@ export interface FileRouteTypes {
     | '/dashboard/system-health'
     | '/dashboard/terminals'
     | '/dashboard/traefik'
+    | '/dashboard/upkeep'
     | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
@@ -957,6 +977,7 @@ export interface FileRouteTypes {
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/recovery'
     | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
@@ -965,6 +986,7 @@ export interface FileRouteTypes {
     | '/dashboard/system-health'
     | '/dashboard/terminals'
     | '/dashboard/traefik'
+    | '/dashboard/upkeep'
     | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
@@ -1044,6 +1066,7 @@ export interface FileRouteTypes {
     | '/dashboard/networks'
     | '/dashboard/overview'
     | '/dashboard/projects'
+    | '/dashboard/recovery'
     | '/dashboard/repositories'
     | '/dashboard/requests'
     | '/dashboard/schedules'
@@ -1052,6 +1075,7 @@ export interface FileRouteTypes {
     | '/dashboard/system-health'
     | '/dashboard/terminals'
     | '/dashboard/traefik'
+    | '/dashboard/upkeep'
     | '/dashboard/vault'
     | '/dashboard/sandboxes/$sandboxId'
     | '/dashboard/settings/agents'
@@ -1283,6 +1307,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardProjectsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/recovery': {
+      id: '/dashboard/recovery'
+      path: '/recovery'
+      fullPath: '/dashboard/recovery'
+      preLoaderRoute: typeof DashboardRecoveryRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/repositories': {
       id: '/dashboard/repositories'
       path: '/repositories'
@@ -1337,6 +1368,13 @@ declare module '@tanstack/react-router' {
       path: '/traefik'
       fullPath: '/dashboard/traefik'
       preLoaderRoute: typeof DashboardTraefikRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/upkeep': {
+      id: '/dashboard/upkeep'
+      path: '/upkeep'
+      fullPath: '/dashboard/upkeep'
+      preLoaderRoute: typeof DashboardUpkeepRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/vault': {
@@ -1735,6 +1773,7 @@ interface DashboardRouteRouteChildren {
   DashboardNetworksRoute: typeof DashboardNetworksRoute
   DashboardOverviewRoute: typeof DashboardOverviewRoute
   DashboardProjectsRoute: typeof DashboardProjectsRoute
+  DashboardRecoveryRoute: typeof DashboardRecoveryRoute
   DashboardRepositoriesRoute: typeof DashboardRepositoriesRoute
   DashboardRequestsRoute: typeof DashboardRequestsRoute
   DashboardSchedulesRoute: typeof DashboardSchedulesRoute
@@ -1743,6 +1782,7 @@ interface DashboardRouteRouteChildren {
   DashboardSystemHealthRoute: typeof DashboardSystemHealthRoute
   DashboardTerminalsRoute: typeof DashboardTerminalsRoute
   DashboardTraefikRoute: typeof DashboardTraefikRoute
+  DashboardUpkeepRoute: typeof DashboardUpkeepRoute
   DashboardVaultRoute: typeof DashboardVaultRoute
   DashboardSandboxesSandboxIdRoute: typeof DashboardSandboxesSandboxIdRoute
   DashboardSettingsAgentsRoute: typeof DashboardSettingsAgentsRoute
@@ -1814,6 +1854,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardNetworksRoute: DashboardNetworksRoute,
   DashboardOverviewRoute: DashboardOverviewRoute,
   DashboardProjectsRoute: DashboardProjectsRoute,
+  DashboardRecoveryRoute: DashboardRecoveryRoute,
   DashboardRepositoriesRoute: DashboardRepositoriesRoute,
   DashboardRequestsRoute: DashboardRequestsRoute,
   DashboardSchedulesRoute: DashboardSchedulesRoute,
@@ -1822,6 +1863,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSystemHealthRoute: DashboardSystemHealthRoute,
   DashboardTerminalsRoute: DashboardTerminalsRoute,
   DashboardTraefikRoute: DashboardTraefikRoute,
+  DashboardUpkeepRoute: DashboardUpkeepRoute,
   DashboardVaultRoute: DashboardVaultRoute,
   DashboardSandboxesSandboxIdRoute: DashboardSandboxesSandboxIdRoute,
   DashboardSettingsAgentsRoute: DashboardSettingsAgentsRoute,

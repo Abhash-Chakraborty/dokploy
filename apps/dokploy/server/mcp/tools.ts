@@ -3,6 +3,7 @@ import { ABHASH_TOOLS } from "./abhash-tools";
 import { CICD_TOOLS } from "./cicd-tools";
 import { SCALE_TOOLS } from "./scale-tools";
 import { SECURITY_TOOLS } from "./security-tools";
+import { UPKEEP_TOOLS } from "./upkeep-tools";
 
 type Caller = ReturnType<(typeof appRouter)["createCaller"]>;
 
@@ -346,7 +347,13 @@ export const TOOLS: McpTool[] = [
 ];
 
 // The read-only tools above plus the fork's, which also change things.
-TOOLS.push(...ABHASH_TOOLS, ...CICD_TOOLS, ...SECURITY_TOOLS, ...SCALE_TOOLS);
+TOOLS.push(
+	...ABHASH_TOOLS,
+	...CICD_TOOLS,
+	...SECURITY_TOOLS,
+	...SCALE_TOOLS,
+	...UPKEEP_TOOLS,
+);
 for (const tool of TOOLS) {
 	tool.annotations ??= { readOnlyHint: true };
 }
