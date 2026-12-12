@@ -1,0 +1,10 @@
+on: push
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          curl -fsSL https://get.tool.dev/install.sh | sudo bash

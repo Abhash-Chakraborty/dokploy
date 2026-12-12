@@ -38,6 +38,7 @@ const settingsInput = z.object({
 	manageDns: z.boolean(),
 	sshPort: z.number().int().min(1).max(65535),
 	swarmOverMesh: z.boolean(),
+	rosenpass: z.boolean().optional(),
 });
 
 const ownServer = async (organizationId: string, serverId: string) => {

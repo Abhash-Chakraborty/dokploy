@@ -4,6 +4,8 @@ export const RUNNER_LABELS = ["self-hosted", "dokploy"] as const;
 // Labels a JIT runner answers to besides its own: the defaults GitHub adds.
 const IMPLIED_LABELS = new Set(["linux", "x64", "arm64"]);
 
+export const BLOCKED_REASON = "Blocked: workflow has a critical finding";
+
 export type WorkflowJobPayload = {
 	action: string;
 	workflow_job?: {
@@ -93,8 +95,10 @@ export const decideWorkflowJob = (input: {
 	settings: Pick<CiSettings, "enabled">;
 	repo: Pick<CiRepoSettings, "allowForks">;
 	fromFork: boolean | null;
+	/** The workflow has a critical audit finding at this commit and blocking is on. */
+	workflowBlocked?: boolean;
 }): Decision => {
-	const { payload, settings, repo, fromFork } = input;
+	const { payload, settings, repo, fromFork, workflowBlocked } = input;
 	const job = payload.workflow_job;
 	if (!job) return { kind: "ignore", reason: "No workflow job in the event" };
 	const runnerName = job.runner_name || null;
@@ -132,5 +136,6 @@ export const decideWorkflowJob = (input: {
 					? "Couldn't confirm the run isn't from a fork"
 					: "Pull request from a fork; this repository doesn't allow them",
 		};
+	if (workflowBlocked) return { kind: "skip", reason: BLOCKED_REASON };
 	return { kind: "queue" };
 };

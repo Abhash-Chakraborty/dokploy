@@ -70,6 +70,7 @@ import { Route as DashboardSettingsProfileRouteImport } from './routes/dashboard
 import { Route as DashboardSettingsRegistryRouteImport } from './routes/dashboard/settings/registry'
 import { Route as DashboardSettingsSecretsRouteImport } from './routes/dashboard/settings/secrets'
 import { Route as DashboardSettingsSecureNetworkRouteImport } from './routes/dashboard/settings/secure-network'
+import { Route as DashboardSettingsSecurityRouteImport } from './routes/dashboard/settings/security'
 import { Route as DashboardSettingsServerRouteImport } from './routes/dashboard/settings/server'
 import { Route as DashboardSettingsServersRouteImport } from './routes/dashboard/settings/servers'
 import { Route as DashboardSettingsSessionsRouteImport } from './routes/dashboard/settings/sessions'
@@ -425,6 +426,12 @@ const DashboardSettingsSecureNetworkRoute =
     path: '/settings/secure-network',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSettingsSecurityRoute =
+  DashboardSettingsSecurityRouteImport.update({
+    id: '/settings/security',
+    path: '/settings/security',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardSettingsServerRoute = DashboardSettingsServerRouteImport.update({
   id: '/settings/server',
   path: '/settings/server',
@@ -629,6 +636,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
   '/dashboard/settings/secure-network': typeof DashboardSettingsSecureNetworkRoute
+  '/dashboard/settings/security': typeof DashboardSettingsSecurityRoute
   '/dashboard/settings/server': typeof DashboardSettingsServerRoute
   '/dashboard/settings/servers': typeof DashboardSettingsServersRoute
   '/dashboard/settings/sessions': typeof DashboardSettingsSessionsRoute
@@ -714,6 +722,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
   '/dashboard/settings/secure-network': typeof DashboardSettingsSecureNetworkRoute
+  '/dashboard/settings/security': typeof DashboardSettingsSecurityRoute
   '/dashboard/settings/server': typeof DashboardSettingsServerRoute
   '/dashboard/settings/servers': typeof DashboardSettingsServersRoute
   '/dashboard/settings/sessions': typeof DashboardSettingsSessionsRoute
@@ -800,6 +809,7 @@ export interface FileRoutesById {
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
   '/dashboard/settings/secure-network': typeof DashboardSettingsSecureNetworkRoute
+  '/dashboard/settings/security': typeof DashboardSettingsSecurityRoute
   '/dashboard/settings/server': typeof DashboardSettingsServerRoute
   '/dashboard/settings/servers': typeof DashboardSettingsServersRoute
   '/dashboard/settings/sessions': typeof DashboardSettingsSessionsRoute
@@ -887,6 +897,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
     | '/dashboard/settings/secure-network'
+    | '/dashboard/settings/security'
     | '/dashboard/settings/server'
     | '/dashboard/settings/servers'
     | '/dashboard/settings/sessions'
@@ -972,6 +983,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
     | '/dashboard/settings/secure-network'
+    | '/dashboard/settings/security'
     | '/dashboard/settings/server'
     | '/dashboard/settings/servers'
     | '/dashboard/settings/sessions'
@@ -1057,6 +1069,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
     | '/dashboard/settings/secure-network'
+    | '/dashboard/settings/security'
     | '/dashboard/settings/server'
     | '/dashboard/settings/servers'
     | '/dashboard/settings/sessions'
@@ -1524,6 +1537,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsSecureNetworkRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/settings/security': {
+      id: '/dashboard/settings/security'
+      path: '/settings/security'
+      fullPath: '/dashboard/settings/security'
+      preLoaderRoute: typeof DashboardSettingsSecurityRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings/server': {
       id: '/dashboard/settings/server'
       path: '/settings/server'
@@ -1732,6 +1752,7 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsRegistryRoute: typeof DashboardSettingsRegistryRoute
   DashboardSettingsSecretsRoute: typeof DashboardSettingsSecretsRoute
   DashboardSettingsSecureNetworkRoute: typeof DashboardSettingsSecureNetworkRoute
+  DashboardSettingsSecurityRoute: typeof DashboardSettingsSecurityRoute
   DashboardSettingsServerRoute: typeof DashboardSettingsServerRoute
   DashboardSettingsServersRoute: typeof DashboardSettingsServersRoute
   DashboardSettingsSessionsRoute: typeof DashboardSettingsSessionsRoute
@@ -1809,6 +1830,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsRegistryRoute: DashboardSettingsRegistryRoute,
   DashboardSettingsSecretsRoute: DashboardSettingsSecretsRoute,
   DashboardSettingsSecureNetworkRoute: DashboardSettingsSecureNetworkRoute,
+  DashboardSettingsSecurityRoute: DashboardSettingsSecurityRoute,
   DashboardSettingsServerRoute: DashboardSettingsServerRoute,
   DashboardSettingsServersRoute: DashboardSettingsServersRoute,
   DashboardSettingsSessionsRoute: DashboardSettingsSessionsRoute,

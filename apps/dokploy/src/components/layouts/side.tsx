@@ -47,6 +47,7 @@ import {
 	Search,
 	Server,
 	Settings,
+	ShieldAlert,
 	ShieldCheck,
 	SlidersHorizontal,
 	SquareTerminal,
@@ -465,6 +466,15 @@ const MENU: Menu = {
 					icon: Boxes,
 					isEnabled: ({ permissions, isCloud }) =>
 						!!(permissions?.server.read && !isCloud),
+				},
+				{
+					title: "Security",
+					url: "/dashboard/settings/security",
+					description:
+						"Leaked keys, risky workflows and post-quantum readiness.",
+					icon: ShieldAlert,
+					isEnabled: ({ auth, isCloud }) =>
+						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
 				},
 				{
 					title: "Ansible",

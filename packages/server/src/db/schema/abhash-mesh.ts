@@ -22,6 +22,8 @@ export type MeshSettings = {
 	sshPort: number;
 	/** Swarm over the mesh needs a smaller overlay MTU than the default. */
 	swarmOverMesh: boolean;
+	/** NetBird only: post-quantum keys on top of WireGuard, permissive so older peers still connect. */
+	rosenpass?: boolean;
 };
 
 export const DEFAULT_MESH_SETTINGS: MeshSettings = {

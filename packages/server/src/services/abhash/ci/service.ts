@@ -5,6 +5,7 @@ import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
 import { getHostRoles, getPressure, HOST_TARGET } from "../builds/placement";
 import { generateJitConfig, workflowRunOrigin } from "../github/hub";
 import { getPlatformDefaults } from "../platform-defaults";
+import { workflowBlocked } from "../security/service";
 import {
 	ACTIVE_STATUSES,
 	type CiJobStatus,
@@ -297,12 +298,18 @@ export const handleWorkflowJob = async (
 	) {
 		fromFork = await runFromFork(provider, repo, workflowJob.run_id);
 	}
+	const blocked =
+		payload.action === "queued" &&
+		settings.enabled &&
+		wantsDokployRunner(workflowJob.labels) &&
+		(await workflowBlocked(organizationId, githubId, repo, workflowJob.run_id));
 
 	const decision = decideWorkflowJob({
 		payload,
 		settings,
 		repo: repoSettings,
 		fromFork,
+		workflowBlocked: blocked,
 	});
 	const jobId = String(workflowJob.id);
 	const now = new Date().toISOString();

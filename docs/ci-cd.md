@@ -101,6 +101,8 @@ Notification channels have two CI events:
 
 Both carry the repository, workflow, job, branch, likely cause and a link to the job page. A channel limited to some projects only hears about repositories that a service in those projects is built from.
 
+Settings > Security checks pushes for leaked keys and audits your workflow files. It can also stop risky workflows from getting a Dokploy runner. See [security.md](security.md).
+
 ## Caching
 
 - **Deploys** use the Docker build cache. Settings > Defaults > Cleanup sets its size and age limits; the default is 10 GB and 7 days.

@@ -87,6 +87,9 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 	const [sshPort, setSshPort] = useState(
 		String(provider?.settings.sshPort ?? 22),
 	);
+	const [rosenpass, setRosenpass] = useState(
+		provider?.settings.rosenpass ?? false,
+	);
 	const save = api.mesh.save.useMutation();
 
 	const changeKind = (next: Kind) => {
@@ -227,6 +230,20 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 								/>
 							}
 						/>
+						{kind === "netbird" && (
+							<SettingRow
+								htmlFor="mesh-rosenpass"
+								label="Post-quantum keys (Rosenpass)"
+								description="Servers join with Rosenpass on top of WireGuard. Peers without it still connect. Servers already joined change from the Security page."
+								control={
+									<Switch
+										id="mesh-rosenpass"
+										checked={rosenpass}
+										onCheckedChange={setRosenpass}
+									/>
+								}
+							/>
+						)}
 					</div>
 				</div>
 				<DialogFooter>
@@ -244,6 +261,7 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 										groupPrefix,
 										manageDns,
 										swarmOverMesh,
+										rosenpass: kind === "netbird" && rosenpass,
 										sshPort: Number(sshPort) || 22,
 									},
 								})
