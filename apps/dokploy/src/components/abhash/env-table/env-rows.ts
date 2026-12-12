@@ -2,8 +2,9 @@ export const MASKED_ENV_VALUE = "••••";
 
 const SECRET_MARKER = /^#\s*dokploy:secret=(.*)$/;
 const PAIR_START = /^(\s*)(export\s+)?([\w.-]+)(\s*=\s*)(.*)$/;
+// Connection strings (DATABASE_URL, REDIS_URL, MONGO_URI) usually carry a password.
 const SECRET_NAME =
-	/(SECRET|TOKEN|PASSWORD|PASSWD|PASS|KEY|PRIVATE|CREDENTIAL|DSN|AUTH|SALT|COOKIE)/i;
+	/(SECRET|TOKEN|PASSWORD|PASSWD|PASS|KEY|PRIVATE|CREDENTIAL|DSN|AUTH|SALT|COOKIE|(DATABASE|DB|REDIS|MONGO(DB)?|POSTGRES(QL)?|PG|MYSQL|MARIADB|AMQP|RABBITMQ|SMTP|BROKER|CONNECTION)_?(URL|URI|STRING))/i;
 
 export type EnvQuote = '"' | "'" | "`" | "";
 

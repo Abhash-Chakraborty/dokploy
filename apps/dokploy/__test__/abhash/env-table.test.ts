@@ -149,3 +149,21 @@ describe("secret flags", () => {
 		expect(cleared).toBe("API_TOKEN=x\nPORT=3000");
 	});
 });
+
+describe("secret-looking names", () => {
+	it("treats connection strings as secret and plain settings as not", async () => {
+		const { isLikelySecretKey } = await import(
+			"~/components/abhash/env-table/env-rows"
+		);
+		for (const key of [
+			"DATABASE_URL",
+			"REDIS_URL",
+			"MONGO_URI",
+			"PG_CONNECTION_STRING",
+			"SMTP_URL",
+		])
+			expect(isLikelySecretKey(key)).toBe(true);
+		for (const key of ["PORT", "NODE_ENV", "PUBLIC_SITE_URL", "LOG_LEVEL"])
+			expect(isLikelySecretKey(key)).toBe(false);
+	});
+});
