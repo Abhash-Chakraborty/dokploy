@@ -534,6 +534,8 @@ export const notificationRouter = createTRPCRouter({
 					volumeBackup: true,
 					containerHealth: true,
 					scheduleFailure: true,
+					ciFailure: true,
+					ciFailingRepeatedly: true,
 				},
 				orderBy: desc(notifications.createdAt),
 				where: eq(

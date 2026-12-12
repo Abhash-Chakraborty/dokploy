@@ -17,6 +17,8 @@ const EVENTS = [
 	["volumeBackup", "volume backups"],
 	["containerHealth", "crash loops"],
 	["scheduleFailure", "failed schedules"],
+	["ciFailure", "failed CI jobs"],
+	["ciFailingRepeatedly", "CI failing repeatedly"],
 ] as const;
 
 export const ProjectNotifications = ({ projectId }: { projectId: string }) => {

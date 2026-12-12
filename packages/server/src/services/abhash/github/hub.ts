@@ -600,3 +600,102 @@ export const postCommitStatus = async (
 		target_url: input.targetUrl,
 	});
 };
+
+/** A short-lived installation token, for calls Octokit can't stream (job logs). */
+export const installationToken = async (p: Provider): Promise<string> => {
+	if (!p.githubAppId || !p.githubPrivateKey || !p.githubInstallationId)
+		throw new Error("This GitHub connection isn't finished");
+	const auth = createAppAuth({
+		appId: p.githubAppId,
+		privateKey: p.githubPrivateKey,
+		installationId: p.githubInstallationId,
+	});
+	const { token } = await auth({ type: "installation" });
+	return token;
+};
+
+export const githubApiBase = (p: Pick<Provider, "githubUrl">): string =>
+	deriveGithubApiUrl(p.githubUrl);
+
+export type WorkflowRunInfo = {
+	event: string;
+	prNumber: number | null;
+	actor: string | null;
+	headBranch: string | null;
+	headSha: string;
+};
+
+export const workflowRunInfo = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	runId: number,
+): Promise<WorkflowRunInfo> => {
+	const { data } = await installationClient(p).rest.actions.getWorkflowRun({
+		owner,
+		repo,
+		run_id: runId,
+	});
+	return {
+		event: data.event,
+		prNumber: data.pull_requests?.[0]?.number ?? null,
+		actor: data.triggering_actor?.login ?? data.actor?.login ?? null,
+		headBranch: data.head_branch ?? null,
+		headSha: data.head_sha,
+	};
+};
+
+export type WorkflowJobInfo = {
+	status: string;
+	conclusion: string | null;
+	startedAt: string | null;
+	completedAt: string | null;
+	runnerName: string | null;
+	steps: {
+		number: number;
+		name: string;
+		status: string;
+		conclusion: string | null;
+		startedAt: string | null;
+		completedAt: string | null;
+	}[];
+};
+
+export const workflowJobInfo = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	jobId: number,
+): Promise<WorkflowJobInfo> => {
+	const { data } = await installationClient(
+		p,
+	).rest.actions.getJobForWorkflowRun({ owner, repo, job_id: jobId });
+	return {
+		status: data.status,
+		conclusion: data.conclusion ?? null,
+		startedAt: data.started_at ?? null,
+		completedAt: data.completed_at ?? null,
+		runnerName: data.runner_name ?? null,
+		steps: (data.steps ?? []).map((s) => ({
+			number: s.number,
+			name: s.name,
+			status: s.status,
+			conclusion: s.conclusion ?? null,
+			startedAt: s.started_at ?? null,
+			completedAt: s.completed_at ?? null,
+		})),
+	};
+};
+
+/** Needs the Actions write permission on the installation. */
+export const rerunFailedJobs = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	runId: number,
+): Promise<void> => {
+	await installationClient(p).request(
+		"POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
+		{ owner, repo, run_id: runId },
+	);
+};

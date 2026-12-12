@@ -63,6 +63,8 @@ const notificationBaseSchema = z.object({
 	containerHealth: z.boolean().default(false),
 	userLogin: z.boolean().default(false),
 	scheduleFailure: z.boolean().default(false),
+	ciFailure: z.boolean().default(false),
+	ciFailingRepeatedly: z.boolean().default(false),
 	projectScope: z.enum(["all", "some"]).default("all"),
 	projectIds: z.array(z.string()).default([]),
 });
@@ -245,9 +247,13 @@ export type NotificationSchema = z.infer<typeof notificationSchema>;
 
 const scopeValues = (notification: {
 	scheduleFailure: boolean;
+	ciFailure: boolean;
+	ciFailingRepeatedly: boolean;
 	projectIds: string[] | null;
 }) => ({
 	scheduleFailure: notification.scheduleFailure,
+	ciFailure: notification.ciFailure,
+	ciFailingRepeatedly: notification.ciFailingRepeatedly,
 	projectScope: notification.projectIds?.length
 		? ("some" as const)
 		: ("all" as const),
@@ -641,6 +647,8 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 			containerHealth,
 			userLogin,
 			scheduleFailure,
+			ciFailure,
+			ciFailingRepeatedly,
 			projectScope,
 			projectIds,
 		} = data;
@@ -650,6 +658,8 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 		}
 		const scope = {
 			scheduleFailure,
+			ciFailure,
+			ciFailingRepeatedly,
 			projectIds: projectScope === "some" ? projectIds : null,
 		};
 		let promise: Promise<unknown> | null = null;
@@ -2135,6 +2145,50 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 												<FormDescription>
 													Trigger the action when a scheduled job exits with an
 													error.
+												</FormDescription>
+											</div>
+											<FormControl>
+												<Switch
+													checked={field.value}
+													onCheckedChange={field.onChange}
+												/>
+											</FormControl>
+										</FormItem>
+									)}
+								/>
+
+								<FormField
+									control={form.control}
+									name="ciFailure"
+									render={({ field }) => (
+										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
+											<div className="space-y-0.5">
+												<FormLabel>CI failed</FormLabel>
+												<FormDescription>
+													Trigger the action when a GitHub Actions job of a
+													connected repository fails.
+												</FormDescription>
+											</div>
+											<FormControl>
+												<Switch
+													checked={field.value}
+													onCheckedChange={field.onChange}
+												/>
+											</FormControl>
+										</FormItem>
+									)}
+								/>
+
+								<FormField
+									control={form.control}
+									name="ciFailingRepeatedly"
+									render={({ field }) => (
+										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
+											<div className="space-y-0.5">
+												<FormLabel>CI failing repeatedly</FormLabel>
+												<FormDescription>
+													Trigger the action when a job fails three times in a
+													row on the default branch.
 												</FormDescription>
 											</div>
 											<FormControl>

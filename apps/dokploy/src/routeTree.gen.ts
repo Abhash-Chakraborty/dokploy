@@ -40,6 +40,7 @@ import { Route as DashboardSystemHealthRouteImport } from './routes/dashboard/sy
 import { Route as DashboardTerminalsRouteImport } from './routes/dashboard/terminals'
 import { Route as DashboardTraefikRouteImport } from './routes/dashboard/traefik'
 import { Route as DashboardVaultRouteImport } from './routes/dashboard/vault'
+import { Route as DashboardCiIndexRouteImport } from './routes/dashboard/ci/index'
 import { Route as DashboardSandboxesIndexRouteImport } from './routes/dashboard/sandboxes/index'
 import { Route as DashboardSandboxesSandboxIdRouteImport } from './routes/dashboard/sandboxes/$sandboxId'
 import { Route as DashboardSettingsAgentsRouteImport } from './routes/dashboard/settings/agents'
@@ -78,6 +79,7 @@ import { Route as DashboardSettingsTunnelsRouteImport } from './routes/dashboard
 import { Route as DashboardSettingsUsersRouteImport } from './routes/dashboard/settings/users'
 import { Route as DashboardSettingsVaultRouteImport } from './routes/dashboard/settings/vault'
 import { Route as DashboardSettingsWhitelabelingRouteImport } from './routes/dashboard/settings/whitelabeling'
+import { Route as DashboardCiJobsJobIdRouteImport } from './routes/dashboard/ci/jobs.$jobId'
 import { Route as DashboardSettingsDnsIndexRouteImport } from './routes/dashboard/settings/dns/index'
 import { Route as DashboardSettingsDnsDnsProviderIdIndexRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/index'
 import { Route as DashboardSettingsDnsDnsProviderIdZoneIdRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/$zoneId'
@@ -245,6 +247,11 @@ const DashboardTraefikRoute = DashboardTraefikRouteImport.update({
 const DashboardVaultRoute = DashboardVaultRouteImport.update({
   id: '/vault',
   path: '/vault',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardCiIndexRoute = DashboardCiIndexRouteImport.update({
+  id: '/ci/',
+  path: '/ci/',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSandboxesIndexRoute = DashboardSandboxesIndexRouteImport.update({
@@ -468,6 +475,11 @@ const DashboardSettingsWhitelabelingRoute =
     path: '/settings/whitelabeling',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardCiJobsJobIdRoute = DashboardCiJobsJobIdRouteImport.update({
+  id: '/ci/jobs/$jobId',
+  path: '/ci/jobs/$jobId',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardSettingsDnsIndexRoute =
   DashboardSettingsDnsIndexRouteImport.update({
     id: '/settings/dns/',
@@ -626,7 +638,9 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
   '/dashboard/settings/vault': typeof DashboardSettingsVaultRoute
   '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
+  '/dashboard/ci/': typeof DashboardCiIndexRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
+  '/dashboard/ci/jobs/$jobId': typeof DashboardCiJobsJobIdRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -709,7 +723,9 @@ export interface FileRoutesByTo {
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
   '/dashboard/settings/vault': typeof DashboardSettingsVaultRoute
   '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
+  '/dashboard/ci': typeof DashboardCiIndexRoute
   '/dashboard/sandboxes': typeof DashboardSandboxesIndexRoute
+  '/dashboard/ci/jobs/$jobId': typeof DashboardCiJobsJobIdRoute
   '/dashboard/settings/dns': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -793,7 +809,9 @@ export interface FileRoutesById {
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
   '/dashboard/settings/vault': typeof DashboardSettingsVaultRoute
   '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
+  '/dashboard/ci/': typeof DashboardCiIndexRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
+  '/dashboard/ci/jobs/$jobId': typeof DashboardCiJobsJobIdRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -878,7 +896,9 @@ export interface FileRouteTypes {
     | '/dashboard/settings/users'
     | '/dashboard/settings/vault'
     | '/dashboard/settings/whitelabeling'
+    | '/dashboard/ci/'
     | '/dashboard/sandboxes/'
+    | '/dashboard/ci/jobs/$jobId'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
@@ -961,7 +981,9 @@ export interface FileRouteTypes {
     | '/dashboard/settings/users'
     | '/dashboard/settings/vault'
     | '/dashboard/settings/whitelabeling'
+    | '/dashboard/ci'
     | '/dashboard/sandboxes'
+    | '/dashboard/ci/jobs/$jobId'
     | '/dashboard/settings/dns'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId'
@@ -1044,7 +1066,9 @@ export interface FileRouteTypes {
     | '/dashboard/settings/users'
     | '/dashboard/settings/vault'
     | '/dashboard/settings/whitelabeling'
+    | '/dashboard/ci/'
     | '/dashboard/sandboxes/'
+    | '/dashboard/ci/jobs/$jobId'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
@@ -1288,6 +1312,13 @@ declare module '@tanstack/react-router' {
       path: '/vault'
       fullPath: '/dashboard/vault'
       preLoaderRoute: typeof DashboardVaultRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/ci/': {
+      id: '/dashboard/ci/'
+      path: '/ci'
+      fullPath: '/dashboard/ci/'
+      preLoaderRoute: typeof DashboardCiIndexRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/sandboxes/': {
@@ -1556,6 +1587,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsWhitelabelingRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/ci/jobs/$jobId': {
+      id: '/dashboard/ci/jobs/$jobId'
+      path: '/ci/jobs/$jobId'
+      fullPath: '/dashboard/ci/jobs/$jobId'
+      preLoaderRoute: typeof DashboardCiJobsJobIdRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings/dns/': {
       id: '/dashboard/settings/dns/'
       path: '/settings/dns'
@@ -1703,7 +1741,9 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsUsersRoute: typeof DashboardSettingsUsersRoute
   DashboardSettingsVaultRoute: typeof DashboardSettingsVaultRoute
   DashboardSettingsWhitelabelingRoute: typeof DashboardSettingsWhitelabelingRoute
+  DashboardCiIndexRoute: typeof DashboardCiIndexRoute
   DashboardSandboxesIndexRoute: typeof DashboardSandboxesIndexRoute
+  DashboardCiJobsJobIdRoute: typeof DashboardCiJobsJobIdRoute
   DashboardSettingsDnsIndexRoute: typeof DashboardSettingsDnsIndexRoute
   DashboardSettingsDnsDnsProviderIdZoneIdRoute: typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   DashboardSettingsDnsDnsProviderIdIndexRoute: typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -1778,7 +1818,9 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsUsersRoute: DashboardSettingsUsersRoute,
   DashboardSettingsVaultRoute: DashboardSettingsVaultRoute,
   DashboardSettingsWhitelabelingRoute: DashboardSettingsWhitelabelingRoute,
+  DashboardCiIndexRoute: DashboardCiIndexRoute,
   DashboardSandboxesIndexRoute: DashboardSandboxesIndexRoute,
+  DashboardCiJobsJobIdRoute: DashboardCiJobsJobIdRoute,
   DashboardSettingsDnsIndexRoute: DashboardSettingsDnsIndexRoute,
   DashboardSettingsDnsDnsProviderIdZoneIdRoute:
     DashboardSettingsDnsDnsProviderIdZoneIdRoute,

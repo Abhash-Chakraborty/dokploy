@@ -16,8 +16,28 @@ export type WorkflowJobPayload = {
 		html_url?: string | null;
 		conclusion?: string | null;
 		runner_name?: string | null;
+		run_attempt?: number;
+		head_sha?: string | null;
+		status?: string | null;
+		created_at?: string | null;
+		started_at?: string | null;
+		completed_at?: string | null;
+		runner_group_name?: string | null;
+		steps?: {
+			number: number;
+			name: string;
+			status: string;
+			conclusion?: string | null;
+			started_at?: string | null;
+			completed_at?: string | null;
+		}[];
 	};
-	repository?: { full_name?: string; fork?: boolean };
+	repository?: {
+		full_name?: string;
+		fork?: boolean;
+		default_branch?: string | null;
+	};
+	sender?: { login?: string | null };
 };
 
 export type CiJobStatus =

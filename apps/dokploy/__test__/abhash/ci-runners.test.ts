@@ -365,7 +365,10 @@ describe("GitHub App grants", () => {
 				},
 				events: ["push"],
 			}),
-		).toEqual({ permissions: ["administration", "secrets"], event: true });
+		).toEqual({
+			permissions: ["administration", "actions", "secrets"],
+			event: true,
+		});
 		expect(
 			missingCiGrants({
 				permissions: {

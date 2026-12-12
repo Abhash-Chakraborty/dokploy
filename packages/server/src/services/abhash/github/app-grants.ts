@@ -8,7 +8,7 @@ export const GITHUB_APP_PERMISSIONS = {
 	administration: "write",
 	statuses: "write",
 	secrets: "write",
-	actions: "read",
+	actions: "write",
 } as const;
 
 export const GITHUB_APP_EVENTS = ["pull_request", "push", "workflow_job"];
@@ -23,9 +23,9 @@ export const CI_GRANTS = [
 	},
 	{
 		permission: "actions",
-		access: "read",
+		access: "write",
 		label: "Actions",
-		why: "Tell pull requests from forks apart",
+		why: "Read job logs, tell forks apart and re-run failed jobs",
 	},
 	{
 		permission: "secrets",

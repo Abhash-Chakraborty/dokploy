@@ -57,6 +57,15 @@ const RUNS_ON = "runs-on: [self-hosted, dokploy]";
 const errorText = (error: unknown) =>
 	error instanceof Error ? error.message : "Something went wrong";
 
+export const CiRunnersContent = () => (
+	<Bento>
+		<RunnerSettings />
+		<Setup />
+		<Repositories />
+		<RecentJobs />
+	</Bento>
+);
+
 export const CiRunnersPage = () => (
 	<PageContainer>
 		<PageHeader
@@ -64,12 +73,7 @@ export const CiRunnersPage = () => (
 			description={DESCRIPTION}
 			actions={<DocsLinks guide="ci-cd" />}
 		/>
-		<Bento>
-			<RunnerSettings />
-			<Setup />
-			<Repositories />
-			<RecentJobs />
-		</Bento>
+		<CiRunnersContent />
 	</PageContainer>
 );
 

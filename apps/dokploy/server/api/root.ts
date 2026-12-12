@@ -7,6 +7,7 @@ import { abhashAssistantRouter } from "./routers/abhash/assistant";
 import { abhashAuditLogRouter } from "./routers/abhash/audit-log";
 import { abhashBackupsRouter } from "./routers/abhash/backups";
 import { abhashCiRouter } from "./routers/abhash/ci";
+import { abhashCiRunsRouter } from "./routers/abhash/ci-runs";
 import { abhashCloudflareCacheRouter } from "./routers/abhash/cloudflare-cache";
 import { abhashCustomRoleRouter } from "./routers/abhash/custom-role";
 import { abhashEnginesRouter } from "./routers/abhash/engines";
@@ -146,6 +147,7 @@ export const appRouter = createTRPCRouter({
 	cloudflareCache: abhashCloudflareCacheRouter,
 	platformDefaults: abhashPlatformDefaultsRouter,
 	ci: abhashCiRouter,
+	ciRuns: abhashCiRunsRouter,
 	hostAccess: abhashHostAccessRouter,
 	live: abhashLiveRouter,
 	// SSO, SCIM and forward-auth are unmounted in this fork: their UI was

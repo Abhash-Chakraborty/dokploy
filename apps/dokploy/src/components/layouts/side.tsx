@@ -230,6 +230,13 @@ const MENU: Menu = {
 		},
 		{
 			isSingle: true,
+			title: "CI",
+			url: "/dashboard/ci",
+			icon: Workflow,
+			isEnabled: ({ permissions }) => !!permissions?.deployment.read,
+		},
+		{
+			isSingle: true,
 			title: "Repositories",
 			url: "/dashboard/repositories",
 			icon: GitBranch,
@@ -458,14 +465,6 @@ const MENU: Menu = {
 					icon: Boxes,
 					isEnabled: ({ permissions, isCloud }) =>
 						!!(permissions?.server.read && !isCloud),
-				},
-				{
-					title: "CI runners",
-					url: "/dashboard/settings/ci-runners",
-					description: "GitHub Actions jobs on your build servers.",
-					icon: Workflow,
-					isEnabled: ({ auth, isCloud }) =>
-						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
 				},
 				{
 					title: "Ansible",
