@@ -89,6 +89,8 @@ stopped=$(docker ps -aq --filter status=exited --filter status=created 2>/dev/nu
 # "Size|Reclaimable" of the build cache. docker builder du reads only the cache;
 # docker system df would size every volume first, which takes minutes on big servers.
 cache=$(docker builder du 2>/dev/null | awk -F'\\t+' '/^Total:/ {t=$2} /^Reclaimable:/ {r=$2} END {if (t != "") printf "%s|%s", t, r}')
+# Without the Buildx plugin, builder du fails; fall back to the slow but complete answer.
+[ -n "$cache" ] || cache=$(docker system df --format '{{.Type}}|{{.Size}}|{{.Reclaimable}}' 2>/dev/null | grep '^Build Cache' | cut -d'|' -f2-)
 disk=$(df -P / 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}')
 printf '{"images":%s,"imageBytes":%s,"stoppedContainers":%s,"buildCache":"%s","diskUsedPercent":"%s"}\\n' "$images" "$image_bytes" "$stopped" "$cache" "$disk"
 `;
