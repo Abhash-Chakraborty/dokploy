@@ -68,6 +68,11 @@ const deployAndFindId = async (
 };
 
 /** How a queued job or a pending approval is reported back to the agent. */
+const cleanupTarget = (value: unknown) => {
+	const id = str(value, "serverId");
+	return id === "dokploy" ? null : id;
+};
+
 const queued = (result: { jobId: string | null; approvalId: string | null }) =>
 	result.approvalId
 		? {
@@ -404,6 +409,61 @@ export const ABHASH_TOOLS: McpTool[] = [
 		annotations: { readOnlyHint: true },
 		inputSchema: { type: "object", properties: {} },
 		run: async (caller) => caller.fleet.list(),
+	},
+	{
+		name: "get_cleanup_report",
+		description:
+			'Disk cleanups on a server, newest first: what started each (schedule, pressure or manual), bytes freed per category and disk use before and after, plus the cleanup-on-pressure setting. Pass "dokploy" as serverId for the Dokploy server.',
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				serverId: { type: "string", description: 'Server id, or "dokploy".' },
+			},
+			required: ["serverId"],
+		},
+		run: async (caller, args) =>
+			caller.cleanup.history({ serverId: cleanupTarget(args.serverId) }),
+	},
+	{
+		name: "preview_cleanup",
+		description:
+			'What a cleanup would remove on a server right now, by category, without removing anything. Also lists volumes of deleted services, which a cleanup never removes. Pass "dokploy" as serverId for the Dokploy server.',
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				serverId: { type: "string", description: 'Server id, or "dokploy".' },
+			},
+			required: ["serverId"],
+		},
+		run: async (caller, args) => {
+			const serverId = cleanupTarget(args.serverId);
+			const [preview, orphanVolumes] = await Promise.all([
+				caller.cleanup.preview({ serverId }),
+				caller.cleanup.orphanVolumes({ serverId }),
+			]);
+			return { ...preview, orphanVolumes };
+		},
+	},
+	{
+		name: "run_cleanup",
+		description:
+			'Clean a server now: build cache, unused images older than a day, finished CI containers, CI caches while the disk is over its threshold, and old deployment logs. Never removes other volumes or stops anything running. Destructive: this usually needs a person\'s approval, and the reply tells you which. Pass "dokploy" as serverId for the Dokploy server.',
+		annotations: { destructiveHint: true, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				serverId: { type: "string", description: 'Server id, or "dokploy".' },
+			},
+			required: ["serverId"],
+		},
+		run: async (caller, args) => {
+			const result = await caller.cleanup.run({
+				serverId: cleanupTarget(args.serverId),
+			});
+			return result.run ? { status: "done", run: result.run } : queued(result);
+		},
 	},
 	{
 		name: "run_on_servers",

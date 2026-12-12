@@ -4,6 +4,7 @@ import {
 	IS_CLOUD,
 	sendDockerCleanupNotifications,
 } from "@dokploy/server";
+import { recordScheduledCleanup } from "@dokploy/server/services/abhash/cleanup/runs";
 import { scheduledJobs, scheduleJob } from "node-schedule";
 import { removeJob, schedule } from "./backup";
 
@@ -21,7 +22,9 @@ export const applyDockerCleanupSchedule = async (
 			});
 		} else {
 			scheduleJob(serverId, CLEANUP_CRON_JOB, async () => {
-				await cleanupAll(serverId);
+				await recordScheduledCleanup(serverId, organizationId, () =>
+					cleanupAll(serverId),
+				);
 				await sendDockerCleanupNotifications(organizationId);
 			});
 		}

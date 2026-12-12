@@ -1,0 +1,672 @@
+import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { scheduleJob } from "node-schedule";
+import { z } from "zod";
+import { IS_CLOUD, paths } from "../../../constants";
+import { db } from "../../../db";
+import {
+	type AbhashJobActor,
+	abhashCleanupRun,
+	applications,
+	type CleanupRunFreed,
+	compose,
+	deployments,
+	libsql,
+	mariadb,
+	member,
+	mongo,
+	mounts,
+	mysql,
+	notifications,
+	postgres,
+	previewDeployments,
+	redis,
+	server,
+} from "../../../db/schema";
+import {
+	getDockerDiskUsage,
+	parseSizeToBytes,
+} from "../../../utils/docker/utils";
+import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
+import { getDokployUrl } from "../../admin";
+import { enqueueJobForActor } from "../agents/approvals";
+import { clearCacheScript } from "../ci/runner";
+import { getSetting, setSetting } from "../flags";
+import { defineJob } from "../jobs/registry";
+import { sendFactsNotification } from "../notify";
+import { getPlatformDefaults } from "../platform-defaults";
+import { quoteForShell } from "../ssh/elevate";
+import {
+	buildCacheScript,
+	type CacheVolume,
+	type CleanupCategory,
+	type CleanupTrigger,
+	cacheEvictionOrder,
+	ciCacheInventoryScript,
+	ciContainersScript,
+	imagesScript,
+	logFilesScript,
+	MEASURE_SCRIPT,
+	orphanLogFiles,
+	orphanVolumes,
+	type PressureOverride,
+	type PressurePolicy,
+	parseCacheInventory,
+	parseDiskReading,
+	parseLogFiles,
+	parseVolumes,
+	pressureDue,
+	removeVolumeScript,
+	resolvePressurePolicy,
+	runCleanupSteps,
+	VOLUMES_SCRIPT,
+} from "./pressure";
+import { cleanupReport } from "./smart-prune";
+
+export type CleanupRun = typeof abhashCleanupRun.$inferSelect;
+
+const run = (serverId: string | null, command: string) =>
+	serverId ? execAsyncRemote(serverId, command) : execAsync(command);
+
+const policyKey = (serverId: string | null) =>
+	`cleanup.pressure.${serverId ?? "local"}`;
+
+const formatBytes = (bytes: number) => {
+	if (bytes < 1024) return `${bytes} B`;
+	const units = ["KB", "MB", "GB", "TB"];
+	let value = bytes / 1024;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit++;
+	}
+	return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+};
+
+const roleOf = async (serverId: string | null) => {
+	if (!serverId) return "host" as const;
+	const row = await db.query.server.findFirst({
+		where: eq(server.serverId, serverId),
+		columns: { serverType: true },
+	});
+	return row?.serverType ?? "deploy";
+};
+
+export const getPressurePolicy = async (
+	serverId: string | null,
+): Promise<PressurePolicy> =>
+	resolvePressurePolicy(
+		await roleOf(serverId),
+		await getSetting<PressureOverride | null>(policyKey(serverId), null),
+	);
+
+export const setPressurePolicy = async (
+	serverId: string | null,
+	override: PressureOverride,
+	userId?: string,
+) => {
+	await setSetting(policyKey(serverId), override, userId);
+	return getPressurePolicy(serverId);
+};
+
+export const measureDisk = async (serverId: string | null) =>
+	parseDiskReading((await run(serverId, MEASURE_SCRIPT)).stdout);
+
+const ciCaches = async (serverId: string | null): Promise<CacheVolume[]> => {
+	const { helperImage } = await getPlatformDefaults();
+	return parseCacheInventory(
+		(await run(serverId, ciCacheInventoryScript(helperImage))).stdout,
+	);
+};
+
+const evictCaches = async (serverId: string | null, threshold: number) => {
+	for (const volume of cacheEvictionOrder(await ciCaches(serverId))) {
+		if ((await measureDisk(serverId)).percent < threshold) return;
+		await run(serverId, clearCacheScript(volume.name));
+	}
+};
+
+const orphanLogs = async (serverId: string | null) => {
+	const { LOGS_PATH } = paths(!!serverId);
+	const files = parseLogFiles(
+		(await run(serverId, logFilesScript(LOGS_PATH))).stdout,
+	);
+	if (files.length === 0) return [];
+	const kept = new Set(
+		(await db.select({ path: deployments.logPath }).from(deployments)).map(
+			(row) => row.path,
+		),
+	);
+	return orphanLogFiles(files, kept, LOGS_PATH);
+};
+
+const removeLogs = async (serverId: string | null) => {
+	const files = await orphanLogs(serverId);
+	for (let i = 0; i < files.length; i += 200) {
+		const chunk = files
+			.slice(i, i + 200)
+			.map((file) => quoteForShell(file.path));
+		await run(serverId, `rm -f -- ${chunk.join(" ")}`);
+	}
+};
+
+const execCategory = async (
+	serverId: string | null,
+	category: CleanupCategory,
+	threshold: number,
+) => {
+	switch (category) {
+		case "buildCache":
+			await run(serverId, buildCacheScript());
+			return;
+		case "images":
+			await run(serverId, imagesScript((await getPlatformDefaults()).cleanup));
+			return;
+		case "ciContainers":
+			await run(serverId, ciContainersScript());
+			return;
+		case "ciCaches":
+			await evictCaches(serverId, threshold);
+			return;
+		case "logs":
+			await removeLogs(serverId);
+			return;
+		default:
+			return;
+	}
+};
+
+const ownerOrganization = async () =>
+	(
+		await db.query.member.findFirst({
+			where: eq(member.role, "owner"),
+			columns: { organizationId: true },
+		})
+	)?.organizationId ?? null;
+
+const organizationOf = async (serverId: string | null) => {
+	if (!serverId) return ownerOrganization();
+	const row = await db.query.server.findFirst({
+		where: eq(server.serverId, serverId),
+		columns: { organizationId: true },
+	});
+	return row?.organizationId ?? null;
+};
+
+const serverName = async (serverId: string | null) => {
+	if (!serverId) return "Dokploy host";
+	const row = await db.query.server.findFirst({
+		where: eq(server.serverId, serverId),
+		columns: { name: true },
+	});
+	return row?.name ?? serverId;
+};
+
+const record = async (values: typeof abhashCleanupRun.$inferInsert) => {
+	const [row] = await db.insert(abhashCleanupRun).values(values).returning();
+	return row as CleanupRun;
+};
+
+const sumFreed = (freed: CleanupRunFreed) =>
+	Object.values(freed).reduce((sum, bytes) => sum + (bytes ?? 0), 0);
+
+const notifyDiskFull = async (
+	organizationId: string,
+	serverId: string | null,
+	row: CleanupRun,
+) => {
+	const channels = await db.query.notifications.findMany({
+		where: and(
+			eq(notifications.organizationId, organizationId),
+			eq(notifications.serverThreshold, true),
+		),
+		columns: { notificationId: true },
+	});
+	if (channels.length === 0) return 0;
+	const baseUrl = await getDokployUrl().catch(() => null);
+	return sendFactsNotification(organizationId, {
+		title: `Disk almost full: ${await serverName(serverId)}`,
+		type: "disk-almost-full",
+		notificationIds: channels.map((channel) => channel.notificationId),
+		facts: [
+			{ name: "Server", value: await serverName(serverId) },
+			{ name: "Disk", value: `${row.diskAfter}% used` },
+			{ name: "Threshold", value: `${row.threshold}%` },
+			{ name: "Freed by cleanup", value: formatBytes(row.freedBytes) },
+			{
+				name: "What's left",
+				value:
+					"Remove volumes of deleted services, move services off, or grow the disk.",
+			},
+			...(baseUrl
+				? [{ name: "Open", value: `${baseUrl}/dashboard/servers` }]
+				: []),
+		],
+	});
+};
+
+const running = new Set<string>();
+
+export class CleanupBusyError extends Error {
+	constructor() {
+		super("A cleanup is already running on this server");
+	}
+}
+
+/** Runs the ordered steps on one server and records what each freed. */
+export const runCleanup = async (input: {
+	organizationId: string;
+	serverId: string | null;
+	trigger: Exclude<CleanupTrigger, "schedule">;
+	log?: (line: string) => void;
+}): Promise<CleanupRun> => {
+	const key = input.serverId ?? "local";
+	if (running.has(key)) throw new CleanupBusyError();
+	running.add(key);
+	const log = input.log ?? (() => {});
+	try {
+		const policy = await getPressurePolicy(input.serverId);
+		const outcome = await runCleanupSteps({
+			trigger: input.trigger,
+			threshold: policy.threshold,
+			measure: () => measureDisk(input.serverId),
+			exec: async (category) => {
+				log(`Cleaning ${category}`);
+				await execCategory(input.serverId, category, policy.threshold);
+			},
+		});
+		const freedBytes = sumFreed(outcome.freed);
+		log(
+			`Disk ${outcome.before.percent}% -> ${outcome.after.percent}%, freed ${formatBytes(freedBytes)}`,
+		);
+		const row = await record({
+			organizationId: input.organizationId,
+			serverId: input.serverId,
+			trigger: input.trigger,
+			status: outcome.errors.length && !freedBytes ? "failed" : "done",
+			diskBefore: outcome.before.percent,
+			diskAfter: outcome.after.percent,
+			threshold: policy.threshold,
+			freed: outcome.freed,
+			freedBytes,
+			message: outcome.errors.join("\n") || null,
+		});
+		if (
+			input.trigger === "pressure" &&
+			outcome.after.percent >= policy.threshold
+		) {
+			await notifyDiskFull(input.organizationId, input.serverId, row).catch(
+				() => 0,
+			);
+		}
+		return row;
+	} catch (error) {
+		if (error instanceof CleanupBusyError) throw error;
+		const message = error instanceof Error ? error.message : String(error);
+		return record({
+			organizationId: input.organizationId,
+			serverId: input.serverId,
+			trigger: input.trigger,
+			status: "failed",
+			message,
+		});
+	} finally {
+		running.delete(key);
+	}
+};
+
+const DF_CATEGORY: Record<string, keyof CleanupRunFreed> = {
+	Images: "images",
+	Containers: "containers",
+	"Build Cache": "buildCache",
+};
+
+const dockerUsage = async (serverId: string | null) => {
+	const usage = await getDockerDiskUsage(serverId ?? undefined).catch(() => []);
+	const out: CleanupRunFreed = {};
+	for (const item of usage) {
+		const category = DF_CATEGORY[item.type];
+		if (category) out[category] = item.sizeBytes;
+	}
+	return out;
+};
+
+/** Wraps the nightly cleanup so it lands in the same report as the others. */
+export const recordScheduledCleanup = async (
+	serverId: string | null,
+	organizationId: string | null,
+	cleanup: () => Promise<unknown>,
+) => {
+	const org = organizationId ?? (await organizationOf(serverId));
+	const before = await measureDisk(serverId).catch(() => null);
+	const usageBefore = await dockerUsage(serverId);
+	let error: string | null = null;
+	try {
+		await cleanup();
+	} catch (caught) {
+		error = caught instanceof Error ? caught.message : String(caught);
+	}
+	if (!org) return;
+	const after = await measureDisk(serverId).catch(() => null);
+	const usageAfter = await dockerUsage(serverId);
+	const freed: CleanupRunFreed = {};
+	for (const [category, bytes] of Object.entries(usageBefore) as [
+		keyof CleanupRunFreed,
+		number,
+	][]) {
+		freed[category] = Math.max(0, bytes - (usageAfter[category] ?? bytes));
+	}
+	await record({
+		organizationId: org,
+		serverId,
+		trigger: "schedule",
+		status: error ? "failed" : "done",
+		diskBefore: before?.percent ?? null,
+		diskAfter: after?.percent ?? null,
+		threshold: (await getPressurePolicy(serverId)).threshold,
+		freed,
+		freedBytes:
+			before && after
+				? Math.max(0, before.usedBytes - after.usedBytes)
+				: sumFreed(freed),
+		message: error,
+	}).catch(() => undefined);
+};
+
+const lastPressureRun = (serverId: string | null) =>
+	db.query.abhashCleanupRun.findFirst({
+		where: and(
+			serverId
+				? eq(abhashCleanupRun.serverId, serverId)
+				: isNull(abhashCleanupRun.serverId),
+			eq(abhashCleanupRun.trigger, "pressure"),
+		),
+		orderBy: desc(abhashCleanupRun.createdAt),
+		columns: { createdAt: true, diskAfter: true, threshold: true },
+	});
+
+const checkOne = async (serverId: string | null, organizationId: string) => {
+	const policy = await getPressurePolicy(serverId);
+	if (!policy.enabled) return null;
+	const disk = await measureDisk(serverId);
+	const due = pressureDue({
+		percent: disk.percent,
+		threshold: policy.threshold,
+		lastRun: (await lastPressureRun(serverId)) ?? null,
+		now: Date.now(),
+	});
+	if (!due) return null;
+	return runCleanup({ organizationId, serverId, trigger: "pressure" });
+};
+
+/** One pass over every server whose cleanup on disk pressure is on. */
+export const checkDiskPressure = async () => {
+	const targets: { serverId: string | null; organizationId: string }[] = [];
+	if (!IS_CLOUD) {
+		const owner = await ownerOrganization();
+		if (owner) targets.push({ serverId: null, organizationId: owner });
+	}
+	const remote = await db.query.server.findMany({
+		where: and(eq(server.serverStatus, "active"), isNotNull(server.sshKeyId)),
+		columns: { serverId: true, organizationId: true },
+	});
+	targets.push(...remote);
+	for (const target of targets) {
+		await checkOne(target.serverId, target.organizationId).catch((error) =>
+			console.error(
+				`[cleanup] disk check on ${target.serverId ?? "host"} failed:`,
+				error instanceof Error ? error.message : error,
+			),
+		);
+	}
+};
+
+let watchStarted = false;
+
+/**
+ * In this process rather than the job engine, so it also runs when
+ * background jobs are off: a full disk stops deploys either way.
+ */
+export const startDiskPressureWatch = () => {
+	if (watchStarted) return;
+	watchStarted = true;
+	scheduleJob("cleanup-disk-pressure", "*/10 * * * *", () => {
+		void checkDiskPressure().catch(() => undefined);
+	});
+};
+
+export type CleanupPreviewItem = {
+	category: CleanupCategory;
+	count: number;
+	bytes: number;
+	/** Only removed while the disk is over the threshold. */
+	onlyWhenFull?: boolean;
+};
+
+export const cleanupPreview = async (serverId: string | null) => {
+	const policy = await getPressurePolicy(serverId);
+	const defaults = await getPlatformDefaults();
+	const [disk, report, ciContainers, caches, logs] = await Promise.all([
+		measureDisk(serverId),
+		run(serverId, cleanupReport({ ...defaults.cleanup, imageAgeHours: 24 }))
+			.then((result) => {
+				const line = result.stdout.trim().split("\n").pop() ?? "{}";
+				return JSON.parse(line) as {
+					images?: number;
+					imageBytes?: number;
+					buildCache?: string;
+				};
+			})
+			.catch(
+				() =>
+					({}) as { images?: number; imageBytes?: number; buildCache?: string },
+			),
+		run(
+			serverId,
+			"docker ps -aq --filter label=com.abhash.ci=1 --filter status=exited --filter status=created --filter status=dead | wc -l",
+		)
+			.then((result) => Number(result.stdout.trim()) || 0)
+			.catch(() => 0),
+		ciCaches(serverId).catch(() => [] as CacheVolume[]),
+		orphanLogs(serverId).catch(() => []),
+	]);
+	const reclaimableCache = (report.buildCache ?? "").split("|")[1] ?? "";
+	const evictable = cacheEvictionOrder(caches);
+	const items: CleanupPreviewItem[] = [
+		{
+			category: "buildCache",
+			count: reclaimableCache ? 1 : 0,
+			bytes: parseSizeToBytes(reclaimableCache.split(" ")[0] ?? ""),
+		},
+		{
+			category: "images",
+			count: report.images ?? 0,
+			bytes: report.imageBytes ?? 0,
+		},
+		{ category: "ciContainers", count: ciContainers, bytes: 0 },
+		{
+			category: "ciCaches",
+			count: evictable.length,
+			bytes: evictable.reduce((sum, volume) => sum + volume.sizeBytes, 0),
+			onlyWhenFull: true,
+		},
+		{
+			category: "logs",
+			count: logs.length,
+			bytes: logs.reduce((sum, file) => sum + file.sizeBytes, 0),
+		},
+	];
+	return { disk, policy, items };
+};
+
+const SERVICE_TABLES = [
+	applications,
+	compose,
+	postgres,
+	mysql,
+	mariadb,
+	mongo,
+	redis,
+	libsql,
+	previewDeployments,
+] as const;
+
+const knownAppNames = async () => {
+	const names = new Set<string>();
+	for (const table of SERVICE_TABLES) {
+		for (const row of await db.select({ appName: table.appName }).from(table)) {
+			if (row.appName) names.add(row.appName);
+		}
+	}
+	return names;
+};
+
+const knownVolumeNames = async () =>
+	new Set(
+		(
+			await db
+				.select({ name: mounts.volumeName })
+				.from(mounts)
+				.where(isNotNull(mounts.volumeName))
+		).map((row) => row.name as string),
+	);
+
+/** Volumes made for Dokploy services that were deleted. Never removed on their own. */
+export const listOrphanVolumes = async (serverId: string | null) => {
+	const volumes = parseVolumes((await run(serverId, VOLUMES_SCRIPT)).stdout);
+	return orphanVolumes(
+		volumes,
+		await knownAppNames(),
+		await knownVolumeNames(),
+	);
+};
+
+export const removeOrphanVolume = async (
+	serverId: string | null,
+	name: string,
+) => {
+	const orphans = await listOrphanVolumes(serverId);
+	if (!orphans.some((volume) => volume.name === name)) {
+		throw new Error(
+			"That volume is in use or belongs to a service that still exists",
+		);
+	}
+	const { stdout } = await run(serverId, removeVolumeScript(name));
+	const result = stdout.trim();
+	if (result === "busy") throw new Error("A container started using it");
+	return { removed: result === "removed" };
+};
+
+export const cleanupHistory = (
+	organizationId: string,
+	serverId: string | null,
+	limit = 20,
+) =>
+	db.query.abhashCleanupRun.findMany({
+		where: and(
+			eq(abhashCleanupRun.organizationId, organizationId),
+			serverId
+				? eq(abhashCleanupRun.serverId, serverId)
+				: isNull(abhashCleanupRun.serverId),
+		),
+		orderBy: desc(abhashCleanupRun.createdAt),
+		limit,
+	});
+
+/** Totals for the Servers page over the last week. */
+export const cleanupSummary = async (
+	organizationId: string,
+	serverIds: string[] | null,
+) => {
+	const since = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+	const rows = await db.query.abhashCleanupRun.findMany({
+		where: and(
+			eq(abhashCleanupRun.organizationId, organizationId),
+			gte(abhashCleanupRun.createdAt, since),
+			...(serverIds ? [inArray(abhashCleanupRun.serverId, serverIds)] : []),
+		),
+		orderBy: desc(abhashCleanupRun.createdAt),
+		columns: {
+			serverId: true,
+			trigger: true,
+			status: true,
+			freedBytes: true,
+			diskAfter: true,
+			threshold: true,
+			createdAt: true,
+		},
+	});
+	const latest = new Map<string, (typeof rows)[number]>();
+	for (const row of rows) {
+		const key = row.serverId ?? "local";
+		if (!latest.has(key)) latest.set(key, row);
+	}
+	return {
+		runs: rows.length,
+		pressureRuns: rows.filter((row) => row.trigger === "pressure").length,
+		freedBytes: rows.reduce((sum, row) => sum + row.freedBytes, 0),
+		lastRunAt: rows[0]?.createdAt ?? null,
+		stillFull: [...latest.values()].filter(
+			(row) =>
+				row.diskAfter !== null &&
+				row.threshold !== null &&
+				row.diskAfter >= row.threshold,
+		).length,
+	};
+};
+
+export const CLEANUP_JOB = "servers.cleanup";
+
+const cleanupJobInput = z.object({
+	organizationId: z.string(),
+	serverId: z.string().min(1).nullable(),
+	serverName: z.string(),
+});
+
+export const cleanupJob = defineJob({
+	type: CLEANUP_JOB,
+	queue: "abhash-infra",
+	input: cleanupJobInput,
+	title: (input) => `Clean up disk on ${input.serverName}`,
+	target: (input) =>
+		input.serverId ? { type: "server", id: input.serverId } : null,
+	lock: (input) => ({ key: `cleanup:${input.serverId ?? "local"}`, limit: 1 }),
+	destructive: true,
+	timeoutMs: 60 * 60_000,
+	run: async ({ input, log }) =>
+		runCleanup({
+			organizationId: input.organizationId,
+			serverId: input.serverId,
+			trigger: "manual",
+			log: (line) => void log(line),
+		}),
+});
+
+/**
+ * A person's "Clean now" runs right away; an agent's goes through the job
+ * engine so a person can approve it first.
+ */
+export const startCleanup = async (
+	input: z.infer<typeof cleanupJobInput>,
+	actor: AbhashJobActor,
+) => {
+	if (actor.type !== "user") {
+		const queued = await enqueueJobForActor(CLEANUP_JOB, input, {
+			actor,
+			organizationId: input.organizationId,
+		});
+		return {
+			run: null,
+			jobId: queued.job?.id ?? null,
+			approvalId: queued.approval?.id ?? null,
+		};
+	}
+	return {
+		run: await runCleanup({
+			organizationId: input.organizationId,
+			serverId: input.serverId,
+			trigger: "manual",
+		}),
+		jobId: null,
+		approvalId: null,
+	};
+};

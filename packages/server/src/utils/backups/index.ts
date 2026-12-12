@@ -5,6 +5,10 @@ import {
 	parseRcloneTimed,
 	selectGfsKeep,
 } from "@dokploy/server/services/abhash/backups/retention";
+import {
+	recordScheduledCleanup,
+	startDiskPressureWatch,
+} from "@dokploy/server/services/abhash/cleanup/runs";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import { findDestinationById } from "@dokploy/server/services/destination";
 import { getAllServers } from "@dokploy/server/services/server";
@@ -37,7 +41,7 @@ export const initCronJobs = async () => {
 					`Docker Cleanup ${new Date().toLocaleString()}]  Running docker cleanup`,
 				);
 
-				await cleanupAll();
+				await recordScheduledCleanup(null, null, () => cleanupAll());
 
 				const owner = await db.query.member.findFirst({
 					where: eq(member.role, "owner"),
@@ -51,6 +55,8 @@ export const initCronJobs = async () => {
 		}
 	}
 
+	startDiskPressureWatch();
+
 	const servers = await getAllServers();
 
 	for (const server of servers) {
@@ -62,7 +68,9 @@ export const initCronJobs = async () => {
 						`SERVER-BACKUP[${new Date().toLocaleString()}] Running Cleanup ${name}`,
 					);
 
-					await cleanupAll(serverId);
+					await recordScheduledCleanup(serverId, organizationId, () =>
+						cleanupAll(serverId),
+					);
 
 					await sendDockerCleanupNotifications(
 						organizationId,
