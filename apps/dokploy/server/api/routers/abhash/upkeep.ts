@@ -20,6 +20,7 @@ import {
 	upkeepTargets,
 } from "@dokploy/server/services/abhash/upkeep/samples";
 import {
+	capDaemonLogs,
 	getTidyPolicy,
 	setTidyPolicy,
 } from "@dokploy/server/services/abhash/upkeep/tidy";
@@ -97,13 +98,22 @@ export const abhashUpkeepRouter = createTRPCRouter({
 			target.extend({
 				enabled: z.boolean(),
 				journalSizeMb: z.number().int().min(16).max(65_536),
+				// 0 turns the container log trim off.
+				containerLogMaxMb: z.number().int().min(0).max(10_240).optional(),
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
 			await assertServerAccess(ctx.session, input.serverId);
+			const current = await getTidyPolicy(input.serverId);
+			const containerLogMaxMb =
+				input.containerLogMaxMb ?? current.containerLogMaxMb;
 			const policy = await setTidyPolicy(
 				input.serverId,
-				{ enabled: input.enabled, journalSizeMb: input.journalSizeMb },
+				{
+					enabled: input.enabled,
+					journalSizeMb: input.journalSizeMb,
+					containerLogMaxMb,
+				},
 				ctx.user.id,
 			);
 			await audit(ctx, {
@@ -114,9 +124,34 @@ export const abhashUpkeepRouter = createTRPCRouter({
 				metadata: {
 					systemTidy: input.enabled,
 					journalSizeMb: input.journalSizeMb,
+					containerLogMaxMb,
 				},
 			});
 			return policy;
+		}),
+
+	/**
+	 * Adds log limits to the server's daemon.json when it has none. Never
+	 * restarts Docker, so only containers created after its next restart
+	 * get them.
+	 */
+	capContainerLogs: adminProcedure
+		.input(target)
+		.mutation(async ({ ctx, input }) => {
+			await assertServerAccess(ctx.session, input.serverId);
+			const result = await capDaemonLogs(input.serverId).catch(asBadRequest);
+			if (result.state === "added") {
+				await audit(ctx, {
+					action: "update",
+					resourceType: "server",
+					resourceId: input.serverId ?? undefined,
+					resourceName: input.serverId ?? "Dokploy host",
+					metadata: {
+						daemonLogLimits: `${result.limits.maxSizeMb}m x ${result.limits.maxFiles}`,
+					},
+				});
+			}
+			return result;
 		}),
 
 	recovery: adminProcedure.query(async ({ ctx }) => ({

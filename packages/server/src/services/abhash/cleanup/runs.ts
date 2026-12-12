@@ -1,4 +1,13 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	sql,
+} from "drizzle-orm";
 import { scheduleJob } from "node-schedule";
 import { z } from "zod";
 import { IS_CLOUD, paths } from "../../../constants";
@@ -6,6 +15,7 @@ import { db } from "../../../db";
 import {
 	type AbhashJobActor,
 	abhashCleanupRun,
+	abhashJob,
 	applications,
 	type CleanupRunFreed,
 	compose,
@@ -31,8 +41,10 @@ import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
 import { getDokployUrl } from "../../admin";
 import { enqueueJobForActor } from "../agents/approvals";
 import { clearCacheScript } from "../ci/runner";
-import { getSetting, setSetting } from "../flags";
-import { defineJob } from "../jobs/registry";
+import { getSetting, isFlagEnabled, setSetting } from "../flags";
+import { isRunningInProcess, runJobInProcess } from "../jobs/inline";
+import { defineJob, type JobRow } from "../jobs/registry";
+import { areJobWorkersRunning } from "../jobs/worker";
 import { sendFactsNotification } from "../notify";
 import { getPlatformDefaults } from "../platform-defaults";
 import { quoteForShell } from "../ssh/elevate";
@@ -40,6 +52,7 @@ import { runTidy, runTidyStep, tidyPreview } from "../upkeep/tidy";
 import {
 	buildCacheScript,
 	type CacheVolume,
+	CLEANUP_ORDER,
 	type CleanupCategory,
 	type CleanupTrigger,
 	cacheEvictionOrder,
@@ -62,6 +75,13 @@ import {
 	runCleanupSteps,
 	VOLUMES_SCRIPT,
 } from "./pressure";
+import {
+	applyCleanupEvent,
+	type CleanupProgress,
+	cleanupPercent,
+	finishCleanupProgress,
+	initialCleanupProgress,
+} from "./progress";
 import { cleanupReport } from "./smart-prune";
 
 export type CleanupRun = typeof abhashCleanupRun.$inferSelect;
@@ -173,6 +193,7 @@ const execCategory = async (
 			await removeLogs(serverId);
 			return;
 		case "platformImages":
+		case "containerLogs":
 		case "journal":
 		case "packages":
 			await runTidyStep(serverId, category);
@@ -251,13 +272,35 @@ const notifyDiskFull = async (
 	});
 };
 
-const running = new Set<string>();
+// One map per process; Next.js bundles routes separately.
+const sharedRunning = globalThis as unknown as {
+	__abhashCleanupRunning?: Map<string, Exclude<CleanupTrigger, "schedule">>;
+};
+sharedRunning.__abhashCleanupRunning ??= new Map();
+const running = sharedRunning.__abhashCleanupRunning;
+// Servers a "Clean now" request is being admitted for, per process.
+const sharedAdmitting = globalThis as unknown as {
+	__abhashCleanupAdmitting?: Set<string>;
+};
+sharedAdmitting.__abhashCleanupAdmitting ??= new Set();
+const admitting = sharedAdmitting.__abhashCleanupAdmitting;
+
+const BUSY_MESSAGE: Record<Exclude<CleanupTrigger, "schedule">, string> = {
+	manual:
+		"A cleanup is already running on this server. Its progress shows in the cleanup window.",
+	pressure:
+		"A cleanup started by disk pressure is running on this server. Try again once it finishes.",
+};
 
 export class CleanupBusyError extends Error {
-	constructor() {
-		super("A cleanup is already running on this server");
+	constructor(trigger: Exclude<CleanupTrigger, "schedule"> = "manual") {
+		super(BUSY_MESSAGE[trigger]);
 	}
 }
+
+/** What started the cleanup running in this process on a server, if any. */
+export const cleanupRunningHere = (serverId: string | null) =>
+	running.get(serverId ?? "local") ?? null;
 
 /** Runs the ordered steps on one server and records what each freed. */
 export const runCleanup = async (input: {
@@ -265,20 +308,41 @@ export const runCleanup = async (input: {
 	serverId: string | null;
 	trigger: Exclude<CleanupTrigger, "schedule">;
 	log?: (line: string) => void;
+	/** Gets the whole state after every change, for a dialog to follow. */
+	onProgress?: (progress: CleanupProgress) => Promise<void> | void;
+	signal?: AbortSignal;
 }): Promise<CleanupRun> => {
 	const key = input.serverId ?? "local";
-	if (running.has(key)) throw new CleanupBusyError();
-	running.add(key);
+	const busy = running.get(key);
+	if (busy) throw new CleanupBusyError(busy);
+	running.set(key, input.trigger);
 	const log = input.log ?? (() => {});
+	let progress = initialCleanupProgress(CLEANUP_ORDER, null);
+	const report = async (next: CleanupProgress) => {
+		progress = next;
+		await Promise.resolve(input.onProgress?.(next)).catch(() => undefined);
+	};
 	try {
 		const policy = await getPressurePolicy(input.serverId);
+		await report({ ...progress, threshold: policy.threshold });
 		const outcome = await runCleanupSteps({
 			trigger: input.trigger,
 			threshold: policy.threshold,
+			signal: input.signal,
 			measure: () => measureDisk(input.serverId),
 			exec: async (category) => {
-				log(`Cleaning ${category}`);
 				await execCategory(input.serverId, category, policy.threshold);
+			},
+			onEvent: async (event) => {
+				if (event.type === "running") log(`Cleaning ${event.category}`);
+				if (event.type === "finished") {
+					log(
+						event.error
+							? `${event.category} failed: ${event.error}`
+							: `${event.category} freed ${formatBytes(event.freedBytes)}`,
+					);
+				}
+				await report(applyCleanupEvent(progress, event));
 			},
 		});
 		const freedBytes = sumFreed(outcome.freed);
@@ -289,7 +353,11 @@ export const runCleanup = async (input: {
 			organizationId: input.organizationId,
 			serverId: input.serverId,
 			trigger: input.trigger,
-			status: outcome.errors.length && !freedBytes ? "failed" : "done",
+			// A stopped run keeps what it freed but doesn't count as done.
+			status:
+				outcome.stopped || (outcome.errors.length && !freedBytes)
+					? "failed"
+					: "done",
 			diskBefore: outcome.before.percent,
 			diskAfter: outcome.after.percent,
 			threshold: policy.threshold,
@@ -305,17 +373,34 @@ export const runCleanup = async (input: {
 				() => 0,
 			);
 		}
+		await report(
+			finishCleanupProgress(progress, {
+				status: row.status,
+				runId: row.id,
+				diskAfter: row.diskAfter,
+				...(outcome.stopped ? { error: `Stopped: ${outcome.stopped}` } : {}),
+			}),
+		);
 		return row;
 	} catch (error) {
 		if (error instanceof CleanupBusyError) throw error;
 		const message = error instanceof Error ? error.message : String(error);
-		return record({
+		log(`Cleanup failed: ${message}`);
+		const row = await record({
 			organizationId: input.organizationId,
 			serverId: input.serverId,
 			trigger: input.trigger,
 			status: "failed",
 			message,
 		});
+		await report(
+			finishCleanupProgress(progress, {
+				status: "failed",
+				runId: row.id,
+				error: message,
+			}),
+		);
+		return row;
 	} finally {
 		running.delete(key);
 		// Sizes remembered from before the cleanup are wrong now.
@@ -521,6 +606,12 @@ export const cleanupPreview = async (serverId: string | null) => {
 			tidy: true,
 		},
 		{
+			category: "containerLogs",
+			count: tidy.containerLogFiles,
+			bytes: tidy.containerLogFreeBytes,
+			tidy: true,
+		},
+		{
 			category: "journal",
 			count: tidy.journalFreeBytes > 0 ? 1 : 0,
 			bytes: tidy.journalFreeBytes,
@@ -660,6 +751,13 @@ const cleanupJobInput = z.object({
 	serverName: z.string(),
 });
 
+const saveProgress = async (jobId: string, progress: CleanupProgress) => {
+	await db
+		.update(abhashJob)
+		.set({ result: progress, progress: cleanupPercent(progress) })
+		.where(eq(abhashJob.id, jobId));
+};
+
 export const cleanupJob = defineJob({
 	type: CLEANUP_JOB,
 	queue: "abhash-infra",
@@ -670,41 +768,156 @@ export const cleanupJob = defineJob({
 	lock: (input) => ({ key: `cleanup:${input.serverId ?? "local"}`, limit: 1 }),
 	destructive: true,
 	timeoutMs: 60 * 60_000,
-	run: async ({ input, log }) =>
-		runCleanup({
+	run: async ({ job, input, log, signal }) => {
+		let last: CleanupProgress | null = null;
+		const row = await runCleanup({
 			organizationId: input.organizationId,
 			serverId: input.serverId,
 			trigger: "manual",
+			signal,
 			log: (line) => void log(line),
-		}),
+			onProgress: async (progress) => {
+				last = progress;
+				await saveProgress(job.id, progress);
+			},
+		});
+		// Failing the job keeps the per-step state saved above as its result.
+		if (row.status === "failed") {
+			throw new Error(row.message || "The cleanup failed");
+		}
+		return last;
+	},
 });
 
+const ACTIVE_JOB = new Set<JobRow["status"]>(["queued", "running"]);
+
+/** The newest manual cleanup job for a server, running or finished. */
+const latestCleanupJob = async (
+	organizationId: string,
+	serverId: string | null,
+) =>
+	(await db.query.abhashJob.findFirst({
+		where: and(
+			eq(abhashJob.organizationId, organizationId),
+			eq(abhashJob.type, CLEANUP_JOB),
+			serverId
+				? sql`${abhashJob.input}->>'serverId' = ${serverId}`
+				: sql`${abhashJob.input}->>'serverId' is null`,
+		),
+		orderBy: desc(abhashJob.createdAt),
+	})) ?? null;
+
 /**
- * A person's "Clean now" runs right away; an agent's goes through the job
- * engine so a person can approve it first.
+ * A run left "running" by a restart of Dokploy would block the server
+ * forever when the job engine is off, since only the engine reconciles.
+ */
+const settleStale = async (job: JobRow): Promise<JobRow> => {
+	if (job.status !== "queued" && job.status !== "running") return job;
+	if (areJobWorkersRunning() || isRunningInProcess(job.id)) return job;
+	const error = "Dokploy restarted while this cleanup was running";
+	const finishedAt = new Date();
+	// Only if it is still as read: the job may have finished in between.
+	const [updated] = await db
+		.update(abhashJob)
+		.set({ status: "interrupted", error, finishedAt })
+		.where(and(eq(abhashJob.id, job.id), eq(abhashJob.status, job.status)))
+		.returning();
+	if (updated) return updated;
+	return (
+		(await db.query.abhashJob.findFirst({ where: eq(abhashJob.id, job.id) })) ??
+		job
+	);
+};
+
+/** Results saved before steps were tracked hold a cleanup history row. */
+const isCleanupProgress = (value: unknown): value is CleanupProgress =>
+	!!value &&
+	typeof value === "object" &&
+	Array.isArray((value as { steps?: unknown }).steps);
+
+export type CleanupJobView = {
+	jobId: string;
+	status: JobRow["status"];
+	error: string | null;
+	createdAt: Date;
+	startedAt: Date | null;
+	finishedAt: Date | null;
+	progress: CleanupProgress;
+};
+
+/** What the cleanup dialog shows about the newest manual run on a server. */
+export const currentCleanup = async (
+	organizationId: string,
+	serverId: string | null,
+): Promise<CleanupJobView | null> => {
+	const found = await latestCleanupJob(organizationId, serverId);
+	if (!found) return null;
+	const job = await settleStale(found);
+	const stored = isCleanupProgress(job.result)
+		? job.result
+		: initialCleanupProgress(CLEANUP_ORDER, null);
+	// A job that ended without finishing its steps (restart, timeout, a
+	// crash) must not leave a step spinning in the dialog.
+	const progress =
+		ACTIVE_JOB.has(job.status) || stored.finished
+			? stored
+			: finishCleanupProgress(
+					stored,
+					{
+						status: "failed",
+						error: job.status === "interrupted" ? null : job.error,
+					},
+					job.finishedAt ?? new Date(),
+				);
+	return {
+		jobId: job.id,
+		status: job.status,
+		error: job.error,
+		createdAt: job.createdAt,
+		startedAt: job.startedAt,
+		finishedAt: job.finishedAt,
+		progress,
+	};
+};
+
+/**
+ * "Clean now" runs as a background job, so the request returns at once and
+ * the dialog follows the job. With the job engine off the same job runs in
+ * this process. An agent's request always goes through the engine, so a
+ * person can approve it first.
  */
 export const startCleanup = async (
 	input: z.infer<typeof cleanupJobInput>,
 	actor: AbhashJobActor,
 ) => {
-	if (actor.type !== "user") {
-		const queued = await enqueueJobForActor(CLEANUP_JOB, input, {
+	const key = input.serverId ?? "local";
+	const here = cleanupRunningHere(input.serverId);
+	if (here) throw new CleanupBusyError(here);
+	// Held from the first check until the job row exists, so two requests
+	// at once can't both get through.
+	if (admitting.has(key)) throw new CleanupBusyError("manual");
+	admitting.add(key);
+	try {
+		const latest = await latestCleanupJob(input.organizationId, input.serverId);
+		if (latest && ACTIVE_JOB.has((await settleStale(latest)).status)) {
+			throw new CleanupBusyError("manual");
+		}
+		if (actor.type !== "user" || (await isFlagEnabled("jobs.enabled"))) {
+			const queued = await enqueueJobForActor(CLEANUP_JOB, input, {
+				actor,
+				organizationId: input.organizationId,
+			});
+			return {
+				jobId: queued.job?.id ?? null,
+				approvalId: queued.approval?.id ?? null,
+			};
+		}
+		const job = await runJobInProcess(CLEANUP_JOB, input, {
 			actor,
 			organizationId: input.organizationId,
 		});
-		return {
-			run: null,
-			jobId: queued.job?.id ?? null,
-			approvalId: queued.approval?.id ?? null,
-		};
+		return { jobId: job.id, approvalId: null };
+	} finally {
+		admitting.delete(key);
 	}
-	return {
-		run: await runCleanup({
-			organizationId: input.organizationId,
-			serverId: input.serverId,
-			trigger: "manual",
-		}),
-		jobId: null,
-		approvalId: null,
-	};
 };

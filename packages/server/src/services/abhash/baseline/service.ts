@@ -229,6 +229,51 @@ export const probeTcp = (host: string, port: number, timeoutMs = 5_000) =>
 	});
 
 /**
+ * A port counts as lost only when every address that answered on it before
+ * stopped answering. Closing the public address on purpose while the mesh
+ * address still answers is the baseline doing its job, not a lockout.
+ */
+export const lostPorts = (
+	probed: { host: string; port: number }[],
+	before: boolean[],
+	after: boolean[],
+) => {
+	const lost: { host: string; port: number }[] = [];
+	for (const port of new Set(probed.map((check) => check.port))) {
+		const answered = probed.flatMap((check, i) =>
+			check.port === port && before[i] ? [i] : [],
+		);
+		if (answered.length > 0 && !answered.some((i) => after[i])) {
+			for (const i of answered) {
+				const check = probed[i];
+				if (check) lost.push(check);
+			}
+		}
+	}
+	return lost;
+};
+
+/**
+ * What the host must still answer on after a change. With a mesh the
+ * baseline allows SSH from the mesh only, on purpose. This container talks
+ * to the host from a Docker bridge address, which is neither the mesh nor
+ * the outside world, so an SSH probe from here would only prove the rule
+ * works. SSH is checked from the container only when there is no mesh.
+ */
+export const hostReachChecks = (input: {
+	serverIp: string | null;
+	meshIp: string | null;
+	webPort: number;
+	sshPort: number;
+}) =>
+	[...new Set([input.serverIp, input.meshIp])]
+		.filter((host): host is string => Boolean(host))
+		.flatMap((host) => [
+			{ host, port: input.webPort },
+			...(input.meshIp ? [] : [{ host, port: input.sshPort }]),
+		]);
+
+/**
  * On the host the way in is Dokploy's own web port and SSH. Only what
  * answered before the change has to answer after it; a check that never
  * worked from inside the container (no hairpin NAT) proves nothing.
@@ -248,7 +293,7 @@ const hostRunner = (checks: () => { host: string; port: number }[]): Runner => {
 			const after = await Promise.all(
 				probed.map((check) => probeTcp(check.host, check.port)),
 			);
-			const lost = probed.filter((_, i) => before[i] && !after[i]);
+			const lost = lostPorts(probed, before, after);
 			if (lost.length > 0) {
 				return `Couldn't reach ${lost.map((check) => `${check.host}:${check.port}`).join(" and ")} afterwards`;
 			}
@@ -359,18 +404,16 @@ export const applyBaseline = async (
 
 		const web = await getWebServerSettings().catch(() => null);
 		let hostSshPort = 22;
+		let hostMeshIp: string | null = null;
 		const runner =
 			target === HOST
 				? hostRunner(() =>
-						web?.serverIp
-							? [
-									{
-										host: web.serverIp,
-										port: Number(process.env.PORT) || 3000,
-									},
-									{ host: web.serverIp, port: hostSshPort },
-								]
-							: [],
+						hostReachChecks({
+							serverIp: web?.serverIp ?? null,
+							meshIp: hostMeshIp,
+							webPort: Number(process.env.PORT) || 3000,
+							sshPort: hostSshPort,
+						}),
 					)
 				: remoteRunner(target);
 
@@ -383,6 +426,7 @@ export const applyBaseline = async (
 		}
 		const discovery = parseDiscovery(probe.stdout);
 		hostSshPort = discovery.sshPort ?? 22;
+		hostMeshIp = discovery.meshIp;
 		// Until an apply has gone through, every attempt looks for ports in use
 		// again: a first try that failed or rolled back must not make the next
 		// one close what the first would have kept.

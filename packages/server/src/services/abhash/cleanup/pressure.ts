@@ -12,6 +12,7 @@ export type CleanupCategory =
 	| "ciCaches"
 	| "logs"
 	| "platformImages"
+	| "containerLogs"
 	| "journal"
 	| "packages";
 
@@ -23,6 +24,7 @@ export const CLEANUP_ORDER: CleanupCategory[] = [
 	"ciContainers",
 	"ciCaches",
 	"logs",
+	"containerLogs",
 	"journal",
 	"packages",
 ];
@@ -107,7 +109,22 @@ export type StepOutcome = {
 	freed: Partial<Record<CleanupCategory, number>>;
 	ran: CleanupCategory[];
 	errors: string[];
+	/** Why the run stopped before its last step (a timeout or a cancel). */
+	stopped?: string;
 };
+
+/** What a cleanup reports while it runs, so a person can follow it. */
+export type CleanupStepEvent =
+	| { type: "measured"; disk: DiskReading }
+	| { type: "running"; category: CleanupCategory }
+	| {
+			type: "finished";
+			category: CleanupCategory;
+			freedBytes: number;
+			disk: DiskReading;
+			error?: string;
+	  }
+	| { type: "skipped"; category: CleanupCategory; reason: string };
 
 /**
  * Runs the steps in order and measures the disk after each, so the report
@@ -121,29 +138,77 @@ export const runCleanupSteps = async (input: {
 	measure: () => Promise<DiskReading>;
 	exec: (category: CleanupCategory) => Promise<void>;
 	order?: CleanupCategory[];
+	/** Called around every step. A listener that throws is ignored. */
+	onEvent?: (event: CleanupStepEvent) => Promise<void> | void;
+	/** Checked between steps: a step that already started runs to its end. */
+	signal?: AbortSignal;
 }): Promise<StepOutcome> => {
+	const emit = async (event: CleanupStepEvent) => {
+		try {
+			await input.onEvent?.(event);
+		} catch {
+			// Progress is for the people watching; it never stops a cleanup.
+		}
+	};
 	const before = await input.measure();
+	await emit({ type: "measured", disk: before });
 	let current = before;
 	const freed: StepOutcome["freed"] = {};
 	const ran: CleanupCategory[] = [];
 	const errors: string[] = [];
+	let stopped: string | undefined;
 	for (const category of input.order ?? CLEANUP_ORDER) {
 		const under = current.percent < input.threshold;
-		if (input.trigger === "pressure" && under) break;
-		if (category === "ciCaches" && under) continue;
+		if (input.signal?.aborted) {
+			const reason: unknown = input.signal.reason;
+			stopped ??= reason instanceof Error ? reason.message : "Stopped";
+			await emit({ type: "skipped", category, reason: "Stopped" });
+			continue;
+		}
+		if (input.trigger === "pressure" && under) {
+			await emit({
+				type: "skipped",
+				category,
+				reason: `Disk already under ${input.threshold}%`,
+			});
+			continue;
+		}
+		if (category === "ciCaches" && under) {
+			await emit({
+				type: "skipped",
+				category,
+				reason: `Only while the disk is over ${input.threshold}%`,
+			});
+			continue;
+		}
+		await emit({ type: "running", category });
+		let error: string | undefined;
 		try {
 			await input.exec(category);
-		} catch (error) {
-			errors.push(
-				`${category}: ${error instanceof Error ? error.message : String(error)}`,
-			);
+		} catch (caught) {
+			error = caught instanceof Error ? caught.message : String(caught);
+			errors.push(`${category}: ${error}`);
 		}
 		ran.push(category);
 		const next = await input.measure().catch(() => current);
 		freed[category] = Math.max(0, current.usedBytes - next.usedBytes);
 		current = next;
+		await emit({
+			type: "finished",
+			category,
+			freedBytes: freed[category] ?? 0,
+			disk: next,
+			...(error ? { error } : {}),
+		});
 	}
-	return { before, after: current, freed, ran, errors };
+	return {
+		before,
+		after: current,
+		freed,
+		ran,
+		errors: stopped ? [...errors, `Stopped: ${stopped}`] : errors,
+		...(stopped ? { stopped } : {}),
+	};
 };
 
 // Docker's data dir, falling back to / where it isn't visible, such as from

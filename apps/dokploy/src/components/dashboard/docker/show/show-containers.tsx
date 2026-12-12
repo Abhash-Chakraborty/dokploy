@@ -9,7 +9,12 @@ import {
 	useReactTable,
 	type VisibilityState,
 } from "@tanstack/react-table";
-import { ChevronDown, Container as ContainerIcon } from "lucide-react";
+import {
+	ChevronDown,
+	Container as ContainerIcon,
+	Layers,
+	List,
+} from "lucide-react";
 import * as React from "react";
 import {
 	Stat,
@@ -34,11 +39,38 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api, type RouterOutputs } from "~/utils/api";
 import { columns } from "./columns";
+import type { ContainersTableMeta } from "./disk-size";
+import { GroupedContainers } from "./grouped-containers";
 export type Container = NonNullable<
 	RouterOutputs["docker"]["getContainers"]
 >[0];
+
+type ContainersView = "list" | "apps";
+const VIEW_KEY = "dokploy:docker-containers-view";
+
+/** List or grouped by app, remembered per browser. */
+const useContainersView = () => {
+	const [view, setView] = React.useState<ContainersView>("list");
+	React.useEffect(() => {
+		try {
+			if (window.localStorage.getItem(VIEW_KEY) === "apps") setView("apps");
+		} catch {
+			// Storage can be blocked; the list view is the default then.
+		}
+	}, []);
+	const choose = React.useCallback((next: ContainersView) => {
+		setView(next);
+		try {
+			window.localStorage.setItem(VIEW_KEY, next);
+		} catch {
+			// Not remembered, but the view still changes.
+		}
+	}, []);
+	return [view, choose] as const;
+};
 
 interface Props {
 	serverId?: string;
@@ -48,6 +80,26 @@ export const ShowContainers = ({ serverId }: Props) => {
 	const { data, isPending } = api.docker.getContainers.useQuery({
 		serverId,
 	});
+	const [view, setView] = useContainersView();
+	// Sizing runs docker system df -v, which can take most of a minute, so it
+	// starts once the list is on screen and each cell waits for it on its own.
+	const disk = api.docker.getContainerDisk.useQuery(
+		{ serverId },
+		{
+			enabled: !!data && data.length > 0,
+			staleTime: 60_000,
+			retry: false,
+			refetchOnWindowFocus: false,
+		},
+	);
+	const meta = React.useMemo<ContainersTableMeta>(
+		() => ({
+			disk: disk.data,
+			diskPending: disk.isPending,
+			diskFailed: disk.isError,
+		}),
+		[disk.data, disk.isPending, disk.isError],
+	);
 
 	const stateCount = React.useMemo(() => {
 		const counts: Record<string, number> = {};
@@ -77,6 +129,7 @@ export const ShowContainers = ({ serverId }: Props) => {
 		getFilteredRowModel: getFilteredRowModel(),
 		onColumnVisibilityChange: setColumnVisibility,
 		onRowSelectionChange: setRowSelection,
+		meta,
 		state: {
 			sorting,
 			columnFilters,
@@ -109,8 +162,8 @@ export const ShowContainers = ({ serverId }: Props) => {
 			) : null}
 			<div className="flex items-center gap-2 max-sm:flex-wrap">
 				<Input
-					placeholder="Filter by name"
-					aria-label="Filter containers by name"
+					placeholder="Filter by name or app"
+					aria-label="Filter containers by name or app"
 					value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
 					onChange={(event) =>
 						table.getColumn("name")?.setFilterValue(event.target.value)
@@ -143,6 +196,22 @@ export const ShowContainers = ({ serverId }: Props) => {
 							})}
 					</DropdownMenuContent>
 				</DropdownMenu>
+				<Tabs
+					value={view}
+					onValueChange={(next) => setView(next === "apps" ? "apps" : "list")}
+					className="sm:ml-auto"
+				>
+					<TabsList variant="segmented" aria-label="Container view">
+						<TabsTrigger value="list">
+							<List className="size-3.5" />
+							List
+						</TabsTrigger>
+						<TabsTrigger value="apps">
+							<Layers className="size-3.5" />
+							By app
+						</TabsTrigger>
+					</TabsList>
+				</Tabs>
 			</div>
 			{isPending ? (
 				<ListSkeleton rowHeight={53} columns={5} />
@@ -151,6 +220,14 @@ export const ShowContainers = ({ serverId }: Props) => {
 					icon={ContainerIcon}
 					title="No containers"
 					description="Containers started on this server will appear here."
+				/>
+			) : view === "apps" ? (
+				<GroupedContainers
+					table={table}
+					filtering={
+						String(table.getColumn("name")?.getFilterValue() ?? "").trim() !==
+						""
+					}
 				/>
 			) : (
 				<div className="overflow-hidden rounded-lg border border-border">
@@ -193,7 +270,7 @@ export const ShowContainers = ({ serverId }: Props) => {
 							) : (
 								<TableRow>
 									<TableCell
-										colSpan={columns.length}
+										colSpan={table.getVisibleLeafColumns().length}
 										className="h-24 text-center text-muted-foreground"
 									>
 										No containers match the filter.
@@ -204,32 +281,35 @@ export const ShowContainers = ({ serverId }: Props) => {
 					</Table>
 				</div>
 			)}
-			{data && data?.length > 0 && table.getPageCount() > 1 && (
-				<div className="flex flex-wrap items-center justify-between gap-4">
-					<span className="text-sm text-muted-foreground tabular-nums">
-						Page {table.getState().pagination.pageIndex + 1} of{" "}
-						{table.getPageCount()}
-					</span>
-					<div className="flex gap-2">
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => table.previousPage()}
-							disabled={!table.getCanPreviousPage()}
-						>
-							Previous
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => table.nextPage()}
-							disabled={!table.getCanNextPage()}
-						>
-							Next
-						</Button>
+			{view === "list" &&
+				data &&
+				data?.length > 0 &&
+				table.getPageCount() > 1 && (
+					<div className="flex flex-wrap items-center justify-between gap-4">
+						<span className="text-sm text-muted-foreground tabular-nums">
+							Page {table.getState().pagination.pageIndex + 1} of{" "}
+							{table.getPageCount()}
+						</span>
+						<div className="flex gap-2">
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => table.previousPage()}
+								disabled={!table.getCanPreviousPage()}
+							>
+								Previous
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => table.nextPage()}
+								disabled={!table.getCanNextPage()}
+							>
+								Next
+							</Button>
+						</div>
 					</div>
-				</div>
-			)}
+				)}
 		</section>
 	);
 };

@@ -8,7 +8,7 @@ import { quote } from "shell-quote";
 export const getContainers = async (serverId?: string | null) => {
 	try {
 		const command =
-			"docker ps -a --format 'CONTAINER ID : {{.ID}} | Name: {{.Names}} | Image: {{.Image}} | Ports: {{.Ports}} | State: {{.State}} | Status: {{.Status}}'";
+			'docker ps -a --format \'CONTAINER ID : {{.ID}} | Name: {{.Names}} | Image: {{.Image}} | Ports: {{.Ports}} | State: {{.State}} | Status: {{.Status}} | Compose: {{.Label "com.docker.compose.project"}} | Stack: {{.Label "com.docker.stack.namespace"}} | Service: {{.Label "com.docker.swarm.service.name"}}\'';
 		let stdout = "";
 		let stderr = "";
 
@@ -50,6 +50,9 @@ export const getContainers = async (serverId?: string | null) => {
 				const status = parts[5]
 					? parts[5].replace("Status: ", "").trim()
 					: "No status";
+				// The labels Dokploy groups containers by application with.
+				const label = (part: string | undefined, prefix: string) =>
+					part?.replace(prefix, "").trim() || null;
 				return {
 					containerId,
 					name,
@@ -58,6 +61,9 @@ export const getContainers = async (serverId?: string | null) => {
 					state,
 					status,
 					serverId,
+					composeProject: label(parts[6], "Compose:"),
+					stackNamespace: label(parts[7], "Stack:"),
+					swarmService: label(parts[8], "Service:"),
 				};
 			})
 			.filter(
@@ -468,8 +474,8 @@ export const getContainerLogs = async (
 
 	const sinceFlag = since === "all" ? "" : `--since ${since}`;
 	const logsCommand = isService
-		? `docker service logs --timestamps --raw`
-		: `docker container logs --timestamps`;
+		? "docker service logs --timestamps --raw"
+		: "docker container logs --timestamps";
 
 	// exec rejects with the output read so far when it exceeds maxBuffer;
 	// return that output instead of failing.

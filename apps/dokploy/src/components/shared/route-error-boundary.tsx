@@ -1,6 +1,7 @@
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "~/components/ui/button";
+import { isStaleChunkError, reloadForStaleChunk } from "~/lib/stale-chunk";
 
 interface Props {
 	children: ReactNode;
@@ -26,6 +27,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
 
 	componentDidCatch(error: Error, info: ErrorInfo) {
 		console.error("Route render failed:", error, info.componentStack);
+		if (isStaleChunkError(error)) reloadForStaleChunk();
 	}
 
 	private reset = () => {
