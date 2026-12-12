@@ -3,6 +3,7 @@ import {
 	readProbe,
 	tailscaleFlavor,
 } from "@dokploy/server/services/abhash/mesh/detect";
+import { parseHujson } from "@dokploy/server/services/abhash/mesh/hujson";
 import {
 	hasHujsonComments,
 	TAILSCALE_API_URL,
@@ -25,6 +26,14 @@ type Reply = {
 
 let calls: Call[] = [];
 
+const parseBody = (text: string) => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return text;
+	}
+};
+
 /** Routes are "METHOD /path" with an optional "|accept" suffix. */
 const stubFetch = (routes: Record<string, Reply>) => {
 	calls = [];
@@ -42,7 +51,7 @@ const stubFetch = (routes: Record<string, Reply>) => {
 				method,
 				url: input,
 				headers,
-				body: typeof init.body === "string" ? JSON.parse(init.body) : null,
+				body: typeof init.body === "string" ? parseBody(init.body) : null,
 			});
 			const key = `${method} ${url.pathname}`;
 			const reply = routes[`${key}|${headers.accept}`] ?? routes[key];
@@ -204,51 +213,41 @@ describe("tailscale provider", () => {
 });
 
 describe("tailscale policy", () => {
-	const foreign = {
-		groups: { "group:ops": ["ops@example.com"] },
-		tagOwners: { "tag:prod": ["group:ops"] },
-		acls: [{ action: "accept", src: ["*"], dst: ["*:*"] }],
-		grants: [
-			{ src: ["group:ops"], dst: ["tag:prod"], ip: ["*"] },
-			// Uses Dokploy's tags but is not a shape Dokploy writes.
-			{
-				src: ["tag:dokploy-control"],
-				dst: ["tag:dokploy-server"],
-				ip: ["*"],
-			},
-		],
-		ssh: [{ action: "check", src: ["group:ops"], dst: ["tag:prod"] }],
-	};
+	const foreign = `{
+	// Our ops team
+	"groups": { "group:ops": ["ops@example.com"] },
+	"tagOwners": {
+		"tag:prod": ["group:ops"], // production boxes
+	},
+	"acls": [{ "action": "accept", "src": ["*"], "dst": ["*:*"] }],
+	"grants": [
+		{ "src": ["group:ops"], "dst": ["tag:prod"], "ip": ["*"] },
+		// Uses Dokploy's tags but is not a shape Dokploy writes.
+		{ "src": ["tag:dokploy-control"], "dst": ["tag:dokploy-server"], "ip": ["*"] },
+	],
+	"ssh": [{ "action": "check", "src": ["group:ops"], "dst": ["tag:prod"] }],
+}`;
 
-	const withDokploy = {
-		...foreign,
-		tagOwners: {
-			...foreign.tagOwners,
-			"tag:dokploy-control": [],
-			"tag:dokploy-server": [],
-		},
-		grants: [
-			...foreign.grants,
-			{
-				src: ["tag:dokploy-control"],
-				dst: ["tag:dokploy-server"],
-				ip: ["tcp:2222", "tcp:4500"],
-			},
-			{
-				src: ["tag:dokploy-server"],
-				dst: ["tag:dokploy-server"],
-				ip: ["udp:4789", "tcp:2377", "tcp:7946", "udp:7946"],
-			},
-		],
-	};
+	const withDokploy = `{
+	"tagOwners": {
+		"tag:prod": ["group:ops"],
+		"tag:dokploy-control": [],
+		"tag:dokploy-server": [],
+	},
+	"grants": [
+		{ "src": ["group:ops"], "dst": ["tag:prod"], "ip": ["*"] },
+		{ "src": ["tag:dokploy-control"], "dst": ["tag:dokploy-server"], "ip": ["tcp:2222", "tcp:4500"] },
+		// swarm
+		{ "src": ["tag:dokploy-server"], "dst": ["tag:dokploy-server"], "ip": ["udp:4789", "tcp:2377", "tcp:7946", "udp:7946"] },
+	],
+}`;
+
+	const hujson = (body: string, etag = '"abc123"') => ({
+		[`GET ${ACL}|application/hujson`]: { body, headers: { etag } },
+	});
 
 	it("plans only its own tags and grants and writes nothing on a dry run", async () => {
-		stubFetch({
-			[`GET ${ACL}`]: { body: foreign, headers: { etag: '"abc123"' } },
-			[`GET ${ACL}|application/hujson`]: {
-				body: '{\n  // Our ops team\n  "groups": {},\n}',
-			},
-		});
+		stubFetch(hujson(foreign));
 		const plan = await tailscale(context()).ensurePolicy(true);
 		expect(plan.create).toEqual([
 			"tag tag:dokploy-control",
@@ -256,45 +255,46 @@ describe("tailscale policy", () => {
 			"grant tag:dokploy-control to tag:dokploy-server (tcp:22, tcp:4500)",
 		]);
 		expect(plan.remove).toEqual([]);
-		expect(plan.notes?.[0]).toMatch(/comments are removed/);
+		expect(plan.notes).toBeUndefined();
 		expect(calls.some((call) => call.method === "POST")).toBe(false);
-		expect(calls[0]?.headers.accept).toBe("application/json");
+		expect(calls[0]?.headers.accept).toBe("application/hujson");
 	});
 
-	it("applies with If-Match and leaves every foreign entry as it was", async () => {
-		stubFetch({
-			[`GET ${ACL}`]: { body: foreign, headers: { etag: '"abc123"' } },
-			[`GET ${ACL}|application/hujson`]: { body: '{"groups": {}}' },
-			[`POST ${ACL}`]: { body: {} },
-		});
-		const plan = await tailscale(context()).ensurePolicy(false);
-		expect(plan.notes).toBeUndefined();
+	it("writes HuJSON with If-Match and keeps every comment and foreign entry", async () => {
+		stubFetch({ ...hujson(foreign), [`POST ${ACL}`]: { body: "" } });
+		await tailscale(context()).ensurePolicy(false);
 		const post = calls.find((call) => call.method === "POST");
 		expect(post?.headers["if-match"]).toBe('"abc123"');
-		const written = post?.body as typeof withDokploy;
-		expect(written.groups).toEqual(foreign.groups);
-		expect(written.acls).toEqual(foreign.acls);
-		expect(written.ssh).toEqual(foreign.ssh);
-		expect(written.tagOwners).toEqual({
+		expect(post?.headers["content-type"]).toBe("application/hujson");
+		const written = post?.body as string;
+		expect(written).toContain("// Our ops team");
+		expect(written).toContain("// production boxes");
+		expect(written).toContain("// Uses Dokploy's tags");
+		const parsed = parseHujson<{
+			tagOwners: Record<string, string[]>;
+			grants: unknown[];
+			ssh: unknown[];
+		}>(written);
+		expect(parsed.tagOwners).toEqual({
 			"tag:prod": ["group:ops"],
 			"tag:dokploy-control": [],
 			"tag:dokploy-server": [],
 		});
-		expect(written.grants.slice(0, 2)).toEqual(foreign.grants);
-		expect(written.grants[2]).toEqual({
+		expect(parsed.grants).toHaveLength(3);
+		expect(parsed.grants[2]).toEqual({
 			src: ["tag:dokploy-control"],
 			dst: ["tag:dokploy-server"],
 			ip: ["tcp:22", "tcp:4500"],
 		});
-		expect(written.grants).toHaveLength(3);
+		expect(parsed.ssh).toHaveLength(1);
 	});
 
 	it("removes only grants it would have written, like an old SSH port or swarm", async () => {
 		stubFetch({
-			[`GET ${ACL}`]: { body: withDokploy, headers: { etag: '"e2"' } },
-			[`GET ${ACL}|application/hujson`]: { body: "{}" },
+			...hujson(withDokploy, '"e2"'),
+			[`POST ${ACL}`]: { body: "" },
 		});
-		const plan = await tailscale(context({ sshPort: 22 })).ensurePolicy(true);
+		const plan = await tailscale(context({ sshPort: 22 })).ensurePolicy(false);
 		expect(plan.keep).toContain("tag tag:dokploy-server");
 		expect(plan.remove).toEqual([
 			"grant tag:dokploy-control to tag:dokploy-server (tcp:2222, tcp:4500)",
@@ -303,12 +303,17 @@ describe("tailscale policy", () => {
 		expect(plan.create).toEqual([
 			"grant tag:dokploy-control to tag:dokploy-server (tcp:22, tcp:4500)",
 		]);
+		const written = calls.find((call) => call.method === "POST")
+			?.body as string;
+		const grants = parseHujson<{ grants: { ip: string[] }[] }>(written).grants;
+		expect(grants.map((grant) => grant.ip.join(","))).toEqual([
+			"*",
+			"tcp:22,tcp:4500",
+		]);
 	});
 
 	it("does nothing when everything is in place", async () => {
-		stubFetch({
-			[`GET ${ACL}`]: { body: withDokploy, headers: { etag: '"e3"' } },
-		});
+		stubFetch(hujson(withDokploy, '"e3"'));
 		const plan = await tailscale(
 			context({ sshPort: 2222, swarmOverMesh: true }),
 		).ensurePolicy(false);
@@ -319,15 +324,14 @@ describe("tailscale policy", () => {
 
 	it("explains a policy that changed underneath it", async () => {
 		stubFetch({
-			[`GET ${ACL}`]: { body: foreign, headers: { etag: '"old"' } },
-			[`GET ${ACL}|application/hujson`]: { body: "{}" },
+			...hujson(foreign, '"old"'),
 			[`POST ${ACL}`]: {
 				status: 412,
 				body: { message: "precondition failed, invalid old hash" },
 			},
 		});
 		await expect(tailscale(context()).ensurePolicy(false)).rejects.toThrow(
-			/changed while Dokploy was updating it/,
+			/changed since it was read/,
 		);
 	});
 

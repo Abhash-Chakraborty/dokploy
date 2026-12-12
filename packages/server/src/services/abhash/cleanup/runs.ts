@@ -442,6 +442,9 @@ export const startDiskPressureWatch = () => {
 	void import("../upkeep/watch")
 		.then((module) => module.startUpkeepWatch())
 		.catch(() => undefined);
+	void import("../mesh/watch")
+		.then((module) => module.startMeshWatch())
+		.catch(() => undefined);
 };
 
 export type CleanupPreviewItem = {

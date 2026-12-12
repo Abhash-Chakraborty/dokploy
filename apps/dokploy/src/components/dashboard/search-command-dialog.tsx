@@ -5,6 +5,7 @@ import {
 	Database,
 	GlobeIcon,
 	LifeBuoy,
+	Network,
 	PackagePlus,
 	Wrench,
 } from "lucide-react";
@@ -212,6 +213,25 @@ const SearchCommandDialog = ({
 								>
 									<Wrench className="size-4 text-muted-foreground mr-2" />
 									Upkeep
+								</CommandItem>
+								<CommandItem
+									keywords={[
+										"mesh",
+										"netbird",
+										"tailscale",
+										"headscale",
+										"acl",
+										"policy",
+										"devices",
+										"vpn",
+									]}
+									onSelect={() => {
+										navigate({ to: "/dashboard/network" });
+										setOpen(false);
+									}}
+								>
+									<Network className="size-4 text-muted-foreground mr-2" />
+									Network
 								</CommandItem>
 								<CommandItem
 									keywords={["restore", "disaster", "drill", "backup", "lost"]}

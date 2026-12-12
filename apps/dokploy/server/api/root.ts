@@ -33,6 +33,7 @@ import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashScaleRouter } from "./routers/abhash/scale";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecretsRouter } from "./routers/abhash/secrets";
+import { abhashSecureNetworkRouter } from "./routers/abhash/secure-network";
 import { abhashSecurityRouter } from "./routers/abhash/security";
 import { abhashSsoRouter } from "./routers/abhash/sso";
 import { abhashUpkeepRouter } from "./routers/abhash/upkeep";
@@ -160,6 +161,7 @@ export const appRouter = createTRPCRouter({
 	ciRuns: abhashCiRunsRouter,
 	cleanup: abhashCleanupRouter,
 	upkeep: abhashUpkeepRouter,
+	secureNetwork: abhashSecureNetworkRouter,
 	securityCenter: abhashSecurityRouter,
 	hostAccess: abhashHostAccessRouter,
 	live: abhashLiveRouter,
