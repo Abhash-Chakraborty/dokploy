@@ -1,4 +1,5 @@
 import { IS_CLOUD } from "@dokploy/server";
+import { registerApprovalHandler } from "@dokploy/server/services/abhash/agents/approvals";
 import {
 	getPressure,
 	holdReason,
@@ -8,6 +9,13 @@ import {
 	execAsyncRemote,
 } from "@dokploy/server/utils/process/execAsync";
 import { resolveBuildsConcurrency } from "./concurrency";
+import {
+	afterQueued,
+	applyDeployGuards,
+	DEPLOY_APPROVAL_OPERATION,
+	markIfStopped,
+	type QueueOutcome,
+} from "./deploy-pipeline";
 import { processDeploymentJob } from "./deployments-queue";
 import { type InMemoryJob, InMemoryQueue } from "./in-memory-queue";
 import { placeDeploymentJob } from "./placement";
@@ -26,7 +34,7 @@ interface DeploymentQueue {
 		name: string,
 		data: DeploymentJob,
 		opts?: Record<string, unknown>,
-	) => Promise<{ id: string }>;
+	) => Promise<QueueOutcome>;
 	getJobs: (states?: Array<"waiting" | "active">) => Promise<InMemoryJob[]>;
 	close: () => Promise<void>;
 	on: (...args: unknown[]) => void;
@@ -36,7 +44,13 @@ interface DeploymentQueue {
 }
 
 const createNoopQueue = (): DeploymentQueue => ({
-	add: () => Promise.resolve({ id: "noop" }),
+	add: () =>
+		Promise.resolve({
+			id: "noop",
+			status: "queued",
+			replaced: 0,
+			stoppedRunning: false,
+		}),
 	getJobs: () => Promise.resolve([]),
 	close: () => Promise.resolve(),
 	on: () => {},
@@ -51,10 +65,27 @@ const createInMemoryQueue = (): DeploymentQueue => {
 		prepare: (data) => placeDeploymentJob(data, (t) => queue.activeCount(t)),
 		holdReason: async (partition) => holdReason(await getPressure(partition)),
 	});
-	queue.process(processDeploymentJob);
+	queue.process(async (job) => {
+		await processDeploymentJob(job);
+		await markIfStopped(job).catch(() => {});
+	});
 
 	return {
-		add: (_name, data) => queue.add(data),
+		add: async (_name, data) => {
+			const guarded = await applyDeployGuards(data);
+			if (guarded) return guarded;
+			const { id, superseded } = await queue.add(data);
+			const active = (await queue.getJobs(["active"])).filter(
+				(job) => job.id !== id,
+			);
+			const stoppedRunning = await afterQueued(data, superseded, active);
+			return {
+				id,
+				status: "queued",
+				replaced: superseded.length,
+				stoppedRunning,
+			};
+		},
 		getJobs: (states) => queue.getJobs(states),
 		close: () => queue.close(),
 		on: () => {},
@@ -79,6 +110,13 @@ if (!globalForQueue.__dokployDeploymentQueue) {
 }
 
 const myQueue: DeploymentQueue = globalForQueue.__dokployDeploymentQueue;
+
+registerApprovalHandler(DEPLOY_APPROVAL_OPERATION, async (input) => {
+	await myQueue.add("deployments", {
+		...(input as unknown as DeploymentJob),
+		pass: "approved",
+	});
+});
 
 /** Start processing jobs. Called once on server startup (self-hosted). */
 export const startDeploymentWorker = () => myQueue.run();

@@ -10,6 +10,12 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { NoCacheOption } from "~/components/abhash/builds/no-cache-option";
+import {
+	isFreezeError,
+	toastDeployOutcome,
+} from "~/components/abhash/deploys/outcome";
+import { OverrideFreezeDialog } from "~/components/abhash/deploys/override-freeze";
+import { PromoteDialog } from "~/components/abhash/deploys/promote-dialog";
 import { ShowBuildChooseForm } from "~/components/dashboard/application/build/show";
 import { ShowProviderForm } from "~/components/dashboard/application/general/generic/show";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -59,6 +65,21 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 
 	const { mutateAsync: redeploy } = api.application.redeploy.useMutation();
 	const [noCache, setNoCache] = useState(false);
+	const { data: auth } = api.user.get.useQuery();
+	const isAdmin = auth?.role === "owner" || auth?.role === "admin";
+	const [frozen, setFrozen] = useState<string | null>(null);
+	const deployFailed = (error: unknown, fallback: string) => {
+		if (isFreezeError(error)) {
+			const message = (error as Error).message;
+			toast.error(message, {
+				...(isAdmin && {
+					action: { label: "Override", onClick: () => setFrozen(message) },
+				}),
+			});
+			return;
+		}
+		toast.error(error instanceof Error ? error.message : fallback);
+	};
 	// Clean cache already skips the cache on every build, and images pulled from a registry aren't built.
 	const noCacheOption = (id: string) =>
 		data && !data.cleanCache && data.sourceType !== "docker" ? (
@@ -90,8 +111,8 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 										applicationId: applicationId,
 										noCache: once || undefined,
 									})
-										.then(() => {
-											toast.success("Application deployed successfully");
+										.then((result) => {
+											toastDeployOutcome(result, "Deploy queued");
 											refetch();
 											navigate({
 												to: "/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId",
@@ -103,8 +124,8 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 												search: { tab: "deployments" },
 											});
 										})
-										.catch(() => {
-											toast.error("Error deploying application");
+										.catch((error) => {
+											deployFailed(error, "Error deploying application");
 										});
 								}}
 							>
@@ -176,12 +197,12 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 										applicationId: applicationId,
 										noCache: once || undefined,
 									})
-										.then(() => {
-											toast.success("Application rebuilt successfully");
+										.then((result) => {
+											toastDeployOutcome(result, "Rebuild queued");
 											refetch();
 										})
-										.catch(() => {
-											toast.error("Error rebuilding application");
+										.catch((error) => {
+											deployFailed(error, "Error rebuilding application");
 										});
 								}}
 							>
@@ -206,6 +227,7 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 								</Button>
 							</DialogAction>
 						)}
+						{canDeploy && <PromoteDialog applicationId={applicationId} />}
 
 						{canDeploy && data?.applicationStatus === "idle" ? (
 							<DialogAction
@@ -275,6 +297,19 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 							</DialogAction>
 						) : null}
 					</TooltipProvider>
+					{frozen && (
+						<OverrideFreezeDialog
+							open={!!frozen}
+							onOpenChange={(open) => !open && setFrozen(null)}
+							title="Deploy during the freeze"
+							freezeMessage={`${frozen}.`}
+							target={{
+								kind: "service",
+								serviceType: "application",
+								serviceId: applicationId,
+							}}
+						/>
+					)}
 					<DockerTerminalModal
 						appName={data?.appName || ""}
 						serverId={data?.serverId || ""}

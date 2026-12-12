@@ -1730,6 +1730,13 @@
       "when": 1797375850310,
       "tag": "0246_abhash_scale",
       "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1797548650310,
+      "tag": "0248_abhash_deploy_pipeline",
+      "breakpoints": true
     }
   ]
 }
