@@ -38,6 +38,15 @@ vi.mock("@dokploy/server/utils/docker/utils", () => ({
 	cleanupAll: mocks.cleanupAll,
 }));
 
+vi.mock("@dokploy/server/services/abhash/cleanup/runs", () => ({
+	recordScheduledCleanup: async (
+		_serverId: string | null,
+		_organizationId: string | null,
+		cleanup: () => Promise<unknown>,
+	) => cleanup(),
+	startDiskPressureWatch: () => {},
+}));
+
 vi.mock("@dokploy/server/utils/notifications/docker-cleanup", () => ({
 	sendDockerCleanupNotifications: mocks.sendDockerCleanupNotifications,
 }));
