@@ -79,6 +79,7 @@ export const ComposeActions = ({ composeId }: Props) => {
 						<Button
 							variant="default"
 							isLoading={data?.composeStatus === "running"}
+							data-agent-id="service:deploy"
 						>
 							<Tooltip>
 								<TooltipTrigger asChild>

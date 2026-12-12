@@ -250,7 +250,10 @@ export const EnvTable = ({
 	};
 
 	return (
-		<div className={cn("flex w-full min-w-0 flex-col gap-3", className)}>
+		<div
+			className={cn("flex w-full min-w-0 flex-col gap-3", className)}
+			data-agent-id="env:editor"
+		>
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div className="relative w-full max-w-64">
 					<SearchIcon className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-2.5 size-3.5 text-muted-foreground" />
@@ -260,6 +263,7 @@ export const EnvTable = ({
 						placeholder="Search names"
 						className="h-8 pl-8"
 						aria-label="Search variables"
+						data-agent-id="env:search"
 					/>
 				</div>
 				{!readOnly && (

@@ -8,6 +8,43 @@ export type AssistantMode = (typeof ASSISTANT_MODES)[number];
 
 export const ASSISTANT_ROLES = ["owner", "admin", "member"] as const;
 
+/** Off hides the assistant, read-only keeps it to Ask, full allows every mode. */
+export const ASSISTANT_LEVELS = ["off", "read", "full"] as const;
+export type AssistantLevel = (typeof ASSISTANT_LEVELS)[number];
+
+export const ASSISTANT_TOOL_GROUPS = [
+	"deploy",
+	"env",
+	"domains",
+	"servers",
+	"backups",
+	"ci",
+	"security",
+	"ui",
+] as const;
+export type AssistantToolGroup = (typeof ASSISTANT_TOOL_GROUPS)[number];
+
+const GROUP_PATTERNS: [AssistantToolGroup, RegExp][] = [
+	["ui", /^ui_/],
+	["ci", /(^ci_|_ci_|_ci$|^list_repositories$)/],
+	["env", /(environment|secret)/],
+	["domains", /domain/],
+	["security", /(leaked_keys|workflow_findings|audit_workflows)/],
+	["backups", /(backup|recover|restore)/],
+	["deploy", /(deploy|rollback)/],
+	[
+		"servers",
+		/(server|fleet|host_|container|prune|mesh|import|switch_over|move_all|firewall|playbook)/,
+	],
+];
+
+/**
+ * The group a tool belongs to, or null for the basics (projects, services,
+ * logs, jobs) that every allowed person keeps.
+ */
+export const toolGroup = (name: string): AssistantToolGroup | null =>
+	GROUP_PATTERNS.find(([, pattern]) => pattern.test(name))?.[0] ?? null;
+
 /** No policy can raise the step limit past this, whatever an admin saves. */
 export const MAX_ASSISTANT_STEPS = 12;
 
@@ -29,6 +66,12 @@ export interface AssistantPolicy {
 	approveTools: string[];
 	caps: AssistantCaps;
 	maxSteps: number;
+	/** Per role and per person; a person's own level wins over their role's. */
+	levels: {
+		roles: Record<string, AssistantLevel>;
+		users: Record<string, AssistantLevel>;
+	};
+	groups: AssistantToolGroup[];
 }
 
 export const DEFAULT_ASSISTANT_POLICY: AssistantPolicy = {
@@ -42,6 +85,8 @@ export const DEFAULT_ASSISTANT_POLICY: AssistantPolicy = {
 	approveTools: [],
 	caps: { messages: 200, actions: 50, tokens: null },
 	maxSteps: 8,
+	levels: { roles: {}, users: {} },
+	groups: [...ASSISTANT_TOOL_GROUPS],
 };
 
 const policyKey = (organizationId: string) =>
@@ -53,6 +98,15 @@ const cap = (value: unknown) =>
 	typeof value === "number" && Number.isFinite(value) && value >= 0
 		? Math.floor(value)
 		: null;
+
+const levelMap = (value: unknown): Record<string, AssistantLevel> => {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, AssistantLevel] =>
+			(ASSISTANT_LEVELS as readonly unknown[]).includes(entry[1]),
+		),
+	);
+};
 
 const strings = (value: unknown, fallback: string[]) =>
 	Array.isArray(value)
@@ -94,6 +148,13 @@ export const normalizeAssistantPolicy = (
 		maxSteps: Number.isFinite(steps)
 			? Math.min(MAX_ASSISTANT_STEPS, Math.max(1, Math.floor(steps)))
 			: base.maxSteps,
+		levels: {
+			roles: levelMap(raw.levels?.roles),
+			users: levelMap(raw.levels?.users),
+		},
+		groups: ASSISTANT_TOOL_GROUPS.filter((group) =>
+			strings(raw.groups, base.groups).includes(group),
+		),
 	};
 };
 
@@ -120,6 +181,34 @@ export type AssistantDenial = {
 	message: string;
 };
 
+/**
+ * How much of the assistant this person gets. Their own level wins over
+ * their role's; with neither set, the older everyone/roles/people lists decide
+ * between full and off.
+ */
+export const accessLevel = (
+	policy: AssistantPolicy,
+	person: { userId: string; role: string },
+): AssistantLevel => {
+	if (!policy.enabled) return "off";
+	const own = policy.levels.users[person.userId];
+	if (own) return own;
+	const byRole = policy.levels.roles[person.role];
+	if (byRole) return byRole;
+	return policy.everyone ||
+		policy.roles.includes(person.role) ||
+		policy.userIds.includes(person.userId)
+		? "full"
+		: "off";
+};
+
+/** The modes a level leaves: read-only people only get Ask. */
+export const modesFor = (
+	policy: AssistantPolicy,
+	level: AssistantLevel,
+): AssistantMode[] =>
+	level === "off" ? [] : level === "read" ? ["ask"] : policy.modes;
+
 /** Whether this person may open the assistant at all. */
 export const accessDenial = (
 	policy: AssistantPolicy,
@@ -131,11 +220,7 @@ export const accessDenial = (
 			message: "The assistant is turned off for this organization.",
 		};
 	}
-	if (
-		!policy.everyone &&
-		!policy.roles.includes(person.role) &&
-		!policy.userIds.includes(person.userId)
-	) {
+	if (accessLevel(policy, person) === "off") {
 		return {
 			code: "FORBIDDEN",
 			message: "Your organization hasn't given you access to the assistant.",
@@ -161,8 +246,11 @@ export const modeDenial = (
 				message: `${mode[0]?.toUpperCase()}${mode.slice(1)} mode isn't allowed in this organization.`,
 			};
 
-export const toolAllowed = (policy: AssistantPolicy, tool: string) =>
-	!policy.disabledTools.includes(tool);
+export const toolAllowed = (policy: AssistantPolicy, tool: string) => {
+	if (policy.disabledTools.includes(tool)) return false;
+	const group = toolGroup(tool);
+	return group === null || policy.groups.includes(group);
+};
 
 /** The most cautious mode the policy allows, for anyone who hasn't chosen. */
 export const fallbackMode = (policy: AssistantPolicy): AssistantMode =>

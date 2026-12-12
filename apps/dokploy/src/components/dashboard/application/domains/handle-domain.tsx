@@ -406,7 +406,7 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 			<DialogTrigger className="" asChild>
 				{children}
 			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
+			<DialogContent className="sm:max-w-2xl" data-agent-id="domain:dialog">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						Domain

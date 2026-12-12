@@ -755,6 +755,8 @@ function findActiveNavItem(
 
 interface Props {
 	children: React.ReactNode;
+	/** Docked beside the page, such as the assistant; it takes room from the main area. */
+	aside?: React.ReactNode;
 }
 
 // Tabs inside a service live in the search string, so only a new path replays the entry fade.
@@ -1162,13 +1164,16 @@ function MobileCloser() {
 
 type SettingsNavGroup = { title: string; items: SingleNavItem[] };
 
+const agentId = (title: string) =>
+	`nav:${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
 function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
 	if (item.isSingle !== false) {
 		const isActive = isActiveRoute({ itemUrl: item.url, pathname });
 		return (
 			<SidebarMenuItem>
 				<SidebarMenuButton asChild tooltip={item.title} isActive={isActive}>
-					<Link to={item.url}>
+					<Link to={item.url} data-agent-id={agentId(item.title)}>
 						{item.icon && <item.icon />}
 						<span>{item.title}</span>
 					</Link>
@@ -1183,7 +1188,10 @@ function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
 		<Collapsible asChild defaultOpen={isActive} className="group/collapsible">
 			<SidebarMenuItem>
 				<CollapsibleTrigger asChild>
-					<SidebarMenuButton tooltip={item.title}>
+					<SidebarMenuButton
+						tooltip={item.title}
+						data-agent-id={agentId(item.title)}
+					>
 						<item.icon />
 						<span>{item.title}</span>
 						<ChevronRight className="ml-auto text-muted-foreground transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
@@ -1197,7 +1205,11 @@ function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
 									asChild
 									isActive={isActiveRoute({ itemUrl: sub.url, pathname })}
 								>
-									<Link to={sub.url} title={sub.description}>
+									<Link
+										to={sub.url}
+										title={sub.description}
+										data-agent-id={agentId(sub.title)}
+									>
 										<span>{sub.title}</span>
 									</Link>
 								</SidebarMenuSubButton>
@@ -1290,7 +1302,7 @@ function SettingsSidebarNav({
 	);
 }
 
-export default function Page({ children }: Props) {
+export default function Page({ children, aside }: Props) {
 	const [defaultOpen, setDefaultOpen] = useState<boolean | undefined>(
 		undefined,
 	);
@@ -1468,6 +1480,7 @@ export default function Page({ children }: Props) {
 					</main>
 				</HeaderSlotProvider>
 			</SidebarInset>
+			{aside}
 		</SidebarProvider>
 	);
 }

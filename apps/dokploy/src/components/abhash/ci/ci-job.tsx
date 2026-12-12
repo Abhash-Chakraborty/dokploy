@@ -186,6 +186,7 @@ const FailureCard = ({ job }: { job: Job }) => {
 					size="sm"
 					disabled={explain.isPending}
 					onClick={() => explain.mutate({ id: job.id })}
+					data-agent-id="ci:explain"
 				>
 					{explain.isPending && <Loader2 className="size-4 animate-spin" />}
 					{job.explanation ? "Explain again" : "Explain with AI"}
@@ -273,7 +274,12 @@ const CompareTile = ({ job }: { job: Job }) => {
 			title="Compare with last pass"
 			description="What changed since the last green run of this job on this branch, or on the default branch."
 			actions={
-				<Button variant="outline" size="sm" onClick={() => setOpen((o) => !o)}>
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={() => setOpen((o) => !o)}
+					data-agent-id="ci:toggle-logs"
+				>
 					<GitCompare className="size-4" />
 					{open ? "Hide" : "Compare"}
 				</Button>
@@ -380,7 +386,11 @@ const Rerun = ({ job }: { job: Job }) => {
 	return (
 		<AlertDialog>
 			<AlertDialogTrigger asChild>
-				<Button size="sm" disabled={!access?.allowed || rerun.isPending}>
+				<Button
+					size="sm"
+					disabled={!access?.allowed || rerun.isPending}
+					data-agent-id="ci:rerun"
+				>
 					{rerun.isPending ? (
 						<Loader2 className="size-4 animate-spin" />
 					) : (
@@ -399,7 +409,10 @@ const Rerun = ({ job }: { job: Job }) => {
 				</AlertDialogHeader>
 				<AlertDialogFooter>
 					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<Button onClick={() => rerun.mutate({ id: job.id })}>
+					<Button
+						onClick={() => rerun.mutate({ id: job.id })}
+						data-agent-id="ci:rerun-confirm"
+					>
 						Re-run failed jobs
 					</Button>
 				</AlertDialogFooter>
