@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { GroupsTile, RulesTile } from "./network-access";
+import { AdvisoriesTile } from "./network-advisories";
 import { DevicesTab } from "./network-devices";
 import { DnsTiles, KeysTile, PosturesTile, RoutesTile } from "./network-extras";
 import { HistoryTab, PolicyTab } from "./network-policy";
@@ -226,9 +227,22 @@ export const NetworkPage = () => {
 						</AlertBlock>
 					</div>
 				)}
+				<AdvisoriesTile
+					onOpen={(next) => {
+						setTab(next);
+						document
+							.getElementById("network-tabs")
+							?.scrollIntoView({ behavior: "smooth", block: "start" });
+					}}
+				/>
 			</Bento>
 
-			<Tabs value={tab} onValueChange={setTab} className="mt-4 w-full">
+			<Tabs
+				id="network-tabs"
+				value={tab}
+				onValueChange={setTab}
+				className="mt-4 w-full"
+			>
 				<TabsList variant="line">
 					<TabsTrigger value="devices">Devices</TabsTrigger>
 					<TabsTrigger value="rules">Access rules</TabsTrigger>

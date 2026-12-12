@@ -27,6 +27,7 @@ import {
 	setPolicyRepo,
 	type TsGrant,
 } from "@dokploy/server/services/abhash/mesh";
+import { meshAdvisories } from "@dokploy/server/services/abhash/mesh/advisories";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -204,6 +205,38 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 				name: entry.server.name,
 			})),
 		};
+	}),
+
+	advisories: adminProcedure.query(async ({ ctx }) => {
+		const { row, client } = await load(ctx);
+		const read = async <T>(work?: () => Promise<T[]>) => {
+			if (!work) return null;
+			try {
+				return await work();
+			} catch {
+				return null;
+			}
+		};
+		const [devices, rules, routes, keys, meshRows] = await Promise.all([
+			read(client.listDevices?.bind(client)),
+			read(client.listRules?.bind(client)),
+			read(client.listRoutes?.bind(client)),
+			read(client.listKeys?.bind(client)),
+			db.query.abhashServerMesh.findMany({
+				where: (table, { eq: is }) => is(table.providerId, row.id),
+				columns: { peerId: true },
+			}),
+		]);
+		return meshAdvisories({
+			devices,
+			rules,
+			routes,
+			keys,
+			serverPeerIds: meshRows.flatMap((entry) =>
+				entry.peerId ? [entry.peerId] : [],
+			),
+			controlPeerId: row.controlPeerId,
+		});
 	}),
 
 	devices: adminProcedure.query(async ({ ctx }) => {

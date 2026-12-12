@@ -4,6 +4,11 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
+// Tinted, not solid: a translucent gradient with a lighter top edge and a
+// darker bottom edge, so the label reads as a raised chip on any surface.
+const TINT =
+	"h-5 gap-1 rounded-md border bg-linear-to-b px-2 py-0 text-xs leading-none font-medium select-none whitespace-nowrap backdrop-blur-[2px] shadow-[inset_0_1px_0_rgb(255_255_255/0.45),inset_0_-1px_0_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.05)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.09),inset_0_-1px_0_rgb(0_0_0/0.3),0_1px_2px_rgb(0_0_0/0.2)]";
+
 const badgeVariants = cva(
 	"group/badge inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg:not(.cursor-pointer)]:pointer-events-none [&>svg]:size-3!",
 	{
@@ -20,16 +25,12 @@ const badgeVariants = cva(
 				ghost:
 					"hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
 				link: "text-primary underline-offset-4 hover:underline",
-				red: "border-transparent select-none items-center whitespace-nowrap font-medium bg-red-600/20 dark:bg-red-500/15 text-destructive text-xs h-4 px-1 py-1 rounded-md",
-				yellow:
-					"border-transparent select-none items-center whitespace-nowrap font-medium bg-yellow-600/20 dark:bg-yellow-500/15 dark:text-yellow-500 text-yellow-600 text-xs h-4 px-1 py-1 rounded-md",
-				orange:
-					"border-transparent select-none items-center whitespace-nowrap font-medium bg-orange-600/20 dark:bg-orange-500/15 dark:text-orange-500 text-orange-600 text-xs h-4 px-1 py-1 rounded-md",
-				green:
-					"border-transparent select-none items-center whitespace-nowrap font-medium bg-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-500 text-emerald-600 text-xs h-4 px-1 py-1 rounded-md",
-				blue: "border-transparent select-none items-center whitespace-nowrap font-medium bg-blue-600/20 dark:bg-blue-500/15 dark:text-blue-500 text-blue-600 text-xs h-4 px-1 py-1 rounded-md",
-				blank:
-					"border-transparent select-none items-center whitespace-nowrap font-medium dark:bg-white/15 bg-black/15 text-foreground text-xs h-4 px-1 py-1 rounded-md",
+				red: `${TINT} border-red-500/30 from-red-500/20 to-red-500/[0.07] text-red-700 dark:border-red-400/25 dark:from-red-400/20 dark:to-red-400/[0.06] dark:text-red-300`,
+				yellow: `${TINT} border-yellow-500/35 from-yellow-400/25 to-yellow-400/[0.08] text-yellow-800 dark:border-yellow-400/25 dark:from-yellow-400/20 dark:to-yellow-400/[0.06] dark:text-yellow-200`,
+				orange: `${TINT} border-orange-500/30 from-orange-500/20 to-orange-500/[0.07] text-orange-700 dark:border-orange-400/25 dark:from-orange-400/20 dark:to-orange-400/[0.06] dark:text-orange-300`,
+				green: `${TINT} border-emerald-500/30 from-emerald-500/20 to-emerald-500/[0.07] text-emerald-700 dark:border-emerald-400/25 dark:from-emerald-400/20 dark:to-emerald-400/[0.06] dark:text-emerald-300`,
+				blue: `${TINT} border-blue-500/30 from-blue-500/20 to-blue-500/[0.07] text-blue-700 dark:border-blue-400/25 dark:from-blue-400/20 dark:to-blue-400/[0.06] dark:text-blue-300`,
+				blank: `${TINT} border-black/10 from-black/[0.07] to-black/[0.03] text-foreground dark:border-white/12 dark:from-white/12 dark:to-white/[0.04]`,
 			},
 		},
 		defaultVariants: {
