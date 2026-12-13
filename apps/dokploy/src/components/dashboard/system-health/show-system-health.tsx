@@ -10,6 +10,11 @@ import {
 	XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+	awaitingFirstScan,
+	pollWhileScanning,
+	ScanStatus,
+} from "~/components/abhash/docker/scan-status";
 import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -121,10 +126,12 @@ const HealthSection = ({
 	unavailableNote,
 	span = 12,
 	skeleton,
+	actions,
 	children,
 }: {
 	title: string;
 	description?: string;
+	actions?: React.ReactNode;
 	isLoading: boolean;
 	error?: { message: string } | null;
 	unavailableNote?: string;
@@ -132,7 +139,7 @@ const HealthSection = ({
 	skeleton?: React.ReactNode;
 	children: React.ReactNode;
 }) => (
-	<Tile span={span} title={title} description={description}>
+	<Tile span={span} title={title} description={description} actions={actions}>
 		{isLoading ? (
 			<div role="status" aria-label={`Checking ${title.toLowerCase()}`}>
 				{skeleton ?? <CheckListSkeleton rows={2} />}
@@ -216,7 +223,10 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 	const capabilities = api.settings.getHostCapabilities.useQuery(serverArg);
 	const infrastructure = api.settings.checkInfrastructureHealth.useQuery();
 	const fleet = api.server.fleetOverview.useQuery();
-	const diskUsage = api.dockerDiskUsage.getDiskUsage.useQuery(serverArg);
+	const diskUsage = api.dockerDiskUsage.getDiskUsage.useQuery(serverArg, {
+		refetchInterval: pollWhileScanning,
+	});
+	const diskRows = diskUsage.data?.data ?? [];
 	const version = api.settings.getDokployVersion.useQuery();
 
 	const queries = [
@@ -577,11 +587,12 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 				<HealthSection
 					title="Docker disk usage"
 					description="Space held by images, containers, volumes and build cache."
-					isLoading={diskUsage.isLoading}
+					isLoading={awaitingFirstScan(diskUsage)}
 					error={diskUsage.error}
 					skeleton={<TableSkeleton rows={4} />}
+					actions={<ScanStatus scanning={diskUsage.data?.scanning} />}
 				>
-					{(diskUsage.data ?? []).length === 0 ? (
+					{diskRows.length === 0 ? (
 						<EmptyState
 							icon={HardDrive}
 							title="No disk usage reported"
@@ -600,7 +611,7 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{(diskUsage.data ?? []).map((item) => (
+									{diskRows.map((item) => (
 										<TableRow key={item.type}>
 											<TableCell className="font-medium">{item.type}</TableCell>
 											<TableCell className="text-right tabular-nums">

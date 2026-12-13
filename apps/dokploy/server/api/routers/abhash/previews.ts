@@ -1,3 +1,5 @@
+import { db } from "@dokploy/server/db";
+import { publishedDomains } from "@dokploy/server/services/abhash/mesh/published";
 import {
 	getPreviewSettings,
 	latestPreviews,
@@ -94,5 +96,43 @@ export const abhashPreviewsRouter = createTRPCRouter({
 			});
 			const { serviceId, ...settings } = input;
 			return setPreviewSettings(serviceId, settings);
+		}),
+
+	/** Domains NetBird's reverse proxy serves from this service, for its Domains tab. */
+	published: protectedProcedure
+		.input(
+			z.object({
+				serviceId: z.string().min(1),
+				type: z.enum(["application", "compose"]),
+			}),
+		)
+		.query(async ({ ctx, input }) => {
+			await checkServicePermissionAndAccess(ctx, input.serviceId, {
+				domain: ["read"],
+			});
+			const service =
+				input.type === "application"
+					? await db.query.applications.findFirst({
+							where: (table, { eq }) =>
+								eq(table.applicationId, input.serviceId),
+							columns: { appName: true, serverId: true },
+						})
+					: await db.query.compose.findFirst({
+							where: (table, { eq }) => eq(table.composeId, input.serviceId),
+							columns: { appName: true, serverId: true, composeType: true },
+						});
+			// Containers on other servers are out of this host's Docker's sight.
+			if (!service || service.serverId) return [];
+			const kind =
+				input.type === "application"
+					? "application"
+					: "composeType" in service && service.composeType === "stack"
+						? "stack"
+						: "compose";
+			return publishedDomains(ctx.session.activeOrganizationId, {
+				kind,
+				appName: service.appName,
+				domains: [],
+			});
 		}),
 });

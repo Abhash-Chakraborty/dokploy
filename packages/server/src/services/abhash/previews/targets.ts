@@ -104,6 +104,65 @@ export const domainTargets = (
 		.filter((target) => !seen.has(target.url) && seen.add(target.url));
 };
 
+const ROUTER_RULE = /^traefik\.http\.routers\.([^.]+)\.rule$/;
+
+/** The hosts in a Traefik rule: Host(`a.example`) or Host(`a.example`, `b.example`), with a PathPrefix if there is one. */
+export const hostsInRule = (rule: string) => {
+	const hosts = [...rule.matchAll(/\bHost\(([^)]*)\)/g)].flatMap((match) =>
+		[...(match[1] ?? "").matchAll(/[`"']([^`"']+)[`"']/g)].map(
+			(host) => host[1] as string,
+		),
+	);
+	const prefix = rule.match(/\bPathPrefix\(\s*[`"']([^`"']+)[`"']\s*\)/)?.[1];
+	return {
+		hosts: hosts.filter((host) => /^[a-z0-9.-]+$/i.test(host)),
+		path: prefix ?? null,
+	};
+};
+
+/**
+ * Domains a service publishes through its own Traefik labels instead of
+ * Dokploy's domain settings (common in compose files copied from a
+ * project's docs). Without them such a service was only previewed over its
+ * container address, where single-page apps that need a secure origin for
+ * sign-in render blank.
+ */
+export const labelDomains = (
+	containers: ContainerSummary[],
+): TargetDomain[] => {
+	const found = new Map<string, TargetDomain>();
+	for (const container of containers) {
+		if (container.State && container.State !== "running") continue;
+		const labels = container.Labels ?? {};
+		if (labels["traefik.enable"] === "false") continue;
+		for (const [key, rule] of Object.entries(labels)) {
+			const router = key.match(ROUTER_RULE)?.[1];
+			if (!router) continue;
+			const prefix = `traefik.http.routers.${router}.`;
+			const entrypoints = (labels[`${prefix}entrypoints`] ?? "").split(",");
+			const https =
+				labels[`${prefix}tls`] === "true" ||
+				Boolean(labels[`${prefix}tls.certresolver`]) ||
+				entrypoints.some((entry) => entry.trim() === "websecure");
+			const gated = (labels[`${prefix}middlewares`] ?? "")
+				.toLowerCase()
+				.includes("auth");
+			const { hosts, path } = hostsInRule(rule);
+			for (const host of hosts) {
+				const current = found.get(host);
+				if (current && (current.https || !https)) continue;
+				found.set(host, {
+					host,
+					https,
+					path,
+					forwardAuthEnabled: gated,
+				});
+			}
+		}
+	}
+	return [...found.values()];
+};
+
 export const serviceNameOf = (container: ContainerSummary) => {
 	const labels = container.Labels ?? {};
 	const compose = labels["com.docker.compose.service"];
@@ -264,29 +323,31 @@ export const listServiceContainers = async (
 
 /**
  * Every address a preview of the service may be taken from, best first.
- * Domains lead, except ones behind forward auth, which would only show a
- * login page and so go after the containers. Remote servers' containers are
+ * Domains lead (Dokploy's, then ones from the containers' Traefik labels),
+ * except ones behind forward auth, which would only show a login page and so
+ * go after the containers. Remote servers' containers are
  * out of reach of this host's Docker, so they only get their domains.
  */
 export const discoverTargets = async (
 	service: TargetService,
 	options: { path: string; remote: boolean; client?: ContainerLister },
 ) => {
-	const domains = domainTargets(service.domains, options.path);
-	const open = domains.filter((target) => !target.gated);
-	const gated = domains.filter((target) => target.gated);
-	let containers: PreviewTarget[] = [];
-	let found = 0;
+	let listed: ContainerSummary[] = [];
 	if (!options.remote) {
-		const listed = await listServiceContainers(service, options.client).catch(
+		listed = await listServiceContainers(service, options.client).catch(
 			() => [],
 		);
-		found = listed.length;
-		containers = containerTargets(listed, {
-			path: options.path,
-			hints: service.hints,
-		});
 	}
+	const domains = domainTargets(
+		[...service.domains, ...labelDomains(listed)],
+		options.path,
+	);
+	const open = domains.filter((target) => !target.gated);
+	const gated = domains.filter((target) => target.gated);
+	const containers = containerTargets(listed, {
+		path: options.path,
+		hints: service.hints,
+	});
 	const strip = ({
 		gated: _,
 		...target
@@ -295,7 +356,7 @@ export const discoverTargets = async (
 		targets: [...open, ...containers, ...gated]
 			.map(strip)
 			.slice(0, MAX_TARGETS),
-		containers: found,
+		containers: listed.length,
 	};
 };
 

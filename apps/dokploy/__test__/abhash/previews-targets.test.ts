@@ -4,6 +4,8 @@ import {
 	describeUnreachable,
 	discoverTargets,
 	domainTargets,
+	hostsInRule,
+	labelDomains,
 	pickNetwork,
 	serviceNameOf,
 } from "@dokploy/server/services/abhash/previews/targets";
@@ -297,6 +299,96 @@ describe("discoverTargets", () => {
 		);
 		expect(client.listContainers).not.toHaveBeenCalled();
 		expect(targets).toEqual([]);
+	});
+});
+
+describe("labelDomains", () => {
+	const dashboard = (labels: Record<string, string>): ContainerSummary => ({
+		...composeContainer("dashboard", "172.21.0.2", [
+			{ PrivatePort: 80, Type: "tcp" },
+		]),
+		Labels: {
+			"com.docker.compose.project": "mesh-s30km3",
+			"com.docker.compose.service": "dashboard",
+			...labels,
+		},
+	});
+
+	it("reads hosts from Traefik rules, preferring the https router", () => {
+		const domains = labelDomains([
+			dashboard({
+				"traefik.enable": "true",
+				"traefik.http.routers.mesh-http.rule": "Host(`mesh.example.com`)",
+				"traefik.http.routers.mesh-http.entrypoints": "web",
+				"traefik.http.routers.mesh.rule":
+					"Host(`mesh.example.com`) && PathPrefix(`/`)",
+				"traefik.http.routers.mesh.entrypoints": "websecure",
+			}),
+		]);
+		expect(domains).toEqual([
+			{
+				host: "mesh.example.com",
+				https: true,
+				path: "/",
+				forwardAuthEnabled: false,
+			},
+		]);
+	});
+
+	it("skips containers with Traefik off and marks auth middlewares as gated", () => {
+		expect(
+			labelDomains([
+				dashboard({
+					"traefik.enable": "false",
+					"traefik.http.routers.a.rule": "Host(`a.example.com`)",
+				}),
+			]),
+		).toEqual([]);
+		expect(
+			labelDomains([
+				dashboard({
+					"traefik.http.routers.b.rule": "Host(`b.example.com`)",
+					"traefik.http.routers.b.tls.certresolver": "letsencrypt",
+					"traefik.http.routers.b.middlewares": "sso-forwardauth@file",
+				}),
+			]),
+		).toEqual([
+			expect.objectContaining({
+				host: "b.example.com",
+				https: true,
+				forwardAuthEnabled: true,
+			}),
+		]);
+	});
+
+	it("reads several hosts from one rule and ignores regex hosts", () => {
+		expect(hostsInRule("Host(`a.example.com`, `b.example.com`)")).toEqual({
+			hosts: ["a.example.com", "b.example.com"],
+			path: null,
+		});
+		expect(hostsInRule("HostRegexp(`{sub:[a-z]+}.example.com`)").hosts).toEqual(
+			[],
+		);
+	});
+
+	it("previews a service routed by its own labels at its domain before its container", async () => {
+		const client = {
+			listContainers: vi.fn(async () => [
+				dashboard({
+					"traefik.http.routers.mesh.rule": "Host(`mesh.example.com`)",
+					"traefik.http.routers.mesh.entrypoints": "websecure",
+				}),
+			]),
+		};
+		const { targets } = await discoverTargets(
+			{ kind: "compose", appName: "mesh-s30km3", domains: [] },
+			{ path: "/", remote: false, client },
+		);
+		expect(targets[0]).toMatchObject({
+			url: "https://mesh.example.com/",
+			source: "domain",
+		});
+		expect(targets[1]).toMatchObject({ source: "container" });
 	});
 });
 

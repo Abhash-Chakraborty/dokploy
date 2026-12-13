@@ -16,6 +16,7 @@ import { AdvisoriesTile } from "./network-advisories";
 import { DevicesTab } from "./network-devices";
 import { DnsTiles, KeysTile, PosturesTile, RoutesTile } from "./network-extras";
 import { HistoryTab, PolicyTab } from "./network-policy";
+import { PublishedTile } from "./network-published";
 import {
 	ago,
 	fail,
@@ -28,6 +29,7 @@ export const NETWORK_TABS = [
 	"devices",
 	"rules",
 	"routes",
+	"published",
 	"dns",
 	"keys",
 	"checks",
@@ -246,6 +248,9 @@ export const NetworkPage = () => {
 					<TabsTrigger value="devices">Devices</TabsTrigger>
 					<TabsTrigger value="rules">Access rules</TabsTrigger>
 					<TabsTrigger value="routes">Routes</TabsTrigger>
+					{overview.provider.kind === "netbird" && (
+						<TabsTrigger value="published">Published</TabsTrigger>
+					)}
 					<TabsTrigger value="dns">DNS</TabsTrigger>
 					<TabsTrigger value="keys">Join keys</TabsTrigger>
 					<TabsTrigger value="checks">Device checks</TabsTrigger>
@@ -274,6 +279,13 @@ export const NetworkPage = () => {
 						<RoutesTile overview={overview} />
 					</Bento>
 				</TabsContent>
+				{overview.provider.kind === "netbird" && (
+					<TabsContent value="published">
+						<Bento>
+							<PublishedTile overview={overview} />
+						</Bento>
+					</TabsContent>
+				)}
 				<TabsContent value="dns">
 					<Bento>
 						<DnsTiles overview={overview} />

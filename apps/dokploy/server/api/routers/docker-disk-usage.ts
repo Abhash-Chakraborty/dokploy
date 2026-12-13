@@ -1,8 +1,8 @@
 import {
 	cleanupBuilders,
 	findServerById,
-	getBuildCache,
-	getDockerDiskUsage,
+	peekBuildCache,
+	peekDockerDiskUsage,
 } from "@dokploy/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -23,7 +23,7 @@ export const dockerDiskUsageRouter = createTRPCRouter({
 					throw new TRPCError({ code: "UNAUTHORIZED" });
 				}
 			}
-			return await getDockerDiskUsage(input.serverId);
+			return await peekDockerDiskUsage(input.serverId);
 		}),
 
 	getBuildCache: withPermission("docker", "read")
@@ -39,7 +39,7 @@ export const dockerDiskUsageRouter = createTRPCRouter({
 					throw new TRPCError({ code: "UNAUTHORIZED" });
 				}
 			}
-			return await getBuildCache(input.serverId);
+			return await peekBuildCache(input.serverId);
 		}),
 
 	pruneBuildCache: withPermission("docker", "read")

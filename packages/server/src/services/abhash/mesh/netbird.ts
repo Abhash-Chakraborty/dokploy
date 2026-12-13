@@ -21,6 +21,7 @@ import {
 	type MeshKey,
 	type MeshPeer,
 	type MeshProvider,
+	type MeshProxy,
 	type MeshRoute,
 	offered,
 	type PolicyPlan,
@@ -48,6 +49,34 @@ type NbNetwork = {
 	routers?: string[];
 	resources?: string[];
 };
+
+/** A reverse proxy service, as `GET /api/reverse-proxies/services` returns it (NetBird 0.65+). */
+type NbProxyService = {
+	id: string;
+	name?: string;
+	domain: string;
+	mode?: string;
+	enabled: boolean;
+	private?: boolean;
+	targets?: {
+		target_id?: string;
+		target_type?: string;
+		host?: string;
+		port: number;
+		protocol?: string;
+		path?: string;
+		enabled?: boolean;
+	}[];
+	auth?: Record<string, { enabled?: boolean } | { enabled?: boolean }[] | null>;
+	meta?: { status?: string };
+};
+
+const authEnabled = (auth: NbProxyService["auth"]) =>
+	Object.values(auth ?? {}).some((entry) =>
+		Array.isArray(entry)
+			? entry.some((item) => item?.enabled)
+			: Boolean(entry?.enabled),
+	);
 
 /** NetBird takes setup key lifetimes between one day and one year. */
 const MIN_KEY_SECONDS = 86_400;
@@ -578,6 +607,43 @@ export const netbird = (context: ProviderContext): MeshProvider => {
 					pending: false,
 				})),
 			];
+		},
+
+		async listProxies(): Promise<MeshProxy[]> {
+			const services = await offered("/reverse-proxies/services", () =>
+				api<NbProxyService[]>("/reverse-proxies/services"),
+			);
+			const needsPeers = services.some((service) =>
+				(service.targets ?? []).some(
+					(target) => target.target_type === "peer" && !target.host,
+				),
+			);
+			const peerRows = needsPeers ? await peers() : [];
+			return services
+				.filter((service) => (service.mode ?? "http") === "http")
+				.map((service) => ({
+					id: service.id,
+					domain: service.domain,
+					enabled: service.enabled,
+					private: Boolean(service.private),
+					gated: authEnabled(service.auth),
+					status: service.meta?.status ?? null,
+					targets: (service.targets ?? []).map((target) => {
+						const peer =
+							target.target_type === "peer"
+								? peerRows.find((row) => row.id === target.target_id)
+								: undefined;
+						return {
+							type: target.target_type ?? "host",
+							host: target.host || peer?.ip || null,
+							port: target.port,
+							protocol: target.protocol ?? "http",
+							path: target.path || null,
+							enabled: target.enabled !== false,
+							...(peer ? { peerName: peer.name } : {}),
+						};
+					}),
+				}));
 		},
 
 		async setRouteEnabled(route, enabled) {

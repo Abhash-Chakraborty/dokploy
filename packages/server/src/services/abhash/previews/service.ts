@@ -8,6 +8,7 @@ import {
 	abhashPreviewSettings,
 	deployments,
 } from "../../../db/schema";
+import { publishedDomains } from "../mesh/published";
 import {
 	encodeStill,
 	previewDir,
@@ -23,6 +24,11 @@ import {
 } from "./targets";
 
 const KEEP_PER_SERVICE = 20;
+
+export const BLANK_PAGE =
+	'The page stayed blank. It may only draw after sign-in, or need a longer "Wait after load" in preview settings';
+/** Kept on a finished preview whose page asks to sign in, since previews can't sign in. */
+export const SIGN_IN_PAGE = "Shows a sign-in page";
 
 export type PreviewSettings = {
 	enabled: boolean;
@@ -62,6 +68,11 @@ export const setPreviewSettings = async (
 	return getPreviewSettings(serviceId);
 };
 
+const organizationOf = {
+	columns: {},
+	with: { project: { columns: { organizationId: true } } },
+} as const;
+
 const loadDeployment = (deploymentId: string) =>
 	db.query.deployments.findFirst({
 		where: eq(deployments.deploymentId, deploymentId),
@@ -69,7 +80,7 @@ const loadDeployment = (deploymentId: string) =>
 			// Selecting whole application/compose rows exceeds Postgres's 100-argument limit for json_build_array.
 			application: {
 				columns: { applicationId: true, appName: true, serverId: true },
-				with: { domains: true, ports: true },
+				with: { domains: true, ports: true, environment: organizationOf },
 			},
 			compose: {
 				columns: {
@@ -78,7 +89,7 @@ const loadDeployment = (deploymentId: string) =>
 					serverId: true,
 					composeType: true,
 				},
-				with: { domains: true },
+				with: { domains: true, environment: organizationOf },
 			},
 			previewDeployment: {
 				columns: {
@@ -88,7 +99,10 @@ const loadDeployment = (deploymentId: string) =>
 				},
 				with: {
 					domain: true,
-					application: { columns: { serverId: true }, with: { ports: true } },
+					application: {
+						columns: { serverId: true },
+						with: { ports: true, environment: organizationOf },
+					},
 				},
 			},
 		},
@@ -261,10 +275,31 @@ const capture = async (deploymentId: string) => {
 	if (!settings.enabled) return skip("Previews are off for this service");
 	if (!previewToolsAvailable()) return skip("Preview tools are not installed");
 
-	const { targets, containers } = await discoverTargets(found.service, {
-		path: settings.path,
-		remote: found.remote,
-	});
+	const organizationId = (
+		deployment.application ??
+		deployment.compose ??
+		deployment.previewDeployment?.application
+	)?.environment?.project?.organizationId;
+	// A service NetBird's reverse proxy publishes is previewed at that domain too.
+	const published =
+		organizationId && !found.remote
+			? await publishedDomains(organizationId, found.service)
+			: [];
+	const { targets, containers } = await discoverTargets(
+		{
+			...found.service,
+			domains: [
+				...found.service.domains,
+				...published.map((entry) => ({
+					host: entry.domain,
+					https: true,
+					path: null,
+					forwardAuthEnabled: entry.gated || entry.private,
+				})),
+			],
+		},
+		{ path: settings.path, remote: found.remote },
+	);
 	if (targets.length === 0) {
 		if (found.remote)
 			return skip("Previews of services on remote servers need a domain");
@@ -291,6 +326,17 @@ const capture = async (deploymentId: string) => {
 		}
 		if (shot.summary.error || !shot.desktop || !shot.mobile) {
 			throw new Error(shot.summary.error ?? "No preview was taken");
+		}
+		if (shot.summary.blank) {
+			await save({
+				status: "skipped",
+				url:
+					targets.find((target) => target.url === shot.summary.url)?.label ??
+					null,
+				error: BLANK_PAGE,
+				durationMs: Date.now() - started,
+			});
+			return;
 		}
 		const chosen =
 			targets.find((target) => target.url === shot.summary.url) ?? targets[0];
@@ -324,7 +370,7 @@ const capture = async (deploymentId: string) => {
 
 		await save({
 			status: "done",
-			error: null,
+			error: shot.summary.signIn ? SIGN_IN_PAGE : null,
 			url: chosen?.label ?? null,
 			source: chosen?.source ?? null,
 			title: shot.summary.title || null,
