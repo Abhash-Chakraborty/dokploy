@@ -2,6 +2,7 @@ import { db } from "@dokploy/server/db";
 import { notifications } from "@dokploy/server/db/schema";
 import { format } from "date-fns";
 import { and, eq } from "drizzle-orm";
+import { channelHasEvent } from "./scope";
 import {
 	sendCustomNotification,
 	sendDiscordNotification,
@@ -46,7 +47,7 @@ export const sendUserLoginNotifications = async ({
 
 		const notificationList = await db.query.notifications.findMany({
 			where: and(
-				eq(notifications.userLogin, true),
+				channelHasEvent(notifications.userLogin),
 				eq(notifications.organizationId, organizationId),
 			),
 			with: {

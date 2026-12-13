@@ -26,7 +26,6 @@ import {
 	mongo,
 	mounts,
 	mysql,
-	notifications,
 	postgres,
 	previewDeployments,
 	redis,
@@ -242,19 +241,10 @@ const notifyDiskFull = async (
 	serverId: string | null,
 	row: CleanupRun,
 ) => {
-	const channels = await db.query.notifications.findMany({
-		where: and(
-			eq(notifications.organizationId, organizationId),
-			eq(notifications.serverThreshold, true),
-		),
-		columns: { notificationId: true },
-	});
-	if (channels.length === 0) return 0;
 	const baseUrl = await getDokployUrl().catch(() => null);
 	return sendFactsNotification(organizationId, {
 		title: `Disk almost full: ${await serverName(serverId)}`,
-		type: "disk-almost-full",
-		notificationIds: channels.map((channel) => channel.notificationId),
+		event: "disk-almost-full",
 		facts: [
 			{ name: "Server", value: await serverName(serverId) },
 			{ name: "Disk", value: `${row.diskAfter}% used` },

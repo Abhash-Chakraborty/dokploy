@@ -11,12 +11,7 @@ import path from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
 import { paths } from "../../../constants";
 import { db } from "../../../db";
-import {
-	applications,
-	compose,
-	notifications,
-	server,
-} from "../../../db/schema";
+import { applications, compose, server } from "../../../db/schema";
 import { betterAuthSecret } from "../../../lib/auth-secret";
 import { execAsyncRemote } from "../../../utils/process/execAsync";
 import { getDokployUrl } from "../../admin";
@@ -29,7 +24,6 @@ import { sendFactsNotification } from "../notify";
 import { meshAddressFor } from "../ssh/address";
 import { execPooled } from "../ssh/pool";
 import { runAiReview } from "./ai-review";
-import { alertChannels } from "./alerts";
 import {
 	providerById,
 	pushFiles,
@@ -114,22 +108,14 @@ const notifyLeaks = async (
 ) => {
 	if (found.length === 0) return;
 	const settings = await getSecuritySettings(organizationId);
-	const channels = await db.query.notifications.findMany({
-		where: eq(notifications.organizationId, organizationId),
-		columns: { notificationId: true, projectIds: true },
-	});
-	const targets = alertChannels(
-		channels,
-		settings.notificationIds,
-		await projectsForRepo(githubId, repo).catch(() => []),
-	);
-	if (targets.length === 0) return;
+	const projectIds = await projectsForRepo(githubId, repo).catch(() => []);
 	const base = await getDokployUrl().catch(() => "");
 	for (const finding of found.slice(0, 5)) {
 		await sendFactsNotification(organizationId, {
 			title: "Leaked key found",
-			type: "leaked-key",
-			notificationIds: targets,
+			event: "leaked-key",
+			notificationIds: settings.notificationIds,
+			projectIds,
 			facts: [
 				{ name: "Repository", value: repo },
 				{ name: "File", value: `${finding.file}:${finding.line}` },
@@ -150,8 +136,9 @@ const notifyLeaks = async (
 	if (found.length > 5) {
 		await sendFactsNotification(organizationId, {
 			title: "Leaked key found",
-			type: "leaked-key",
-			notificationIds: targets,
+			event: "leaked-key",
+			notificationIds: settings.notificationIds,
+			projectIds,
 			facts: [
 				{ name: "Repository", value: repo },
 				{ name: "More", value: `${found.length - 5} more in the same push` },
@@ -329,8 +316,8 @@ export const handlePushSecurity = async (
 		const changed = files.filter(
 			(f) => isWorkflowPath(f.filename) && f.status !== "removed",
 		);
-		if (changed.length > 0)
-			await auditFiles({
+		if (changed.length > 0) {
+			const audits = await auditFiles({
 				organizationId,
 				provider,
 				repo,
@@ -339,7 +326,41 @@ export const handlePushSecurity = async (
 				isPublic: payload.repository?.private === false,
 				patches: new Map(changed.map((f) => [f.filename, f.patch ?? ""])),
 			});
+			await notifyCriticalWorkflows(organizationId, repo, audits).catch(
+				() => 0,
+			);
+		}
 	}
+};
+
+const notifyCriticalWorkflows = async (
+	organizationId: string,
+	repo: string,
+	audits: WorkflowAudit[],
+) => {
+	const critical = audits.flatMap((audit) =>
+		audit.findings
+			.filter((finding) => finding.severity === "critical")
+			.map((finding) => ({ path: audit.path, finding })),
+	);
+	if (critical.length === 0) return;
+	const base = await getDokployUrl().catch(() => "");
+	await sendFactsNotification(organizationId, {
+		title: `Critical workflow finding in ${repo}`,
+		event: "workflow-critical",
+		facts: [
+			...critical.slice(0, 5).map(({ path: file, finding }) => ({
+				name: `${file}:${finding.line}`,
+				value: finding.title,
+			})),
+			...(critical.length > 5
+				? [{ name: "More", value: `${critical.length - 5} more` }]
+				: []),
+			...(base
+				? [{ name: "In Dokploy", value: `${base}/dashboard/settings/security` }]
+				: []),
+		],
+	});
 };
 
 /** Audits every workflow file on a repository's default branch now. */

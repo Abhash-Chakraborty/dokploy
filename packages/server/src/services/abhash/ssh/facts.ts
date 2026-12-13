@@ -8,6 +8,7 @@ import {
 	server,
 } from "../../../db/schema";
 import { defineJob } from "../jobs/registry";
+import { notifyServerOffline } from "../notifications/security-events";
 import { emitEvent } from "../webhooks";
 import { execPooled, HostKeyMismatchError } from "./pool";
 
@@ -118,6 +119,9 @@ export const collectFacts = async (
 		// Only on the way down, so a server that stays offline is not noisy.
 		if (previous?.health !== "offline") {
 			await emitEvent(organizationId, "server.offline", { serverId, message });
+			await notifyServerOffline(organizationId, serverId, message).catch(
+				() => 0,
+			);
 		}
 		return { health: "offline" as const, error: message };
 	}

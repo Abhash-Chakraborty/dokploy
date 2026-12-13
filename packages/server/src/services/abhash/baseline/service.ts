@@ -652,7 +652,7 @@ export const notifyBaselineReport = async (
 	}).catch(() => 0);
 	await sendFactsNotification(organizationId, {
 		title: "Security baseline applied",
-		type: "security-baseline-applied",
+		event: "security-baseline-applied",
 		facts: [
 			{
 				name: "Servers",
@@ -869,7 +869,7 @@ export const checkBaselineDrift = async (target: string) => {
 			title: restored
 				? `Security baseline restored on ${name}`
 				: `Security baseline changed on ${name}`,
-			type: "security-baseline-drift",
+			event: "security-baseline-drift",
 			facts: [
 				...changed.map((change) => ({
 					name: pieceLabel(change.piece),

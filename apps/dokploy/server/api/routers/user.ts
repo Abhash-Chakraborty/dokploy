@@ -42,6 +42,7 @@ import {
 } from "@dokploy/server/db/schema";
 import { assertAppNameAccess } from "@dokploy/server/services/abhash/app-access";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
+import { notifyApiKeyCreated } from "@dokploy/server/services/abhash/notifications/security-events";
 import { syncLegacyBindingsForUser } from "@dokploy/server/services/abhash/rbac";
 import { providerFetch } from "@dokploy/server/services/logs-and-metrics/provider-fetch";
 import {
@@ -895,6 +896,10 @@ export const userRouter = createTRPCRouter({
 				resourceId: apiKey.id,
 				resourceName: input.name,
 			});
+			await notifyApiKeyCreated(activeOrganizationId, {
+				email: ctx.user.email,
+				name: input.name,
+			}).catch(() => 0);
 			return apiKey;
 		}),
 

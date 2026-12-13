@@ -167,7 +167,7 @@ export const secretRemindersJob = defineJob({
 				const summary = describe(reminder, now);
 				const channels = await sendFactsNotification(secret.organizationId, {
 					title: `${secret.name}: ${summary.toLowerCase()}`,
-					type:
+					event:
 						reminder.kind === "expiry"
 							? "vault-secret-expiry"
 							: "vault-secret-rotation",

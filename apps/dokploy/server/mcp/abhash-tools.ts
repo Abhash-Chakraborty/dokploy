@@ -1010,4 +1010,111 @@ export const ABHASH_TOOLS: McpTool[] = [
 		run: async (caller, args) =>
 			caller.secureNetwork.revokeKey({ id: str(args.id, "id") }),
 	},
+	{
+		name: "list_notification_events",
+		description:
+			"List every event a notification channel or rule can send, grouped by area (deploys, backups, servers, security, access, CI, vault). Use the keys in create_notification_rule.",
+		annotations: { readOnlyHint: true },
+		inputSchema: { type: "object", properties: {} },
+		run: async (caller) => caller.notificationRules.catalog(),
+	},
+	{
+		name: "list_notification_rules",
+		description:
+			"List the extra rules of one notification channel, plus the Dokploy events the channel's own settings send.",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				notificationId: { type: "string", description: "The channel's id." },
+			},
+			required: ["notificationId"],
+		},
+		run: async (caller, args) =>
+			caller.notificationRules.forChannel({
+				notificationId: str(args.notificationId, "notificationId"),
+			}),
+	},
+	{
+		name: "create_notification_rule",
+		description:
+			"Add a rule to a notification channel that is already connected, so the same channel also gets these events for these projects.",
+		annotations: { destructiveHint: false, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				notificationId: { type: "string" },
+				name: { type: "string", description: "e.g. Security alerts." },
+				events: {
+					type: "array",
+					items: { type: "string" },
+					description: "Event keys from list_notification_events.",
+				},
+				projectIds: {
+					type: "array",
+					items: { type: "string" },
+					description: "Leave out for every project.",
+				},
+			},
+			required: ["notificationId", "name", "events"],
+		},
+		run: async (caller, args) =>
+			caller.notificationRules.create({
+				notificationId: str(args.notificationId, "notificationId"),
+				name: str(args.name, "name"),
+				events: strings(args.events, "events"),
+				projectIds:
+					args.projectIds === undefined
+						? null
+						: strings(args.projectIds, "projectIds"),
+			}),
+	},
+	{
+		name: "update_notification_rule",
+		description:
+			"Change a notification rule's name, events, projects or whether it is on.",
+		annotations: { destructiveHint: false, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				ruleId: { type: "string" },
+				name: { type: "string" },
+				events: { type: "array", items: { type: "string" } },
+				projectIds: {
+					type: "array",
+					items: { type: "string" },
+					description: "An empty list means every project.",
+				},
+				enabled: { type: "boolean" },
+			},
+			required: ["ruleId"],
+		},
+		run: async (caller, args) =>
+			caller.notificationRules.update({
+				ruleId: str(args.ruleId, "ruleId"),
+				name: optionalStr(args.name),
+				events:
+					args.events === undefined
+						? undefined
+						: strings(args.events, "events"),
+				projectIds:
+					args.projectIds === undefined
+						? undefined
+						: strings(args.projectIds, "projectIds"),
+				enabled: typeof args.enabled === "boolean" ? args.enabled : undefined,
+			}),
+	},
+	{
+		name: "delete_notification_rule",
+		description:
+			"Remove a rule from a notification channel. The channel and its other rules stay.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: { ruleId: { type: "string" } },
+			required: ["ruleId"],
+		},
+		run: async (caller, args) =>
+			caller.notificationRules.remove({ ruleId: str(args.ruleId, "ruleId") }),
+	},
 ];

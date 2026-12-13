@@ -16,6 +16,7 @@ import {
 	isFlagEnabled,
 	setSetting,
 } from "@dokploy/server/services/abhash/flags";
+import { notifyRoleChanged } from "@dokploy/server/services/abhash/notifications/security-events";
 import {
 	BINDING_ROLES,
 	explainAccess,
@@ -657,7 +658,7 @@ const membersRouter = createTRPCRouter({
 					eq(member.id, input.memberId),
 					eq(member.organizationId, orgId),
 				),
-				with: { user: { columns: { banned: true } } },
+				with: { user: { columns: { banned: true, email: true } } },
 			});
 			if (!next) throw notFound("Member");
 			// An organization must be owned by a person: nobody can sign in as an
@@ -703,6 +704,12 @@ const membersRouter = createTRPCRouter({
 				resourceId: orgId,
 				metadata: { ownerFrom: ctx.user.id, ownerTo: next.userId },
 			});
+			await notifyRoleChanged(orgId, {
+				email: next.user.email,
+				before: next.role,
+				after: "owner",
+				by: ctx.user.email,
+			}).catch(() => 0);
 			return true;
 		}),
 });
