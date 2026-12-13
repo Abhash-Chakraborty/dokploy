@@ -25,20 +25,25 @@ export type TidyPolicy = {
 export const DEFAULT_TIDY: TidyPolicy = {
 	enabled: false,
 	journalSizeMb: 500,
-	containerLogMaxMb: DEFAULT_LOG_LIMITS.maxSizeMb,
+	containerLogMaxMb: DEFAULT_LOG_LIMITS.maxSizeMb * DEFAULT_LOG_LIMITS.maxFiles,
 };
 
 const tidyKey = (serverId: string | null) =>
 	`cleanup.tidy.${serverId ?? "local"}`;
 
-/** Without its own cap, a server follows the org's container log size. */
+/**
+ * Without its own cap, a server keeps what Docker's rotation already keeps:
+ * the per-file size times the number of files. The cap is a total per
+ * container, so using the per-file size alone would delete rotated logs.
+ */
 export const getTidyPolicy = async (
 	serverId: string | null,
 ): Promise<TidyPolicy> => {
 	const { containerLogs } = await getPlatformDefaults();
 	return {
 		...DEFAULT_TIDY,
-		containerLogMaxMb: containerLogs.maxSizeMb,
+		containerLogMaxMb:
+			containerLogs.maxSizeMb * Math.max(1, containerLogs.maxFiles ?? 1),
 		...(await getSetting<Partial<TidyPolicy> | null>(tidyKey(serverId), null)),
 	};
 };

@@ -257,7 +257,9 @@ for d in "$root"/containers/*/; do
     s=$(size "$f")
     [ "$s" -gt "$cap" ] || continue
     t=$(mktemp) || { failed=1; continue; }
-    if tail -c "$keep" "$f" >"$t" && tail -n +2 "$t" >"$f"; then
+    # Truncate, then append: Docker writes in append mode too, so neither
+    # writer overwrites the other's lines.
+    if tail -c "$keep" "$f" | tail -n +2 >"$t" && : >"$f" && cat "$t" >>"$f"; then
       freed=$((freed + s - $(size "$f")))
     else
       failed=1
