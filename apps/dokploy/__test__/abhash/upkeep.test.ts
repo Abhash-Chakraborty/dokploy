@@ -347,6 +347,19 @@ describe("container log trim", () => {
 		bytes: mb * MB,
 	});
 
+	it("keeps Docker's own rotation: 50 MB × 3 files under the default 150 MB cap", () => {
+		const mb = 1024 * 1024;
+		const files = [
+			{ container: 1, n: 0, bytes: 40 * mb },
+			{ container: 1, n: 1, bytes: 50 * mb },
+			{ container: 1, n: 2, bytes: 50 * mb },
+		];
+		expect(containerLogTrimPlan(files, 150).freeBytes).toBe(0);
+		expect(containerLogTrimScript("/var/lib/docker", 150)).toContain(
+			': >"$f" && cat "$t" >>"$f"',
+		);
+	});
+
 	it("keeps the newest half of a live log over the cap", () => {
 		expect(containerLogTrimPlan([live(1, 3500), live(2, 10)], 50)).toEqual({
 			totalBytes: 3510 * MB,
@@ -439,9 +452,9 @@ describe("container log trim", () => {
 		const script = containerLogTrimScript("/var/lib/docker", 50);
 		expect(script).toContain(`cap=${50 * MB}`);
 		expect(script).toContain("keep=$((cap / 2))");
-		expect(script).toContain(`tail -c "$keep" "$f" >"$t"`);
-		// Drops the cut first line, then writes over the open file.
-		expect(script).toContain(`tail -n +2 "$t" >"$f"`);
+		// Drops the cut first line, then truncates and appends like Docker does.
+		expect(script).toContain(`tail -c "$keep" "$f" | tail -n +2 >"$t"`);
+		expect(script).toContain(`: >"$f" && cat "$t" >>"$f"`);
 		expect(script).not.toMatch(/\bmv\b/);
 		expect(script).toContain(`"$d"*-json.log."$n" "$d"*-json.log."$n".gz`);
 	});

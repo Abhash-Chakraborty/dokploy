@@ -53,7 +53,13 @@ describe("sharedDockerOutput", () => {
 			"df-output",
 		]);
 		expect(exec.remote).toHaveBeenCalledTimes(1);
-		expect(exec.remote).toHaveBeenCalledWith("srv-1", SYSTEM_DF_VERBOSE);
+		expect(exec.remote).toHaveBeenCalledWith(
+			"srv-1",
+			expect.stringContaining(
+				Buffer.from(SYSTEM_DF_VERBOSE).toString("base64"),
+			),
+		);
+		expect(exec.remote.mock.calls[0]?.[1]).toMatch(/\| timeout \d+ sh$/);
 	});
 
 	it("reuses a recent result, and scans again once it is too old", async () => {
@@ -98,7 +104,10 @@ describe("sharedDockerOutput", () => {
 			"local",
 		);
 		expect(exec.remote).toHaveBeenCalledTimes(2);
-		expect(exec.local).toHaveBeenCalledWith(SYSTEM_DF_VERBOSE);
+		expect(exec.local).toHaveBeenCalledWith(
+			SYSTEM_DF_VERBOSE,
+			expect.objectContaining({ maxBuffer: 64 * 1024 * 1024 }),
+		);
 	});
 
 	it("forgets a server's results after a cleanup", async () => {

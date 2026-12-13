@@ -30,9 +30,19 @@ const runOnce = (serverId: string | null | undefined, command: string) => {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let givenUp = false;
 	const scan = (async () => {
+		// The process is killed at the limit too, so a scan given up on
+		// doesn't keep running next to the fresh one that replaces it.
+		const seconds = Math.ceil(SHARED_SCAN_MAX_MS / 1000);
 		const { stdout } = serverId
-			? await execAsyncRemote(serverId, command)
-			: await execAsync(command);
+			? await execAsyncRemote(
+					serverId,
+					`echo ${Buffer.from(command).toString("base64")} | base64 -d | timeout ${seconds} sh`,
+				)
+			: await execAsync(command, {
+					// Verbose output lists every build-cache entry; Node's 1 MiB default overflows.
+					maxBuffer: 64 * 1024 * 1024,
+					timeout: SHARED_SCAN_MAX_MS,
+				});
 		// A scan given up on, or started before a cleanup, has nothing to tell later callers.
 		if (
 			!givenUp &&
