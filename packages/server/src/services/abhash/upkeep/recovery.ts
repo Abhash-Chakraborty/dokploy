@@ -15,7 +15,6 @@ import {
 	mariadb,
 	mongo,
 	mysql,
-	notifications,
 	postgres,
 	projects,
 	type RecoveryCheck,
@@ -231,19 +230,10 @@ export const notifyDrillFailure = async (
 	drill: DrillRow,
 ) => {
 	if (drill.status !== "failed") return 0;
-	const channels = await db.query.notifications.findMany({
-		where: and(
-			eq(notifications.organizationId, organizationId),
-			eq(notifications.dokployBackup, true),
-		),
-		columns: { notificationId: true },
-	});
-	if (channels.length === 0) return 0;
 	const failed = drill.checks.filter((check) => !check.ok);
 	return sendFactsNotification(organizationId, {
 		title: "Dokploy recovery drill failed",
-		type: "recovery-drill-failed",
-		notificationIds: channels.map((channel) => channel.notificationId),
+		event: "recovery-drill-failed",
 		facts: [
 			{ name: "Backup", value: drill.file ?? "none found" },
 			{

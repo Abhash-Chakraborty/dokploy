@@ -1772,6 +1772,13 @@
       "when": 1797549653310,
       "tag": "0252_abhash_server_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 253,
+      "version": "7",
+      "when": 1797636053310,
+      "tag": "0253_abhash_notification_rules",
+      "breakpoints": true
     }
   ]
 }

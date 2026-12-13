@@ -8,6 +8,10 @@ import {
 } from "../../../db/schema";
 import { tryAcquire } from "../jobs/locks";
 import { defineJob } from "../jobs/registry";
+import {
+	notifyFirewallApplied,
+	notifyFirewallDrift,
+} from "../notifications/security-events";
 import { closeConnection, execPooled } from "../ssh/pool";
 import { asRoot } from "../ssh/root";
 import { emitEvent } from "../webhooks";
@@ -177,6 +181,11 @@ export const applyFirewall = async (
 		})
 		.where(eq(abhashServerFirewall.serverId, serverId));
 	await log("Confirmed; the rollback is cancelled");
+	await notifyFirewallApplied(
+		organizationId,
+		serverId,
+		plan.rules.length,
+	).catch(() => 0);
 	return { hash: plan.rendered.hash, rules: plan.rules.length };
 };
 
@@ -206,6 +215,7 @@ export const checkDrift = async (serverId: string, organizationId: string) => {
 		.where(eq(abhashServerFirewall.serverId, serverId));
 	if (drift && !settings.driftedAt) {
 		await emitEvent(organizationId, "firewall.drift", { serverId, live });
+		await notifyFirewallDrift(organizationId, serverId, live).catch(() => 0);
 	}
 	return { drift, live, expected: plan.rendered.hash };
 };

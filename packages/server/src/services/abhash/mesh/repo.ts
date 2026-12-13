@@ -65,7 +65,7 @@ export const handleMeshPolicyPush = async (
 			results.push({ providerId: row.id, applied: false, error: message });
 			await sendFactsNotification(row.organizationId, {
 				title: `The network policy in ${repo} was not applied`,
-				type: "mesh-policy-rejected",
+				event: "mesh-policy-rejected",
 				facts: [
 					{ name: "Network", value: row.name },
 					{ name: "File", value: `${link.path} at ${after.slice(0, 7)}` },

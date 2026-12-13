@@ -29,6 +29,7 @@ import { abhashLocalTerminalRouter } from "./routers/abhash/local-terminal";
 import { abhashLogsRouter } from "./routers/abhash/logs";
 import { abhashMeshRouter } from "./routers/abhash/mesh";
 import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
+import { abhashNotificationRulesRouter } from "./routers/abhash/notification-rules";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
 import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashScaleRouter } from "./routers/abhash/scale";
@@ -164,6 +165,7 @@ export const appRouter = createTRPCRouter({
 	upkeep: abhashUpkeepRouter,
 	secureNetwork: abhashSecureNetworkRouter,
 	securityCenter: abhashSecurityRouter,
+	notificationRules: abhashNotificationRulesRouter,
 	hostAccess: abhashHostAccessRouter,
 	live: abhashLiveRouter,
 	// SSO, SCIM and forward-auth are unmounted in this fork: their UI was

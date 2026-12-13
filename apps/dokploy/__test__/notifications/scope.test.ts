@@ -34,12 +34,12 @@ describe("channelsFor", () => {
 		const { sql, params } = render(
 			channelsFor(notifications.scheduleFailure, "org-1", "p1"),
 		);
-		expect(sql).toContain('"notification"."scheduleFailure" = $1');
-		expect(sql).toContain('"notification"."organizationId" = $2');
+		expect(sql).toContain('"notification"."organizationId" = $1');
+		expect(sql).toContain('"notification"."scheduleFailure" = $2');
 		expect(sql).toContain('"notification"."projectIds" is null');
 		expect(sql).toContain('cardinality("notification"."projectIds") = 0');
 		expect(sql).toContain('"notification"."projectIds" @> $3');
-		expect(params).toEqual([true, "org-1", '{"p1"}']);
+		expect(params).toEqual(["org-1", true, '{"p1"}', "scheduleFailure", "p1"]);
 	});
 
 	it("only reaches unlimited channels without a project", () => {
@@ -48,6 +48,6 @@ describe("channelsFor", () => {
 		);
 		expect(sql).not.toContain("@>");
 		expect(sql).toContain('"notification"."projectIds" is null');
-		expect(params).toEqual([true, "org-1"]);
+		expect(params).toEqual(["org-1", true, "scheduleFailure"]);
 	});
 });

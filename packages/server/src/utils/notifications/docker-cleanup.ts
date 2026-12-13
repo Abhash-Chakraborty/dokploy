@@ -2,6 +2,7 @@ import { db } from "@dokploy/server/db";
 import { notifications } from "@dokploy/server/db/schema";
 import { format } from "date-fns";
 import { and, eq } from "drizzle-orm";
+import { channelHasEvent } from "./scope";
 import {
 	escapeHtml,
 	sendCustomNotification,
@@ -26,7 +27,7 @@ export const sendDockerCleanupNotifications = async (
 	const unixDate = ~~(Number(date) / 1000);
 	const notificationList = await db.query.notifications.findMany({
 		where: and(
-			eq(notifications.dockerCleanup, true),
+			channelHasEvent(notifications.dockerCleanup),
 			eq(notifications.organizationId, organizationId),
 		),
 		with: {

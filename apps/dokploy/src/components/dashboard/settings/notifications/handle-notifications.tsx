@@ -1,3 +1,8 @@
+import {
+	COLUMN_EVENT_KEYS,
+	FORK_EVENT_KEYS,
+	legacyForkEvents,
+} from "@dokploy/server/services/abhash/notifications/catalog";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import {
 	AlertTriangle,
@@ -10,6 +15,8 @@ import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ChannelRules } from "~/components/abhash/notifications/channel-rules";
+import { EventPicker } from "~/components/abhash/notifications/event-picker";
 import {
 	DiscordIcon,
 	GotifyIcon,
@@ -356,6 +363,34 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 		resolver: zodResolver(notificationSchema),
 	});
 	const type = form.watch("type");
+	const watchedValues = form.watch();
+	const [forkEvents, setForkEvents] = useState<string[] | null>(null);
+	const { data: channelChoices } = api.notificationRules.forChannel.useQuery(
+		{ notificationId: notificationId || "" },
+		{ enabled: !!notificationId && visible },
+	);
+	const shownForkEvents =
+		forkEvents ??
+		channelChoices?.forkEvents.events ??
+		legacyForkEvents(watchedValues as Record<string, unknown>);
+	const setChannelEvents = api.notificationRules.setChannelEvents.useMutation();
+	useEffect(() => {
+		if (!visible) setForkEvents(null);
+	}, [visible]);
+
+	const saveForkEvents = async (name: string) => {
+		if (!forkEvents) return;
+		const id =
+			notificationId ||
+			(await utils.client.notification.all.query()).find(
+				(channel) => channel.name === name,
+			)?.notificationId;
+		if (id)
+			await setChannelEvents.mutateAsync({
+				notificationId: id,
+				events: forkEvents,
+			});
+	};
 
 	const { fields, append, remove } = useFieldArray({
 		control: form.control,
@@ -922,6 +957,8 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 		if (promise) {
 			await promise
 				.then(async () => {
+					await saveForkEvents(data.name);
+					setForkEvents(null);
 					toast.success(
 						notificationId ? "Notification Updated" : "Notification Created",
 					);
@@ -1936,293 +1973,35 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 							</div>
 						</div>
 						<div className="flex flex-col gap-4">
-							<FormLabel className="text-base font-semibold leading-none tracking-tight">
-								Select the actions.
-							</FormLabel>
-
-							<div className="grid md:grid-cols-2 gap-4">
-								<FormField
-									control={form.control}
-									name="appDeploy"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="">
-												<FormLabel>App deploy</FormLabel>
-												<FormDescription>
-													Trigger the action when an app is deployed.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="appBuildError"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>App build error</FormLabel>
-												<FormDescription>
-													Trigger the action when the build fails.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="databaseBackup"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>Database backup</FormLabel>
-												<FormDescription>
-													Trigger the action when a database backup is created.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="dokployBackup"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>Dokploy backup</FormLabel>
-												<FormDescription>
-													Trigger the action when a Dokploy backup is created.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="volumeBackup"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>Volume backup</FormLabel>
-												<FormDescription>
-													Trigger the action when a volume backup is created.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="dockerCleanup"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>Docker cleanup</FormLabel>
-												<FormDescription>
-													Trigger the action when Docker cleanup is performed.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								{!isCloud && (
-									<FormField
-										control={form.control}
-										name="dokployRestart"
-										render={({ field }) => (
-											<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-												<div className="space-y-0.5">
-													<FormLabel>Dokploy restart</FormLabel>
-													<FormDescription>
-														Trigger the action when Dokploy is restarted.
-													</FormDescription>
-												</div>
-												<FormControl>
-													<Switch
-														checked={field.value}
-														onCheckedChange={field.onChange}
-													/>
-												</FormControl>
-											</FormItem>
-										)}
-									/>
-								)}
-
-								{isCloud && (
-									<FormField
-										control={form.control}
-										name="serverThreshold"
-										render={({ field }) => (
-											<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-												<div className="space-y-0.5">
-													<FormLabel>Server threshold</FormLabel>
-													<FormDescription>
-														Trigger the action when the server threshold is
-														reached.
-													</FormDescription>
-												</div>
-												<FormControl>
-													<Switch
-														checked={field.value}
-														onCheckedChange={field.onChange}
-													/>
-												</FormControl>
-											</FormItem>
-										)}
-									/>
-								)}
-
-								<FormField
-									control={form.control}
-									name="containerHealth"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>Container crash loop</FormLabel>
-												<FormDescription>
-													Trigger the action when a container keeps restarting
-													or a service keeps failing to start, on any server.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="scheduleFailure"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>Schedule failed</FormLabel>
-												<FormDescription>
-													Trigger the action when a scheduled job exits with an
-													error.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="ciFailure"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>CI failed</FormLabel>
-												<FormDescription>
-													Trigger the action when a GitHub Actions job of a
-													connected repository fails.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="ciFailingRepeatedly"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>CI failing repeatedly</FormLabel>
-												<FormDescription>
-													Trigger the action when a job fails three times in a
-													row on the default branch.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="userLogin"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between gap-2 py-3 border-b border-border/60 last:border-b-0">
-											<div className="space-y-0.5">
-												<FormLabel>New login</FormLabel>
-												<FormDescription>
-													Get alerted whenever someone signs in to your account
-													(includes IP and device).
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
+							<div className="flex flex-col gap-1">
+								<FormLabel className="text-base font-semibold leading-none tracking-tight">
+									Events
+								</FormLabel>
+								<FormDescription>
+									What this channel hears about. Rules below can add more events
+									for other projects.
+								</FormDescription>
 							</div>
+							<EventPicker
+								value={[
+									...COLUMN_EVENT_KEYS.filter(
+										(key) => watchedValues[key as keyof typeof watchedValues],
+									),
+									...shownForkEvents,
+								]}
+								onChange={(keys) => {
+									for (const key of COLUMN_EVENT_KEYS) {
+										form.setValue(key as "appDeploy", keys.includes(key), {
+											shouldDirty: true,
+										});
+									}
+									setForkEvents(
+										keys.filter((key) =>
+											(FORK_EVENT_KEYS as string[]).includes(key),
+										),
+									);
+								}}
+							/>
 						</div>
 
 						<div className="flex flex-col gap-4">
@@ -2320,6 +2099,7 @@ export const HandleNotifications = ({ notificationId }: Props) => {
 							)}
 						</div>
 					</form>
+					{notificationId && <ChannelRules notificationId={notificationId} />}
 
 					<DialogFooter className="flex flex-row gap-2 justify-between! w-full">
 						<Button

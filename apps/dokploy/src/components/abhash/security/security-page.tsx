@@ -698,8 +698,9 @@ const SecuritySettingsTile = () => {
 					</ul>
 				)}
 				<p className="text-[13px] text-muted-foreground">
-					A channel limited to some projects only hears about repositories
-					deployed in them.
+					A channel needs the Leaked key event on, in its settings or a rule.
+					One limited to some projects only hears about repositories deployed in
+					them.
 				</p>
 			</div>
 			<RunnerIsolationHint />
