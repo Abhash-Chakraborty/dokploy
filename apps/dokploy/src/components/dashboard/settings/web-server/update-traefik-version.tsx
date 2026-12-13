@@ -19,7 +19,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "~/components/ui/dialog";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
 
 interface Props {
 	children?: React.ReactNode;
@@ -27,6 +27,39 @@ interface Props {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+type TraefikOverview = RouterOutputs["settings"]["getTraefikOverview"];
+
+// /api/health can't see a remote server's Traefik, so poll its overview.
+export const waitForTraefikUpdate = async (
+	fetchOverview: () => Promise<TraefikOverview>,
+): Promise<{ ok: true } | { ok: false; error: string | null }> => {
+	const deadline = Date.now() + 90_000;
+	let confirmedStart: string | null = null;
+	await wait(8000);
+	while (Date.now() < deadline) {
+		try {
+			const overview = await fetchOverview();
+			if (!overview.isUpdating && overview.lastUpdateError) {
+				return { ok: false, error: overview.lastUpdateError };
+			}
+			const isUp =
+				!overview.isUpdating &&
+				overview.state === "running" &&
+				overview.versionStatus === "up-to-date" &&
+				!!overview.startedAt;
+			// A crash-looping container is briefly running; require the same start twice.
+			if (isUp && overview.startedAt === confirmedStart) {
+				return { ok: true };
+			}
+			confirmedStart = isUp ? overview.startedAt : null;
+		} catch {
+			// Expected while the UI is served through the Traefik being replaced.
+		}
+		await wait(3000);
+	}
+	return { ok: false, error: null };
+};
 
 export const UpdateTraefikVersion = ({ children, serverId }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
@@ -49,44 +82,13 @@ export const UpdateTraefikVersion = ({ children, serverId }: Props) => {
 
 	const isInProgress = isUpdating || isWaiting || !!data?.isUpdating;
 
-	// /api/health can't see a remote server's Traefik, so poll its overview.
-	const waitForTraefik = async (): Promise<
-		{ ok: true } | { ok: false; error: string | null }
-	> => {
-		const deadline = Date.now() + 90_000;
-		let confirmedStart: string | null = null;
-		await wait(8000);
-		while (Date.now() < deadline) {
-			try {
-				const overview = await utils.client.settings.getTraefikOverview.query({
-					serverId,
-				});
-				if (!overview.isUpdating && overview.lastUpdateError) {
-					return { ok: false, error: overview.lastUpdateError };
-				}
-				const isUp =
-					!overview.isUpdating &&
-					overview.state === "running" &&
-					overview.versionStatus === "up-to-date" &&
-					!!overview.startedAt;
-				// A crash-looping container is briefly running; require the same start twice.
-				if (isUp && overview.startedAt === confirmedStart) {
-					return { ok: true };
-				}
-				confirmedStart = isUp ? overview.startedAt : null;
-			} catch {
-				// Expected while the UI is served through the Traefik being replaced.
-			}
-			await wait(3000);
-		}
-		return { ok: false, error: null };
-	};
-
 	const handleUpdate = async () => {
 		try {
 			await updateTraefik({ serverId });
 			setIsWaiting(true);
-			const result = await waitForTraefik();
+			const result = await waitForTraefikUpdate(() =>
+				utils.client.settings.getTraefikOverview.query({ serverId }),
+			);
 			if (result.ok) {
 				toast.success("Traefik updated");
 			} else if (result.error) {

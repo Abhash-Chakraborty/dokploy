@@ -1,0 +1,58 @@
+diff --git a/lib/modem.js b/lib/modem.js
+index b45a798d63647d55e0193fd7e82c2e36785d9b5f..cc33cba323d5a684e0dc9b5ef0f09c7d79c9f7ee 100644
+--- a/lib/modem.js
++++ b/lib/modem.js
+@@ -145,14 +145,7 @@ Modem.prototype.dial = function (options, callback) {
+   }
+ 
+   if (this.host) {
+-    var parsed = url.parse(this.host);
+-    address = url.format({
+-      protocol: parsed.protocol || this.protocol,
+-      hostname: parsed.hostname || this.host,
+-      port: this.port,
+-      pathname: parsed.pathname || this.pathPrefix,
+-    });
+-    address = url.resolve(address, options.path);
++    address = new url.URL(options.path, this.baseURL()).href;
+   } else {
+     address = options.path;
+   }
+@@ -237,15 +230,33 @@ Modem.prototype.dial = function (options, callback) {
+       this.buildRequest(optionsf, options, data, callback);
+     });
+   } else {
+-    var urlp = url.parse(address);
+-    optionsf.hostname = urlp.hostname;
+-    optionsf.port = urlp.port;
+-    optionsf.path = urlp.path;
++    var urlp = new url.URL(address);
++    optionsf.hostname = urlp.hostname.replace(/^\[(.*)\]$/, '$1');
++    optionsf.port = urlp.port || undefined;
++    optionsf.path = urlp.pathname + urlp.search;
+ 
+     this.buildRequest(optionsf, options, data, callback);
+   }
+ };
+ 
++// The legacy url.parse/format pair turned a bare SSH host into
++// "ssh:HOST:22HOST", which Node flags as invalid (DEP0170). Requests over SSH
++// are plain HTTP through the SSH agent, so the address only carries the path.
++Modem.prototype.baseURL = function () {
++  var host = this.host;
++  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) {
++    if (host.indexOf(':') !== -1 && host[0] !== '[') {
++      host = '[' + host + ']';
++    }
++    host = (this.protocol === 'ssh' ? 'http' : this.protocol) + '://' + host;
++  }
++  var base = new url.URL(host);
++  if (this.port) {
++    base.port = String(this.port);
++  }
++  return base;
++};
++
+ Modem.prototype.getSocketPath = function () {
+   if (!this.socketPath) return;
+   if (this.socketPathCache) return Promise.resolve(this.socketPathCache);

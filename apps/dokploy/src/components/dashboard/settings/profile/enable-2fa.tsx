@@ -215,11 +215,11 @@ export const Enable2FA = () => {
 				throw new Error(error?.message || "Error enabling 2FA");
 			}
 
-			if (enableData.backupCodes) {
+			if (enableData.method === "totp" && enableData.backupCodes) {
 				setBackupCodes(enableData.backupCodes);
 			}
 
-			if (enableData.totpURI) {
+			if (enableData.method === "totp" && enableData.totpURI) {
 				const qrCodeUrl = await QRCode.toDataURL(enableData.totpURI);
 
 				setData({

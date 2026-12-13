@@ -1,7 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { apiKey } from "@better-auth/api-key";
 import { passkey } from "@better-auth/passkey";
-import { scim } from "@better-auth/scim";
 import * as bcrypt from "bcrypt";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -28,6 +27,7 @@ import {
 import { resolveOrganizationDefaultRole } from "../services/abhash/entitlements";
 import { applyInviteGrants } from "../services/abhash/invite-grants";
 import { abhashScimGroups } from "../services/abhash/scim/groups-plugin";
+import { abhashScimUsers } from "../services/abhash/scim/users-plugin";
 import { ssoTrustedOrigins } from "../services/abhash/sso/providers";
 import {
 	assertSsoSignUpAllowed,
@@ -794,11 +794,6 @@ const createBetterAuth = () =>
 					// required: true,
 					input: false,
 				},
-				ownerId: {
-					type: "string",
-					// required: true,
-					input: false,
-				},
 				allowImpersonation: {
 					fieldName: "allowImpersonation",
 					type: "boolean",
@@ -834,10 +829,7 @@ const createBetterAuth = () =>
 				provisionUserOnEveryLogin: true,
 				organizationProvisioning: { disabled: true },
 			}),
-			scim({
-				// Tokens are issued by the fork's SCIM router, never over HTTP.
-				storeSCIMToken: "hashed",
-			}),
+			abhashScimUsers(),
 			abhashScimGroups(),
 			twoFactor(),
 			passkey({
@@ -848,6 +840,15 @@ const createBetterAuth = () =>
 			}),
 			organization({
 				ac,
+				// Dokploy creates organizations itself and fills this column; declaring
+				// it keeps Better Auth's schema check from rejecting the table.
+				schema: {
+					organization: {
+						additionalFields: {
+							ownerId: { type: "string", required: true, input: false },
+						},
+					},
+				},
 				roles: {
 					owner: ownerRole,
 					admin: adminRole,
@@ -917,9 +918,6 @@ const _auth = {
 	createApiKey: api.createApiKey,
 	registerSSOProvider: api.registerSSOProvider,
 	updateSSOProvider: api.updateSSOProvider,
-	generateSCIMToken: api.generateSCIMToken,
-	listSCIMProviderConnections: api.listSCIMProviderConnections,
-	deleteSCIMProviderConnection: api.deleteSCIMProviderConnection,
 	verifyPassword: api.verifyPassword,
 	verifyTOTP: api.verifyTOTP,
 };
@@ -1080,6 +1078,8 @@ const resolveRequest = async (request: IncomingMessage) => {
 		};
 	}
 
+	// Not a user column: the owner of the active organization.
+	let ownerId = session.user.id;
 	if (session?.user) {
 		const member = await db.query.member.findFirst({
 			where: and(
@@ -1114,11 +1114,9 @@ const resolveRequest = async (request: IncomingMessage) => {
 			member?.user.isValidEnterpriseLicense || false;
 		session.session.activeOrganizationId = member?.organization.id || "";
 		if (member) {
-			session.user.ownerId = member.organization.ownerId;
-		} else {
-			session.user.ownerId = session.user.id;
+			ownerId = member.organization.ownerId;
 		}
 	}
 
-	return session;
+	return { ...session, user: { ...session.user, ownerId } };
 };
