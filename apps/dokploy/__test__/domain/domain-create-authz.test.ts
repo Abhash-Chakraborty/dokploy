@@ -29,8 +29,6 @@ vi.mock("@dokploy/server/services/abhash/edge", () => ({
 	syncEdgeForDomain: mocks.syncEdgeForDomain,
 }));
 vi.mock("@dokploy/server/services/abhash/edge/dns", () => ({
-	describeZone: vi.fn(() => null),
-	findZoneForHost: vi.fn(async () => null),
 	ensureDomainDnsRecord: mocks.ensureDomainDnsRecord,
 }));
 vi.mock("@/server/api/utils/audit", () => ({

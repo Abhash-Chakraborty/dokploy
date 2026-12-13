@@ -63,7 +63,15 @@ const deployInput = repoInput.extend({
 			host: z.string().trim().min(1).max(253),
 			port: z.number().int().min(1).max(65535),
 			https: z.boolean().default(true),
-			createDnsRecord: z.boolean().optional(),
+			createDnsRecord: z
+				.union([
+					z.boolean(),
+					z.object({
+						proxied: z.boolean().optional(),
+						overwrite: z.boolean().optional(),
+					}),
+				])
+				.optional(),
 		})
 		.optional(),
 	deployNow: z.boolean().default(true),

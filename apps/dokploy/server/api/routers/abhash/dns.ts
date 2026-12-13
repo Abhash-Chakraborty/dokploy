@@ -1,0 +1,185 @@
+import {
+	findDomainById,
+	findPreviewDeploymentById,
+	findServerInOrganization,
+} from "@dokploy/server";
+import {
+	checkCloudflareToken,
+	connectCloudflare,
+} from "@dokploy/server/services/abhash/dns/cloudflare-connect";
+import { getHostDnsStatus } from "@dokploy/server/services/abhash/dns/host-status";
+import {
+	ensureDomainDnsRecord,
+	serviceServerId,
+} from "@dokploy/server/services/abhash/edge/dns";
+import { maskDnsProviderConfig } from "@dokploy/server/services/dns-provider";
+import {
+	checkServicePermissionAndAccess,
+	hasPermission,
+	type PermissionCtx,
+} from "@dokploy/server/services/permission";
+import { z } from "zod";
+import {
+	createTRPCRouter,
+	protectedProcedure,
+	requireSensitiveVerification,
+	withPermission,
+} from "@/server/api/trpc";
+import { audit } from "@/server/api/utils/audit";
+
+const dnsAccess = async (ctx: PermissionCtx) => {
+	const [read, create, update] = await Promise.all([
+		hasPermission(ctx, { dnsProvider: ["read"] }),
+		hasPermission(ctx, { dnsProvider: ["create"] }),
+		hasPermission(ctx, { dnsProvider: ["update"] }),
+	]);
+	return { read: read || create || update, create, update };
+};
+
+const domainTarget = async (ctx: PermissionCtx, domainId: string) => {
+	const domain = await findDomainById(domainId);
+	let applicationId = domain.applicationId;
+	if (!applicationId && domain.previewDeploymentId) {
+		applicationId = (
+			await findPreviewDeploymentById(domain.previewDeploymentId)
+		).applicationId;
+	}
+	const serviceId = applicationId || domain.composeId;
+	if (serviceId) {
+		await checkServicePermissionAndAccess(ctx, serviceId, {
+			domain: ["read"],
+		});
+	}
+	return {
+		domain,
+		applicationId,
+		serverId: await serviceServerId({
+			applicationId,
+			composeId: domain.composeId,
+		}),
+	};
+};
+
+const tokenInput = z.object({ apiToken: z.string().trim().min(1).max(512) });
+
+export const abhashDnsRouter = createTRPCRouter({
+	/** Zone, record state and nameservers for a host typed into a domain form. */
+	hostStatus: protectedProcedure
+		.input(
+			z.object({
+				host: z.string().max(253),
+				applicationId: z.string().optional(),
+				composeId: z.string().optional(),
+				serverId: z.string().nullable().optional(),
+			}),
+		)
+		.query(async ({ ctx, input }) => {
+			let serverId = input.serverId ?? null;
+			const serviceId = input.applicationId || input.composeId;
+			if (serviceId) {
+				await checkServicePermissionAndAccess(ctx, serviceId, {
+					domain: ["read"],
+				});
+				serverId = await serviceServerId(input);
+			} else if (serverId) {
+				await findServerInOrganization(
+					serverId,
+					ctx.session.activeOrganizationId,
+				);
+			}
+			const access = await dnsAccess(ctx);
+			const status = await getHostDnsStatus(
+				ctx.session.activeOrganizationId,
+				input.host,
+				serverId,
+				{ withRecords: access.read },
+			);
+			return status && { ...status, access };
+		}),
+
+	domainStatus: protectedProcedure
+		.input(z.object({ domainId: z.string().min(1) }))
+		.query(async ({ ctx, input }) => {
+			const { domain, serverId } = await domainTarget(ctx, input.domainId);
+			const access = await dnsAccess(ctx);
+			const status = await getHostDnsStatus(
+				ctx.session.activeOrganizationId,
+				domain.host,
+				serverId,
+				{ withRecords: access.read },
+			);
+			return status && { ...status, access };
+		}),
+
+	fixDomain: protectedProcedure
+		.input(
+			z.object({
+				domainId: z.string().min(1),
+				overwrite: z.boolean().optional(),
+				proxied: z.boolean().optional(),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const { domain, applicationId } = await domainTarget(ctx, input.domainId);
+			const access = await dnsAccess(ctx);
+			if (!access.create) {
+				return {
+					ok: false as const,
+					warning: "Your role can't change DNS records",
+				};
+			}
+			const result = await ensureDomainDnsRecord(
+				ctx.session.activeOrganizationId,
+				{ host: domain.host, applicationId, composeId: domain.composeId },
+				{
+					proxied: input.proxied,
+					overwrite: input.overwrite === true && access.update,
+				},
+			);
+			if (result.ok && result.changed) {
+				await audit(ctx, {
+					action: "update",
+					resourceType: "dnsProvider",
+					resourceId: domain.domainId,
+					resourceName: domain.host,
+				});
+			}
+			return result;
+		}),
+
+	checkCloudflareToken: withPermission("dnsProvider", "create")
+		.input(tokenInput)
+		.mutation(({ input }) => checkCloudflareToken(input.apiToken)),
+
+	connectCloudflare: withPermission("dnsProvider", "create")
+		.use(requireSensitiveVerification)
+		.input(
+			tokenInput.extend({
+				name: z
+					.string()
+					.max(64)
+					.regex(/^[a-zA-Z0-9_-]*$/)
+					.optional(),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const { provider, check } = await connectCloudflare(
+				ctx.session.activeOrganizationId,
+				input.apiToken,
+				input.name,
+			);
+			await audit(ctx, {
+				action: "create",
+				resourceType: "dnsProvider",
+				resourceId: provider.dnsProviderId,
+				resourceName: provider.name,
+			});
+			return {
+				provider: {
+					...provider,
+					config: maskDnsProviderConfig(provider.config),
+				},
+				zoneCount: check.zoneCount,
+			};
+		}),
+});

@@ -21,11 +21,7 @@ import {
 	isEdgeForwarded,
 	syncEdgeForDomain,
 } from "@dokploy/server/services/abhash/edge";
-import {
-	describeZone,
-	ensureDomainDnsRecord,
-	findZoneForHost,
-} from "@dokploy/server/services/abhash/edge/dns";
+import { ensureDomainDnsRecord } from "@dokploy/server/services/abhash/edge/dns";
 import {
 	assertDomainAllowed,
 	checkServicePermissionAndAccess,
@@ -49,7 +45,14 @@ import {
 	apiUpdateDomain,
 } from "@/server/db/schema";
 
-const dnsRecordFlag = z.object({ createDnsRecord: z.boolean().optional() });
+const dnsRecordOptions = z.object({
+	proxied: z.boolean().optional(),
+	overwrite: z.boolean().optional(),
+});
+
+const dnsRecordFlag = z.object({
+	createDnsRecord: z.union([z.boolean(), dnsRecordOptions]).optional(),
+});
 
 const createDnsRecordFor = async (
 	ctx: PermissionCtx,
@@ -58,6 +61,7 @@ const createDnsRecordFor = async (
 		applicationId?: string | null;
 		composeId?: string | null;
 	},
+	request: true | z.infer<typeof dnsRecordOptions>,
 ) => {
 	if (!(await hasPermission(ctx, { dnsProvider: ["create"] }))) {
 		return {
@@ -65,7 +69,14 @@ const createDnsRecordFor = async (
 			warning: "Your role can't change DNS records, so none was created",
 		};
 	}
-	return ensureDomainDnsRecord(ctx.session.activeOrganizationId, domain);
+	const options = request === true ? {} : request;
+	const overwrite =
+		options.overwrite === true &&
+		(await hasPermission(ctx, { dnsProvider: ["update"] }));
+	return ensureDomainDnsRecord(ctx.session.activeOrganizationId, domain, {
+		proxied: options.proxied,
+		overwrite,
+	});
 };
 
 export const domainRouter = createTRPCRouter({
@@ -114,7 +125,7 @@ export const domainRouter = createTRPCRouter({
 					...domain,
 					certificateConflicts: await findDomainCertificateConflicts(domain),
 					dnsRecord: createDnsRecord
-						? await createDnsRecordFor(ctx, domain)
+						? await createDnsRecordFor(ctx, domain, createDnsRecord)
 						: undefined,
 				};
 			} catch (error) {
@@ -163,20 +174,6 @@ export const domainRouter = createTRPCRouter({
 			);
 		}),
 	restriction: protectedProcedure.query(({ ctx }) => getDomainRestriction(ctx)),
-	/** The stored DNS zone a host belongs to, if any. */
-	dnsZone: protectedProcedure
-		.input(z.object({ host: z.string().max(253) }))
-		.query(async ({ input, ctx }) => {
-			if (!(await hasPermission(ctx, { dnsProvider: ["create"] }))) {
-				return null;
-			}
-			return describeZone(
-				await findZoneForHost(
-					ctx.session.activeOrganizationId,
-					input.host.trim(),
-				),
-			);
-		}),
 	canGenerateTraefikMeDomains: withPermission("domain", "read")
 		.input(z.object({ serverId: z.string() }))
 		.query(async ({ input, ctx }) => {
@@ -256,7 +253,7 @@ export const domainRouter = createTRPCRouter({
 				...result,
 				certificateConflicts: await findDomainCertificateConflicts(domain),
 				dnsRecord: createDnsRecord
-					? await createDnsRecordFor(ctx, domain)
+					? await createDnsRecordFor(ctx, domain, createDnsRecord)
 					: undefined,
 			};
 		}),
