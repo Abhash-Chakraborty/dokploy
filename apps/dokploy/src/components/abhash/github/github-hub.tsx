@@ -1,6 +1,9 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+	ArrowLeft,
 	ExternalLink,
+	FolderOpen,
 	GitBranch,
 	Link2,
 	Loader2,
@@ -16,6 +19,19 @@ import {
 	HostDnsStatusRow,
 	useHostDnsStatus,
 } from "~/components/abhash/dns/host-dns-status";
+import {
+	type DeployManyResult,
+	DeployResults,
+	draftProblem,
+	FrameworkIcon,
+	initialDrafts,
+	isMultiUnit,
+	ScanSkeleton,
+	ScanSummary,
+	toServiceInput,
+	type UnitDraft,
+	UnitList,
+} from "~/components/abhash/github/repo-units";
 import { SecretPicker } from "~/components/abhash/vault/secret-picker";
 import { AddBitbucketProvider } from "~/components/dashboard/settings/git/bitbucket/add-bitbucket-provider";
 import { AddGiteaProvider } from "~/components/dashboard/settings/git/gitea/add-gitea-provider";
@@ -49,14 +65,15 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "~/components/ui/sheet";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
-import { bundledIcons } from "~/lib/bundled-icons";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
+import { useDebounce } from "~/utils/hooks/use-debounce";
 
 type Overview = RouterOutputs["githubHub"]["overview"];
 type Account = Overview["accounts"][number];
-type Repo = Account["repos"][number];
+export type Repo = Account["repos"][number];
 
 const ALL = "\u0000all";
 const NEW_PROJECT = "\u0000new";
@@ -378,41 +395,68 @@ const BUILT_WITH = {
 	nixpacks: "built with Nixpacks",
 } as const;
 
-function FrameworkIcon({ slug }: { slug: string | null }) {
-	const icon = slug ? bundledIcons.find((i) => i.slug === slug) : undefined;
-	if (!icon) return null;
-	return (
-		<svg
-			viewBox="0 0 24 24"
-			className="size-4 shrink-0 fill-current"
-			aria-hidden="true"
-		>
-			<path d={icon.path} />
-		</svg>
-	);
-}
-
-function DeploySheet({
+export function DeploySheet({
 	repo,
 	initialBranch,
+	presetProjectId,
+	presetEnvironmentId,
 	onClose,
 }: {
 	repo: Repo | null;
 	initialBranch?: string;
+	presetProjectId?: string;
+	presetEnvironmentId?: string;
 	onClose: () => void;
+}) {
+	const [shown, setShown] = useState(repo);
+	useEffect(() => {
+		if (repo) setShown(repo);
+	}, [repo]);
+	return (
+		<Sheet open={!!repo} onOpenChange={(open) => !open && onClose()}>
+			{shown && (
+				<DeployForm
+					repo={shown}
+					open={!!repo}
+					initialBranch={initialBranch}
+					presetProjectId={presetProjectId}
+					presetEnvironmentId={presetEnvironmentId}
+					onClose={onClose}
+				/>
+			)}
+		</Sheet>
+	);
+}
+
+export function DeployForm({
+	repo,
+	open,
+	initialBranch,
+	presetProjectId,
+	presetEnvironmentId,
+	onClose,
+	onBack,
+}: {
+	repo: Repo;
+	open: boolean;
+	initialBranch?: string;
+	presetProjectId?: string;
+	presetEnvironmentId?: string;
+	onClose: () => void;
+	onBack?: () => void;
 }) {
 	const navigate = useNavigate();
 	const utils = api.useUtils();
 	const { data: projects } = api.project.all.useQuery(undefined, {
-		enabled: !!repo,
+		enabled: open,
 	});
 	const { data: servers } = api.server.withSSHKey.useQuery(undefined, {
-		enabled: !!repo,
+		enabled: open,
 	});
-	const [branch, setBranch] = useState("");
+	const [branch, setBranch] = useState(initialBranch || repo.defaultBranch);
 	const [name, setName] = useState("");
-	const [projectId, setProjectId] = useState(NEW_PROJECT);
-	const [environmentId, setEnvironmentId] = useState("");
+	const [projectId, setProjectId] = useState(presetProjectId ?? NEW_PROJECT);
+	const [environmentId, setEnvironmentId] = useState(presetEnvironmentId ?? "");
 	const [serverId, setServerId] = useState(HOST);
 	const [kind, setKind] = useState<"application" | "compose">("application");
 	const [buildType, setBuildType] = useState<
@@ -424,13 +468,15 @@ function DeploySheet({
 	const [port, setPort] = useState("");
 	const [https, setHttps] = useState(true);
 	const [deployNow, setDeployNow] = useState(true);
+	const [drafts, setDrafts] = useState<Record<string, UnitDraft>>({});
+	const [results, setResults] = useState<DeployManyResult | null>(null);
 
 	useEffect(() => {
-		if (!repo) return;
+		if (!open) return;
 		setBranch(initialBranch || repo.defaultBranch);
 		setName(repo.name);
-		setProjectId(NEW_PROJECT);
-		setEnvironmentId("");
+		setProjectId(presetProjectId ?? NEW_PROJECT);
+		setEnvironmentId(presetEnvironmentId ?? "");
 		setServerId(HOST);
 		setEnv("");
 		setEnvTouched(false);
@@ -438,7 +484,8 @@ function DeploySheet({
 		setPort("");
 		setHttps(true);
 		setDeployNow(true);
-	}, [repo, initialBranch]);
+		setResults(null);
+	}, [open, repo, initialBranch, presetProjectId, presetEnvironmentId]);
 
 	const environments =
 		projects?.find((p) => p.projectId === projectId)?.environments ?? [];
@@ -450,15 +497,34 @@ function DeploySheet({
 		);
 	};
 
-	const detect = api.githubHub.detect.useQuery(
-		{
-			githubId: repo?.githubId ?? "",
-			owner: repo?.owner ?? "",
-			repo: repo?.name ?? "",
-			branch: branch || repo?.defaultBranch || "main",
-		},
-		{ enabled: !!repo && !!branch, retry: false },
-	);
+	const settledBranch = useDebounce(branch, 400);
+	const repoKey = {
+		githubId: repo.githubId,
+		owner: repo.owner,
+		repo: repo.name,
+		branch: settledBranch || repo.defaultBranch,
+	};
+	const scan = api.githubHub.scan.useQuery(repoKey, {
+		enabled: open && !!settledBranch,
+		retry: false,
+		staleTime: 60_000,
+		placeholderData: keepPreviousData,
+	});
+	const multi = isMultiUnit(scan.data);
+	const detect = api.githubHub.detect.useQuery(repoKey, {
+		enabled: open && !!settledBranch && !multi,
+		retry: false,
+	});
+	const scanning = scan.isLoading;
+
+	useEffect(() => {
+		if (scan.data) setDrafts(initialDrafts(scan.data));
+	}, [scan.data]);
+
+	const rescan = () =>
+		utils.githubHub.scan
+			.fetch({ ...repoKey, refresh: true })
+			.then((fresh) => utils.githubHub.scan.setData(repoKey, fresh));
 
 	useEffect(() => {
 		if (!detect.data) return;
@@ -475,7 +541,7 @@ function DeploySheet({
 	const portNumber = port ? Number(port) : 3000;
 	const dns = useHostDnsStatus({
 		host,
-		enabled: !!repo && kind === "application",
+		enabled: open && !multi && kind === "application",
 		serverId: serverId === HOST ? null : serverId,
 	});
 	const domainValid =
@@ -498,8 +564,36 @@ function DeploySheet({
 		onError: (error) => toast.error(error.message),
 	});
 
+	const deployMany = api.githubHub.deployMany.useMutation({
+		onSuccess: async (result) => {
+			const failed = result.services.filter((s) => s.error).length;
+			const done = result.services.length - failed;
+			if (failed)
+				toast.error(
+					`${failed} of ${result.services.length} services didn't go through`,
+				);
+			else
+				toast.success(
+					deployNow ? `Deploying ${done} services` : `Created ${done} services`,
+				);
+			setResults(result);
+			await Promise.all([
+				utils.githubHub.overview.invalidate(),
+				utils.project.all.invalidate(),
+			]);
+		},
+		onError: (error) => toast.error(error.message),
+	});
+
+	const target = {
+		projectId: projectId === NEW_PROJECT ? undefined : projectId,
+		projectName: projectId === NEW_PROJECT ? repo.name : undefined,
+		environmentId:
+			projectId === NEW_PROJECT ? undefined : environmentId || undefined,
+		serverId: serverId === HOST ? null : serverId,
+	};
+
 	const submit = () => {
-		if (!repo) return;
 		deploy.mutate({
 			githubId: repo.githubId,
 			owner: repo.owner,
@@ -509,11 +603,7 @@ function DeploySheet({
 			buildType,
 			composePath: detect.data?.composePath,
 			name,
-			projectId: projectId === NEW_PROJECT ? undefined : projectId,
-			projectName: projectId === NEW_PROJECT ? repo.name : undefined,
-			environmentId:
-				projectId === NEW_PROJECT ? undefined : environmentId || undefined,
-			serverId: serverId === HOST ? null : serverId,
+			...target,
 			env: env.trim() ? env : undefined,
 			domain:
 				kind === "application" && host.trim()
@@ -528,240 +618,392 @@ function DeploySheet({
 		});
 	};
 
-	return (
-		<Sheet open={!!repo} onOpenChange={(open) => !open && onClose()}>
-			<SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
+	const picked = (scan.data?.units ?? []).filter(
+		(u) => u.kind !== "library" && drafts[u.id]?.selected,
+	);
+	const problem = picked
+		.map((u) => {
+			const draft = drafts[u.id];
+			return draft ? draftProblem(u, draft) : null;
+		})
+		.find(Boolean);
+
+	const submitMany = () => {
+		deployMany.mutate({
+			githubId: repo.githubId,
+			owner: repo.owner,
+			repo: repo.name,
+			branch,
+			...target,
+			deployNow,
+			services: picked.flatMap((u) => {
+				const draft = drafts[u.id];
+				return draft ? [toServiceInput(u, draft)] : [];
+			}),
+		});
+	};
+
+	const updateDraft = (id: string, patch: Partial<UnitDraft>) =>
+		setDrafts((all) => {
+			const current = all[id];
+			return current ? { ...all, [id]: { ...current, ...patch } } : all;
+		});
+
+	const targetFields = (
+		<>
+			<Field label="Branch">
+				<Input value={branch} onChange={(e) => setBranch(e.target.value)} />
+			</Field>
+			<Field label="Project">
+				<Select value={projectId} onValueChange={pickProject}>
+					<SelectTrigger>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={NEW_PROJECT}>
+							New project “{repo.name}”
+						</SelectItem>
+						{projects?.map((p) => (
+							<SelectItem key={p.projectId} value={p.projectId}>
+								{p.name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</Field>
+			{projectId !== NEW_PROJECT && environments.length > 0 && (
+				<Field label="Environment">
+					<Select value={environmentId} onValueChange={setEnvironmentId}>
+						<SelectTrigger>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{environments.map((e) => (
+								<SelectItem key={e.environmentId} value={e.environmentId}>
+									{e.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</Field>
+			)}
+			<Field label="Server">
+				<Select value={serverId} onValueChange={setServerId}>
+					<SelectTrigger>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={HOST}>This server</SelectItem>
+						{servers?.map((s) => (
+							<SelectItem key={s.serverId} value={s.serverId}>
+								{s.name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</Field>
+		</>
+	);
+
+	const header = (
+		<SheetHeader>
+			<SheetTitle className="flex items-center gap-2 truncate">
+				{onBack && (
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						onClick={onBack}
+						aria-label="Pick another repository"
+					>
+						<ArrowLeft className="size-4" />
+					</Button>
+				)}
+				<span className="truncate">Deploy {repo.fullName}</span>
+			</SheetTitle>
+			<SheetDescription>
+				{multi
+					? "Tick what to run. Each service redeploys when a push touches its files."
+					: "It redeploys on every push to the branch you pick."}
+			</SheetDescription>
+		</SheetHeader>
+	);
+
+	if (results)
+		return (
+			<SheetContent className="flex w-full flex-col gap-0 sm:max-w-2xl">
 				<SheetHeader>
-					<SheetTitle className="truncate">Deploy {repo?.fullName}</SheetTitle>
+					<SheetTitle className="truncate">{repo.fullName}</SheetTitle>
 					<SheetDescription>
-						It redeploys on every push to the branch you pick.
+						{results.services.every((s) => !s.error)
+							? "Everything is in place."
+							: "Some services need another look. The rest went through."}
 					</SheetDescription>
 				</SheetHeader>
-				<div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-2">
-					<div className="rounded-xl border bg-muted/40 p-3 text-sm">
-						{detect.isFetching ? (
-							<span className="inline-flex items-center gap-2 text-muted-foreground">
-								<Loader2 className="size-4 animate-spin" />
-								Looking at the repository
-							</span>
-						) : detect.data ? (
-							<div className="flex flex-col gap-1">
-								{detect.data.framework && kind === "application" && (
-									<span className="inline-flex items-center gap-2 font-medium">
-										<FrameworkIcon slug={detect.data.framework.icon} />
-										{detect.data.framework.name} · {BUILT_WITH[buildType]}
-									</span>
-								)}
-								<span
-									className={cn(
-										detect.data.framework &&
-											kind === "application" &&
-											"text-muted-foreground",
-									)}
-								>
-									{detect.data.reason}
-								</span>
-							</div>
-						) : (
-							<span className="text-muted-foreground">
-								Couldn't read the branch. Check its name.
-							</span>
-						)}
-					</div>
-					<Field label="Name">
-						<Input value={name} onChange={(e) => setName(e.target.value)} />
-					</Field>
-					<Field label="Branch">
-						<Input value={branch} onChange={(e) => setBranch(e.target.value)} />
-					</Field>
-					<Field label="Runs as">
-						<Select
-							value={kind === "compose" ? "compose" : buildType}
-							onValueChange={(v) => {
-								if (v === "compose") setKind("compose");
-								else {
-									setKind("application");
-									setBuildType(v as typeof buildType);
-								}
+				<div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-2">
+					<DeployResults result={results} />
+				</div>
+				<SheetFooter className="gap-2 sm:flex-row">
+					<Button variant="outline" className="flex-1" onClick={onClose}>
+						Close
+					</Button>
+					{results.projectId && (
+						<Button
+							className="flex-1"
+							onClick={() => {
+								onClose();
+								navigate({
+									to: `/dashboard/project/${results.projectId}/environment/${results.environmentId}`,
+								});
 							}}
 						>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="dockerfile">
-									App from its Dockerfile
-								</SelectItem>
-								<SelectItem value="railpack">
-									App, stack detected by Railpack
-								</SelectItem>
-								<SelectItem value="nixpacks">
-									App, stack detected by Nixpacks
-								</SelectItem>
-								<SelectItem
-									value="compose"
-									disabled={!detect.data?.composePath}
-								>
-									Docker Compose stack
-								</SelectItem>
-							</SelectContent>
-						</Select>
-					</Field>
-					<Field label="Project">
-						<Select value={projectId} onValueChange={pickProject}>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value={NEW_PROJECT}>
-									New project “{repo?.name}”
-								</SelectItem>
-								{projects?.map((p) => (
-									<SelectItem key={p.projectId} value={p.projectId}>
-										{p.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</Field>
-					{projectId !== NEW_PROJECT && environments.length > 0 && (
-						<Field label="Environment">
-							<Select value={environmentId} onValueChange={setEnvironmentId}>
-								<SelectTrigger>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{environments.map((e) => (
-										<SelectItem key={e.environmentId} value={e.environmentId}>
-											{e.name}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</Field>
+							<FolderOpen className="size-4" />
+							Open project
+						</Button>
 					)}
-					<Field label="Server">
-						<Select value={serverId} onValueChange={setServerId}>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value={HOST}>This server</SelectItem>
-								{servers?.map((s) => (
-									<SelectItem key={s.serverId} value={s.serverId}>
-										{s.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</Field>
-					<div className="flex flex-col gap-2">
-						<div className="flex items-center justify-between gap-2">
-							<Label htmlFor="deploy-env">Environment variables</Label>
-							<SecretPicker
-								label="Insert Vault secret"
-								projectId={projectId === NEW_PROJECT ? undefined : projectId}
-								environmentId={
-									projectId === NEW_PROJECT ? undefined : environmentId
-								}
-								currentEnv={env}
-								onImport={(next) => {
-									setEnv(next);
-									setEnvTouched(true);
-								}}
-							/>
-						</div>
-						<Textarea
-							id="deploy-env"
-							value={env}
-							rows={5}
-							spellCheck={false}
-							placeholder={"DATABASE_URL=\nPORT=3000"}
-							className="font-mono text-xs"
-							onChange={(e) => {
-								setEnv(e.target.value);
-								setEnvTouched(true);
-							}}
-						/>
-						{detect.data && detect.data.envKeys.length > 0 && (
-							<p className="text-muted-foreground text-xs">
-								Keys from the repository's .env example. Fill in the values.
-							</p>
-						)}
-					</div>
-					{kind === "application" && (
-						<div className="flex flex-col gap-2">
-							<Label htmlFor="deploy-host">Domain</Label>
-							<div className="flex gap-2">
-								<Input
-									id="deploy-host"
-									value={host}
-									placeholder="app.example.com"
-									className="min-w-0 flex-1"
-									onChange={(e) => setHost(e.target.value)}
-								/>
-								<Input
-									aria-label="Container port"
-									inputMode="numeric"
-									value={port}
-									placeholder="3000"
-									className="w-20"
-									onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
-								/>
-							</div>
-							<HostDnsStatusRow
-								status={dns.status}
-								checking={dns.checking}
-								choice={dns.choice}
-								onChoiceChange={dns.setChoice}
-							/>
-							{host.trim() && (
-								<Label className="flex items-center gap-2 font-normal">
-									<Checkbox
-										checked={https}
-										onCheckedChange={(v) => setHttps(v === true)}
-									/>
-									HTTPS with a Let's Encrypt certificate
-								</Label>
-							)}
-							<p className="text-muted-foreground text-xs">
-								Optional. The port is the one the app listens on
-								{detect.data?.port ? ", read from the Dockerfile" : ""}.
-							</p>
-						</div>
-					)}
+				</SheetFooter>
+			</SheetContent>
+		);
+
+	if (scanning)
+		return (
+			<SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
+				{header}
+				<div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-2">
+					<p className="text-muted-foreground text-sm">
+						Reading the repository's files
+					</p>
+					<ScanSkeleton />
+				</div>
+			</SheetContent>
+		);
+
+	if (multi && scan.data)
+		return (
+			<SheetContent className="flex w-full flex-col gap-0 sm:max-w-2xl">
+				{header}
+				<div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-2">
+					<ScanSummary
+						scan={scan.data}
+						refreshing={scan.isFetching}
+						onRefresh={rescan}
+					/>
+					<div className="grid gap-4 sm:grid-cols-2">{targetFields}</div>
+					<UnitList
+						scan={scan.data}
+						drafts={drafts}
+						onChange={updateDraft}
+						serverId={serverId === HOST ? null : serverId}
+					/>
 				</div>
 				<SheetFooter className="gap-3">
+					{problem && <p className="text-destructive text-xs">{problem}</p>}
 					<Label className="flex items-center gap-2 font-normal">
 						<Checkbox
 							checked={deployNow}
 							onCheckedChange={(v) => setDeployNow(v === true)}
 						/>
-						Deploy now
+						Deploy now, one after another
 					</Label>
 					<Button
-						onClick={submit}
+						onClick={submitMany}
 						disabled={
-							!name ||
+							picked.length === 0 ||
+							!!problem ||
 							!branch ||
-							deploy.isPending ||
-							!domainValid ||
+							deployMany.isPending ||
 							(projectId !== NEW_PROJECT && !environmentId)
 						}
 						className="w-full"
 					>
-						{deploy.isPending ? (
+						{deployMany.isPending ? (
 							<Loader2 className="size-4 animate-spin" />
 						) : deployNow ? (
 							<Rocket className="size-4" />
 						) : (
 							<Plus className="size-4" />
 						)}
-						{deployNow ? "Deploy" : "Create service"}
+						{picked.length === 0
+							? "Tick a service to deploy"
+							: `${deployNow ? "Deploy" : "Create"} ${picked.length} ${picked.length === 1 ? "service" : "services"}`}
 					</Button>
 				</SheetFooter>
 			</SheetContent>
-		</Sheet>
+		);
+
+	return (
+		<SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
+			{header}
+			<div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-2">
+				<div className="rounded-xl border bg-muted/40 p-3 text-sm">
+					{detect.isFetching ? (
+						<div className="flex flex-col gap-2" aria-busy="true">
+							<Skeleton className="h-4 w-2/3" />
+							<Skeleton className="h-3 w-5/6" />
+						</div>
+					) : detect.data ? (
+						<div className="flex flex-col gap-1">
+							{detect.data.framework && kind === "application" && (
+								<span className="inline-flex items-center gap-2 font-medium">
+									<FrameworkIcon slug={detect.data.framework.icon} />
+									{detect.data.framework.name} · {BUILT_WITH[buildType]}
+								</span>
+							)}
+							<span
+								className={cn(
+									detect.data.framework &&
+										kind === "application" &&
+										"text-muted-foreground",
+								)}
+							>
+								{detect.data.reason}
+							</span>
+						</div>
+					) : (
+						<span className="text-muted-foreground">
+							Couldn't read the branch. Check its name.
+						</span>
+					)}
+				</div>
+				<Field label="Name">
+					<Input value={name} onChange={(e) => setName(e.target.value)} />
+				</Field>
+				<Field label="Runs as">
+					<Select
+						value={kind === "compose" ? "compose" : buildType}
+						onValueChange={(v) => {
+							if (v === "compose") setKind("compose");
+							else {
+								setKind("application");
+								setBuildType(v as typeof buildType);
+							}
+						}}
+					>
+						<SelectTrigger>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="dockerfile">
+								App from its Dockerfile
+							</SelectItem>
+							<SelectItem value="railpack">
+								App, stack detected by Railpack
+							</SelectItem>
+							<SelectItem value="nixpacks">
+								App, stack detected by Nixpacks
+							</SelectItem>
+							<SelectItem value="compose" disabled={!detect.data?.composePath}>
+								Docker Compose stack
+							</SelectItem>
+						</SelectContent>
+					</Select>
+				</Field>
+				{targetFields}
+				<div className="flex flex-col gap-2">
+					<div className="flex items-center justify-between gap-2">
+						<Label htmlFor="deploy-env">Environment variables</Label>
+						<SecretPicker
+							label="Insert Vault secret"
+							projectId={projectId === NEW_PROJECT ? undefined : projectId}
+							environmentId={
+								projectId === NEW_PROJECT ? undefined : environmentId
+							}
+							currentEnv={env}
+							onImport={(next) => {
+								setEnv(next);
+								setEnvTouched(true);
+							}}
+						/>
+					</div>
+					<Textarea
+						id="deploy-env"
+						value={env}
+						rows={5}
+						spellCheck={false}
+						placeholder={"DATABASE_URL=\nPORT=3000"}
+						className="font-mono text-xs"
+						onChange={(e) => {
+							setEnv(e.target.value);
+							setEnvTouched(true);
+						}}
+					/>
+					{detect.data && detect.data.envKeys.length > 0 && (
+						<p className="text-muted-foreground text-xs">
+							Keys from the repository's .env example. Fill in the values.
+						</p>
+					)}
+				</div>
+				{kind === "application" && (
+					<div className="flex flex-col gap-2">
+						<Label htmlFor="deploy-host">Domain</Label>
+						<div className="flex gap-2">
+							<Input
+								id="deploy-host"
+								value={host}
+								placeholder="app.example.com"
+								className="min-w-0 flex-1"
+								onChange={(e) => setHost(e.target.value)}
+							/>
+							<Input
+								aria-label="Container port"
+								inputMode="numeric"
+								value={port}
+								placeholder="3000"
+								className="w-20"
+								onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
+							/>
+						</div>
+						<HostDnsStatusRow
+							status={dns.status}
+							checking={dns.checking}
+							choice={dns.choice}
+							onChoiceChange={dns.setChoice}
+						/>
+						{host.trim() && (
+							<Label className="flex items-center gap-2 font-normal">
+								<Checkbox
+									checked={https}
+									onCheckedChange={(v) => setHttps(v === true)}
+								/>
+								HTTPS with a Let's Encrypt certificate
+							</Label>
+						)}
+						<p className="text-muted-foreground text-xs">
+							Optional. The port is the one the app listens on
+							{detect.data?.port ? ", read from the Dockerfile" : ""}.
+						</p>
+					</div>
+				)}
+			</div>
+			<SheetFooter className="gap-3">
+				<Label className="flex items-center gap-2 font-normal">
+					<Checkbox
+						checked={deployNow}
+						onCheckedChange={(v) => setDeployNow(v === true)}
+					/>
+					Deploy now
+				</Label>
+				<Button
+					onClick={submit}
+					disabled={
+						!name ||
+						!branch ||
+						deploy.isPending ||
+						!domainValid ||
+						(projectId !== NEW_PROJECT && !environmentId)
+					}
+					className="w-full"
+				>
+					{deploy.isPending ? (
+						<Loader2 className="size-4 animate-spin" />
+					) : deployNow ? (
+						<Rocket className="size-4" />
+					) : (
+						<Plus className="size-4" />
+					)}
+					{deployNow ? "Deploy" : "Create service"}
+				</Button>
+			</SheetFooter>
+		</SheetContent>
 	);
 }
 
