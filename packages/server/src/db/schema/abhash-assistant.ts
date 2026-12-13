@@ -1,4 +1,5 @@
 import {
+	foreignKey,
 	index,
 	integer,
 	jsonb,
@@ -87,9 +88,7 @@ export const abhashAssistantMessage = pgTable(
 		id: text("id")
 			.primaryKey()
 			.$defaultFn(() => nanoid()),
-		threadId: text("thread_id")
-			.notNull()
-			.references(() => abhashAssistantThread.id, { onDelete: "cascade" }),
+		threadId: text("thread_id").notNull(),
 		position: integer("position").notNull(),
 		role: text("role").$type<AssistantMessageRole>().notNull(),
 		content: text("content").notNull().default(""),
@@ -98,5 +97,12 @@ export const abhashAssistantMessage = pgTable(
 	},
 	(t) => [
 		index("abhash_assistant_message_thread_idx").on(t.threadId, t.position),
+		// The generated name is longer than Postgres' 63 characters and was
+		// cut on creation, so drizzle never matched it.
+		foreignKey({
+			name: "abhash_asst_msg_thread_fk",
+			columns: [t.threadId],
+			foreignColumns: [abhashAssistantThread.id],
+		}).onDelete("cascade"),
 	],
 );

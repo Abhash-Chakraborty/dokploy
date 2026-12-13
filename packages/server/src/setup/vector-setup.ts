@@ -671,9 +671,8 @@ export const removeVectorAgent = async (serverId?: string) => {
 	try {
 		await removeSwarmService(docker, CADVISOR_SERVICE_NAME);
 	} catch (error) {
-		console.error(
-			`[Vector] Failed to remove cAdvisor${serverId ? ` on server ${serverId}` : ""}:`,
-			error,
+		console.warn(
+			`[Vector] Could not remove cAdvisor${serverId ? ` on server ${serverId}` : ""}: ${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
 	await removeSwarmService(docker, VECTOR_SERVICE_NAME);

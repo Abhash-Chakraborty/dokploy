@@ -3,6 +3,7 @@ import util from "node:util";
 import { findServerById } from "@dokploy/server/services/server";
 import { Client } from "ssh2";
 import { connectAddress } from "../../services/abhash/ssh/address";
+import { failedCommandMessage } from "../../services/abhash/ssh/command-summary";
 import {
 	elevate,
 	elevationMode,
@@ -240,16 +241,13 @@ const execAsyncRemoteRaw = async (
 								resolve({ stdout, stderr });
 							} else {
 								reject(
-									new ExecError(
-										`Remote command failed with exit code ${code}`,
-										{
-											command,
-											stdout,
-											stderr,
-											exitCode: code,
-											serverId,
-										},
-									),
+									new ExecError(failedCommandMessage(code, command), {
+										command,
+										stdout,
+										stderr,
+										exitCode: code,
+										serverId,
+									}),
 								);
 							}
 						})

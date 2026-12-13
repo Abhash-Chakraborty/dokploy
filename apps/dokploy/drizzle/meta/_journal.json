@@ -1779,6 +1779,13 @@
       "when": 1797636053310,
       "tag": "0253_abhash_notification_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 254,
+      "version": "7",
+      "when": 1797636113310,
+      "tag": "0254_abhash_assistant_fk_name",
+      "breakpoints": true
     }
   ]
 }
