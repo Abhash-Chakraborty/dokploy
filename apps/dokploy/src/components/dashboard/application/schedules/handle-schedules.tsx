@@ -8,7 +8,7 @@ import {
 	RefreshCw,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Control, useForm } from "react-hook-form";
+import { useForm, useFormContext } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
@@ -135,18 +135,13 @@ interface Props {
 	scheduleType?: "application" | "compose" | "server" | "dokploy-server";
 }
 
-export const ScheduleFormField = ({
-	name,
-	formControl,
-}: {
-	name: string;
-	formControl: Control<any>;
-}) => {
+export const ScheduleFormField = ({ name }: { name: string }) => {
+	const { control } = useFormContext();
 	const [selectedOption, setSelectedOption] = useState("");
 
 	return (
 		<FormField
-			control={formControl}
+			control={control}
 			name={name}
 			render={({ field }) => (
 				<FormItem>
@@ -496,10 +491,7 @@ export const HandleSchedules = ({ id, scheduleId, scheduleType }: Props) => {
 							)}
 						/>
 
-						<ScheduleFormField
-							name="cronExpression"
-							formControl={form.control}
-						/>
+						<ScheduleFormField name="cronExpression" />
 
 						<FormField
 							control={form.control}

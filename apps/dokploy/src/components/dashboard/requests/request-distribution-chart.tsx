@@ -82,12 +82,14 @@ export const RequestDistributionChart = ({
 					cursor={false}
 					content={<ChartTooltipContent indicator="line" />}
 					labelFormatter={(value) =>
-						new Date(value).toLocaleString([], {
-							month: "short",
-							day: "numeric",
-							hour: "2-digit",
-							minute: "2-digit",
-						})
+						typeof value === "string" || typeof value === "number"
+							? new Date(value).toLocaleString([], {
+									month: "short",
+									day: "numeric",
+									hour: "2-digit",
+									minute: "2-digit",
+								})
+							: value
 					}
 				/>
 				<Area

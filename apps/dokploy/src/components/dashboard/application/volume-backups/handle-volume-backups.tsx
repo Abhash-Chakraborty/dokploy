@@ -314,10 +314,7 @@ export const HandleVolumeBackups = ({
 								</FormItem>
 							)}
 						/>
-						<ScheduleFormField
-							name="cronExpression"
-							formControl={form.control}
-						/>
+						<ScheduleFormField name="cronExpression" />
 
 						<FormField
 							control={form.control}

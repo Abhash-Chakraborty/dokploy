@@ -68,12 +68,7 @@ import { ScheduleFormField } from "../../application/schedules/handle-schedules"
 type CacheType = "cache" | "fetch";
 
 type DatabaseType =
-	| "postgres"
-	| "mariadb"
-	| "mysql"
-	| "mongo"
-	| "web-server"
-	| "libsql";
+	"postgres" | "mariadb" | "mysql" | "mongo" | "web-server" | "libsql";
 
 const Schema = z
 	.object({
@@ -638,7 +633,7 @@ export const HandleBackup = ({
 								}}
 							/>
 
-							<ScheduleFormField name="schedule" formControl={form.control} />
+							<ScheduleFormField name="schedule" />
 
 							<FormField
 								control={form.control}

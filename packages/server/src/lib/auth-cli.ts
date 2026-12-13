@@ -1,6 +1,5 @@
 import { apiKey } from "@better-auth/api-key";
 import { passkey } from "@better-auth/passkey";
-import { scim } from "@better-auth/scim";
 import { sso } from "@better-auth/sso";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -23,7 +22,6 @@ export const auth = betterAuth({
 		},
 		additionalFields: {
 			role: { type: "string", input: false },
-			ownerId: { type: "string", input: false },
 			allowImpersonation: { type: "boolean", defaultValue: false },
 			lastName: { type: "string", required: false, defaultValue: "" },
 			enableEnterpriseFeatures: { type: "boolean", required: false },
@@ -42,13 +40,19 @@ export const auth = betterAuth({
 		passkey(),
 		organization({
 			ac,
+			schema: {
+				organization: {
+					additionalFields: {
+						ownerId: { type: "string", required: true, input: false },
+					},
+				},
+			},
 			roles: { owner: ownerRole, admin: adminRole, member: memberRole },
 			dynamicAccessControl: {
 				enabled: true,
 				maximumRolesPerOrganization: 10,
 			},
 		}),
-		scim(),
 		admin(),
 	],
 });

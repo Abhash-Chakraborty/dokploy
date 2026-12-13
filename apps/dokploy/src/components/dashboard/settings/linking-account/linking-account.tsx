@@ -15,6 +15,7 @@ const TRUSTED_PROVIDERS = ["google", "github"] as const;
 type SocialProvider = (typeof TRUSTED_PROVIDERS)[number];
 
 type AccountItem = {
+	id: string;
 	providerId: string;
 	accountId?: string;
 };
@@ -82,14 +83,11 @@ export function LinkingAccount({ span = 6 }: { span?: TileSpan }) {
 		}
 	};
 
-	const handleUnlink = async (providerId: string, accountId?: string) => {
+	const handleUnlink = async (providerId: string, accountId: string) => {
 		setUnlinkingProviderId(providerId);
 		try {
 			const { error } = await withSensitiveVerification(() =>
-				authClient.unlinkAccount({
-					providerId,
-					...(accountId && { accountId }),
-				}),
+				authClient.unlinkAccount({ accountId }),
 			);
 			if (error) {
 				toast.error(error.message ?? "Failed to unlink account");
@@ -134,7 +132,7 @@ export function LinkingAccount({ span = 6 }: { span?: TileSpan }) {
 						<ul className="flex flex-col divide-y divide-border/70">
 							{socialAccounts.map((acc) => (
 								<li
-									key={acc.accountId ?? acc.providerId}
+									key={acc.id}
 									className="flex min-h-12 items-center justify-between gap-4 py-2 text-sm"
 								>
 									<span className="font-medium">
@@ -145,9 +143,7 @@ export function LinkingAccount({ span = 6 }: { span?: TileSpan }) {
 											variant="ghost"
 											size="sm"
 											className="text-destructive hover:text-destructive hover:bg-destructive/10"
-											onClick={() =>
-												handleUnlink(acc.providerId, acc.accountId)
-											}
+											onClick={() => handleUnlink(acc.providerId, acc.id)}
 											disabled={unlinkingProviderId === acc.providerId}
 											isLoading={unlinkingProviderId === acc.providerId}
 										>

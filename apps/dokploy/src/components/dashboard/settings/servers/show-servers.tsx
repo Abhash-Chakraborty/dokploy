@@ -79,6 +79,7 @@ import { MoveAllServices } from "./move-all-services";
 import { ShowServerSecurity } from "./security/show-server-security";
 import { SetupServer } from "./setup-server";
 import { ShowMonitoringModal } from "./show-monitoring-modal";
+import { type TraefikTarget, UpdateTraefikAll } from "./update-traefik-all";
 import { WelcomeSubscription } from "./welcome-stripe/welcome-subscription";
 
 const ServerAccess = lazy(() =>
@@ -287,6 +288,18 @@ export const ShowServers = () => {
 	);
 	const dockerDrift = (probe?.drift.dockerVersions.length ?? 0) > 1;
 	const traefikDrift = (probe?.drift.traefikVersions.length ?? 0) > 1;
+	const traefikTargets: TraefikTarget[] = (probe?.servers ?? []).flatMap(
+		(row) =>
+			row.reachable && row.traefikVersion
+				? [
+						{
+							serverId: row.serverId,
+							name: row.name,
+							version: row.traefikVersion,
+						},
+					]
+				: [],
+	);
 	const unreachable = (probe?.servers ?? []).filter((row) => !row.reachable);
 	const reachableCount = (probe?.servers.length ?? 0) - unreachable.length;
 	const containersRunning = (probe?.servers ?? []).reduce(
@@ -681,6 +694,12 @@ export const ShowServers = () => {
 							<RotateCcw className="size-4" />
 							Re-probe
 						</Button>
+						{isAdmin && traefikDrift && (
+							<UpdateTraefikAll
+								targets={traefikTargets}
+								onDone={() => reprobe()}
+							/>
+						)}
 						{isAdmin && (
 							<>
 								<Button variant="ghost" size="sm" asChild>
