@@ -5,7 +5,7 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
@@ -51,6 +51,16 @@ const ShowDomains = lazy(() =>
 	import("~/components/dashboard/application/domains/show-domains").then(
 		(m) => ({ default: m.ShowDomains }),
 	),
+);
+const ComposeDomainSuggestions = lazy(() =>
+	import("~/components/abhash/compose-help/compose-domain-suggestions").then(
+		(m) => ({ default: m.ComposeDomainSuggestions }),
+	),
+);
+const ComposeEnvHelper = lazy(() =>
+	import("~/components/abhash/compose-help/compose-env-helper").then((m) => ({
+		default: m.ComposeEnvHelper,
+	})),
 );
 const HardcodedKeysCard = lazy(() =>
 	import("~/components/abhash/hardcoded-keys/hardcoded-keys-card").then(
@@ -141,6 +151,8 @@ function Service() {
 	// Volume backups live on the Backups tab now; old links still land there.
 	const tab = requestedTab === "volumeBackups" ? "backups" : requestedTab;
 	const navigate = useNavigate({ from: Route.fullPath });
+	// Bumped when the Compose helper saves variables, so the editor reloads them.
+	const [envVersion, setEnvVersion] = useState(0);
 
 	const { data } = api.compose.one.useQuery({ composeId });
 
@@ -285,7 +297,15 @@ function Service() {
 									{permissions?.envVars.read && (
 										<TabsContent value="environment">
 											<div className="flex flex-col gap-4 pt-2.5">
-												<ShowEnvironment id={composeId} type="compose" />
+												<ShowEnvironment
+													key={envVersion}
+													id={composeId}
+													type="compose"
+												/>
+												<ComposeEnvHelper
+													composeId={composeId}
+													onAdded={() => setEnvVersion((v) => v + 1)}
+												/>
 												<HardcodedKeysCard
 													serviceType="compose"
 													serviceId={composeId}
@@ -429,6 +449,7 @@ function Service() {
 										<TabsContent value="domains">
 											<div className="flex flex-col gap-4 pt-2.5">
 												<ShowDomains id={composeId} type="compose" />
+												<ComposeDomainSuggestions composeId={composeId} />
 											</div>
 										</TabsContent>
 									)}
