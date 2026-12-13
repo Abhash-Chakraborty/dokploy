@@ -32,6 +32,8 @@ RUN apt-get update && apt-get install -y python3 make g++ git pkg-config libsecr
 # change that does not touch dependencies. The CI layer cache does not keep
 # BuildKit cache mounts, so without this every release re-downloads the store.
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+# pnpm fetch applies patched dependencies, so the patches go in first.
+COPY patches ./patches
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm fetch --frozen-lockfile
 
 COPY . .
