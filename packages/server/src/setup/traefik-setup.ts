@@ -38,6 +38,8 @@ export const TRAEFIK_VERSION = process.env.TRAEFIK_VERSION || "3.8.2";
 export interface TraefikOptions {
 	env?: string[];
 	serverId?: string;
+	// Only a version update sets this; a plain recreate keeps the running image.
+	image?: string;
 	additionalPorts?: {
 		targetPort: number;
 		publishedPort: number;
@@ -71,6 +73,7 @@ const recreateStandaloneTraefik = async ({
 	env,
 	serverId,
 	additionalPorts = [],
+	image,
 }: TraefikOptions) => {
 	const { MAIN_TRAEFIK_PATH, DYNAMIC_TRAEFIK_PATH } = paths(!!serverId);
 	const containerName = "dokploy-traefik";
@@ -83,6 +86,7 @@ const recreateStandaloneTraefik = async ({
 	// Keep the version that is running: hosts upgraded by hand run a newer
 	// Traefik than the pinned default, and recreating must never downgrade.
 	const imageName =
+		image ??
 		running?.Config?.Image ??
 		(await getPlatformDefaults()).traefikImage ??
 		`traefik:v${TRAEFIK_VERSION}`;
@@ -361,10 +365,13 @@ export const initializeTraefikService = async ({
 	env,
 	additionalPorts = [],
 	serverId,
+	image,
 }: TraefikOptions) => {
 	const { MAIN_TRAEFIK_PATH, DYNAMIC_TRAEFIK_PATH } = paths(!!serverId);
 	const imageName =
-		(await getPlatformDefaults()).traefikImage ?? `traefik:v${TRAEFIK_VERSION}`;
+		image ??
+		(await getPlatformDefaults()).traefikImage ??
+		`traefik:v${TRAEFIK_VERSION}`;
 	const appName = "dokploy-traefik";
 
 	const settings: CreateServiceOptions = {

@@ -779,6 +779,7 @@ export const writeTraefikSetup = async (input: TraefikOptions) => {
 			env: input.env,
 			additionalPorts: input.additionalPorts,
 			serverId: input.serverId,
+			image: input.image,
 		});
 		await reconnectServicesToTraefik(input.serverId);
 	} else if (resourceType === "standalone") {
@@ -786,6 +787,7 @@ export const writeTraefikSetup = async (input: TraefikOptions) => {
 			env: input.env,
 			additionalPorts: input.additionalPorts,
 			serverId: input.serverId,
+			image: input.image,
 		});
 
 		await reconnectServicesToTraefik(input.serverId);

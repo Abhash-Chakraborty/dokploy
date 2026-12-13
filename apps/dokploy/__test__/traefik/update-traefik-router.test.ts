@@ -140,7 +140,7 @@ describe("Traefik update endpoints", () => {
 		expect(mocks.writeTraefikSetup).not.toHaveBeenCalled();
 	});
 
-	it("pulls the image, then recreates Traefik keeping env and ports", async () => {
+	it("pulls the image, then recreates Traefik on the new version keeping env and ports", async () => {
 		await expect(caller.updateTraefik({ serverId: "server-a" })).resolves.toBe(
 			true,
 		);
@@ -152,6 +152,7 @@ describe("Traefik update endpoints", () => {
 				{ targetPort: 8080, publishedPort: 8080, protocol: "tcp" },
 			],
 			serverId: "server-a",
+			image: "traefik:v3.7.16",
 		});
 		expect(mocks.pullTraefikImage.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.writeTraefikSetup.mock.invocationCallOrder[0]!,
