@@ -78,6 +78,7 @@ vi.mock("@dokploy/server/db", async () => {
 			}),
 		}),
 		query: {
+			abhashMemberExternal: { findFirst: async () => undefined },
 			organization: {
 				findMany: async () => {
 					events.push("read-organizations");

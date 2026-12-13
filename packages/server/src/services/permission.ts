@@ -1,5 +1,6 @@
 import { db } from "@dokploy/server/db";
 import {
+	abhashMemberExternal,
 	applications,
 	compose,
 	environments,
@@ -26,6 +27,7 @@ import {
 	statements,
 } from "../lib/access-control";
 import { rbacV2, rbacV2Enabled, rbacV2FlagsEnabled } from "./abhash/rbac";
+import { asExternal } from "./abhash/rbac/resolver";
 
 type Statements = typeof statements;
 type Resource = keyof Statements;
@@ -723,5 +725,9 @@ export const findMemberByUserId = async (
 			message: "Permission denied",
 		});
 	}
-	return result;
+	const external = await db.query.abhashMemberExternal.findFirst({
+		where: eq(abhashMemberExternal.memberId, result.id),
+		columns: { expiresAt: true, endedAt: true },
+	});
+	return asExternal(result, external);
 };

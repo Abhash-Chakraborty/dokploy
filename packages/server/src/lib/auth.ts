@@ -19,6 +19,8 @@ import {
 } from "../constants";
 import { db } from "../db";
 import * as schema from "../db/schema";
+import { invitationJoinError } from "../services/abhash/access-rules/email-policy";
+import { applyInviteExternal } from "../services/abhash/access-rules/invite-external";
 import { createAuditLog } from "../services/abhash/audit-log";
 import {
 	abhashAuthAfter,
@@ -555,6 +557,13 @@ const createBetterAuth = () =>
 										message: "Email does not match invitation",
 									});
 								}
+								const blocked = await invitationJoinError(
+									invitation.id,
+									_user.email,
+								);
+								if (blocked) {
+									throw new APIError("FORBIDDEN", { message: blocked });
+								}
 							} else if (isSSORequest) {
 								await assertSsoSignUpAllowed(
 									context?.params?.providerId,
@@ -874,7 +883,23 @@ const createBetterAuth = () =>
 							});
 						}
 					},
+					beforeAcceptInvitation: async ({ invitation, user }) => {
+						const blocked = await invitationJoinError(
+							invitation.id,
+							user.email,
+						);
+						if (blocked) throw new APIError("FORBIDDEN", { message: blocked });
+					},
 					afterAcceptInvitation: async ({ invitation, member }) => {
+						await applyInviteExternal({
+							invitationId: invitation.id,
+							memberId: member.id,
+							organizationId: member.organizationId,
+							userId: member.userId,
+							inviterId: invitation.inviterId,
+						}).catch((error) =>
+							console.error("Marking the member external failed", error),
+						);
 						await applyInviteGrants({
 							invitationId: invitation.id,
 							organizationId: member.organizationId,

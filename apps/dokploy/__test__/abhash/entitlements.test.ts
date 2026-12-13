@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockDb = vi.hoisted(() => ({
 	query: {
+		abhashMemberExternal: { findFirst: async () => undefined },
 		server: { findMany: vi.fn() },
 		member: { findFirst: vi.fn() },
 		organization: { findFirst: vi.fn() },

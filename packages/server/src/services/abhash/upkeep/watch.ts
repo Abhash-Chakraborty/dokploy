@@ -1,5 +1,6 @@
 import { scheduleJob } from "node-schedule";
 import { IS_CLOUD } from "../../../constants";
+import { runExternalExpiry } from "../access-rules/externals";
 import { getPlatformDefaults } from "../platform-defaults";
 import { notifyDrillFailure, runRecoveryDrill } from "./recovery";
 import { sendUpkeepDigest } from "./report";
@@ -11,7 +12,10 @@ const organizations = async () => [
 	...new Set((await upkeepTargets()).map((target) => target.organizationId)),
 ];
 
-/** Samples every 30 minutes, the digest on Mondays, the recovery drill on Sundays. */
+/**
+ * Samples every 30 minutes, external members' end dates hourly, the digest
+ * on Mondays, the recovery drill on Sundays.
+ */
 export const startUpkeepWatch = () => {
 	if (started) return;
 	started = true;
@@ -21,6 +25,11 @@ export const startUpkeepWatch = () => {
 		.catch(() => undefined);
 	scheduleJob("upkeep-samples", "*/30 * * * *", () => {
 		void sampleAll().catch(() => undefined);
+	});
+	scheduleJob("access-external-expiry", "5 * * * *", () => {
+		void runExternalExpiry().catch((error) =>
+			console.error("[access] external expiry check failed:", error),
+		);
 	});
 	scheduleJob("upkeep-digest", "0 8 * * 1", async () => {
 		for (const organizationId of await organizations().catch(() => [])) {

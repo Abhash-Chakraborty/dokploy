@@ -122,6 +122,11 @@ export const ShowInvitations = () => {
 														>
 															{invitation.role}
 														</Badge>
+														{invitation.external && (
+															<Badge variant="orange" className="ml-1">
+																External
+															</Badge>
+														)}
 													</TableCell>
 													<TableCell>
 														<Badge
