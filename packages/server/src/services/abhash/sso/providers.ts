@@ -108,7 +108,6 @@ const oidcConfigFor = (
 				: "client_secret_basic",
 		scopes: input.scopes,
 		mapping: {
-			id: "sub",
 			email: "email",
 			name: "name",
 			image: "picture",

@@ -10,7 +10,7 @@ import { verifyScimBearer } from "./tokens";
 type HookCtx = {
 	path?: string;
 	request?: Request;
-	params?: Record<string, string>;
+	params?: Record<string, string | undefined>;
 	body?: unknown;
 	headers?: Headers;
 };

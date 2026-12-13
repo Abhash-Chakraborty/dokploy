@@ -18,6 +18,7 @@ step() { printf '\n\033[0;34m== %s\033[0m\n' "$*"; }
 fail() {
 	printf '\033[0;31mFAIL\033[0m %s\n' "$*" >&2
 	on_host docker service ls >&2 || true
+	on_host docker service ps --no-trunc dokploy >&2 || true
 	on_host docker service logs --tail 30 dokploy >&2 || true
 	exit 1
 }
@@ -64,7 +65,13 @@ replicas() {
 }
 
 check_install() {
+	# Dokploy may roll its own service once while it settles after a boot,
+	# which shows as 0/1 for a few seconds.
 	for svc in dokploy dokploy-postgres dokploy-redis; do
+		for _ in $(seq 1 90); do
+			[ "$(replicas "$svc")" = "1/1" ] && break
+			sleep 1
+		done
 		[ "$(replicas "$svc")" = "1/1" ] || fail "$svc is $(replicas "$svc"), expected 1/1"
 	done
 	ok "dokploy, dokploy-postgres and dokploy-redis are 1/1"

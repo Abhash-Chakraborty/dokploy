@@ -289,8 +289,8 @@ export const ensureSandboxImage = async (docker: Dockerode, image: string) => {
 	}
 	await new Promise<void>((resolve, reject) => {
 		docker.pull(image, {}, (err, stream) => {
-			if (err) {
-				reject(err);
+			if (err || !stream) {
+				reject(err ?? new Error(`Pulling ${image} returned no stream`));
 				return;
 			}
 			docker.modem.followProgress(stream, (progressError: Error | null) => {
