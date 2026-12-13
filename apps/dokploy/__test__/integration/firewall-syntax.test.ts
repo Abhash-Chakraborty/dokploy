@@ -172,10 +172,14 @@ check("the rendered firewall against the real tools", () => {
 					(comment as string).replace(/'$/, ""),
 				];
 				const result = sudo(args);
+				// ufw reports a rule it can't parse as "ERROR: ..." and exits 1. The
+				// dry run prints the rules it would write, which include its own
+				// logging rules ("--ctstate INVALID"), so only that prefix counts.
 				expect(`${result.stdout}${result.stderr}`, line).not.toMatch(
-					/ERROR|Invalid|Bad /i,
+					/^ERROR:/m,
 				);
 				expect(result.status, line).toBe(0);
+				expect(result.stdout, line).toContain("### tuple ###");
 			}
 		});
 	}

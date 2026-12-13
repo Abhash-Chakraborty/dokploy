@@ -84,7 +84,14 @@ const RepoLink = ({ overview }: { overview: Overview }) => {
 	const [pullRequests, setPullRequests] = useState(link?.pullRequests ?? true);
 	const save = api.secureNetwork.setRepoLink.useMutation({
 		onSuccess: async (_, input) => {
-			toast.success(input && !("unlink" in input) ? "Linked" : "Unlinked");
+			toast.success(input ? "Linked" : "Unlinked");
+			await utils.secureNetwork.overview.invalidate();
+		},
+		onError: fail,
+	});
+	const unlink = api.secureNetwork.unlinkRepo.useMutation({
+		onSuccess: async () => {
+			toast.success("Unlinked");
 			await utils.secureNetwork.overview.invalidate();
 		},
 		onError: fail,
@@ -119,9 +126,8 @@ const RepoLink = ({ overview }: { overview: Overview }) => {
 						<Button
 							size="sm"
 							variant="ghost"
-							onClick={() =>
-								save.mutate(scope ? { ...scope, unlink: true } : null)
-							}
+							isLoading={unlink.isPending}
+							onClick={() => (scope ? unlink.mutate(scope) : save.mutate(null))}
 						>
 							Unlink
 						</Button>

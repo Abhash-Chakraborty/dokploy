@@ -175,9 +175,27 @@ const githubOf = async (organizationId: string, githubId: string) => {
  * Every procedure of the Network page takes an optional providerId. Left
  * out it is the preferred network, so existing callers see what they did.
  */
+const networkField = { providerId: z.string().min(1).optional() };
+
+/**
+ * A procedure on one network: the one named by providerId, or the preferred
+ * one. Procedures without an input of their own take { providerId } alone.
+ */
 const networkProcedure = adminProcedure
-	.input(z.object({ providerId: z.string().min(1).optional() }).optional())
+	.input(z.object(networkField).optional())
 	.use(({ input, next }) => next({ ctx: { networkId: input?.providerId } }));
+
+/**
+ * The same for a procedure with its own input. providerId goes into that
+ * object rather than a second chained input, which the OpenAPI generator
+ * can't merge.
+ */
+const networkWith = <Shape extends z.ZodRawShape>(schema: z.ZodObject<Shape>) =>
+	adminProcedure.input(schema.extend(networkField)).use(({ input, next }) =>
+		next({
+			ctx: { networkId: (input as { providerId?: string }).providerId },
+		}),
+	);
 
 const routeInput = z.object({
 	id: z.string(),
@@ -303,264 +321,255 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		return listOf(client.listDevices?.bind(client));
 	}),
 
-	renameDevice: networkProcedure
-		.input(z.object({ id: z.string(), name: z.string().trim().min(1).max(63) }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			await run(() => need(client, "renameDevice")(input.id, input.name));
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh device ${input.name}`,
-				metadata: { provider: row.name },
-			});
-			return true;
-		}),
+	renameDevice: networkWith(
+		z.object({ id: z.string(), name: z.string().trim().min(1).max(63) }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		await run(() => need(client, "renameDevice")(input.id, input.name));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh device ${input.name}`,
+			metadata: { provider: row.name },
+		});
+		return true;
+	}),
 
-	approveDevice: networkProcedure
-		.input(z.object({ id: z.string(), name: z.string().optional() }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			await run(() => need(client, "approveDevice")(input.id));
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `approve mesh device ${input.name ?? input.id}`,
-				metadata: { provider: row.name },
-			});
-			return true;
-		}),
+	approveDevice: networkWith(
+		z.object({ id: z.string(), name: z.string().optional() }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		await run(() => need(client, "approveDevice")(input.id));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `approve mesh device ${input.name ?? input.id}`,
+			metadata: { provider: row.name },
+		});
+		return true;
+	}),
 
-	setDeviceExpiry: networkProcedure
-		.input(z.object({ id: z.string(), disabled: z.boolean() }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			await run(() => need(client, "setKeyExpiry")(input.id, input.disabled));
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh device key expiry ${input.disabled ? "off" : "on"}`,
-				metadata: { provider: row.name },
-			});
-			return true;
-		}),
+	setDeviceExpiry: networkWith(
+		z.object({ id: z.string(), disabled: z.boolean() }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		await run(() => need(client, "setKeyExpiry")(input.id, input.disabled));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh device key expiry ${input.disabled ? "off" : "on"}`,
+			metadata: { provider: row.name },
+		});
+		return true;
+	}),
 
-	setDeviceGroups: networkProcedure
-		.input(z.object({ id: z.string(), groupIds: z.array(z.string()) }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			await run(() =>
-				need(client, "setDeviceGroups")(input.id, input.groupIds),
-			);
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: "mesh device groups",
-				metadata: { provider: row.name, groupIds: input.groupIds },
-			});
-			return true;
-		}),
+	setDeviceGroups: networkWith(
+		z.object({ id: z.string(), groupIds: z.array(z.string()) }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		await run(() => need(client, "setDeviceGroups")(input.id, input.groupIds));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: "mesh device groups",
+			metadata: { provider: row.name, groupIds: input.groupIds },
+		});
+		return true;
+	}),
 
-	setDeviceTags: networkProcedure
-		.input(
-			z.object({
-				id: z.string(),
-				tags: z.array(
-					z.string().regex(/^tag:[A-Za-z0-9-]+$/, "Tags look like tag:name"),
-				),
-			}),
-		)
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			const owned = `tag:${prefixOf(row)}-`;
-			if (input.tags.some((tag) => tag.startsWith(owned))) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: `Tags starting with ${owned} are Dokploy's and set on its own`,
-				});
-			}
-			// Dokploy's server tag carries the rules that let it reach the
-			// server; replacing the tag list must not drop it.
-			const device = (await run(() => need(client, "listDevices")())).find(
-				(item) => item.id === input.id,
-			);
-			const kept = (device?.tags ?? []).filter((tag) => tag.startsWith(owned));
-			const tags = [...kept, ...input.tags];
-			await run(() => need(client, "setDeviceTags")(input.id, tags));
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: "mesh device tags",
-				metadata: { provider: row.name, tags },
-			});
-			return true;
+	setDeviceTags: networkWith(
+		z.object({
+			id: z.string(),
+			tags: z.array(
+				z.string().regex(/^tag:[A-Za-z0-9-]+$/, "Tags look like tag:name"),
+			),
 		}),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		const owned = `tag:${prefixOf(row)}-`;
+		if (input.tags.some((tag) => tag.startsWith(owned))) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: `Tags starting with ${owned} are Dokploy's and set on its own`,
+			});
+		}
+		// Dokploy's server tag carries the rules that let it reach the
+		// server; replacing the tag list must not drop it.
+		const device = (await run(() => need(client, "listDevices")())).find(
+			(item) => item.id === input.id,
+		);
+		const kept = (device?.tags ?? []).filter((tag) => tag.startsWith(owned));
+		const tags = [...kept, ...input.tags];
+		await run(() => need(client, "setDeviceTags")(input.id, tags));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: "mesh device tags",
+			metadata: { provider: row.name, tags },
+		});
+		return true;
+	}),
 
-	removeDevice: networkProcedure
-		.input(z.object({ id: z.string(), name: z.string().optional() }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			if (row.controlPeerId === input.id) {
-				throw new TRPCError({
-					code: "PRECONDITION_FAILED",
-					message:
-						"This is the machine Dokploy runs on; removing it cuts Dokploy off from the mesh",
-				});
-			}
-			await run(() => client.removePeer(input.id));
-			await audit(ctx, {
-				action: "delete",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh device ${input.name ?? input.id}`,
-				metadata: { provider: row.name },
+	removeDevice: networkWith(
+		z.object({ id: z.string(), name: z.string().optional() }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		if (row.controlPeerId === input.id) {
+			throw new TRPCError({
+				code: "PRECONDITION_FAILED",
+				message:
+					"This is the machine Dokploy runs on; removing it cuts Dokploy off from the mesh",
 			});
-			return true;
-		}),
+		}
+		await run(() => client.removePeer(input.id));
+		await audit(ctx, {
+			action: "delete",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh device ${input.name ?? input.id}`,
+			metadata: { provider: row.name },
+		});
+		return true;
+	}),
 
 	/** Marks the peer Dokploy runs on; it joins the control group or tag. */
-	setControlPeer: networkProcedure
-		.input(z.object({ peerId: z.string().nullable() }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			await db
-				.update(abhashMeshProvider)
-				.set({ controlPeerId: input.peerId })
-				.where(eq(abhashMeshProvider.id, row.id));
-			const added =
-				input.peerId && client.ensureControlPeer
-					? await run(() =>
-							(client.ensureControlPeer as (id: string) => Promise<boolean>)(
-								input.peerId as string,
-							),
-						)
-					: false;
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: row.id,
-				resourceName: "mesh control peer",
-				metadata: { peerId: input.peerId, added },
-			});
-			return { added };
-		}),
+	setControlPeer: networkWith(
+		z.object({ peerId: z.string().nullable() }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		await db
+			.update(abhashMeshProvider)
+			.set({ controlPeerId: input.peerId })
+			.where(eq(abhashMeshProvider.id, row.id));
+		const added =
+			input.peerId && client.ensureControlPeer
+				? await run(() =>
+						(client.ensureControlPeer as (id: string) => Promise<boolean>)(
+							input.peerId as string,
+						),
+					)
+				: false;
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: row.id,
+			resourceName: "mesh control peer",
+			metadata: { peerId: input.peerId, added },
+		});
+		return { added };
+	}),
 
 	groups: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listGroups?.bind(client));
 	}),
 
-	createGroup: networkProcedure
-		.input(z.object({ name: z.string().trim().min(1).max(60) }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			if (input.name.startsWith(`${prefixOf(row)}-`)) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: `Names starting with ${prefixOf(row)}- are Dokploy's; pick another`,
-				});
-			}
-			const group = await run(() => need(client, "createGroup")(input.name));
-			await audit(ctx, {
-				action: "create",
-				resourceType: "security",
-				resourceId: group.id,
-				resourceName: `mesh group ${input.name}`,
+	createGroup: networkWith(
+		z.object({ name: z.string().trim().min(1).max(60) }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		if (input.name.startsWith(`${prefixOf(row)}-`)) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: `Names starting with ${prefixOf(row)}- are Dokploy's; pick another`,
 			});
-			return group;
-		}),
+		}
+		const group = await run(() => need(client, "createGroup")(input.name));
+		await audit(ctx, {
+			action: "create",
+			resourceType: "security",
+			resourceId: group.id,
+			resourceName: `mesh group ${input.name}`,
+		});
+		return group;
+	}),
 
-	renameGroup: networkProcedure
-		.input(
-			z.object({
-				id: z.string(),
-				from: z.string(),
-				name: z.string().trim().min(1).max(60),
-			}),
-		)
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			const prefix = `${prefixOf(row)}-`;
-			if (input.from.startsWith(prefix) || input.name.startsWith(prefix)) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: `Groups starting with ${prefix} are managed by Dokploy`,
-				});
-			}
-			await run(() => need(client, "renameGroup")(input.id, input.name));
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh group ${input.from} to ${input.name}`,
-			});
-			return true;
+	renameGroup: networkWith(
+		z.object({
+			id: z.string(),
+			from: z.string(),
+			name: z.string().trim().min(1).max(60),
 		}),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		const prefix = `${prefixOf(row)}-`;
+		if (input.from.startsWith(prefix) || input.name.startsWith(prefix)) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: `Groups starting with ${prefix} are managed by Dokploy`,
+			});
+		}
+		await run(() => need(client, "renameGroup")(input.id, input.name));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh group ${input.from} to ${input.name}`,
+		});
+		return true;
+	}),
 
-	setGroupMembers: networkProcedure
-		.input(
-			z.object({
-				id: z.string(),
-				name: z.string(),
-				peerIds: z.array(z.string()),
-			}),
-		)
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			if (input.name === `${prefixOf(row)}-servers`) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message:
-						"Servers join this group when they join the mesh from Dokploy",
-				});
-			}
-			await run(() => need(client, "setGroupMembers")(input.id, input.peerIds));
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh group ${input.name} members`,
-				metadata: { count: input.peerIds.length },
-			});
-			return true;
+	setGroupMembers: networkWith(
+		z.object({
+			id: z.string(),
+			name: z.string(),
+			peerIds: z.array(z.string()),
 		}),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		if (input.name === `${prefixOf(row)}-servers`) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: "Servers join this group when they join the mesh from Dokploy",
+			});
+		}
+		await run(() => need(client, "setGroupMembers")(input.id, input.peerIds));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh group ${input.name} members`,
+			metadata: { count: input.peerIds.length },
+		});
+		return true;
+	}),
 
-	deleteGroup: networkProcedure
-		.input(z.object({ id: z.string(), name: z.string() }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			if (input.name.startsWith(`${prefixOf(row)}-`)) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: "This group is managed by Dokploy",
-				});
-			}
-			const rules = await run(async () => (await client.listRules?.()) ?? []);
-			const users = rules.filter(
-				(rule) =>
-					rule.sources.includes(input.name) ||
-					rule.destinations.includes(input.name),
-			);
-			if (users.length) {
-				throw new TRPCError({
-					code: "PRECONDITION_FAILED",
-					message: `Still used by ${users.map((rule) => rule.name).join(", ")}`,
-				});
-			}
-			await run(() => need(client, "deleteGroup")(input.id));
-			await audit(ctx, {
-				action: "delete",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh group ${input.name}`,
+	deleteGroup: networkWith(
+		z.object({ id: z.string(), name: z.string() }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		if (input.name.startsWith(`${prefixOf(row)}-`)) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: "This group is managed by Dokploy",
 			});
-			return true;
-		}),
+		}
+		const rules = await run(async () => (await client.listRules?.()) ?? []);
+		const users = rules.filter(
+			(rule) =>
+				rule.sources.includes(input.name) ||
+				rule.destinations.includes(input.name),
+		);
+		if (users.length) {
+			throw new TRPCError({
+				code: "PRECONDITION_FAILED",
+				message: `Still used by ${users.map((rule) => rule.name).join(", ")}`,
+			});
+		}
+		await run(() => need(client, "deleteGroup")(input.id));
+		await audit(ctx, {
+			action: "delete",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh group ${input.name}`,
+		});
+		return true;
+	}),
 
 	rules: networkProcedure.query(async ({ ctx }) => {
 		const { row, client } = await load(ctx);
@@ -581,26 +590,26 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		};
 	}),
 
-	setRuleEnabled: networkProcedure
-		.input(z.object({ id: z.string(), name: z.string(), enabled: z.boolean() }))
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			if (input.name.startsWith(`${prefixOf(row)}-`)) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message:
-						"This policy is managed by Dokploy; turning it off would cut Dokploy off from your servers",
-				});
-			}
-			await run(() => need(client, "setRuleEnabled")(input.id, input.enabled));
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh policy ${input.name} ${input.enabled ? "on" : "off"}`,
+	setRuleEnabled: networkWith(
+		z.object({ id: z.string(), name: z.string(), enabled: z.boolean() }),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		if (input.name.startsWith(`${prefixOf(row)}-`)) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message:
+					"This policy is managed by Dokploy; turning it off would cut Dokploy off from your servers",
 			});
-			return true;
-		}),
+		}
+		await run(() => need(client, "setRuleEnabled")(input.id, input.enabled));
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh policy ${input.name} ${input.enabled ? "on" : "off"}`,
+		});
+		return true;
+	}),
 
 	routes: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
@@ -612,24 +621,21 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		return listOf(client.listProxies?.bind(client));
 	}),
 
-	setRouteEnabled: networkProcedure
-		.input(z.object({ route: routeInput, enabled: z.boolean() }))
-		.mutation(async ({ ctx, input }) => {
-			const { client } = await load(ctx);
-			await run(() =>
-				need(client, "setRouteEnabled")(
-					input.route as MeshRoute,
-					input.enabled,
-				),
-			);
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.route.id,
-				resourceName: `mesh route ${input.route.network} ${input.enabled ? "on" : "off"}`,
-			});
-			return true;
-		}),
+	setRouteEnabled: networkWith(
+		z.object({ route: routeInput, enabled: z.boolean() }),
+	).mutation(async ({ ctx, input }) => {
+		const { client } = await load(ctx);
+		await run(() =>
+			need(client, "setRouteEnabled")(input.route as MeshRoute, input.enabled),
+		);
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.route.id,
+			resourceName: `mesh route ${input.route.network} ${input.enabled ? "on" : "off"}`,
+		});
+		return true;
+	}),
 
 	dns: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
@@ -648,113 +654,109 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 	}),
 
 	/** The key is shown once, in the response, and never stored. */
-	createKey: networkProcedure
-		.input(
-			z.object({
-				name: z.string().trim().min(1).max(50),
-				reusable: z.boolean(),
-				expiresInDays: z.number().int().min(1).max(365),
-				assigns: z.array(z.string()).default([]),
+	createKey: networkWith(
+		z.object({
+			name: z.string().trim().min(1).max(50),
+			reusable: z.boolean(),
+			expiresInDays: z.number().int().min(1).max(365),
+			assigns: z.array(z.string()).default([]),
+		}),
+	).mutation(async ({ ctx, input }) => {
+		const { row, client } = await load(ctx);
+		const created = await run(() =>
+			need(
+				client,
+				"createKey",
+			)({
+				name: input.name,
+				reusable: input.reusable,
+				expiresInSeconds: input.expiresInDays * 86_400,
+				assigns: input.assigns,
 			}),
-		)
-		.mutation(async ({ ctx, input }) => {
-			const { row, client } = await load(ctx);
-			const created = await run(() =>
-				need(
-					client,
-					"createKey",
-				)({
-					name: input.name,
-					reusable: input.reusable,
-					expiresInSeconds: input.expiresInDays * 86_400,
-					assigns: input.assigns,
-				}),
-			);
-			await audit(ctx, {
-				action: "create",
-				resourceType: "security",
-				resourceId: created.id,
-				resourceName: `mesh join key ${input.name}`,
-				metadata: {
-					provider: row.name,
-					reusable: input.reusable,
-					days: input.expiresInDays,
-				},
-			});
-			return created;
-		}),
+		);
+		await audit(ctx, {
+			action: "create",
+			resourceType: "security",
+			resourceId: created.id,
+			resourceName: `mesh join key ${input.name}`,
+			metadata: {
+				provider: row.name,
+				reusable: input.reusable,
+				days: input.expiresInDays,
+			},
+		});
+		return created;
+	}),
 
-	revokeKey: networkProcedure
-		.input(z.object({ id: z.string(), name: z.string().optional() }))
-		.mutation(async ({ ctx, input }) => {
-			const { client } = await load(ctx);
-			await run(() => need(client, "revokeKey")(input.id));
-			await audit(ctx, {
-				action: "delete",
-				resourceType: "security",
-				resourceId: input.id,
-				resourceName: `mesh join key ${input.name ?? input.id}`,
-			});
-			return true;
-		}),
+	revokeKey: networkWith(
+		z.object({ id: z.string(), name: z.string().optional() }),
+	).mutation(async ({ ctx, input }) => {
+		const { client } = await load(ctx);
+		await run(() => need(client, "revokeKey")(input.id));
+		await audit(ctx, {
+			action: "delete",
+			resourceType: "security",
+			resourceId: input.id,
+			resourceName: `mesh join key ${input.name ?? input.id}`,
+		});
+		return true;
+	}),
 
 	postures: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listPostures?.bind(client));
 	}),
 
-	createPosture: networkProcedure
-		.input(
-			z.object({
-				name: z.string().trim().min(1).max(60),
-				description: z.string().max(200).optional(),
-				checks: z.record(z.string(), z.unknown()),
-				attachTo: z.string().optional(),
+	createPosture: networkWith(
+		z.object({
+			name: z.string().trim().min(1).max(60),
+			description: z.string().max(200).optional(),
+			checks: z.record(z.string(), z.unknown()),
+			attachTo: z.string().optional(),
+		}),
+	).mutation(async ({ ctx, input }) => {
+		const { client } = await load(ctx);
+		const created = await run(() =>
+			need(
+				client,
+				"createPosture",
+			)({
+				name: input.name,
+				description: input.description,
+				checks: input.checks,
 			}),
-		)
-		.mutation(async ({ ctx, input }) => {
-			const { client } = await load(ctx);
-			const created = await run(() =>
-				need(
-					client,
-					"createPosture",
-				)({
-					name: input.name,
-					description: input.description,
-					checks: input.checks,
-				}),
-			);
-			if (input.attachTo) {
-				await run(() =>
-					need(client, "attachPosture")(created.id, input.attachTo as string),
-				);
-			}
-			await audit(ctx, {
-				action: "create",
-				resourceType: "security",
-				resourceId: created.id,
-				resourceName: `mesh device check ${input.name}`,
-				metadata: { attachTo: input.attachTo ?? null },
-			});
-			return created;
-		}),
-
-	attachPosture: networkProcedure
-		.input(z.object({ postureId: z.string(), ruleId: z.string() }))
-		.mutation(async ({ ctx, input }) => {
-			const { client } = await load(ctx);
+		);
+		if (input.attachTo) {
 			await run(() =>
-				need(client, "attachPosture")(input.postureId, input.ruleId),
+				need(client, "attachPosture")(created.id, input.attachTo as string),
 			);
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: input.ruleId,
-				resourceName: "mesh device check attached",
-				metadata: { postureId: input.postureId },
-			});
-			return true;
-		}),
+		}
+		await audit(ctx, {
+			action: "create",
+			resourceType: "security",
+			resourceId: created.id,
+			resourceName: `mesh device check ${input.name}`,
+			metadata: { attachTo: input.attachTo ?? null },
+		});
+		return created;
+	}),
+
+	attachPosture: networkWith(
+		z.object({ postureId: z.string(), ruleId: z.string() }),
+	).mutation(async ({ ctx, input }) => {
+		const { client } = await load(ctx);
+		await run(() =>
+			need(client, "attachPosture")(input.postureId, input.ruleId),
+		);
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: input.ruleId,
+			resourceName: "mesh device check attached",
+			metadata: { postureId: input.postureId },
+		});
+		return true;
+	}),
 
 	policy: networkProcedure.query(async ({ ctx }) => {
 		const { row } = await load(ctx);
@@ -766,84 +768,80 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		};
 	}),
 
-	previewPolicy: networkProcedure
-		.input(
-			z.object({ content: z.string().max(1_000_000), version: z.string() }),
-		)
-		.mutation(async ({ ctx, input }) => {
-			const { row } = await load(ctx);
-			const preview = await run(() =>
-				runPreview(row, input.content, input.version),
-			);
-			return {
-				problems: preview.problems,
-				changes: preview.changes,
-				diff: preview.diff,
-				stale: preview.stale,
-				currentVersion: preview.current.version,
-			};
-		}),
+	previewPolicy: networkWith(
+		z.object({ content: z.string().max(1_000_000), version: z.string() }),
+	).mutation(async ({ ctx, input }) => {
+		const { row } = await load(ctx);
+		const preview = await run(() =>
+			runPreview(row, input.content, input.version),
+		);
+		return {
+			problems: preview.problems,
+			changes: preview.changes,
+			diff: preview.diff,
+			stale: preview.stale,
+			currentVersion: preview.current.version,
+		};
+	}),
 
-	applyPolicy: networkProcedure
-		.input(
-			z.object({
-				content: z.string().max(1_000_000),
-				version: z.string(),
-				note: z.string().max(300).optional(),
-			}),
-		)
-		.mutation(async ({ ctx, input }) => {
-			const { row } = await load(ctx);
-			const result = await run(() =>
-				runApply(row, {
-					content: input.content,
-					version: input.version,
-					source: "dokploy",
-					actor: actorName(ctx),
-					note: input.note ?? null,
-				}),
-			);
-			await audit(ctx, {
-				action: "update",
-				resourceType: "security",
-				resourceId: row.id,
-				resourceName: `mesh policy ${row.name}`,
-				metadata: { changes: result.changes, note: input.note ?? null },
-			});
-			if (result.recorded) {
-				void openPolicyPullRequest(
-					row,
-					result.recorded.content,
-					`${actorName(ctx)} changed the policy of ${row.name} in Dokploy${input.note ? `: ${input.note}` : "."}`,
-				).catch((error) => console.error("[mesh] pull request:", error));
-			}
-			return { version: result.version, changes: result.changes };
+	applyPolicy: networkWith(
+		z.object({
+			content: z.string().max(1_000_000),
+			version: z.string(),
+			note: z.string().max(300).optional(),
 		}),
+	).mutation(async ({ ctx, input }) => {
+		const { row } = await load(ctx);
+		const result = await run(() =>
+			runApply(row, {
+				content: input.content,
+				version: input.version,
+				source: "dokploy",
+				actor: actorName(ctx),
+				note: input.note ?? null,
+			}),
+		);
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: row.id,
+			resourceName: `mesh policy ${row.name}`,
+			metadata: { changes: result.changes, note: input.note ?? null },
+		});
+		if (result.recorded) {
+			void openPolicyPullRequest(
+				row,
+				result.recorded.content,
+				`${actorName(ctx)} changed the policy of ${row.name} in Dokploy${input.note ? `: ${input.note}` : "."}`,
+			).catch((error) => console.error("[mesh] pull request:", error));
+		}
+		return { version: result.version, changes: result.changes };
+	}),
 
 	history: networkProcedure.query(async ({ ctx }) => {
 		const { row } = await load(ctx);
 		return listPolicyVersions(row.id);
 	}),
 
-	version: networkProcedure
-		.input(z.object({ id: z.string() }))
-		.query(async ({ ctx, input }) => {
+	version: networkWith(z.object({ id: z.string() })).query(
+		async ({ ctx, input }) => {
 			const { row } = await load(ctx);
 			return run(() => findPolicyVersion(row.id, input.id));
-		}),
+		},
+	),
 
-	compareVersions: networkProcedure
-		.input(z.object({ from: z.string(), to: z.string() }))
-		.query(async ({ ctx, input }) => {
-			const { row } = await load(ctx);
-			const [from, to] = await run(() =>
-				Promise.all([
-					findPolicyVersion(row.id, input.from),
-					findPolicyVersion(row.id, input.to),
-				]),
-			);
-			return diffLines(from.content, to.content);
-		}),
+	compareVersions: networkWith(
+		z.object({ from: z.string(), to: z.string() }),
+	).query(async ({ ctx, input }) => {
+		const { row } = await load(ctx);
+		const [from, to] = await run(() =>
+			Promise.all([
+				findPolicyVersion(row.id, input.from),
+				findPolicyVersion(row.id, input.to),
+			]),
+		);
+		return diffLines(from.content, to.content);
+	}),
 
 	githubAccounts: adminProcedure.query(async ({ ctx }) => {
 		const rows = await db.query.github.findMany({
@@ -859,23 +857,14 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 	}),
 
 	setRepoLink: adminProcedure
-		.input(
-			z.union([
-				repoLinkInput.extend({ providerId: z.string().min(1).optional() }),
-				// Unlinking one network's repository; null unlinks the preferred one's.
-				z.object({
-					providerId: z.string().min(1).optional(),
-					unlink: z.literal(true),
-				}),
-				z.null(),
-			]),
-		)
+		// The v0.53.0 input plus an optional providerId; null unlinks the
+		// preferred network's file.
+		.input(repoLinkInput.extend(networkField).nullable())
 		.mutation(async ({ ctx, input }) => {
 			const { row } = await load({ ...ctx, networkId: input?.providerId });
-			const link =
-				input && !("unlink" in input)
-					? (({ providerId: _network, ...rest }) => rest)(input)
-					: null;
+			const link = input
+				? (({ providerId: _network, ...rest }) => rest)(input)
+				: null;
 			if (link) await githubOf(ctx.session.activeOrganizationId, link.githubId);
 			await setPolicyRepo(row.id, link);
 			await audit(ctx, {
@@ -886,6 +875,19 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			});
 			return true;
 		}),
+
+	/** Unlinks the policy file of one network, or of the preferred one. */
+	unlinkRepo: networkProcedure.mutation(async ({ ctx }) => {
+		const { row } = await load(ctx);
+		await setPolicyRepo(row.id, null);
+		await audit(ctx, {
+			action: "update",
+			resourceType: "security",
+			resourceId: row.id,
+			resourceName: "mesh policy repository unlinked",
+		});
+		return true;
+	}),
 
 	servers: adminProcedure.query(async ({ ctx }) =>
 		db.query.server.findMany({
