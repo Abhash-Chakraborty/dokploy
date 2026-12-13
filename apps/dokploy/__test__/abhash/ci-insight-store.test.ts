@@ -195,7 +195,7 @@ describe("CI alerts", () => {
 		});
 		const where = (notificationQueries[0] as { where: never }).where;
 		const { sql } = new PgDialect().sqlToQuery(where);
-		expect(sql).toContain('"notification"."ciFailingRepeatedly" = $1');
+		expect(sql).toMatch(/"notification"."ciFailingRepeatedly" = \$\d/);
 		expect(sql).not.toContain("@>");
 		expect(sent).toEqual(["Failing 3 times in a row: acme/shop · test"]);
 	});
