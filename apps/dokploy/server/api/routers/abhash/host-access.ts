@@ -100,11 +100,18 @@ const generatePassword = () =>
 
 export const abhashHostAccessRouter = createTRPCRouter({
 	users: adminProcedure.input(serverInput).query(async ({ ctx, input }) => {
-		const target = await targetFor(
+		let target = await targetFor(
 			ctx.session.activeOrganizationId,
 			input.serverId,
 		);
 		const result = await run(input.serverId, listUsersScript());
+		// On the Dokploy host the first run may have found and saved the login.
+		if (!target.loginUser) {
+			target = await targetFor(
+				ctx.session.activeOrganizationId,
+				input.serverId,
+			);
+		}
 		return {
 			loginUser: target.loginUser,
 			allowUsers: parseAllowUsers(result.stdout),
