@@ -1391,10 +1391,12 @@ export const settingsRouter = createTRPCRouter({
 					});
 				}
 
+				// Without an explicit image the recreate keeps the old version.
 				recreate = writeTraefikSetup({
 					env,
 					additionalPorts: ports,
 					serverId,
+					image: `traefik:v${overview.recommendedVersion}`,
 				});
 			} catch (error) {
 				release();
