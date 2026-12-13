@@ -300,8 +300,12 @@ export const getCreateEnvFileCommand = (compose: ComposeNested) => {
 	).join("\n");
 
 	const encodedContent = encodeBase64(envFileContent);
+	// The file holds resolved secrets and only docker compose reads it, as the
+	// user that writes it, so other accounts on the server must not read it.
+	// `>` keeps the mode of an existing file, so restrict it before writing.
 	return `
 touch ${quote([envFilePath])};
+chmod 600 ${quote([envFilePath])} || { echo "Couldn't make the .env file owner-only, so the secrets aren't written" >&2; exit 1; };
 echo "${encodedContent}" | base64 -d > ${quote([envFilePath])};
 	`;
 };
