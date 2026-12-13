@@ -6,6 +6,7 @@ import {
 	IS_CLOUD,
 	validateRequest,
 } from "@dokploy/server";
+import { keyCheckedTarget } from "@dokploy/server/services/abhash/ssh/pool";
 import { encodeBase64 } from "@dokploy/server/utils/docker/utils";
 import { readValidDirectory } from "@dokploy/server/wss/utils";
 import { Client } from "ssh2";
@@ -132,6 +133,8 @@ export const setupDeploymentLogsWebSocketServer = (
 					return;
 				}
 
+				// The registered address as before, with the pinned host key checked.
+				const target = await keyCheckedTarget(server, server.ipAddress);
 				sshClient = new Client();
 				sshClient
 					.on("ready", () => {
@@ -171,7 +174,7 @@ export const setupDeploymentLogsWebSocketServer = (
 						}
 					})
 					.connect({
-						host: server.ipAddress,
+						...target,
 						port: server.port,
 						username: server.username,
 						privateKey: server.sshKey?.privateKey,

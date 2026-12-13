@@ -1,5 +1,6 @@
 import type http from "node:http";
 import { findServerById, IS_CLOUD, validateRequest } from "@dokploy/server";
+import { keyCheckedTarget } from "@dokploy/server/services/abhash/ssh/pool";
 import { spawn } from "node-pty";
 import { Client } from "ssh2";
 import { WebSocketServer } from "ws";
@@ -133,6 +134,9 @@ export const setupDockerContainerLogsWebSocketServer = (
 				}
 
 				if (!server.sshKeyId) return;
+				// The registered address as before, with the pinned host key checked.
+				const target = await keyCheckedTarget(server, server.ipAddress);
+				if (closed) return;
 				const client = new Client();
 				client
 					.once("ready", () => {
@@ -175,7 +179,7 @@ export const setupDockerContainerLogsWebSocketServer = (
 						client.end();
 					})
 					.connect({
-						host: server.ipAddress,
+						...target,
 						port: server.port,
 						username: server.username,
 						privateKey: server.sshKey?.privateKey,

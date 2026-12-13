@@ -232,9 +232,77 @@ const clearStalePath = async (
 	);
 };
 
+type HostVerifier = (key: Buffer, callback?: (ok: boolean) => void) => void;
+
 type DirectTarget = {
 	host: string;
-	hostVerifier?: (key: Buffer, callback?: (ok: boolean) => void) => void;
+	hostVerifier?: HostVerifier;
+};
+
+/**
+ * An ssh2 `hostVerifier` that checks the key against the one pinned for the
+ * server, exactly as the pool does: a mismatch is refused and flagged, and
+ * only the preferred path may pin a key the first time. ssh2 calls it with
+ * the raw key and a callback for an asynchronous answer.
+ */
+export const pinnedHostVerifier =
+	(serverId: string, options: { mayPin: boolean }): HostVerifier =>
+	(key, callback) => {
+		void hostKeyVerdict(serverId, key, options).then(
+			(verdict) => callback?.(verdict === "ok"),
+			() => callback?.(false),
+		);
+	};
+
+/**
+ * The address to use for a client that opens its own connections (Docker
+ * over SSH), chosen like connectAddress, with the pool's host key check.
+ */
+export const pinnedSshTarget = async (server: {
+	serverId: string;
+	ipAddress: string;
+	organizationId?: string | null;
+}) => {
+	const candidates = await connectCandidates(server);
+	const candidate = currentCandidate(server.serverId, candidates);
+	if (!candidate) throw new NoPathError(server.serverId);
+	return {
+		host: candidate.address,
+		hostVerifier: pinnedHostVerifier(server.serverId, {
+			mayPin: candidate.address === candidates[0]?.address,
+		}),
+	};
+};
+
+/**
+ * A host key check for a client that keeps the address it has always used
+ * (log and terminal streams, and the command fallback when the pool is
+ * off). A key that differs from the pinned one is refused and flagged. A
+ * key is only pinned when the address is the preferred path; anywhere else
+ * a server with nothing pinned yet connects as it did before.
+ */
+export const keyCheckedTarget = async (
+	server: {
+		serverId: string;
+		ipAddress: string;
+		organizationId?: string | null;
+	},
+	address: string,
+): Promise<DirectTarget> => {
+	const preferred = await connectCandidates(server).then(
+		(candidates) => candidates[0]?.address,
+		() => undefined,
+	);
+	const mayPin = address === preferred;
+	return {
+		host: address,
+		hostVerifier: (key, callback) => {
+			void hostKeyVerdict(server.serverId, key, { mayPin }).then(
+				(verdict) => callback?.(verdict !== "mismatch"),
+				() => callback?.(false),
+			);
+		},
+	};
 };
 
 /**
@@ -268,15 +336,11 @@ export const directSshTarget = async (server: {
 	}
 	const target =
 		currentCandidate(server.serverId, candidates)?.address ?? preferred.address;
-	const mayPin = target === preferred.address;
 	return {
 		host: target,
-		hostVerifier: (key, callback) => {
-			void hostKeyVerdict(server.serverId, key, { mayPin }).then(
-				(verdict) => callback?.(verdict === "ok"),
-				() => callback?.(false),
-			);
-		},
+		hostVerifier: pinnedHostVerifier(server.serverId, {
+			mayPin: target === preferred.address,
+		}),
 	};
 };
 

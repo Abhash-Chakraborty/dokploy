@@ -12,6 +12,7 @@ import {
 	localSshCandidates,
 	saveLocalSsh,
 } from "@dokploy/server/services/abhash/local-terminal";
+import { keyCheckedTarget } from "@dokploy/server/services/abhash/ssh/pool";
 import { Client, type ClientCallback, type ConnectConfig } from "ssh2";
 import { WebSocketServer } from "ws";
 import { getDockerHost } from "../utils/docker";
@@ -249,15 +250,17 @@ export const setupTerminalWebSocketServer = (
 					return;
 				}
 
-				const { ipAddress: host, port, username, sshKey, sshKeyId } = server;
+				const { port, username, sshKey, sshKeyId } = server;
 
 				if (!sshKeyId || !sshKey?.privateKey) {
 					ws.close(1008, "No SSH private key is configured for this server");
 					return;
 				}
 
+				// The registered address as before, with the pinned host key checked.
+				const target = await keyCheckedTarget(server, server.ipAddress);
 				connectionDetails = {
-					host,
+					...target,
 					port,
 					username,
 					privateKey: sshKey.privateKey,
