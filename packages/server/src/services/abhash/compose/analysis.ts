@@ -222,13 +222,15 @@ export const interpolate = (
 	return out;
 };
 
-/** Keys set in dotenv-style text (KEY=value, export KEY=value). */
+/**
+ * Keys set in dotenv-style text. Deploys read env with dotenv, which also
+ * takes `KEY: value`, so that form counts as set too.
+ */
 export const parseEnvText = (text: string) => {
 	const values = new Map<string, string>();
 	for (const raw of text.split(/\r?\n/)) {
-		const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=(.*)$/.exec(
-			raw,
-		);
+		const match =
+			/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)(?:\s*=|:\s)(.*)$/.exec(raw);
 		if (!match) continue;
 		let value = (match[2] ?? "").trim();
 		const quote = value[0];

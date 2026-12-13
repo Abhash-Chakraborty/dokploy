@@ -347,3 +347,23 @@ services:
 		expect(bad.services).toEqual([]);
 	});
 });
+
+describe("missingEnv with KEY: value lines", () => {
+	it("counts a variable written with a colon as set, as dotenv does", () => {
+		const analysis = analyzeCompose(
+			"services:\n  proxy:\n    image: proxy\n    environment:\n      TOKEN: ${TOKEN}\n      DOMAIN: ${DOMAIN}\n",
+		);
+		expect(missingEnv(analysis, "TOKEN: abc123\n").map((v) => v.key)).toEqual([
+			"DOMAIN",
+		]);
+	});
+
+	it("still treats a URL-like key-less line as nothing", () => {
+		const analysis = analyzeCompose(
+			"services:\n  web:\n    image: web\n    environment:\n      URL: ${URL}\n",
+		);
+		expect(
+			missingEnv(analysis, "https://example.test\n").map((v) => v.key),
+		).toEqual(["URL"]);
+	});
+});

@@ -41,7 +41,8 @@ export const envLine = (name: string, value: string) => {
 	return `${name}=${quote}${value}${quote}`;
 };
 
-const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=/;
+// dotenv, which deploys use, also reads `KEY: value`.
+const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)(?:\s*=|:\s)/;
 
 export const envHasVariable = (env: string, name: string) =>
 	env.split("\n").some((line) => ENV_LINE.exec(line)?.[1] === name);
