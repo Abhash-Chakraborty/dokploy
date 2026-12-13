@@ -1012,7 +1012,11 @@ export const ShowServers = () => {
 													)}
 												</>,
 												<ServerMetaLine
-													health={info?.health}
+													health={
+														row?.reachable && info?.health === "offline"
+															? "online"
+															: info?.health
+													}
 													healthMessage={info?.healthMessage}
 													maintenance={info?.maintenance}
 													hostKeyMismatch={info?.hostKeyMismatch}
