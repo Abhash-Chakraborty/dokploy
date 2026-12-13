@@ -12,18 +12,22 @@ import {
 	syncEdgeForServer,
 } from "@dokploy/server/services/abhash/edge";
 import {
-	activeProvider,
+	activeProviders,
 	assertSafeBaseUrl,
+	checkLeave,
 	clientFor,
 	detectMesh,
 	findProvider,
 	headscalePolicySnippet,
+	isInterfaceName,
 	listProviders,
+	meshInterface,
 	meshOrgSettings,
 	saveMeshOrgSettings,
 	setActiveProvider,
 	setPreferredProvider,
 	setProviderActive,
+	syncOneNetwork,
 	syncPeers,
 	TAILSCALE_API_URL,
 	validateMeshRange,
@@ -82,7 +86,40 @@ const settingsInput = z.object({
 			"A private range of /28 or wider, like 100.64.0.0/10",
 		)
 		.optional(),
+	/**
+	 * The interface this network's traffic arrives on. Empty resets it to
+	 * the client's default; left out keeps what is stored.
+	 */
+	interfaceName: z
+		.string()
+		.trim()
+		.refine(
+			(value) => value === "" || isInterfaceName(value),
+			"An interface name: up to 15 letters, digits, dots, dashes or underscores",
+		)
+		.optional(),
 });
+
+/**
+ * The network a join or leave is for: the one named, which has to be an
+ * active network of this organization, or the preferred one. Resolved here
+ * so the job always carries the network it acts on.
+ */
+const targetNetwork = async (organizationId: string, providerId?: string) => {
+	const actives = await activeProviders(organizationId);
+	const provider = providerId
+		? actives.find((row) => row.id === providerId)
+		: actives[0];
+	if (!provider) {
+		throw new TRPCError({
+			code: "PRECONDITION_FAILED",
+			message: providerId
+				? "That network is not active"
+				: "Turn on a mesh provider first",
+		});
+	}
+	return provider;
+};
 
 const ownServer = async (organizationId: string, serverId: string) => {
 	const row = await db.query.server.findFirst({
@@ -130,7 +167,11 @@ export const abhashMeshRouter = createTRPCRouter({
 			.filter((row) => row.active)
 			.sort((a, b) => Number(b.preferred) - Number(a.preferred))[0]?.id;
 		return {
-			providers,
+			providers: providers.map((row) => ({
+				...row,
+				// The interface firewall rules match with several networks.
+				interface: meshInterface(row),
+			})),
 			settings,
 			servers: servers.map((row) => {
 				const networks = peers
@@ -288,6 +329,11 @@ export const abhashMeshRouter = createTRPCRouter({
 						: {}),
 				};
 			}
+			// An empty interface name means the client's default.
+			if (values.settings.interfaceName === "") {
+				const { interfaceName: _default, ...without } = values.settings;
+				values.settings = without;
+			}
 			const [row] = id
 				? await db
 						.update(abhashMeshProvider)
@@ -399,13 +445,39 @@ export const abhashMeshRouter = createTRPCRouter({
 			}
 		}),
 
-	sync: adminProcedure.mutation(async ({ ctx }) => {
-		try {
-			return await syncPeers(ctx.session.activeOrganizationId);
-		} catch (error) {
-			throw asTrpc(error);
-		}
-	}),
+	/** Every active network, or only the one named. */
+	sync: adminProcedure
+		.input(z.object({ providerId: z.string().optional() }).optional())
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			try {
+				if (input?.providerId) {
+					return await syncOneNetwork(
+						await findProvider(organizationId, input.providerId),
+					);
+				}
+				return await syncPeers(organizationId);
+			} catch (error) {
+				throw asTrpc(error);
+			}
+		}),
+
+	/**
+	 * Whether a server can leave a network without cutting Dokploy off, and
+	 * whether it needs a confirmation. The leave job checks it again.
+	 */
+	leaveCheck: adminProcedure
+		.input(z.object({ serverId: z.string(), providerId: z.string() }))
+		.query(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			await ownServer(organizationId, input.serverId);
+			const provider = await targetNetwork(organizationId, input.providerId);
+			return checkLeave({
+				organizationId,
+				serverId: input.serverId,
+				providerId: provider.id,
+			});
+		}),
 
 	join: adminProcedure
 		.input(
@@ -419,16 +491,11 @@ export const abhashMeshRouter = createTRPCRouter({
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
 			const target = await ownServer(organizationId, input.serverId);
-			if (!(await activeProvider(organizationId))) {
-				throw new TRPCError({
-					code: "PRECONDITION_FAILED",
-					message: "Turn on a mesh provider first",
-				});
-			}
+			const network = await targetNetwork(organizationId, input.providerId);
 			try {
 				const queued = await enqueueJobForActor(
 					"mesh.join",
-					{ organizationId, ...input },
+					{ organizationId, ...input, providerId: network.id },
 					{
 						actor: ctx.actor ?? {
 							type: "user",
@@ -443,7 +510,7 @@ export const abhashMeshRouter = createTRPCRouter({
 					resourceType: "server",
 					resourceId: input.serverId,
 					resourceName: `mesh join ${target.name}`,
-					metadata: { approval: !!queued.approval },
+					metadata: { approval: !!queued.approval, providerId: network.id },
 				});
 				return {
 					jobId: queued.job?.id ?? null,
@@ -456,18 +523,36 @@ export const abhashMeshRouter = createTRPCRouter({
 
 	leave: adminProcedure
 		.input(
-			z.object({ serverId: z.string(), providerId: z.string().optional() }),
+			z.object({
+				serverId: z.string(),
+				providerId: z.string().optional(),
+				/** Leave the network Dokploy connects over right now. */
+				confirm: z.boolean().default(false),
+			}),
 		)
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
 			const target = await ownServer(organizationId, input.serverId);
+			const network = await targetNetwork(organizationId, input.providerId);
+			const check = await checkLeave({
+				organizationId,
+				serverId: input.serverId,
+				providerId: network.id,
+			});
+			if (!check.allowed || (check.needsConfirm && !input.confirm)) {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message: check.reason ?? "Leaving is refused",
+				});
+			}
 			try {
 				const queued = await enqueueJobForActor(
 					"mesh.leave",
 					{
 						organizationId,
 						serverId: input.serverId,
-						providerId: input.providerId,
+						providerId: network.id,
+						confirm: input.confirm,
 					},
 					{
 						actor: ctx.actor ?? {
@@ -483,6 +568,7 @@ export const abhashMeshRouter = createTRPCRouter({
 					resourceType: "server",
 					resourceId: input.serverId,
 					resourceName: `mesh leave ${target.name}`,
+					metadata: { providerId: network.id, confirm: input.confirm },
 				});
 				return {
 					jobId: queued.job?.id ?? null,

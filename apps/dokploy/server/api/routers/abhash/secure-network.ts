@@ -6,6 +6,7 @@ import {
 } from "@dokploy/server/db/schema";
 import {
 	activeProvider,
+	activeProviders,
 	clientFor,
 	diffLines,
 	elementLines,
@@ -18,6 +19,7 @@ import {
 	type MeshProvider,
 	type MeshRoute,
 	memberLines,
+	meshOrgSettings,
 	openPolicyPullRequest,
 	PolicyRejected,
 	type ProviderRow,
@@ -34,7 +36,11 @@ import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
 import { adminProcedure, createTRPCRouter } from "../../trpc";
 
-type Ctx = { session: { activeOrganizationId: string } };
+type Ctx = {
+	session: { activeOrganizationId: string };
+	/** The network the page is looking at; the preferred one when unset. */
+	networkId?: string;
+};
 
 const asTrpc = (error: unknown) => {
 	if (error instanceof TRPCError) return error;
@@ -56,8 +62,27 @@ const asTrpc = (error: unknown) => {
 	});
 };
 
+/**
+ * The network a request is about: the one named, which has to be an active
+ * network of this organization, or the preferred one as before. Its policy
+ * file, history and repository link are its own.
+ */
+const networkOf = async (ctx: Ctx) => {
+	if (!ctx.networkId) return activeProvider(ctx.session.activeOrganizationId);
+	const row = (await activeProviders(ctx.session.activeOrganizationId)).find(
+		(entry) => entry.id === ctx.networkId,
+	);
+	if (!row) {
+		throw new TRPCError({
+			code: "NOT_FOUND",
+			message: "That network is not active",
+		});
+	}
+	return row;
+};
+
 const load = async (ctx: Ctx) => {
-	const row = await activeProvider(ctx.session.activeOrganizationId);
+	const row = await networkOf(ctx);
 	if (!row) {
 		throw new TRPCError({
 			code: "PRECONDITION_FAILED",
@@ -146,6 +171,14 @@ const githubOf = async (organizationId: string, githubId: string) => {
 	return row;
 };
 
+/**
+ * Every procedure of the Network page takes an optional providerId. Left
+ * out it is the preferred network, so existing callers see what they did.
+ */
+const networkProcedure = adminProcedure
+	.input(z.object({ providerId: z.string().min(1).optional() }).optional())
+	.use(({ input, next }) => next({ ctx: { networkId: input?.providerId } }));
+
 const routeInput = z.object({
 	id: z.string(),
 	network: z.string(),
@@ -155,10 +188,27 @@ const routeInput = z.object({
 	pending: z.boolean(),
 });
 
+const repoLinkInput = z.object({
+	githubId: z.string(),
+	owner: z.string().trim().min(1),
+	repo: z.string().trim().min(1),
+	branch: z.string().trim().min(1),
+	path: z
+		.string()
+		.trim()
+		.min(1)
+		.regex(/^[^/].*[^/]$/, "A file path inside the repository"),
+	pullRequests: z.boolean(),
+});
+
 export const abhashSecureNetworkRouter = createTRPCRouter({
-	overview: adminProcedure.query(async ({ ctx }) => {
-		const row = await activeProvider(ctx.session.activeOrganizationId);
+	overview: networkProcedure.query(async ({ ctx }) => {
+		const row = await networkOf(ctx);
 		if (!row) return null;
+		const [actives, settings] = await Promise.all([
+			activeProviders(ctx.session.activeOrganizationId),
+			meshOrgSettings(ctx.session.activeOrganizationId),
+		]);
 		let capabilities = Object.fromEntries(
 			MESH_CAPABILITIES.map((key) => [key, false]),
 		) as Record<(typeof MESH_CAPABILITIES)[number], boolean>;
@@ -204,10 +254,19 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 				serverId: entry.serverId,
 				name: entry.server.name,
 			})),
+			// The networks the page can switch between, preferred first.
+			networks: settings.multiNetwork
+				? actives.map((entry) => ({
+						id: entry.id,
+						name: entry.name,
+						kind: entry.kind,
+						preferred: entry.preferred,
+					}))
+				: [],
 		};
 	}),
 
-	advisories: adminProcedure.query(async ({ ctx }) => {
+	advisories: networkProcedure.query(async ({ ctx }) => {
 		const { row, client } = await load(ctx);
 		const read = async <T>(work?: () => Promise<T[]>) => {
 			if (!work) return null;
@@ -239,12 +298,12 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		});
 	}),
 
-	devices: adminProcedure.query(async ({ ctx }) => {
+	devices: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listDevices?.bind(client));
 	}),
 
-	renameDevice: adminProcedure
+	renameDevice: networkProcedure
 		.input(z.object({ id: z.string(), name: z.string().trim().min(1).max(63) }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -259,7 +318,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	approveDevice: adminProcedure
+	approveDevice: networkProcedure
 		.input(z.object({ id: z.string(), name: z.string().optional() }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -274,7 +333,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	setDeviceExpiry: adminProcedure
+	setDeviceExpiry: networkProcedure
 		.input(z.object({ id: z.string(), disabled: z.boolean() }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -289,7 +348,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	setDeviceGroups: adminProcedure
+	setDeviceGroups: networkProcedure
 		.input(z.object({ id: z.string(), groupIds: z.array(z.string()) }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -306,7 +365,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	setDeviceTags: adminProcedure
+	setDeviceTags: networkProcedure
 		.input(
 			z.object({
 				id: z.string(),
@@ -342,7 +401,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	removeDevice: adminProcedure
+	removeDevice: networkProcedure
 		.input(z.object({ id: z.string(), name: z.string().optional() }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -365,7 +424,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		}),
 
 	/** Marks the peer Dokploy runs on; it joins the control group or tag. */
-	setControlPeer: adminProcedure
+	setControlPeer: networkProcedure
 		.input(z.object({ peerId: z.string().nullable() }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -391,12 +450,12 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return { added };
 		}),
 
-	groups: adminProcedure.query(async ({ ctx }) => {
+	groups: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listGroups?.bind(client));
 	}),
 
-	createGroup: adminProcedure
+	createGroup: networkProcedure
 		.input(z.object({ name: z.string().trim().min(1).max(60) }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -416,7 +475,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return group;
 		}),
 
-	renameGroup: adminProcedure
+	renameGroup: networkProcedure
 		.input(
 			z.object({
 				id: z.string(),
@@ -443,7 +502,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	setGroupMembers: adminProcedure
+	setGroupMembers: networkProcedure
 		.input(
 			z.object({
 				id: z.string(),
@@ -471,7 +530,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	deleteGroup: adminProcedure
+	deleteGroup: networkProcedure
 		.input(z.object({ id: z.string(), name: z.string() }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -503,7 +562,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	rules: adminProcedure.query(async ({ ctx }) => {
+	rules: networkProcedure.query(async ({ ctx }) => {
 		const { row, client } = await load(ctx);
 		const result = await listOf(client.listRules?.bind(client));
 		const prefix = `${prefixOf(row)}-`;
@@ -522,7 +581,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		};
 	}),
 
-	setRuleEnabled: adminProcedure
+	setRuleEnabled: networkProcedure
 		.input(z.object({ id: z.string(), name: z.string(), enabled: z.boolean() }))
 		.mutation(async ({ ctx, input }) => {
 			const { row, client } = await load(ctx);
@@ -543,17 +602,17 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	routes: adminProcedure.query(async ({ ctx }) => {
+	routes: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listRoutes?.bind(client));
 	}),
 
-	proxies: adminProcedure.query(async ({ ctx }) => {
+	proxies: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listProxies?.bind(client));
 	}),
 
-	setRouteEnabled: adminProcedure
+	setRouteEnabled: networkProcedure
 		.input(z.object({ route: routeInput, enabled: z.boolean() }))
 		.mutation(async ({ ctx, input }) => {
 			const { client } = await load(ctx);
@@ -572,7 +631,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	dns: adminProcedure.query(async ({ ctx }) => {
+	dns: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		if (!client.getDns) return { offered: false, dns: null };
 		try {
@@ -583,13 +642,13 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		}
 	}),
 
-	keys: adminProcedure.query(async ({ ctx }) => {
+	keys: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listKeys?.bind(client));
 	}),
 
 	/** The key is shown once, in the response, and never stored. */
-	createKey: adminProcedure
+	createKey: networkProcedure
 		.input(
 			z.object({
 				name: z.string().trim().min(1).max(50),
@@ -625,7 +684,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return created;
 		}),
 
-	revokeKey: adminProcedure
+	revokeKey: networkProcedure
 		.input(z.object({ id: z.string(), name: z.string().optional() }))
 		.mutation(async ({ ctx, input }) => {
 			const { client } = await load(ctx);
@@ -639,12 +698,12 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	postures: adminProcedure.query(async ({ ctx }) => {
+	postures: networkProcedure.query(async ({ ctx }) => {
 		const { client } = await load(ctx);
 		return listOf(client.listPostures?.bind(client));
 	}),
 
-	createPosture: adminProcedure
+	createPosture: networkProcedure
 		.input(
 			z.object({
 				name: z.string().trim().min(1).max(60),
@@ -680,7 +739,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return created;
 		}),
 
-	attachPosture: adminProcedure
+	attachPosture: networkProcedure
 		.input(z.object({ postureId: z.string(), ruleId: z.string() }))
 		.mutation(async ({ ctx, input }) => {
 			const { client } = await load(ctx);
@@ -697,7 +756,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return true;
 		}),
 
-	policy: adminProcedure.query(async ({ ctx }) => {
+	policy: networkProcedure.query(async ({ ctx }) => {
 		const { row } = await load(ctx);
 		const document = await run(() => readPolicyDocument(row));
 		return {
@@ -707,7 +766,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		};
 	}),
 
-	previewPolicy: adminProcedure
+	previewPolicy: networkProcedure
 		.input(
 			z.object({ content: z.string().max(1_000_000), version: z.string() }),
 		)
@@ -725,7 +784,7 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			};
 		}),
 
-	applyPolicy: adminProcedure
+	applyPolicy: networkProcedure
 		.input(
 			z.object({
 				content: z.string().max(1_000_000),
@@ -761,19 +820,19 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 			return { version: result.version, changes: result.changes };
 		}),
 
-	history: adminProcedure.query(async ({ ctx }) => {
+	history: networkProcedure.query(async ({ ctx }) => {
 		const { row } = await load(ctx);
 		return listPolicyVersions(row.id);
 	}),
 
-	version: adminProcedure
+	version: networkProcedure
 		.input(z.object({ id: z.string() }))
 		.query(async ({ ctx, input }) => {
 			const { row } = await load(ctx);
 			return run(() => findPolicyVersion(row.id, input.id));
 		}),
 
-	compareVersions: adminProcedure
+	compareVersions: networkProcedure
 		.input(z.object({ from: z.string(), to: z.string() }))
 		.query(async ({ ctx, input }) => {
 			const { row } = await load(ctx);
@@ -801,31 +860,29 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 
 	setRepoLink: adminProcedure
 		.input(
-			z
-				.object({
-					githubId: z.string(),
-					owner: z.string().trim().min(1),
-					repo: z.string().trim().min(1),
-					branch: z.string().trim().min(1),
-					path: z
-						.string()
-						.trim()
-						.min(1)
-						.regex(/^[^/].*[^/]$/, "A file path inside the repository"),
-					pullRequests: z.boolean(),
-				})
-				.nullable(),
+			z.union([
+				repoLinkInput.extend({ providerId: z.string().min(1).optional() }),
+				// Unlinking one network's repository; null unlinks the preferred one's.
+				z.object({
+					providerId: z.string().min(1).optional(),
+					unlink: z.literal(true),
+				}),
+				z.null(),
+			]),
 		)
 		.mutation(async ({ ctx, input }) => {
-			const { row } = await load(ctx);
-			if (input)
-				await githubOf(ctx.session.activeOrganizationId, input.githubId);
-			await setPolicyRepo(row.id, input);
+			const { row } = await load({ ...ctx, networkId: input?.providerId });
+			const link =
+				input && !("unlink" in input)
+					? (({ providerId: _network, ...rest }) => rest)(input)
+					: null;
+			if (link) await githubOf(ctx.session.activeOrganizationId, link.githubId);
+			await setPolicyRepo(row.id, link);
 			await audit(ctx, {
 				action: "update",
 				resourceType: "security",
 				resourceId: row.id,
-				resourceName: `mesh policy repository ${input ? `${input.owner}/${input.repo}:${input.path}` : "unlinked"}`,
+				resourceName: `mesh policy repository ${link ? `${link.owner}/${link.repo}:${link.path}` : "unlinked"}`,
 			});
 			return true;
 		}),

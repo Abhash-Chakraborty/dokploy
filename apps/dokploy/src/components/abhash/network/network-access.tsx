@@ -29,7 +29,14 @@ import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
-import { Chip, fail, NotOffered, type Overview } from "./network-shared";
+import {
+	Chip,
+	fail,
+	NotOffered,
+	type Overview,
+	useNetworkScope,
+	useScopedMutation,
+} from "./network-shared";
 
 type Group = RouterOutputs["secureNetwork"]["groups"]["items"][number];
 
@@ -41,14 +48,18 @@ export const RulesTile = ({
 	onOpenLines: (lines: { from: number; to: number }) => void;
 }) => {
 	const utils = api.useUtils();
-	const { data, isPending, error } = api.secureNetwork.rules.useQuery();
-	const toggle = api.secureNetwork.setRuleEnabled.useMutation({
-		onSuccess: async (_, input) => {
-			toast.success(input.enabled ? "Rule on" : "Rule off");
-			await utils.secureNetwork.rules.invalidate();
-		},
-		onError: fail,
-	});
+	const { data, isPending, error } = api.secureNetwork.rules.useQuery(
+		useNetworkScope(),
+	);
+	const toggle = useScopedMutation(
+		api.secureNetwork.setRuleEnabled.useMutation({
+			onSuccess: async (_, input) => {
+				toast.success(input.enabled ? "Rule on" : "Rule off");
+				await utils.secureNetwork.rules.invalidate();
+			},
+			onError: fail,
+		}),
+	);
 	const canToggle = overview.capabilities.toggleRules;
 	const isNetbird = overview.provider.kind === "netbird";
 
@@ -158,7 +169,7 @@ const GroupDialog = ({
 	onClose: () => void;
 }) => {
 	const utils = api.useUtils();
-	const devices = api.secureNetwork.devices.useQuery(undefined, {
+	const devices = api.secureNetwork.devices.useQuery(useNetworkScope(), {
 		enabled: !creating,
 	});
 	const [name, setName] = useState(group?.name ?? "");
@@ -171,14 +182,20 @@ const GroupDialog = ({
 		await utils.secureNetwork.devices.invalidate();
 		onClose();
 	};
-	const create = api.secureNetwork.createGroup.useMutation({
-		onSuccess: () => done("Group created"),
-		onError: fail,
-	});
-	const rename = api.secureNetwork.renameGroup.useMutation({ onError: fail });
-	const setMembers_ = api.secureNetwork.setGroupMembers.useMutation({
-		onError: fail,
-	});
+	const create = useScopedMutation(
+		api.secureNetwork.createGroup.useMutation({
+			onSuccess: () => done("Group created"),
+			onError: fail,
+		}),
+	);
+	const rename = useScopedMutation(
+		api.secureNetwork.renameGroup.useMutation({ onError: fail }),
+	);
+	const setMembers_ = useScopedMutation(
+		api.secureNetwork.setGroupMembers.useMutation({
+			onError: fail,
+		}),
+	);
 	const save = async () => {
 		if (creating) {
 			create.mutate({ name: name.trim() });
@@ -276,15 +293,19 @@ const GroupDialog = ({
 
 export const GroupsTile = ({ overview }: { overview: Overview }) => {
 	const utils = api.useUtils();
-	const { data, isPending, error } = api.secureNetwork.groups.useQuery();
+	const { data, isPending, error } = api.secureNetwork.groups.useQuery(
+		useNetworkScope(),
+	);
 	const [editing, setEditing] = useState<Group | "new" | null>(null);
-	const remove = api.secureNetwork.deleteGroup.useMutation({
-		onSuccess: async () => {
-			toast.success("Group deleted");
-			await utils.secureNetwork.groups.invalidate();
-		},
-		onError: fail,
-	});
+	const remove = useScopedMutation(
+		api.secureNetwork.deleteGroup.useMutation({
+			onSuccess: async () => {
+				toast.success("Group deleted");
+				await utils.secureNetwork.groups.invalidate();
+			},
+			onError: fail,
+		}),
+	);
 	const canEdit = overview.capabilities.editGroups;
 	const isNetbird = overview.provider.kind === "netbird";
 	const owned = (name: string) =>

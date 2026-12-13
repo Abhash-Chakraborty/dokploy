@@ -42,18 +42,30 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
-import { ago, Chip, fail, NotOffered, type Overview } from "./network-shared";
+import {
+	ago,
+	Chip,
+	fail,
+	NotOffered,
+	type Overview,
+	useNetworkScope,
+	useScopedMutation,
+} from "./network-shared";
 
 export const RoutesTile = ({ overview }: { overview: Overview }) => {
 	const utils = api.useUtils();
-	const { data, isPending, error } = api.secureNetwork.routes.useQuery();
-	const toggle = api.secureNetwork.setRouteEnabled.useMutation({
-		onSuccess: async (_, input) => {
-			toast.success(input.enabled ? "Route on" : "Route off");
-			await utils.secureNetwork.routes.invalidate();
-		},
-		onError: fail,
-	});
+	const { data, isPending, error } = api.secureNetwork.routes.useQuery(
+		useNetworkScope(),
+	);
+	const toggle = useScopedMutation(
+		api.secureNetwork.setRouteEnabled.useMutation({
+			onSuccess: async (_, input) => {
+				toast.success(input.enabled ? "Route on" : "Route off");
+				await utils.secureNetwork.routes.invalidate();
+			},
+			onError: fail,
+		}),
+	);
 	const canToggle = overview.capabilities.toggleRoutes;
 	return (
 		<Tile
@@ -149,7 +161,9 @@ export const RoutesTile = ({ overview }: { overview: Overview }) => {
 };
 
 export const DnsTiles = ({ overview }: { overview: Overview }) => {
-	const { data, isPending, error } = api.secureNetwork.dns.useQuery();
+	const { data, isPending, error } = api.secureNetwork.dns.useQuery(
+		useNetworkScope(),
+	);
 	if (isPending) {
 		return (
 			<>
@@ -258,19 +272,21 @@ const NewKeyDialog = ({
 	onClose: () => void;
 }) => {
 	const utils = api.useUtils();
-	const groups = api.secureNetwork.groups.useQuery();
+	const groups = api.secureNetwork.groups.useQuery(useNetworkScope());
 	const [name, setName] = useState("");
 	const [reusable, setReusable] = useState(false);
 	const [days, setDays] = useState(1);
 	const [assign, setAssign] = useState<string>("none");
 	const [created, setCreated] = useState<string | null>(null);
-	const create = api.secureNetwork.createKey.useMutation({
-		onSuccess: async (result) => {
-			setCreated(result.key);
-			await utils.secureNetwork.keys.invalidate();
-		},
-		onError: fail,
-	});
+	const create = useScopedMutation(
+		api.secureNetwork.createKey.useMutation({
+			onSuccess: async (result) => {
+				setCreated(result.key);
+				await utils.secureNetwork.keys.invalidate();
+			},
+			onError: fail,
+		}),
+	);
 	const options = (groups.data?.items ?? []).filter(
 		(group) => !group.readOnly || overview.provider.kind !== "netbird",
 	);
@@ -400,15 +416,19 @@ const NewKeyDialog = ({
 
 export const KeysTile = ({ overview }: { overview: Overview }) => {
 	const utils = api.useUtils();
-	const { data, isPending, error } = api.secureNetwork.keys.useQuery();
+	const { data, isPending, error } = api.secureNetwork.keys.useQuery(
+		useNetworkScope(),
+	);
 	const [creating, setCreating] = useState(false);
-	const revoke = api.secureNetwork.revokeKey.useMutation({
-		onSuccess: async () => {
-			toast.success("Key revoked");
-			await utils.secureNetwork.keys.invalidate();
-		},
-		onError: fail,
-	});
+	const revoke = useScopedMutation(
+		api.secureNetwork.revokeKey.useMutation({
+			onSuccess: async () => {
+				toast.success("Key revoked");
+				await utils.secureNetwork.keys.invalidate();
+			},
+			onError: fail,
+		}),
+	);
 	return (
 		<Tile
 			span={12}
@@ -502,21 +522,23 @@ export const KeysTile = ({ overview }: { overview: Overview }) => {
 
 const NewPostureDialog = ({ onClose }: { onClose: () => void }) => {
 	const utils = api.useUtils();
-	const rules = api.secureNetwork.rules.useQuery();
+	const rules = api.secureNetwork.rules.useQuery(useNetworkScope());
 	const [name, setName] = useState("");
 	const [minVersion, setMinVersion] = useState("");
 	const [countries, setCountries] = useState("");
 	const [ranges, setRanges] = useState("");
 	const [attachTo, setAttachTo] = useState("none");
-	const create = api.secureNetwork.createPosture.useMutation({
-		onSuccess: async () => {
-			toast.success("Device check created");
-			await utils.secureNetwork.postures.invalidate();
-			await utils.secureNetwork.rules.invalidate();
-			onClose();
-		},
-		onError: fail,
-	});
+	const create = useScopedMutation(
+		api.secureNetwork.createPosture.useMutation({
+			onSuccess: async () => {
+				toast.success("Device check created");
+				await utils.secureNetwork.postures.invalidate();
+				await utils.secureNetwork.rules.invalidate();
+				onClose();
+			},
+			onError: fail,
+		}),
+	);
 	const list = (value: string) =>
 		value
 			.split(/[\s,]+/)
@@ -650,7 +672,9 @@ const describeChecks = (checks: Record<string, unknown>) =>
 	});
 
 export const PosturesTile = ({ overview }: { overview: Overview }) => {
-	const { data, isPending, error } = api.secureNetwork.postures.useQuery();
+	const { data, isPending, error } = api.secureNetwork.postures.useQuery(
+		useNetworkScope(),
+	);
 	const [creating, setCreating] = useState(false);
 	const isNetbird = overview.provider.kind === "netbird";
 	return (

@@ -5,7 +5,13 @@ import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Input } from "~/components/ui/input";
 import { api } from "~/utils/api";
-import { Chip, Highlight, NotOffered, type Overview } from "./network-shared";
+import {
+	Chip,
+	Highlight,
+	NotOffered,
+	type Overview,
+	useNetworkScope,
+} from "./network-shared";
 
 const STATUS_LABEL: Record<
 	string,
@@ -20,7 +26,9 @@ const STATUS_LABEL: Record<
 
 /** Services NetBird's reverse proxy publishes on a domain, and what each forwards to. */
 export const PublishedTile = ({ overview }: { overview: Overview }) => {
-	const { data, isPending, error } = api.secureNetwork.proxies.useQuery();
+	const { data, isPending, error } = api.secureNetwork.proxies.useQuery(
+		useNetworkScope(),
+	);
 	const [query, setQuery] = useState("");
 	const items = data?.items ?? [];
 	const needle = query.trim().toLowerCase();

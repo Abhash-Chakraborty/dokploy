@@ -344,6 +344,67 @@ export const directSshTarget = async (server: {
 	};
 };
 
+/**
+ * Whether Dokploy can log in at one address and run a command there, on a
+ * connection of its own that leaves the pool alone. The host key has to
+ * match the pinned one; a probe never pins a key.
+ */
+export const probeAddress = async (
+	serverId: string,
+	address: string,
+	timeoutMs = 8_000,
+): Promise<{ ok: true } | { ok: false; reason: string }> => {
+	try {
+		const server = await findServerById(serverId);
+		if (!server.sshKeyId)
+			throw new Error("No SSH key available for this server");
+		const client = await dialSsh(
+			serverId,
+			address,
+			{
+				port: server.port,
+				username: server.username,
+				privateKey: server.sshKey?.privateKey,
+			},
+			{
+				timeoutMs,
+				verify: (key) => hostKeyVerdict(serverId, key, { mayPin: false }),
+			},
+		);
+		try {
+			const code = await new Promise<number>((resolve, reject) => {
+				const timer = setTimeout(
+					() => reject(new Error("No answer to a test command")),
+					timeoutMs,
+				);
+				client.exec("true", (error, stream) => {
+					if (error) {
+						clearTimeout(timer);
+						reject(error);
+						return;
+					}
+					stream.on("close", (exit: number | null) => {
+						clearTimeout(timer);
+						resolve(exit ?? 0);
+					});
+					stream.resume();
+					stream.stderr.resume();
+				});
+			});
+			return code === 0
+				? { ok: true }
+				: { ok: false, reason: `a test command exited with ${code}` };
+		} finally {
+			client.end();
+		}
+	} catch (error) {
+		return {
+			ok: false,
+			reason: error instanceof Error ? error.message : String(error),
+		};
+	}
+};
+
 const release = (serverId: string, entry: Entry) => {
 	entry.inFlight--;
 	const queue = waiters.get(serverId);

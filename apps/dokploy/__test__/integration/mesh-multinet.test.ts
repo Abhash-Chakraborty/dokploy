@@ -14,6 +14,7 @@ import {
 	user,
 } from "@dokploy/server/db/schema";
 import { contextFor } from "@dokploy/server/services/abhash/firewall/apply";
+import { checkLeave } from "@dokploy/server/services/abhash/mesh/membership";
 import {
 	setActiveProvider,
 	setPreferredProvider,
@@ -31,6 +32,7 @@ import {
 	execPooled,
 	HostKeyMismatchError,
 } from "@dokploy/server/services/abhash/ssh/pool";
+import { getRemoteDocker } from "@dokploy/server/utils/servers/remote-docker";
 import { and, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { Client, Server, utils } from "ssh2";
@@ -294,8 +296,19 @@ live("failover against real SSH servers", () => {
 				client.on("ready", () => {
 					seen.push(name);
 					client.on("session", (accept) => {
-						accept().once("exec", (acceptExec) => {
+						accept().once("exec", (acceptExec, _reject, info) => {
 							const stream = acceptExec();
+							if (info.command === "docker system dial-stdio") {
+								// Docker over SSH: answer the ping with this server's name.
+								stream.once("data", () => {
+									stream.write(
+										`HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${name.length}\r\nConnection: close\r\n\r\n${name}`,
+									);
+									stream.exit(0);
+									stream.end();
+								});
+								return;
+							}
 							stream.write(name);
 							stream.exit(0);
 							stream.end();
@@ -562,11 +575,57 @@ live("failover against real SSH servers", () => {
 		reconnect();
 	});
 
+	it("Docker over SSH uses the working path and refuses a different key", async () => {
+		reconnect();
+		resetFailover(serverId);
+		expect(String(await (await getRemoteDocker(serverId)).ping())).toBe(
+			"netbird",
+		);
+
+		// Someone answers on the preferred network with another key.
+		await stop("netbird");
+		await start("impostor", NETBIRD, otherKey);
+		await expect((await getRemoteDocker(serverId)).ping()).rejects.toThrow();
+		expect((await meta())?.hostKeyMismatch).toBe(true);
+		expect(seen).not.toContain("impostor");
+		await stop("impostor");
+		await db
+			.update(abhashServerMeta)
+			.set({ hostKeyMismatch: false })
+			.where(eq(abhashServerMeta.serverId, serverId));
+		await start("netbird", NETBIRD, hostKey.private);
+	});
+
+	it("leaving the network Dokploy uses needs another path that really answers", async () => {
+		reconnect();
+		resetFailover(serverId);
+		const input = { organizationId, serverId, providerId: netbirdId };
+		expect(await checkLeave(input)).toMatchObject({
+			allowed: true,
+			needsConfirm: true,
+		});
+		await stop("tailscale");
+		const refused = await checkLeave(input);
+		expect(refused.allowed).toBe(false);
+		expect(refused.reason).toMatch(/Tailscale/);
+		await start("tailscale", TAILSCALE, hostKey.private);
+	});
+
 	it("protects every path in the firewall's lock-out guard", async () => {
 		const context = await contextFor(serverId, organizationId);
 		expect(context.origins?.map((origin) => origin.label)).toEqual([
 			"NetBird",
 			"Tailscale",
+		]);
+		// With several networks each path and rule carries its interface.
+		expect(context.multiNetwork).toBe(true);
+		expect(context.origins?.map((origin) => origin.interface)).toEqual([
+			"wt0",
+			"tailscale0",
+		]);
+		expect(context.meshNetworks?.map((entry) => entry.interface)).toEqual([
+			"wt0",
+			"tailscale0",
 		]);
 		// Loopback is no mesh range, so both fall back to the default range.
 		expect(context.meshSubnets).toEqual(["100.64.0.0/10"]);

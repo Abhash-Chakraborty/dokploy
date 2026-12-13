@@ -527,6 +527,24 @@ export const syncNetwork = async (provider: ProviderRow) =>
 	syncProvider(provider, await orgServers(provider.organizationId));
 
 /**
+ * Syncs one network and nothing else, noting a failure on that network the
+ * way syncPeers does.
+ */
+export const syncOneNetwork = async (provider: ProviderRow) => {
+	try {
+		return await syncNetwork(provider);
+	} catch (error) {
+		await db
+			.update(abhashMeshProvider)
+			.set({
+				lastSyncError: error instanceof Error ? error.message : String(error),
+			})
+			.where(eq(abhashMeshProvider.id, provider.id));
+		throw error;
+	}
+};
+
+/**
  * Matches each active network's peers to Dokploy's servers, so a server
  * already in a mesh (like the machine Dokploy runs on) is adopted instead
  * of re-enrolled.

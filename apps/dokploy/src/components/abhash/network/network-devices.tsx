@@ -55,6 +55,8 @@ import {
 	Highlight,
 	NotOffered,
 	type Overview,
+	useNetworkScope,
+	useScopedMutation,
 } from "./network-shared";
 
 type Device = RouterOutputs["secureNetwork"]["devices"]["items"][number];
@@ -67,7 +69,7 @@ type Edit =
 
 const EditDialog = ({ edit, onClose }: { edit: Edit; onClose: () => void }) => {
 	const utils = api.useUtils();
-	const groups = api.secureNetwork.groups.useQuery(undefined, {
+	const groups = api.secureNetwork.groups.useQuery(useNetworkScope(), {
 		enabled: edit?.kind === "groups",
 	});
 	const [name, setName] = useState(edit?.device.name ?? "");
@@ -81,18 +83,24 @@ const EditDialog = ({ edit, onClose }: { edit: Edit; onClose: () => void }) => {
 		await utils.secureNetwork.groups.invalidate();
 		onClose();
 	};
-	const rename = api.secureNetwork.renameDevice.useMutation({
-		onSuccess: () => done("Renamed"),
-		onError: fail,
-	});
-	const setGroups = api.secureNetwork.setDeviceGroups.useMutation({
-		onSuccess: () => done("Groups saved"),
-		onError: fail,
-	});
-	const setTagsMutation = api.secureNetwork.setDeviceTags.useMutation({
-		onSuccess: () => done("Tags saved"),
-		onError: fail,
-	});
+	const rename = useScopedMutation(
+		api.secureNetwork.renameDevice.useMutation({
+			onSuccess: () => done("Renamed"),
+			onError: fail,
+		}),
+	);
+	const setGroups = useScopedMutation(
+		api.secureNetwork.setDeviceGroups.useMutation({
+			onSuccess: () => done("Groups saved"),
+			onError: fail,
+		}),
+	);
+	const setTagsMutation = useScopedMutation(
+		api.secureNetwork.setDeviceTags.useMutation({
+			onSuccess: () => done("Tags saved"),
+			onError: fail,
+		}),
+	);
 	if (!edit) return null;
 	const save = () => {
 		if (edit.kind === "rename")
@@ -205,44 +213,54 @@ const EditDialog = ({ edit, onClose }: { edit: Edit; onClose: () => void }) => {
 
 export const DevicesTab = ({ overview }: { overview: Overview }) => {
 	const utils = api.useUtils();
-	const { data, isPending, error } = api.secureNetwork.devices.useQuery();
+	const { data, isPending, error } = api.secureNetwork.devices.useQuery(
+		useNetworkScope(),
+	);
 	const [query, setQuery] = useState("");
 	const [edit, setEdit] = useState<Edit>(null);
 	const caps = overview.capabilities;
 	const refresh = () => utils.secureNetwork.devices.invalidate();
-	const approve = api.secureNetwork.approveDevice.useMutation({
-		onSuccess: async () => {
-			toast.success("Approved");
-			await refresh();
-		},
-		onError: fail,
-	});
-	const expiry = api.secureNetwork.setDeviceExpiry.useMutation({
-		onSuccess: async (_, input) => {
-			toast.success(input.disabled ? "Key expiry off" : "Key expiry on");
-			await refresh();
-		},
-		onError: fail,
-	});
-	const remove = api.secureNetwork.removeDevice.useMutation({
-		onSuccess: async () => {
-			toast.success("Removed from the network");
-			await refresh();
-		},
-		onError: fail,
-	});
-	const control = api.secureNetwork.setControlPeer.useMutation({
-		onSuccess: async (result) => {
-			toast.success(
-				result.added
-					? "Marked as Dokploy's machine and added to the control group"
-					: "Marked as Dokploy's machine",
-			);
-			await utils.secureNetwork.overview.invalidate();
-			await refresh();
-		},
-		onError: fail,
-	});
+	const approve = useScopedMutation(
+		api.secureNetwork.approveDevice.useMutation({
+			onSuccess: async () => {
+				toast.success("Approved");
+				await refresh();
+			},
+			onError: fail,
+		}),
+	);
+	const expiry = useScopedMutation(
+		api.secureNetwork.setDeviceExpiry.useMutation({
+			onSuccess: async (_, input) => {
+				toast.success(input.disabled ? "Key expiry off" : "Key expiry on");
+				await refresh();
+			},
+			onError: fail,
+		}),
+	);
+	const remove = useScopedMutation(
+		api.secureNetwork.removeDevice.useMutation({
+			onSuccess: async () => {
+				toast.success("Removed from the network");
+				await refresh();
+			},
+			onError: fail,
+		}),
+	);
+	const control = useScopedMutation(
+		api.secureNetwork.setControlPeer.useMutation({
+			onSuccess: async (result) => {
+				toast.success(
+					result.added
+						? "Marked as Dokploy's machine and added to the control group"
+						: "Marked as Dokploy's machine",
+				);
+				await utils.secureNetwork.overview.invalidate();
+				await refresh();
+			},
+			onError: fail,
+		}),
+	);
 
 	if (!isPending && data && !data.offered) {
 		return <NotOffered what="a device list" kind={overview.provider.kind} />;

@@ -1,6 +1,6 @@
 import { formatDistanceToNow } from "date-fns";
 import { Ban } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "~/components/shared/layout";
 import { cn } from "~/lib/utils";
@@ -10,6 +10,42 @@ export type Overview = NonNullable<RouterOutputs["secureNetwork"]["overview"]>;
 export type DiffRow = RouterOutputs["secureNetwork"]["compareVersions"][number];
 
 export const fail = (error: { message: string }) => toast.error(error.message);
+
+/**
+ * The network the Network page shows, when it isn't the preferred one.
+ * Unset with one network, so every request is exactly what it was.
+ */
+export const NetworkScope = createContext<string | undefined>(undefined);
+
+/** The input for the page's queries: the network, or nothing at all. */
+export const useNetworkScope = () => {
+	const providerId = useContext(NetworkScope);
+	return useMemo(() => (providerId ? { providerId } : undefined), [providerId]);
+};
+
+type ScopedMutation<TInput, TOptions> = {
+	mutate: (input: TInput, options?: TOptions) => void;
+	mutateAsync: (input: TInput, options?: TOptions) => Promise<unknown>;
+};
+
+/** A mutation of the Network page that acts on the network shown. */
+export const useScopedMutation = <
+	TInput extends object,
+	TOptions,
+	TMutation extends ScopedMutation<TInput, TOptions>,
+>(
+	mutation: TMutation & ScopedMutation<TInput, TOptions>,
+): TMutation => {
+	const scope = useNetworkScope();
+	if (!scope) return mutation;
+	return {
+		...mutation,
+		mutate: (input: TInput, options?: TOptions) =>
+			mutation.mutate({ ...input, ...scope }, options),
+		mutateAsync: (input: TInput, options?: TOptions) =>
+			mutation.mutateAsync({ ...input, ...scope }, options),
+	};
+};
 
 export const ago = (value: string | Date) =>
 	formatDistanceToNow(new Date(value), { addSuffix: true });

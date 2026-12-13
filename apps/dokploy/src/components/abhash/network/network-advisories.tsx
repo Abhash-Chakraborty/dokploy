@@ -5,6 +5,7 @@ import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
+import { useNetworkScope } from "./network-shared";
 
 const SHOWN_NAMES = 4;
 
@@ -21,7 +22,7 @@ export const AdvisoriesTile = ({
 	onOpen: (tab: string) => void;
 }) => {
 	const { data, isPending, isError } = api.secureNetwork.advisories.useQuery(
-		undefined,
+		useNetworkScope(),
 		{ staleTime: 60_000 },
 	);
 	if (isError) return null;
