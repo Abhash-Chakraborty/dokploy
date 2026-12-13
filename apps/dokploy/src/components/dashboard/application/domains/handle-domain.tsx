@@ -7,7 +7,7 @@ import {
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { Link } from "@tanstack/react-router";
 import { DatabaseZap, Dices, RefreshCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
@@ -154,10 +154,19 @@ interface Props {
 	type: "application" | "compose";
 	domainId?: string;
 	children: React.ReactNode;
+	/** Prefills a new compose domain; hostLabel names the generated host. */
+	defaults?: { serviceName: string; port: number; hostLabel: string };
 }
 
-export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
+export const AddDomain = ({
+	id,
+	type,
+	domainId = "",
+	children,
+	defaults,
+}: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
+	const generatedFor = useRef<string | null>(null);
 	const [cacheType, setCacheType] = useState<CacheType>("cache");
 	const [isManualInput, setIsManualInput] = useState(false);
 
@@ -303,9 +312,50 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 				customCertResolver: undefined,
 				domainType: type,
 				middlewares: [],
+				...(defaults && {
+					serviceName: defaults.serviceName,
+					port: defaults.port,
+				}),
 			});
 		}
 	}, [form, data, isOpen, domainId]);
+
+	useEffect(() => {
+		if (!isOpen) {
+			generatedFor.current = null;
+			return;
+		}
+		if (
+			domainId ||
+			!defaults ||
+			!application ||
+			restrictionPending ||
+			domainRestriction ||
+			generatedFor.current === defaults.hostLabel
+		) {
+			return;
+		}
+		generatedFor.current = defaults.hostLabel;
+		generateDomain({
+			appName: defaults.hostLabel,
+			serverId: application.serverId || "",
+		})
+			.then((generated) => {
+				if (!form.getValues("host")) {
+					form.setValue("host", generated, { shouldValidate: true });
+				}
+			})
+			.catch(() => {});
+	}, [
+		isOpen,
+		domainId,
+		defaults,
+		application,
+		restrictionPending,
+		domainRestriction,
+		form,
+		generateDomain,
+	]);
 
 	useEffect(() => {
 		if (
@@ -435,7 +485,7 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 															) : (
 																<Select
 																	onValueChange={field.onChange}
-																	defaultValue={field.value || ""}
+																	value={field.value || ""}
 																>
 																	<FormControl>
 																		<SelectTrigger>
