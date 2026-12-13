@@ -32,6 +32,11 @@ describe("getCreateEnvFileCommand file mode", () => {
 		expect(write).toBeGreaterThan(chmod);
 	});
 
+	it("stops instead of writing the secrets when the file can't be restricted", () => {
+		const command = getCreateEnvFileCommand(compose("TOKEN=fake-value"));
+		expect(command).toMatch(/chmod 600 [^\n]+ \|\| \{[^}]*exit 1; \};/);
+	});
+
 	// File modes only mean something on a POSIX file system.
 	describe.skipIf(process.platform === "win32")("on disk", () => {
 		let dir = "";
