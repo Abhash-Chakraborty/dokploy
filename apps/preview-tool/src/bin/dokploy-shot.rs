@@ -131,28 +131,19 @@ impl Cdp {
         self.events.push(event);
     }
 
-    /// An app behind a TLS-terminating proxy (Rails' force_ssl, for one)
-    /// redirects a plain-HTTP request to https on the same port, which only
-    /// speaks HTTP. Such requests go out over HTTP with `X-Forwarded-Proto:
-    /// https`, the way the app's own proxy would send them.
+    /// An https request to an internal port that only speaks HTTP is sent
+    /// back to plain HTTP with a redirect: Chrome refuses to change a
+    /// request's scheme in place.
     fn answer_paused(&mut self, event: &Value) {
         let params = &event["params"];
         let url = params["request"]["url"].as_str().unwrap_or_default();
         let mut message = json!({ "method": "Fetch.continueRequest", "params": { "requestId": params["requestId"] } });
         if let Some(plain) = downgrade(url, &self.internal) {
-            let mut headers: Vec<Value> = params["request"]["headers"]
-                .as_object()
-                .map(|headers| {
-                    headers
-                        .iter()
-                        .filter(|(name, _)| !name.eq_ignore_ascii_case("x-forwarded-proto"))
-                        .map(|(name, value)| json!({ "name": name, "value": value }))
-                        .collect()
-                })
-                .unwrap_or_default();
-            headers.push(json!({ "name": "X-Forwarded-Proto", "value": "https" }));
-            message["params"]["url"] = json!(plain);
-            message["params"]["headers"] = json!(headers);
+            message = json!({ "method": "Fetch.fulfillRequest", "params": {
+                "requestId": params["requestId"],
+                "responseCode": 307,
+                "responseHeaders": [{ "name": "Location", "value": plain }],
+            } });
         }
         self.next_id += 1;
         message["id"] = json!(self.next_id);
@@ -171,6 +162,16 @@ impl Cdp {
     fn load(&mut self, url: &str, deadline: Instant) -> Result<Option<u64>, String> {
         self.events.clear();
         self.documents.clear();
+        // An app behind a TLS-terminating proxy (Rails' force_ssl, for one)
+        // redirects plain HTTP to https. Internal addresses get the header its
+        // proxy would send. Changing headers on a paused navigation makes
+        // Chrome abort it, so the header is set before the page loads.
+        let headers = if is_internal_http(url, &self.internal) {
+            json!({ "X-Forwarded-Proto": "https" })
+        } else {
+            json!({})
+        };
+        self.call("Network.setExtraHTTPHeaders", json!({ "headers": headers }), deadline)?;
         let navigation = self.call("Page.navigate", json!({ "url": url }), deadline)?;
         if let Some(error) = navigation["errorText"].as_str().filter(|e| !e.is_empty()) {
             return Err(error.to_owned());
@@ -309,6 +310,11 @@ fn internal_origins(urls: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// A plain-HTTP URL to one of the internal origins.
+fn is_internal_http(url: &str, internal: &[String]) -> bool {
+    authority(url).is_some_and(|(scheme, host)| scheme == "http" && internal.contains(&host))
+}
+
 /// The plain-HTTP form of an https URL to one of the internal origins.
 fn downgrade(url: &str, internal: &[String]) -> Option<String> {
     let rest = url.strip_prefix("https://")?;
@@ -441,7 +447,10 @@ fn run(args: Args) -> Result<Value, Value> {
     cdp.internal = internal_origins(&args.urls);
     if !cdp.internal.is_empty() {
         let patterns: Vec<Value> =
-            cdp.internal.iter().map(|host| json!({ "urlPattern": format!("https://{host}/*") })).collect();
+            cdp.internal
+                .iter()
+                .map(|host| json!({ "urlPattern": format!("https://{host}/*") }))
+                .collect();
         cdp.call("Fetch.enable", json!({ "patterns": patterns }), setup).map_err(fail)?;
     }
 
@@ -568,6 +577,9 @@ mod tests {
             Some("http://172.20.0.4:3000/sessions/new?x=1")
         );
         assert_eq!(downgrade("https://172.20.0.5:3000/", &internal), None);
+        assert!(is_internal_http("http://172.20.0.4:3000/sessions/new", &internal));
+        assert!(!is_internal_http("http://172.20.0.5:3000/", &internal));
+        assert!(!is_internal_http("https://172.20.0.4:3000/", &internal));
         assert_eq!(downgrade("http://172.20.0.4:3000/", &internal), None);
         assert_eq!(downgrade("https://172.20.0.4/", &["172.20.0.4:80".to_owned()]), None);
     }

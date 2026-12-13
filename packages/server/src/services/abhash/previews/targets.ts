@@ -127,6 +127,9 @@ export const hostsInRule = (rule: string) => {
  * container address, where single-page apps that need a secure origin for
  * sign-in render blank.
  */
+const score = (path: string | null, https: boolean) =>
+	(!path || path === "/" ? 2 : 0) + (https ? 1 : 0);
+
 export const labelDomains = (
 	containers: ContainerSummary[],
 ): TargetDomain[] => {
@@ -150,7 +153,10 @@ export const labelDomains = (
 			const { hosts, path } = hostsInRule(rule);
 			for (const host of hosts) {
 				const current = found.get(host);
-				if (current && (current.https || !https)) continue;
+				// A router for the whole site beats one for an API path on the same host
+				// (NetBird's server answers /relay and /api; its dashboard answers /).
+				if (current && score(current.path, current.https) >= score(path, https))
+					continue;
 				found.set(host, {
 					host,
 					https,

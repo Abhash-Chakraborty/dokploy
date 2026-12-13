@@ -335,6 +335,30 @@ describe("labelDomains", () => {
 		]);
 	});
 
+	it("prefers the router for the whole site over API paths on the same host", () => {
+		const server: ContainerSummary = {
+			...dashboard({
+				"traefik.enable": "true",
+				"traefik.http.routers.backend.rule":
+					"Host(`mesh.example.com`) && (PathPrefix(`/relay`) || PathPrefix(`/api`))",
+				"traefik.http.routers.backend.tls": "true",
+			}),
+			Id: "server",
+		};
+		const domains = labelDomains([
+			server,
+			dashboard({
+				"traefik.enable": "true",
+				"traefik.http.routers.ui.rule":
+					"Host(`mesh.example.com`) && PathPrefix(`/`)",
+				"traefik.http.routers.ui.tls": "true",
+			}),
+		]);
+		expect(domains).toEqual([
+			expect.objectContaining({ host: "mesh.example.com", path: "/" }),
+		]);
+	});
+
 	it("skips containers with Traefik off and marks auth middlewares as gated", () => {
 		expect(
 			labelDomains([
