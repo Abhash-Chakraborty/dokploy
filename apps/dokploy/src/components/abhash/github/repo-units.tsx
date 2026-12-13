@@ -254,7 +254,7 @@ export function ScanSummary({
 	const apps = count("railpack") + count("dockerfile");
 	const tiles = [
 		{ label: "Apps", value: apps },
-		{ label: "Compose files", value: count("compose") },
+		{ label: "Compose", value: count("compose") },
 		{ label: "Libraries", value: count("library") },
 	];
 	const ws = scan.workspace;
