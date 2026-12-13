@@ -9,7 +9,7 @@ export const Route = createFileRoute("/dashboard/settings/server")({
 			throw redirect({ to: "/dashboard/home" });
 		}
 		const user = await context.trpc.user.get.ensureData().catch(() => null);
-		if ((user?.role ?? "member") === "member") {
+		if (user?.role !== "owner" && user?.role !== "admin") {
 			throw redirect({ to: "/dashboard/settings/profile" });
 		}
 	},

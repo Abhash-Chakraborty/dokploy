@@ -11,7 +11,7 @@ import {
 	ShieldCheck,
 	X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -58,7 +58,14 @@ export const UpdateServer = ({
 	);
 	const [isOpenInternal, setIsOpenInternal] = useState(false);
 
-	const handleCheckUpdates = async () => {
+	useEffect(() => {
+		if (!updateData) return;
+		setIsUpdateAvailable(updateData.updateAvailable);
+		setLatestVersion(updateData.latestVersion ?? "");
+		setHasCheckedUpdate(true);
+	}, [updateData]);
+
+	const handleCheckUpdates = async ({ quiet = false } = {}) => {
 		try {
 			const updateData = await getUpdateData();
 			const versionToUpdate = updateData.latestVersion || "";
@@ -66,6 +73,7 @@ export const UpdateServer = ({
 			setIsUpdateAvailable(updateData.updateAvailable);
 			setLatestVersion(versionToUpdate);
 
+			if (quiet) return;
 			if (updateData.updateAvailable) {
 				toast.success(versionToUpdate, {
 					description: "New version available!",
@@ -88,6 +96,12 @@ export const UpdateServer = ({
 		setIsOpenInternal(open);
 		onOpenChangeProp?.(open);
 	};
+
+	// A release found earlier may have been superseded since; the update
+	// itself always installs the newest one, so show that.
+	useEffect(() => {
+		if (isOpen) void handleCheckUpdates({ quiet: true });
+	}, [isOpen]);
 
 	return (
 		<Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -223,7 +237,7 @@ export const UpdateServer = ({
 							<Button
 								size="sm"
 								variant="secondary"
-								onClick={handleCheckUpdates}
+								onClick={() => handleCheckUpdates()}
 								isLoading={isPending}
 							>
 								{!isPending && <RefreshCcw className="size-4" />}
