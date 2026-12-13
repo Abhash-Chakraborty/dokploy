@@ -99,6 +99,10 @@ const serviceInput = z.object({
 	nxProject: z.string().max(200).nullable().optional(),
 	env: z.string().max(100_000).optional(),
 	domain: domainInput.optional(),
+	composeDomains: z
+		.array(domainInput.extend({ serviceName: z.string().min(1).max(200) }))
+		.max(20)
+		.default([]),
 });
 
 const deployManyInput = repoInput.extend({
@@ -405,6 +409,19 @@ const deployServices = async (
 			if (service.kind === "compose") {
 				if (env)
 					await caller.compose.saveEnvironment({ composeId: result.id, env });
+				for (const domain of service.composeDomains)
+					await caller.domain.create({
+						composeId: result.id,
+						domainType: "compose",
+						serviceName: domain.serviceName,
+						host: domain.host,
+						port: domain.port,
+						path: "/",
+						https: domain.https,
+						certificateType: domain.https ? "letsencrypt" : "none",
+						customCertResolver: "",
+						createDnsRecord: domain.createDnsRecord,
+					});
 			} else {
 				if (env)
 					await caller.application.saveEnvironment({

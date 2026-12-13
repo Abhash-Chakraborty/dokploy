@@ -53,6 +53,7 @@ export type UnitDraft = {
 	startCommand: string;
 	watchPaths: string;
 	dns: DnsRequest;
+	composeHosts: Record<string, { host: string; dns: DnsRequest }>;
 };
 
 export function FrameworkIcon({
@@ -84,7 +85,9 @@ export const isMultiUnit = (scan: RepoScan | undefined) =>
 export const initialDrafts = (scan: RepoScan): Record<string, UnitDraft> =>
 	Object.fromEntries(
 		scan.units.map((unit) => {
-			const lines = unit.envKeys.map((key) => `${key}=`);
+			const lines = unit.compose
+				? unit.compose.env.map((v) => `${v.key}=${v.value}`)
+				: unit.envKeys.map((key) => `${key}=`);
 			for (const hint of scan.hints.filter((h) => h.unitId === unit.id)) {
 				const at = lines.indexOf(`${hint.key}=`);
 				const line = `${hint.key}=${hint.value}`;
@@ -108,6 +111,7 @@ export const initialDrafts = (scan: RepoScan): Record<string, UnitDraft> =>
 					startCommand: build?.startCommand ?? "",
 					watchPaths: (build?.watchPaths ?? []).join("\n"),
 					dns: false,
+					composeHosts: {},
 				} satisfies UnitDraft,
 			];
 		}),
@@ -145,6 +149,22 @@ export const toServiceInput = (unit: Unit, draft: UnitDraft): ServiceInput => {
 		startCommand: draft.startCommand.trim() || null,
 		nxProject: unit.build?.nxProject ?? null,
 		env: draft.env.trim() ? draft.env : undefined,
+		composeDomains: isCompose
+			? (unit.compose?.web ?? []).flatMap((web) => {
+					const entry = draft.composeHosts[web.service];
+					return entry?.host.trim()
+						? [
+								{
+									serviceName: web.service,
+									host: entry.host.trim(),
+									port: web.port,
+									https: draft.https,
+									createDnsRecord: entry.dns,
+								},
+							]
+						: [];
+				})
+			: [],
 		domain:
 			!isCompose && draft.host.trim()
 				? {
@@ -439,6 +459,47 @@ function UnitRow({
 			</div>
 			{draft.selected && !library && (
 				<div className="flex flex-col gap-3 border-t px-3 py-3 sm:pl-[4.25rem]">
+					{compose && (unit.compose?.web.length ?? 0) > 0 && (
+						<div className="flex flex-col gap-2">
+							<p className="text-muted-foreground text-xs">
+								Domains for the services that serve web pages. Databases and
+								workers get none.
+							</p>
+							{unit.compose?.web.map((web) => (
+								<ComposeDomainRow
+									key={web.service}
+									service={web.service}
+									port={web.port}
+									serverId={serverId}
+									value={draft.composeHosts[web.service]?.host ?? ""}
+									onChange={(host, dns) =>
+										onChange({
+											composeHosts: {
+												...draft.composeHosts,
+												[web.service]: { host, dns },
+											},
+										})
+									}
+								/>
+							))}
+							{Object.values(draft.composeHosts).some((h) => h.host.trim()) && (
+								<Label className="flex items-center gap-2 font-normal">
+									<Checkbox
+										checked={draft.https}
+										onCheckedChange={(v) => onChange({ https: v === true })}
+									/>
+									HTTPS with a Let's Encrypt certificate
+								</Label>
+							)}
+						</div>
+					)}
+					{compose && (unit.compose?.warnings.length ?? 0) > 0 && (
+						<ul className="flex flex-col gap-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+							{unit.compose?.warnings.map((w) => (
+								<li key={w}>{w}</li>
+							))}
+						</ul>
+					)}
 					{!compose && (
 						<div className="flex flex-col gap-2">
 							<Input
@@ -590,7 +651,23 @@ export function DeployResults({ result }: { result: DeployManyResult }) {
 						<div className="min-w-0 flex-1">
 							{s.id && result.projectId ? (
 								<Link
-									to={`/dashboard/project/${result.projectId}/environment/${result.environmentId}/services/${s.type}/${s.id}`}
+									{...(s.type === "compose"
+										? {
+												to: "/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId" as const,
+												params: {
+													projectId: result.projectId,
+													environmentId: result.environmentId,
+													composeId: s.id,
+												},
+											}
+										: {
+												to: "/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId" as const,
+												params: {
+													projectId: result.projectId,
+													environmentId: result.environmentId,
+													applicationId: s.id,
+												},
+											})}
 									search={
 										{ tab: s.deployed ? "deployments" : "general" } as never
 									}
@@ -613,5 +690,45 @@ export function DeployResults({ result }: { result: DeployManyResult }) {
 				);
 			})}
 		</ul>
+	);
+}
+
+function ComposeDomainRow({
+	service,
+	port,
+	serverId,
+	value,
+	onChange,
+}: {
+	service: string;
+	port: number;
+	serverId: string | null;
+	value: string;
+	onChange: (host: string, dns: DnsRequest) => void;
+}) {
+	const dns = useHostDnsStatus({ host: value, enabled: true, serverId });
+	const request = JSON.stringify(dns.request);
+	useEffect(() => {
+		onChange(value, dns.request);
+	}, [request]);
+	return (
+		<div className="flex flex-col gap-1.5 rounded-md border px-3 py-2">
+			<div className="flex items-center justify-between gap-2 text-xs">
+				<span className="font-medium">{service}</span>
+				<span className="text-muted-foreground font-mono">port {port}</span>
+			</div>
+			<Input
+				value={value}
+				placeholder={`${service}.example.com`}
+				aria-label={`Domain for ${service}`}
+				onChange={(e) => onChange(e.target.value, dns.request)}
+			/>
+			<HostDnsStatusRow
+				status={dns.status}
+				checking={dns.checking}
+				choice={dns.choice}
+				onChoiceChange={dns.setChoice}
+			/>
+		</div>
 	);
 }

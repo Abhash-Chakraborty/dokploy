@@ -1,4 +1,5 @@
 import micromatch from "micromatch";
+import { analyzeCompose, missingEnv } from "../compose/analysis";
 import {
 	detectFramework,
 	envExampleKeys,
@@ -45,6 +46,7 @@ export type ServiceUnit = {
 	packageName: string | null;
 	file: string | null;
 	composeServices: number | null;
+	compose: ComposeSummary | null;
 	/** Folders of the workspace packages this one uses, nearest first. */
 	dependsOn: string[];
 	/** Names of the apps that use this library. */
@@ -52,6 +54,12 @@ export type ServiceUnit = {
 	selected: boolean;
 	note: string | null;
 	build: UnitBuild | null;
+};
+
+export type ComposeSummary = {
+	web: { service: string; port: number }[];
+	env: { key: string; value: string; required: boolean }[];
+	warnings: string[];
 };
 
 export type EnvHint = {
@@ -360,6 +368,11 @@ export const watchPathsFor = (
  * Everything in a repository that can run on its own, from the list of its
  * file paths. `readFile` returns null for files it can't or won't read.
  */
+const TEST_FOLDER =
+	/(^|\/)(tests?|__tests__|e2e|[\w-]+-e2e|cypress|playwright|\.devcontainer)(\/|$)/;
+
+const MOBILE_DEPS = new Set(["expo", "react-native", "@capacitor/core"]);
+
 export const findServices = async (
 	paths: string[],
 	readFile: (path: string) => Promise<string | null>,
@@ -494,6 +507,7 @@ export const findServices = async (
 			]);
 
 	const isApp = (pkg: Pkg) => {
+		if (TEST_FOLDER.test(pkg.folder) || /-e2e$/.test(pkg.name)) return false;
 		if (pkg.nxType) return pkg.nxType === "application";
 		const scripts = record(pkg.json?.scripts);
 		const deps = [
@@ -560,6 +574,7 @@ export const findServices = async (
 		packageName: null,
 		file: null,
 		composeServices: null,
+		compose: null,
 		dependsOn: [],
 		usedBy: [],
 		selected: true,
@@ -585,7 +600,24 @@ export const findServices = async (
 		if (!name) continue;
 		const file = real(folder, name);
 		const text = await read(file);
-		const outline = text ? composeOutline(text) : { services: 0, contexts: [] };
+		const exampleName = ENV_EXAMPLES.find((n) => has(folder, n));
+		const envExample = exampleName
+			? ((await read(real(folder, exampleName))) ?? undefined)
+			: undefined;
+		const analysis = text
+			? analyzeCompose(text, { envExample, composePath: file })
+			: null;
+		const outline =
+			analysis && !analysis.error
+				? {
+						services: analysis.services.length,
+						contexts: analysis.services.flatMap((svc) =>
+							svc.build?.context ? [svc.build.context] : [],
+						),
+					}
+				: text
+					? composeOutline(text)
+					: { services: 0, contexts: [] };
 		for (const context of outline.contexts)
 			composeContexts.push({
 				folder,
@@ -596,6 +628,19 @@ export const findServices = async (
 		unit.file = file;
 		unit.composeServices = text ? outline.services : null;
 		unit.envKeys = await envKeysAt(folder);
+		if (analysis && !analysis.error) {
+			const env = missingEnv(analysis, "");
+			unit.envKeys = env.map((v) => v.key);
+			unit.compose = {
+				web: analysis.suggestedDomains,
+				env: env.map((v) => ({
+					key: v.key,
+					value: v.default ?? "",
+					required: v.required,
+				})),
+				warnings: analysis.warnings.map((w) => w.message),
+			};
+		}
 		unit.build = {
 			...emptyBuild(),
 			buildType: "dockerfile",
@@ -761,9 +806,24 @@ export const findServices = async (
 		unit.usedBy = units
 			.filter((u) => u.kind !== "library" && u.dependsOn.includes(unit.path))
 			.map((u) => u.name);
-		unit.note = unit.usedBy.length
-			? `Library, used by ${unit.usedBy.join(", ")}`
-			: "Library";
+		const pkg = pkgs.find((p) => p.folder === unit.path);
+		const deps = Object.keys({
+			...record(pkg?.json?.dependencies),
+			...record(pkg?.json?.devDependencies),
+		});
+		unit.note = deps.some((d) => MOBILE_DEPS.has(d))
+			? "Mobile app, built for phones rather than a server"
+			: TEST_FOLDER.test(unit.path) || /-e2e$/.test(pkg?.name ?? "")
+				? "Tests, not a service"
+				: unit.usedBy.length
+					? `Library, used by ${unit.usedBy.join(", ")}`
+					: "Library";
+	}
+
+	for (const unit of units) {
+		if (unit.kind === "library" || !TEST_FOLDER.test(unit.path)) continue;
+		unit.selected = false;
+		unit.note = "Tests, not a service";
 	}
 
 	for (const stack of units.filter((u) => u.kind === "compose")) {

@@ -507,7 +507,7 @@ const KNOWN_HTTP: Record<string, number> = {
 };
 
 const DATABASE_IMAGE =
-	/^(postgres|postgresql|postgis|pgvector|timescaledb|pgbouncer|mysql|mysql-server|mariadb|percona|percona-server|mongo|mongodb|mongodb-community-server|redis|redis-stack-server|valkey|keydb|dragonfly|memcached|rabbitmq|elasticsearch|opensearch|clickhouse|clickhouse-server|cassandra|scylla|couchdb|influxdb|etcd|zookeeper|kafka|cp-kafka|cp-zookeeper|nats|mssql|mssql-server|cockroach|neo4j|minio|meilisearch|typesense|qdrant|weaviate|surrealdb)(-|$)/;
+	/^(postgres|postgresql|postgis|pgvector|timescaledb|pgbouncer|mysql|mysql-server|mariadb|percona|percona-server|mongo|mongodb|mongodb-community-server|redis|redis-stack-server|valkey|keydb|dragonfly|memcached|rabbitmq|elasticsearch|opensearch|clickhouse|clickhouse-server|cassandra|scylla|couchdb|influxdb|etcd|zookeeper|kafka|cp-kafka|cp-zookeeper|nats|mssql|mssql-server|cockroach|neo4j|minio|meilisearch|typesense|qdrant|weaviate|surrealdb|logstash|filebeat|fluentd|fluent-bit|minecraft-server|bedrock-server|dnscrypt-proxy|cloudflared|coredns|bind9|mosquitto|wireguard|openvpn|coturn)(-|$)/;
 
 const DATABASE_SERVICE =
 	/^(db|database|postgres|postgresql|mysql|mariadb|mongo|mongodb|redis|valkey|cache|queue|broker|rabbitmq|memcached|kafka|zookeeper)$/;
@@ -520,6 +520,7 @@ const HTTP_PORTS = [
 const NOT_HTTP_PORTS = new Set([
 	22, 25, 53, 443, 465, 587, 993, 1433, 1521, 2181, 3306, 4222, 5432, 5672,
 	6379, 6432, 7000, 7001, 8443, 9042, 9092, 9200, 9300, 11211, 15672, 27017,
+	853, 1194, 1883, 3478, 5044, 5054, 8883, 9600, 19132, 25565, 27015, 51820,
 ]);
 
 const knownHttpPort = (image: string | undefined) => {
