@@ -32,6 +32,8 @@ interface FakeOptions {
 	imagePresent?: boolean;
 	pullEvents?: { error?: string }[];
 	startError?: Error;
+	/** How many starts of the new container fail; every one by default. */
+	startFailures?: number;
 	crashLoop?: boolean;
 	restoreError?: Error;
 	backupRenameError?: Error;
@@ -46,12 +48,14 @@ const fakeDocker = ({
 	imagePresent = true,
 	pullEvents = [],
 	startError,
+	startFailures = Number.POSITIVE_INFINITY,
 	crashLoop = false,
 	restoreError,
 	backupRenameError,
 	oldNetworks = {},
 	connectError,
 }: FakeOptions = {}) => {
+	let failedStarts = 0;
 	const log: string[] = [];
 	const containers: { id: string; name: string; running: boolean }[] = [];
 	const networks: Record<
@@ -135,7 +139,10 @@ const fakeDocker = ({
 		start: async () => {
 			const c = find(ref);
 			log.push(`start ${c.id}`);
-			if (startError && c.id === "new") throw startError;
+			if (startError && c.id === "new" && failedStarts < startFailures) {
+				failedStarts++;
+				throw startError;
+			}
 			neverStarted.delete(c.id);
 			c.running = true;
 		},
@@ -301,6 +308,10 @@ describe("initializeStandaloneTraefik", () => {
 			"stop old",
 			"rename old -> dokploy-traefik-previous",
 			"rename new -> dokploy-traefik",
+			// A held port is retried before giving up.
+			"start new",
+			"start new",
+			"start new",
 			"start new",
 			"remove new",
 			"rename old -> dokploy-traefik",
@@ -512,8 +523,26 @@ describe("initializeStandaloneTraefik", () => {
 			"create new",
 			"rename new -> dokploy-traefik",
 			"start new",
+			"start new",
+			"start new",
+			"start new",
 			"remove new",
 		]);
+	});
+
+	it("starts once a held port is released", async () => {
+		const fake = fakeDocker({
+			startError: new Error("port is already allocated"),
+			startFailures: 1,
+		});
+
+		const error = await recreate(fake);
+
+		expect(error).toBeNull();
+		expect(fake.log.filter((line) => line === "start new")).toHaveLength(2);
+		expect(fake.containers).toContainEqual(
+			expect.objectContaining({ name: "dokploy-traefik", running: true }),
+		);
 	});
 });
 
