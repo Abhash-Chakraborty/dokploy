@@ -4,9 +4,10 @@ import type { SVGProps } from "react";
  * Simplified marks for the mesh providers, drawn inline so the settings page
  * pulls nothing from a third party.
  */
+/** NetBird's bird mark, in its own colours, from netbirdio/dashboard. */
 export const NetBirdIcon = (props: SVGProps<SVGSVGElement>) => (
 	<svg
-		viewBox="0 0 24 24"
+		viewBox="0 -4 31 31"
 		fill="none"
 		xmlns="http://www.w3.org/2000/svg"
 		aria-hidden="true"
@@ -14,17 +15,16 @@ export const NetBirdIcon = (props: SVGProps<SVGSVGElement>) => (
 	>
 		<title>NetBird</title>
 		<path
-			d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7L12 2.5Z"
-			stroke="currentColor"
-			strokeWidth="1.5"
-			strokeLinejoin="round"
+			d="M21.4631 0.523438C17.8173 0.857913 16.0028 2.95675 15.3171 4.01871L4.66406 22.4734H17.5163L30.1929 0.523438H21.4631Z"
+			fill="#F68330"
 		/>
 		<path
-			d="M8.2 14.6c1.6-4 3.4-6 5.6-6.2-.4 1.2-.4 2.2 0 3l2 .2c-1 2.4-2.9 3.7-5.6 3.8l-.7 1.8"
-			stroke="currentColor"
-			strokeWidth="1.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
+			d="M17.5265 22.4737L0 3.88525C0 3.88525 19.8177 -1.44128 21.7493 15.1738L17.5265 22.4737Z"
+			fill="#F68330"
+		/>
+		<path
+			d="M14.9236 4.70563L9.54688 14.0208L17.5158 22.4747L21.7385 15.158C21.0696 9.44682 18.2851 6.32784 14.9236 4.69727"
+			fill="#F05252"
 		/>
 	</svg>
 );
