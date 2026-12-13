@@ -6,7 +6,7 @@ import { findServerById } from "@dokploy/server/services/server";
 import { readValidDirectory } from "@dokploy/server/wss/utils";
 import AdmZip from "adm-zip";
 import { Client, type SFTPWrapper } from "ssh2";
-import { connectAddress } from "../../services/abhash/ssh/address";
+import { directSshTarget } from "../../services/abhash/ssh/pool";
 import {
 	recreateDirectory,
 	recreateDirectoryRemote,
@@ -117,8 +117,8 @@ const getSFTPConnection = async (serverId: string): Promise<SFTPWrapper> => {
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
 
-	// The mesh address, or the failover path while the preferred one is down.
-	const connectHost = await connectAddress(server);
+	// The mesh address or the working failover path, with the host key check.
+	const target = await directSshTarget(server);
 	return new Promise((resolve, reject) => {
 		const conn = new Client();
 		conn
@@ -128,8 +128,12 @@ const getSFTPConnection = async (serverId: string): Promise<SFTPWrapper> => {
 					resolve(sftp);
 				});
 			})
+			.on("error", (error) => {
+				conn.end();
+				reject(error);
+			})
 			.connect({
-				host: connectHost,
+				...target,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,

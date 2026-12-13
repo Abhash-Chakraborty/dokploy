@@ -27,12 +27,13 @@ import {
 import {
 	closeAllConnections,
 	closeConnection,
+	directSshTarget,
 	execPooled,
 	HostKeyMismatchError,
 } from "@dokploy/server/services/abhash/ssh/pool";
 import { and, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { Server, utils } from "ssh2";
+import { Client, Server, utils } from "ssh2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const suffix = nanoid(8).toLowerCase();
@@ -88,7 +89,8 @@ describe("the multi-network migration", () => {
 				await tx.execute(
 					sql.raw(`CREATE TABLE abhash_mesh_provider (
 						id text PRIMARY KEY, organization_id text NOT NULL, name text NOT NULL,
-						kind text NOT NULL, active boolean NOT NULL DEFAULT false)`),
+						kind text NOT NULL, active boolean NOT NULL DEFAULT false,
+						created_at timestamp NOT NULL DEFAULT now())`),
 				);
 				await tx.execute(
 					sql.raw(
@@ -105,7 +107,7 @@ describe("the multi-network migration", () => {
 					),
 				);
 				await tx.execute(
-					sql.raw(`INSERT INTO abhash_mesh_provider VALUES
+					sql.raw(`INSERT INTO abhash_mesh_provider (id, organization_id, name, kind, active) VALUES
 						('p1', 'org-a', 'Tailscale', 'tailscale', true),
 						('p2', 'org-a', 'NetBird', 'netbird', false),
 						('p3', 'org-b', 'Headscale', 'headscale', false)`),
@@ -180,6 +182,20 @@ describe("the multi-network migration", () => {
 						);
 					}),
 				).rejects.toThrow();
+
+				// Two active and none preferred: a re-run promotes exactly one.
+				await tx.execute(
+					sql.raw("UPDATE abhash_mesh_provider SET preferred = false"),
+				);
+				for (const statement of migration) {
+					await tx.execute(sql.raw(statement));
+				}
+				const promoted = (await tx.execute(
+					sql.raw(
+						"SELECT id FROM abhash_mesh_provider WHERE preferred ORDER BY id",
+					),
+				)) as unknown as { id: string }[];
+				expect(promoted.map((row) => row.id)).toEqual(["p1"]);
 
 				const columns = (await tx.execute(
 					sql.raw(`SELECT column_name FROM information_schema.columns
@@ -466,6 +482,84 @@ live("failover against real SSH servers", () => {
 		expect(await run()).toBe("netbird");
 		expect((await meta())?.connectPath).toBeNull();
 		expect(await audits("ssh.recovered")).not.toHaveLength(0);
+	});
+
+	it("clears a failover notice left over from before a restart", async () => {
+		await db
+			.update(abhashServerMeta)
+			.set({
+				connectPath: {
+					address: TAILSCALE,
+					network: "Tailscale",
+					providerId: null,
+					preferredAddress: NETBIRD,
+					preferredNetwork: "NetBird",
+					reason: "test",
+					since: new Date().toISOString(),
+				},
+			})
+			.where(eq(abhashServerMeta.serverId, serverId));
+		resetFailover(serverId);
+		reconnect();
+		expect(await run()).toBe("netbird");
+		expect((await meta())?.connectPath).toBeNull();
+	});
+
+	it("one-off clients use the working path and check the key there", async () => {
+		const row = { serverId, ipAddress: PUBLIC, organizationId };
+		const exec = async (target: Awaited<ReturnType<typeof directSshTarget>>) =>
+			new Promise<string>((resolve, reject) => {
+				const client = new Client();
+				client
+					.once("ready", () => {
+						client.exec("whoami", (error, stream) => {
+							if (error) return reject(error);
+							let out = "";
+							stream.on("data", (chunk: Buffer) => {
+								out += chunk.toString();
+							});
+							stream.on("close", () => {
+								client.end();
+								resolve(out);
+							});
+						});
+					})
+					.once("error", reject)
+					.connect({
+						...target,
+						port,
+						username: "root",
+						privateKey: clientKey.private,
+						readyTimeout: 5_000,
+					});
+			});
+
+		const preferred = await directSshTarget(row);
+		expect(preferred.host).toBe(NETBIRD);
+		expect(preferred.hostVerifier).toBeDefined();
+		expect(await exec(preferred)).toBe("netbird");
+
+		await stop("netbird");
+		reconnect();
+		const fallback = await directSshTarget(row);
+		expect(fallback.host).toBe(TAILSCALE);
+		expect(await exec(fallback)).toBe("tailscale");
+
+		// A different key on that path is refused here too.
+		await stop("tailscale");
+		await start("impostor", TAILSCALE, otherKey);
+		await expect(exec(fallback)).rejects.toThrow();
+		expect(seen).not.toContain("impostor");
+		await stop("impostor");
+		await db
+			.update(abhashServerMeta)
+			.set({ hostKeyMismatch: false })
+			.where(eq(abhashServerMeta.serverId, serverId));
+		await start("tailscale", TAILSCALE, hostKey.private);
+		await start("netbird", NETBIRD, hostKey.private);
+		const state = failoverState(serverId);
+		if (state) state.preferredFailedAt = 0;
+		reconnect();
 	});
 
 	it("protects every path in the firewall's lock-out guard", async () => {

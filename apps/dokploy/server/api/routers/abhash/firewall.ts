@@ -41,7 +41,10 @@ const sourceInput = z.discriminatedUnion("kind", [
 			.refine(isCidr, "An address or a range like 10.0.0.0/8"),
 	}),
 	// With a provider id, one network ("from Tailscale"); without, any of them.
-	z.object({ kind: z.literal("mesh"), providerId: z.string().optional() }),
+	z.object({
+		kind: z.literal("mesh"),
+		providerId: z.string().min(1).optional(),
+	}),
 	z.object({ kind: z.literal("control") }),
 	z.object({ kind: z.literal("group"), groupId: z.string() }),
 ]);
@@ -216,7 +219,10 @@ export const abhashFirewallRouter = createTRPCRouter({
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
 			if (input.serverId) await ownServer(organizationId, input.serverId);
-			if (input.source.kind === "mesh" && input.source.providerId) {
+			if (
+				input.source.kind === "mesh" &&
+				input.source.providerId !== undefined
+			) {
 				await findProvider(organizationId, input.source.providerId).catch(
 					() => {
 						throw new TRPCError({

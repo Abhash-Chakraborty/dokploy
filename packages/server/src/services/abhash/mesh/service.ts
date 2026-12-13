@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import {
 	abhashMeshOrg,
@@ -118,31 +118,78 @@ export const meshOrgSettings = async (
 		: ORG_DEFAULTS;
 };
 
-export const saveMeshOrgSettings = async (
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Runs a change to an organization's networks or switches while holding a
+ * lock for that organization, so two admins can't end up with two active
+ * networks and the switch off, or a preferred network that is turned off.
+ */
+const withMeshLock = <T>(organizationId: string, run: (tx: Tx) => Promise<T>) =>
+	db.transaction(async (tx) => {
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${`abhash-mesh:${organizationId}`}))`,
+		);
+		return run(tx);
+	});
+
+const activeIn = async (tx: Tx, organizationId: string) =>
+	byPreference(
+		await tx.query.abhashMeshProvider.findMany({
+			where: and(
+				eq(abhashMeshProvider.organizationId, organizationId),
+				eq(abhashMeshProvider.active, true),
+			),
+		}),
+	);
+
+const settingsIn = async (
+	tx: Tx,
+	organizationId: string,
+): Promise<MeshOrgSettings> => {
+	const row = await tx.query.abhashMeshOrg.findFirst({
+		where: eq(abhashMeshOrg.organizationId, organizationId),
+	});
+	return row
+		? { multiNetwork: row.multiNetwork, publicFallback: row.publicFallback }
+		: ORG_DEFAULTS;
+};
+
+const providerIn = async (tx: Tx, organizationId: string, id: string) => {
+	const row = await tx.query.abhashMeshProvider.findFirst({
+		where: and(
+			eq(abhashMeshProvider.id, id),
+			eq(abhashMeshProvider.organizationId, organizationId),
+		),
+	});
+	if (!row) throw new Error("Mesh provider not found");
+	return row;
+};
+
+export const saveMeshOrgSettings = (
 	organizationId: string,
 	change: Partial<MeshOrgSettings>,
-) => {
-	const current = await meshOrgSettings(organizationId);
-	const next = { ...current, ...change };
-	if (!next.multiNetwork) {
-		const active = await activeProviders(organizationId);
-		if (active.length > 1) {
-			throw new Error(
-				"More than one network is active. Turn off all but one first.",
-			);
+) =>
+	withMeshLock(organizationId, async (tx) => {
+		const next = { ...(await settingsIn(tx, organizationId)), ...change };
+		if (!next.multiNetwork) {
+			if ((await activeIn(tx, organizationId)).length > 1) {
+				throw new Error(
+					"More than one network is active. Turn off all but one first.",
+				);
+			}
+			// Public fallback only exists between several networks.
+			next.publicFallback = false;
 		}
-		// Public fallback only exists between several networks.
-		next.publicFallback = false;
-	}
-	await db
-		.insert(abhashMeshOrg)
-		.values({ organizationId, ...next, updatedAt: new Date() })
-		.onConflictDoUpdate({
-			target: abhashMeshOrg.organizationId,
-			set: { ...next, updatedAt: new Date() },
-		});
-	return next;
-};
+		await tx
+			.insert(abhashMeshOrg)
+			.values({ organizationId, ...next, updatedAt: new Date() })
+			.onConflictDoUpdate({
+				target: abhashMeshOrg.organizationId,
+				set: { ...next, updatedAt: new Date() },
+			});
+		return next;
+	});
 
 /**
  * Makes one provider the only active (and preferred) one, or turns them all
@@ -152,7 +199,7 @@ export const setActiveProvider = async (
 	organizationId: string,
 	id: string | null,
 ) => {
-	await db.transaction(async (tx) => {
+	await withMeshLock(organizationId, async (tx) => {
 		await tx
 			.update(abhashMeshProvider)
 			.set({ active: false, preferred: false })
@@ -182,19 +229,20 @@ export const setProviderActive = async (
 	id: string,
 	active: boolean,
 ) => {
-	const target = await findProvider(organizationId, id);
-	const current = await activeProviders(organizationId);
-	const others = current.filter((row) => row.id !== id);
-	if (active && others.length > 0) {
-		const { multiNetwork } = await meshOrgSettings(organizationId);
-		if (!multiNetwork) {
-			throw new Error(
-				"Turn on “Use more than one secure network” to have a second network active",
-			);
-		}
-	}
-	await db.transaction(async (tx) => {
+	await withMeshLock(organizationId, async (tx) => {
+		const target = await providerIn(tx, organizationId, id);
+		const others = (await activeIn(tx, organizationId)).filter(
+			(row) => row.id !== id,
+		);
 		if (active) {
+			if (
+				others.length > 0 &&
+				!(await settingsIn(tx, organizationId)).multiNetwork
+			) {
+				throw new Error(
+					"Turn on “Use more than one secure network” to have a second network active",
+				);
+			}
 			await tx
 				.update(abhashMeshProvider)
 				.set({ active: true, preferred: others.every((row) => !row.preferred) })
@@ -206,7 +254,7 @@ export const setProviderActive = async (
 			.set({ active: false, preferred: false })
 			.where(eq(abhashMeshProvider.id, target.id));
 		const next = others[0];
-		if (target.preferred && next && !others.some((row) => row.preferred)) {
+		if (next && !others.some((row) => row.preferred)) {
 			await tx
 				.update(abhashMeshProvider)
 				.set({ preferred: true })
@@ -221,9 +269,9 @@ export const setPreferredProvider = async (
 	organizationId: string,
 	id: string,
 ) => {
-	const target = await findProvider(organizationId, id);
-	if (!target.active) throw new Error("Turn this network on first");
-	await db.transaction(async (tx) => {
+	await withMeshLock(organizationId, async (tx) => {
+		const target = await providerIn(tx, organizationId, id);
+		if (!target.active) throw new Error("Turn this network on first");
 		await tx
 			.update(abhashMeshProvider)
 			.set({ preferred: false })
@@ -358,12 +406,17 @@ export const serverNetworks = async (serverId: string) =>
 	});
 
 /** NetBird's range from its API, or null when it can't be read or isn't safe. */
+/**
+ * NetBird's range from its API. `ok` is false when the request failed, so
+ * a temporary error keeps the cached range; an answer without a usable
+ * range clears it.
+ */
 const readNetworkRange = async (client: MeshProvider) => {
-	if (!client.networkRange) return null;
+	if (!client.networkRange) return { ok: false, range: null };
 	try {
-		return validateMeshRange(await client.networkRange());
+		return { ok: true, range: validateMeshRange(await client.networkRange()) };
 	} catch {
-		return null;
+		return { ok: false, range: null };
 	}
 };
 
@@ -414,13 +467,24 @@ const syncProvider = async (
 	}
 	// Cache the range and Dokploy's own address: the firewall and the
 	// lock-out guard need them without calling the provider.
-	const reported =
-		provider.kind === "netbird" ? await readNetworkRange(client) : null;
+	// Only these two cached fields are written, on top of whatever the row
+	// holds now, so a settings save during the sync isn't undone.
+	const patch: Partial<MeshSettings> = {};
+	const remove: (keyof MeshSettings)[] = [];
 	const settings: MeshSettings = {
 		...DEFAULT_MESH_SETTINGS,
 		...provider.settings,
 	};
-	if (reported) settings.networkRange = reported;
+	if (provider.kind === "netbird") {
+		const reported = await readNetworkRange(client);
+		if (reported.ok && reported.range) {
+			patch.networkRange = reported.range;
+			settings.networkRange = reported.range;
+		} else if (reported.ok) {
+			remove.push("networkRange");
+			delete settings.networkRange;
+		}
+	}
 	const range = providerRange(
 		{ kind: provider.kind, settings },
 		peers.map((peer) => peer.ip),
@@ -429,12 +493,21 @@ const syncProvider = async (
 		peers.find((peer) => peer.id === provider.controlPeerId)?.ip,
 		range,
 	);
-	if (controlIp) settings.controlPeerIp = controlIp;
-	else delete settings.controlPeerIp;
+	if (controlIp) patch.controlPeerIp = controlIp;
+	else remove.push("controlPeerIp");
+	let next = sql`coalesce(${abhashMeshProvider.settings}, '{}'::jsonb)`;
+	for (const key of remove) next = sql`(${next} - ${key}::text)`;
+	next = sql`(${next} || ${JSON.stringify(patch)}::jsonb)`;
 	await db
 		.update(abhashMeshProvider)
-		.set({ lastSyncAt: new Date(), lastSyncError: null, settings })
-		.where(eq(abhashMeshProvider.id, provider.id));
+		.set({ lastSyncAt: new Date(), lastSyncError: null, settings: next })
+		.where(
+			and(
+				eq(abhashMeshProvider.id, provider.id),
+				// Results from an endpoint the admin has since changed are dropped.
+				eq(abhashMeshProvider.baseUrl, provider.baseUrl),
+			),
+		);
 	return { matched, peers: peers.length };
 };
 

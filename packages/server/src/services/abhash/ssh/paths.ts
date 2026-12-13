@@ -96,7 +96,9 @@ export const orderCandidates = (input: CandidateInput): PathCandidate[] => {
 	if (input.connectVia === "public") {
 		list = [registered, ...networks];
 	} else if (networks.length === 0) {
-		list = [registered];
+		// No active network left: only an address on a secure network, or
+		// the public address when the organization allows it. Nothing else.
+		list = registered.providerId || input.publicFallback ? [registered] : [];
 	} else {
 		list = [...networks];
 		if (registered.providerId || input.publicFallback) list.push(registered);
@@ -118,6 +120,16 @@ export class HostKeyMismatchError extends Error {
 			"The server's SSH host key changed. Dokploy refuses to connect until an admin accepts the new key.",
 		);
 		this.name = "HostKeyMismatchError";
+	}
+}
+
+/** Every secure network is off and public fallback isn't allowed. */
+export class NoPathError extends Error {
+	constructor(public readonly serverId: string) {
+		super(
+			"No secure network is active for this server and public fallback is off, so Dokploy won't connect.",
+		);
+		this.name = "NoPathError";
 	}
 }
 
@@ -268,7 +280,7 @@ export const connectWithFailover = async <T>(
 	hooks: FailoverHooks = {},
 ): Promise<{ result: T; candidate: PathCandidate }> => {
 	const [preferred] = candidates;
-	if (!preferred) throw new Error("This server has no address to connect to");
+	if (!preferred) throw new NoPathError(serverId);
 	const now = hooks.now ?? Date.now;
 	const state = states.get(serverId);
 	// A stale state from a different preferred path no longer applies.

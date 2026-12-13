@@ -8,6 +8,10 @@ import {
 } from "@dokploy/server/db/schema";
 import { enqueueJobForActor } from "@dokploy/server/services/abhash/agents";
 import {
+	getEdgeServerIds,
+	syncEdgeForServer,
+} from "@dokploy/server/services/abhash/edge";
+import {
 	activeProvider,
 	assertSafeBaseUrl,
 	clientFor,
@@ -29,6 +33,28 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
 import { adminProcedure, createTRPCRouter } from "../../trpc";
+
+/**
+ * Forwarded services point the main Traefik at a server's preferred-network
+ * address, so they are rewritten when the preferred network changes. Only
+ * Traefik files change; no server leaves a network.
+ */
+const refreshEdgeTargets = async (organizationId: string) => {
+	const ids = await getEdgeServerIds().catch(() => [] as string[]);
+	if (ids.length === 0) return;
+	const rows = await db.query.server.findMany({
+		where: and(
+			eq(server.organizationId, organizationId),
+			inArray(server.serverId, ids),
+		),
+		columns: { serverId: true },
+	});
+	for (const row of rows) {
+		await syncEdgeForServer(row.serverId).catch((error) =>
+			console.error("[mesh] edge routes:", error),
+		);
+	}
+};
 
 const asTrpc = (error: unknown) =>
 	new TRPCError({
@@ -98,6 +124,11 @@ export const abhashMeshRouter = createTRPCRouter({
 			if (!provider) return 9;
 			return provider.active ? (provider.preferred ? 0 : 1) : 2;
 		};
+		const isActive = (providerId: string) =>
+			providers.some((row) => row.id === providerId && row.active);
+		const preferredId = providers
+			.filter((row) => row.active)
+			.sort((a, b) => Number(b.preferred) - Number(a.preferred))[0]?.id;
 		return {
 			providers,
 			settings,
@@ -106,11 +137,24 @@ export const abhashMeshRouter = createTRPCRouter({
 					.filter((peer) => peer.serverId === row.serverId)
 					.sort((a, b) => rank(a.providerId) - rank(b.providerId));
 				const meta = metas.find((entry) => entry.serverId === row.serverId);
+				const connectVia = meta?.connectVia ?? "public";
 				return {
 					...row,
-					mesh: networks[0] ?? null,
+					// The membership in the preferred network, which single-network
+					// pages show and join or leave.
+					mesh: preferredId
+						? (networks.find((peer) => peer.providerId === preferredId) ?? null)
+						: (networks[0] ?? null),
 					networks,
-					connectVia: meta?.connectVia ?? "public",
+					connectVia,
+					// The network Dokploy normally connects over, from this
+					// server's own memberships.
+					via:
+						connectVia === "mesh"
+							? (networks.find(
+									(peer) => peer.meshIp && isActive(peer.providerId),
+								)?.providerId ?? null)
+							: null,
 					connectPath: meta?.connectPath ?? null,
 				};
 			}),
@@ -160,6 +204,7 @@ export const abhashMeshRouter = createTRPCRouter({
 				resourceName: `mesh network ${input.active ? "on" : "off"}`,
 				metadata: { providerId: input.id, active: input.active },
 			});
+			await refreshEdgeTargets(organizationId);
 			return rows;
 		}),
 
@@ -180,6 +225,7 @@ export const abhashMeshRouter = createTRPCRouter({
 				resourceName: "preferred mesh network",
 				metadata: { providerId: input.id },
 			});
+			await refreshEdgeTargets(organizationId);
 			return rows;
 		}),
 
@@ -228,8 +274,14 @@ export const abhashMeshRouter = createTRPCRouter({
 						throw asTrpc(error);
 					},
 				);
+				const cached = { ...current.settings };
+				if (current.baseUrl !== values.baseUrl || current.kind !== rest.kind) {
+					// A different endpoint: what was read from the old one is void.
+					delete cached.networkRange;
+					delete cached.controlPeerIp;
+				}
 				values.settings = {
-					...current.settings,
+					...cached,
 					...values.settings,
 					...(rest.kind === "headscale"
 						? { networkRange: values.settings.networkRange }

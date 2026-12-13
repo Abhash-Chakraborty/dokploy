@@ -271,6 +271,10 @@ describe("rule sources", () => {
 		expect(
 			await resolveRuleSource({ kind: "mesh", providerId: "nb" }, { ...base }),
 		).toEqual([]);
+		// An empty id is still a scoped rule, not "every network".
+		expect(
+			await resolveRuleSource({ kind: "mesh", providerId: "" }, twoNetworks),
+		).toEqual([]);
 	});
 
 	it("a network with a public or catch-all range matches nothing", async () => {
@@ -357,6 +361,31 @@ describe("lock-out guard with failover paths", () => {
 				context,
 			),
 		).toMatch(/blocks SSH .* over Tailscale/);
+	});
+
+	it("reports a deny over part of a fallback range when Dokploy's address there is unknown", () => {
+		const unknownPeer: CompileContext = {
+			...context,
+			origins: [
+				{ label: "NetBird", address: "10.88.0.1" },
+				{ label: "Tailscale", address: "100.64.0.0/10" },
+			],
+		};
+		const rules = [
+			sshFrom("100.100.0.0/16", "deny"),
+			sshFrom("10.88.0.0/16"),
+			sshFrom("100.64.0.0/10"),
+		];
+		expect(wouldLockOut(rules, unknownPeer)).toMatch(
+			/blocks SSH .* over Tailscale/,
+		);
+		// With one path the old first-match answer stays.
+		expect(
+			wouldLockOut(rules, {
+				...unknownPeer,
+				origins: [{ label: "the mesh", address: "100.64.0.0/10" }],
+			}),
+		).toBeNull();
 	});
 
 	it("checks Dokploy's own peer address, not just the range", () => {

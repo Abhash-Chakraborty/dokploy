@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { findServerById } from "@dokploy/server/services/server";
 import { Client } from "ssh2";
-import { connectAddress } from "../../services/abhash/ssh/address";
+import { directSshTarget } from "../../services/abhash/ssh/pool";
 import { sshKeepalive } from "./execAsync";
 
 export interface ProcessStream {
@@ -34,8 +34,8 @@ export const openProcessStream = async (
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
 
-	// The mesh address, or the failover path while the preferred one is down.
-	const connectHost = await connectAddress(server);
+	// The mesh address or the working failover path, with the host key check.
+	const target = await directSshTarget(server);
 	return new Promise((resolve, reject) => {
 		const conn = new Client();
 		conn
@@ -73,7 +73,7 @@ export const openProcessStream = async (
 				reject(err);
 			})
 			.connect({
-				host: connectHost,
+				...target,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,

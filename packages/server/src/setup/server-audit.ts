@@ -1,5 +1,5 @@
 import { Client } from "ssh2";
-import { connectAddress } from "../services/abhash/ssh/address";
+import { directSshTarget } from "../services/abhash/ssh/pool";
 import { findServerById } from "../services/server";
 
 // Thanks for the idea to https://github.com/healthyhost/audit-vps-script/tree/main
@@ -89,8 +89,8 @@ export const serverAudit = async (serverId: string) => {
 		throw new Error("No SSH Key found");
 	}
 
-	// The mesh address, or the failover path while the preferred one is down.
-	const connectHost = await connectAddress(server);
+	// The mesh address or the working failover path, with the host key check.
+	const target = await directSshTarget(server);
 	return new Promise<any>((resolve, reject) => {
 		client
 			.once("ready", () => {
@@ -145,7 +145,7 @@ export const serverAudit = async (serverId: string) => {
 				}
 			})
 			.connect({
-				host: connectHost,
+				...target,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,

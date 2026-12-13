@@ -23,7 +23,7 @@ import {
 import { validateMeshRange } from "../mesh/ranges";
 import { activeProvider, serverNetworks } from "../mesh/service";
 import type { PathCandidate } from "../ssh/paths";
-import { CGNAT_RANGE, cidrContains, isCidr } from "./cidr";
+import { CGNAT_RANGE, cidrContains, cidrOverlaps, isCidr } from "./cidr";
 
 export type CompiledRule = {
 	chain: RuleChain;
@@ -125,7 +125,9 @@ const resolveSource = async (
 		case "cidr":
 			return isCidr(source.value) ? [source.value] : [];
 		case "mesh":
-			return source.providerId
+			// A stored network id, even an empty or unknown one, never widens
+			// to "any network": it matches that network or nothing.
+			return source.providerId !== undefined && source.providerId !== null
 				? networkRange(context, source.providerId)
 				: meshSources(context);
 		case "control":
@@ -535,6 +537,11 @@ const sshCheck = (
 	rules: CompiledRule[],
 	sshPort: number,
 	origin: string | null,
+	/**
+	 * With several paths, a range stands for an address Dokploy may have
+	 * anywhere in it, so a deny over any part of the range counts.
+	 */
+	strict = false,
 ) => {
 	const covers = (rule: CompiledRule) =>
 		rule.from === "any" || (!!origin && cidrContains(rule.from, origin));
@@ -550,7 +557,15 @@ const sshCheck = (
 	};
 	// First match wins on the server, so it has to win here too: an allow
 	// further down does not help once a deny above it has caught Dokploy.
-	const first = rules.find((rule) => onSsh(rule) && covers(rule));
+	const isRange = !!origin && origin.includes("/") && !origin.endsWith("/32");
+	const catches = (rule: CompiledRule) =>
+		covers(rule) ||
+		(strict &&
+			isRange &&
+			rule.from !== "any" &&
+			(rule.action === "deny" || rule.action === "reject") &&
+			cidrOverlaps(rule.from, origin as string));
+	const first = rules.find((rule) => onSsh(rule) && catches(rule));
 	if (!first) {
 		return rules.some(onSsh)
 			? "No SSH rule covers the address Dokploy connects from"
@@ -571,7 +586,12 @@ export const wouldLockOut = (
 ) => {
 	if (context.origins?.length) {
 		for (const origin of context.origins) {
-			const problem = sshCheck(rules, context.sshPort, origin.address);
+			const problem = sshCheck(
+				rules,
+				context.sshPort,
+				origin.address,
+				context.origins.length > 1,
+			);
 			if (problem) {
 				return context.origins.length > 1
 					? `${problem} over ${origin.label}`

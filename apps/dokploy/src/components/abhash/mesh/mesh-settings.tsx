@@ -483,7 +483,7 @@ const MultiNetworkServers = ({
 						) : (
 							<span className="text-[13px] text-muted-foreground">
 								{row.connectVia === "mesh"
-									? (networks.find((network) => network.preferred)?.name ??
+									? (networks.find((network) => network.id === row.via)?.name ??
 										"the mesh")
 									: `its address ${row.ipAddress}`}
 							</span>

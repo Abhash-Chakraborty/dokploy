@@ -8,13 +8,19 @@ import { createAuditLog } from "../audit-log";
 import { connectCandidates } from "./address";
 import {
 	connectWithFailover,
+	currentCandidate,
 	dialSsh,
 	type FailoverEvent,
 	type HostKeyVerdict,
+	NoPathError,
 	type PathCandidate,
 } from "./paths";
 
-export { HostKeyMismatchError, HostKeyNotPinnedError } from "./paths";
+export {
+	HostKeyMismatchError,
+	HostKeyNotPinnedError,
+	NoPathError,
+} from "./paths";
 
 const IDLE_MS = 60_000;
 const KEEPALIVE_MS = 15_000;
@@ -95,8 +101,11 @@ export const hostKeyVerdict = async (
 	return "mismatch";
 };
 
-export const verifyHostKey = async (serverId: string, key: Buffer) =>
-	(await hostKeyVerdict(serverId, key)) === "ok";
+export const verifyHostKey = async (
+	serverId: string,
+	key: Buffer,
+	options: { mayPin: boolean } = { mayPin: true },
+) => (await hostKeyVerdict(serverId, key, options)) === "ok";
 
 const pathLabel = (path: PathCandidate) =>
 	path.network
@@ -155,7 +164,8 @@ const connect = async (serverId: string) => {
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
 	const candidates = await connectCandidates(server);
-	const { result } = await connectWithFailover(
+	let pathChanged = false;
+	const { result, candidate } = await connectWithFailover(
 		serverId,
 		candidates,
 		(candidate, options) =>
@@ -175,11 +185,99 @@ const connect = async (serverId: string) => {
 				},
 			),
 		{
-			onFailover: (event) => recordPathChange(server, event, true),
-			onRecover: (event) => recordPathChange(server, event, false),
+			onFailover: (event) => {
+				pathChanged = true;
+				return recordPathChange(server, event, true);
+			},
+			onRecover: (event) => {
+				pathChanged = true;
+				return recordPathChange(server, event, false);
+			},
 		},
 	);
+	if (!pathChanged && candidate.address === candidates[0]?.address) {
+		// After a restart the in-memory state is gone, but the row may still
+		// say the server is on a failover path. Clear it once.
+		await clearStalePath(server, candidate).catch((error) =>
+			console.error("[ssh] clearing the failover notice:", error),
+		);
+	}
 	return result;
+};
+
+const clearStalePath = async (
+	server: { serverId: string; name: string; organizationId: string },
+	preferred: PathCandidate,
+) => {
+	const meta = await db.query.abhashServerMeta.findFirst({
+		where: eq(abhashServerMeta.serverId, server.serverId),
+		columns: { connectPath: true },
+	});
+	const stale = meta?.connectPath;
+	if (!stale) return;
+	await recordPathChange(
+		server,
+		{
+			serverId: server.serverId,
+			from: {
+				address: stale.address,
+				network: stale.network,
+				providerId: stale.providerId,
+				kind: null,
+			},
+			to: preferred,
+			reason: "back on the preferred path",
+		},
+		false,
+	);
+};
+
+type DirectTarget = {
+	host: string;
+	hostVerifier?: (key: Buffer, callback?: (ok: boolean) => void) => void;
+};
+
+/**
+ * Where a one-off SSH client (setup, validation, audits, file drops, log
+ * streams, sandboxes) connects, and the host key check to use there.
+ *
+ * The plain case, one address that is the registered one, stays exactly as
+ * before. Any other address gets the same host key check as the pool, and
+ * with several networks the pool first finds the working path, so these
+ * clients fail over (and are refused) the same way.
+ */
+export const directSshTarget = async (server: {
+	serverId: string;
+	ipAddress: string;
+	organizationId?: string | null;
+}): Promise<DirectTarget> => {
+	const candidates = await connectCandidates(server);
+	const [preferred] = candidates;
+	if (!preferred) throw new NoPathError(server.serverId);
+	if (candidates.length === 1 && preferred.address === server.ipAddress) {
+		return { host: server.ipAddress };
+	}
+	if (candidates.length > 1) {
+		// Opens (or reuses) the pooled connection: failover, key check, audit.
+		const probe = await execPooled(server.serverId, "true", {
+			timeoutMs: 30_000,
+		});
+		if (probe.exitCode !== 0) {
+			throw new Error("The server didn't answer a test command over SSH");
+		}
+	}
+	const target =
+		currentCandidate(server.serverId, candidates)?.address ?? preferred.address;
+	const mayPin = target === preferred.address;
+	return {
+		host: target,
+		hostVerifier: (key, callback) => {
+			void hostKeyVerdict(server.serverId, key, { mayPin }).then(
+				(verdict) => callback?.(verdict === "ok"),
+				() => callback?.(false),
+			);
+		},
+	};
 };
 
 const release = (serverId: string, entry: Entry) => {

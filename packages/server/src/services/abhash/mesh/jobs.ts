@@ -81,6 +81,21 @@ export const meshJoinJob = defineJob({
 			input.organizationId,
 			input.providerId,
 		);
+		// Tailscale and Headscale share one client on the server, which can
+		// only be logged in to one of them at a time.
+		const sharedClient = (await serverMemberships(input.serverId)).find(
+			(entry) =>
+				entry.providerId !== provider.id &&
+				entry.provider.active &&
+				entry.meshIp &&
+				provider.kind !== "netbird" &&
+				entry.provider.kind !== "netbird",
+		);
+		if (sharedClient) {
+			throw new Error(
+				`This server is already in ${sharedClient.provider.name}, which uses the same client as ${provider.name}. A server can be in only one of them.`,
+			);
+		}
 		const client = await clientFor(provider);
 		const row = await db.query.server.findFirst({
 			where: eq(server.serverId, input.serverId),
@@ -207,6 +222,10 @@ export const meshLeaveJob = defineJob({
 		);
 		const client = await clientFor(provider);
 		const existing = await serverMesh(input.serverId, provider.id);
+		if (input.providerId && !existing) {
+			// Nothing to leave; changing the route would only cut access.
+			throw new Error(`This server isn't in ${provider.name}`);
+		}
 		const membership = and(
 			eq(abhashServerMesh.serverId, input.serverId),
 			eq(abhashServerMesh.providerId, provider.id),

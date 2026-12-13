@@ -3,7 +3,12 @@ import { db } from "../../../db";
 import { abhashServerMeta } from "../../../db/schema";
 import { membershipRange, providerRange } from "../mesh/ranges";
 import { meshOrgSettings, serverMemberships } from "../mesh/service";
-import { currentCandidate, orderCandidates, type PathCandidate } from "./paths";
+import {
+	currentCandidate,
+	NoPathError,
+	orderCandidates,
+	type PathCandidate,
+} from "./paths";
 
 type ServerAddress = {
 	serverId: string;
@@ -76,7 +81,7 @@ export const meshAddressFor = async (serverId: string) => {
  */
 export const connectAddress = async (server: ServerAddress) => {
 	const candidates = await connectCandidates(server);
-	return (
-		currentCandidate(server.serverId, candidates)?.address ?? server.ipAddress
-	);
+	const candidate = currentCandidate(server.serverId, candidates);
+	if (!candidate) throw new NoPathError(server.serverId);
+	return candidate.address;
 };

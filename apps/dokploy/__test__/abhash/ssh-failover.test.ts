@@ -10,6 +10,7 @@ import {
 	HostKeyMismatchError,
 	HostKeyNotPinnedError,
 	isFailoverError,
+	NoPathError,
 	orderCandidates,
 	type PathCandidate,
 	PROBE_INTERVAL_MS,
@@ -163,6 +164,28 @@ describe("candidate order with several networks", () => {
 		expect(
 			addresses(orderCandidates({ ...input, publicFallback: true })),
 		).toEqual(["10.88.0.5", "100.90.0.5", "203.0.113.5"]);
+	});
+
+	it("connects nowhere once every network is off, unless public fallback is allowed", () => {
+		const input = {
+			...multi,
+			ipAddress: "203.0.113.5",
+			connectVia: "mesh" as const,
+			memberships: [
+				{ ...netbird, active: false },
+				{ ...tailscale, active: false },
+			],
+		};
+		expect(orderCandidates(input)).toEqual([]);
+		expect(
+			addresses(orderCandidates({ ...input, publicFallback: true })),
+		).toEqual(["203.0.113.5"]);
+	});
+
+	it("refuses to connect when there is no path at all", async () => {
+		await expect(
+			connectWithFailover("s-none", [], async () => "client"),
+		).rejects.toBeInstanceOf(NoPathError);
 	});
 
 	it("leaves inactive networks out", () => {

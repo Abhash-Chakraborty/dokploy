@@ -329,13 +329,21 @@ const compileFor = async (
 	if (target === HOST) {
 		const meshSubnet = meshSubnetOf(discovery.meshIp);
 		const sshPort = discovery.sshPort ?? 22;
-		const [servers, peers] = await Promise.all([
+		const [servers, peers, ranges] = await Promise.all([
 			db.query.server.findMany({
 				where: eq(server.organizationId, organizationId),
 				columns: { ipAddress: true },
 			}),
 			db.query.abhashServerMesh.findMany({ columns: { meshIp: true } }),
+			meshRangesFor(organizationId).catch(() => []),
 		]);
+		// Ports kept open "mesh only" were found with the organization's
+		// network ranges, so they are allowed from those same ranges.
+		const meshSubnets = [
+			...new Set(
+				[meshSubnet, ...ranges].filter((range): range is string => !!range),
+			),
+		];
 		const swarmPeers = [
 			...new Set(
 				[
@@ -346,7 +354,7 @@ const compileFor = async (
 		];
 		return {
 			rules: [
-				...keptRules(kept, { meshSubnet, sshPort }),
+				...keptRules(kept, { meshSubnet, meshSubnets, sshPort }),
 				...hostRules({ sshPort, meshSubnet, swarmPeers }),
 			],
 			lockout: null,

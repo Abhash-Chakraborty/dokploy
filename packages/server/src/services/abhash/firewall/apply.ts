@@ -9,7 +9,7 @@ import {
 import { getWebServerSettings } from "../../web-server-settings";
 import { tryAcquire } from "../jobs/locks";
 import { defineJob } from "../jobs/registry";
-import { inRanges } from "../mesh/ranges";
+import { inRanges, rangeFromIp } from "../mesh/ranges";
 import { meshOrgSettings, orgNetworks, serverNetworks } from "../mesh/service";
 import {
 	notifyFirewallApplied,
@@ -53,8 +53,15 @@ export const contextFor = async (
 		orgNetworks(organizationId),
 		meshOrgSettings(organizationId),
 	]);
-	// With one network, only the preferred membership counts, as it always did.
-	const networks = settings.multiNetwork ? mine : mine.slice(0, 1);
+	// With one network, only the preferred membership counts and its range is
+	// derived from the server's address exactly as v0.52 did (CGNAT, else the
+	// /16), so a range read from NetBird later can't change the rules.
+	const networks = settings.multiNetwork
+		? mine
+		: mine.slice(0, 1).map((entry) => ({
+				...entry,
+				range: rangeFromIp(entry.meshIp) ?? entry.range,
+			}));
 	const meshSubnets = [...new Set(networks.map((entry) => entry.range))];
 	const meshSubnet = meshSubnets[0] ?? null;
 	const candidates = row

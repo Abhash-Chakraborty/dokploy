@@ -14,14 +14,20 @@ END $$;
 ALTER TABLE "abhash_mesh_provider" ADD COLUMN IF NOT EXISTS "preferred" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint
 -- The one active provider of each organization is its preferred one. Only
--- organizations without a preferred provider yet are touched, so a re-run
--- never overrides a choice made since.
+-- organizations without a preferred provider yet are touched, and only one
+-- provider per organization, so a re-run never overrides a choice made since
+-- and never trips the one-preferred index.
 UPDATE "abhash_mesh_provider" AS p SET "preferred" = true
-WHERE p."active"
-	AND NOT EXISTS (
-		SELECT 1 FROM "abhash_mesh_provider" AS q
-		WHERE q."organization_id" = p."organization_id" AND q."preferred"
-	);
+WHERE p."id" IN (
+	SELECT DISTINCT ON (a."organization_id") a."id"
+	FROM "abhash_mesh_provider" AS a
+	WHERE a."active"
+		AND NOT EXISTS (
+			SELECT 1 FROM "abhash_mesh_provider" AS q
+			WHERE q."organization_id" = a."organization_id" AND q."preferred"
+		)
+	ORDER BY a."organization_id", a."created_at", a."id"
+);
 --> statement-breakpoint
 DROP INDEX IF EXISTS "abhash_mesh_provider_active_idx";
 --> statement-breakpoint
