@@ -1,5 +1,6 @@
 import { haveGithubRequirements } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
+import { server } from "@dokploy/server/db/schema";
 import {
 	ciDebugState,
 	ciRepoSettingsSchema,
@@ -11,19 +12,32 @@ import {
 	getCiRepos,
 	getCiSettings,
 	listCiJobs,
+	MissingGrantsError,
+	macPrepareScript,
+	moveWorkflowJobs,
+	projectRepos,
 	pumpCiQueue,
 	releaseKeptJob,
 	repoKey,
 	saveCiSettings,
+	scanWorkflows,
 	syncRepoSecrets,
 	updateCiRepo,
 } from "@dokploy/server/services/abhash/ci";
-import { missingCiGrants } from "@dokploy/server/services/abhash/github/app-grants";
 import {
+	appSettingsLinks,
+	MOVE_GRANTS,
+	missingCiGrants,
+	missingMoveGrants,
+} from "@dokploy/server/services/abhash/github/app-grants";
+import {
+	appOwner,
 	installationAccount,
 	installationGrants,
 } from "@dokploy/server/services/abhash/github/hub";
+import { execAsyncRemote } from "@dokploy/server/utils/process/execAsync";
 import { TRPCError } from "@trpc/server";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
 import { adminProcedure, createTRPCRouter } from "../../trpc";
@@ -44,18 +58,146 @@ export const abhashCiRouter = createTRPCRouter({
 		const organizationId = ctx.session.activeOrganizationId;
 		const settings = await getCiSettings(organizationId);
 		// Every build server is listed so it can be switched on, not only the allowed ones.
-		const servers = await ciTargets(organizationId, await listCiJobs());
+		const servers = await ciTargets(
+			organizationId,
+			await listCiJobs(),
+			settings.macServers,
+		);
+		const sshServers = await db.query.server.findMany({
+			where: and(
+				eq(server.organizationId, organizationId),
+				isNotNull(server.sshKeyId),
+			),
+			columns: { serverId: true, name: true },
+		});
 		return {
 			settings,
-			servers: servers.map((s) => ({
-				id: s.id,
-				name: s.name,
-				running: s.running,
-				diskPercent: s.pressure?.diskPercent ?? null,
-				memPercent: s.pressure?.memPercent ?? null,
-			})),
+			servers: servers
+				.filter((s) => !settings.macServers.includes(s.id))
+				.map((s) => ({
+					id: s.id,
+					name: s.name,
+					running: s.running,
+					diskPercent: s.pressure?.diskPercent ?? null,
+					memPercent: s.pressure?.memPercent ?? null,
+					kvm: !!s.shape?.kvm && s.shape.arch === "x64",
+					runtimes: s.shape?.runtimes ?? null,
+				})),
+			macs: settings.macServers.map((id) => {
+				const target = servers.find((s) => s.id === id);
+				return {
+					id,
+					name:
+						target?.name ??
+						sshServers.find((s) => s.serverId === id)?.name ??
+						"Removed server",
+					running: target?.running ?? 0,
+					isMac: target?.shape ? target.shape.os === "darwin" : null,
+					arch: target?.shape?.arch ?? null,
+				};
+			}),
+			// Any server with an SSH key can be added as a Mac.
+			macChoices: sshServers
+				.filter((s) => !settings.macServers.includes(s.serverId))
+				.map((s) => ({ id: s.serverId, name: s.name })),
 		};
 	}),
+
+	/** Installs the GitHub runner on a Mac, so its first job starts quickly. */
+	prepareMac: adminProcedure
+		.input(z.object({ serverId: z.string().min(1) }))
+		.mutation(async ({ ctx, input }) => {
+			const row = await db.query.server.findFirst({
+				where: and(
+					eq(server.serverId, input.serverId),
+					eq(server.organizationId, ctx.session.activeOrganizationId),
+				),
+				columns: { serverId: true },
+			});
+			if (!row)
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "That server isn't in this organization.",
+				});
+			try {
+				await execAsyncRemote(row.serverId, macPrepareScript());
+				return { ready: true as const };
+			} catch (error) {
+				const stderr = (error as { stderr?: string }).stderr?.trim();
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message:
+						stderr?.split("\n").pop() ||
+						(error instanceof Error ? error.message : "The Mac didn't answer"),
+				});
+			}
+		}),
+
+	/** Every workflow job the GitHub Apps can see, and whether it can move to Dokploy. */
+	workflows: adminProcedure
+		.input(
+			z
+				.object({
+					projectId: z.string().min(1).optional(),
+					fresh: z.boolean().optional(),
+				})
+				.optional(),
+		)
+		.query(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const repos = input?.projectId
+				? await projectRepos(organizationId, input.projectId)
+				: undefined;
+			if (repos && repos.length === 0) return [];
+			return scanWorkflows(organizationId, { repos, fresh: input?.fresh });
+		}),
+
+	moveWorkflows: adminProcedure
+		.input(
+			z.object({
+				githubId: z.string().min(1),
+				repo: ciRepoSettingsSchema.shape.repo,
+				jobs: z
+					.array(
+						z.object({
+							path: z.string().regex(/^\.github\/workflows\/[^/]+\.ya?ml$/i),
+							jobId: z.string().min(1).max(100),
+						}),
+					)
+					.min(1)
+					.max(200),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			try {
+				const result = await moveWorkflowJobs(
+					ctx.session.activeOrganizationId,
+					input,
+				);
+				await audit(ctx, {
+					action: "create",
+					resourceType: "settings",
+					resourceName: `ci.move ${input.repo}`,
+					metadata: { pullRequest: result.number, jobs: result.moved },
+				});
+				return result;
+			} catch (error) {
+				if (error instanceof MissingGrantsError) {
+					const labels = error.missing.map(
+						(p) => MOVE_GRANTS.find((g) => g.permission === p)?.label ?? p,
+					);
+					throw new TRPCError({
+						code: "PRECONDITION_FAILED",
+						message: `The GitHub App needs read and write access to ${labels.join(", ")}. Add it on the app's permission page, approve it on the installation, then try again.`,
+					});
+				}
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message:
+						error instanceof Error ? error.message : "GitHub didn't answer",
+				});
+			}
+		}),
 
 	saveSettings: adminProcedure
 		.input(ciSettingsSchema)
@@ -248,9 +390,10 @@ export const abhashCiRouter = createTRPCRouter({
 		return Promise.all(
 			providers.map(async (p) => {
 				try {
-					const [account, granted] = await Promise.all([
+					const [account, granted, owner] = await Promise.all([
 						installationAccount(p),
 						installationGrants(p),
+						appOwner(p),
 					]);
 					return {
 						githubId: p.githubId,
@@ -258,6 +401,17 @@ export const abhashCiRouter = createTRPCRouter({
 						appUrl: p.githubAppName,
 						installationId: p.githubInstallationId,
 						missing: missingCiGrants(granted),
+						missingMove: missingMoveGrants(granted),
+						links: appSettingsLinks({
+							githubUrl: p.githubUrl,
+							appUrl: p.githubAppName,
+							appOwner: owner,
+							installation: {
+								login: account.login,
+								type: account.type,
+								id: p.githubInstallationId,
+							},
+						}),
 						error: null,
 					};
 				} catch (error) {
@@ -267,6 +421,8 @@ export const abhashCiRouter = createTRPCRouter({
 						appUrl: p.githubAppName,
 						installationId: p.githubInstallationId,
 						missing: null,
+						missingMove: null,
+						links: null,
 						error:
 							error instanceof Error
 								? error.message

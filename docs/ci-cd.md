@@ -52,7 +52,7 @@ Builds run on the least busy build server (Settings > Builds). A build waits in 
 
 1. Open **CI > Runners** and turn runners on. (The old Settings > CI runners link still lands there.)
 2. Pick which build servers may run jobs (the Dokploy host counts if it has the build role), how many jobs each may run at once, and the CPU and memory per job.
-3. Approve the new permissions GitHub asks for. The page lists what each installation still needs: Administration (write) for runners, Commit statuses (write), Secrets (write) and Actions (read and write). Actions write is only needed to re-run failed jobs from Dokploy.
+3. Approve the new permissions GitHub asks for. The **GitHub App permissions** card lists what each installation still needs: Administration (write) for runners, Commit statuses (write), Secrets (write), Actions (read and write) and Workflows (write). Actions write is only needed to re-run failed jobs from Dokploy, Workflows write only to move jobs (below). GitHub has no API to add permissions, so the card links straight to the app's permission page and then to the installation where you accept them. It checks again every 10 seconds and turns green by itself. **Create a new app with everything** makes a fresh app that asks for all of them.
 4. Change `runs-on` in your workflow:
 
 ```yaml
@@ -68,6 +68,16 @@ Each job gets a fresh runner container and its own Docker daemon. Both are remov
 
 Jobs from pull requests opened from forks don't run unless you allow that repository. Its CI rules are on the same tab.
 
+### Move existing jobs
+
+The **Workflows** card reads `.github/workflows` in every repository the GitHub App can see and lists each job with its `runs-on` and where it runs: GitHub, Dokploy or another self-hosted runner. A project's page shows the same for the repositories its services build from.
+
+- Jobs on `ubuntu-*` move. `ubuntu-24.04-arm` becomes `[self-hosted, dokploy, dokploy-arm]`, and a larger runner such as `ubuntu-latest-8-cores` gets `dokploy-8cpu`.
+- Jobs that run `reactivecircus/android-emulator-runner` move to `dokploy-android` once a CI server has KVM. `macos-*` jobs move once you add a Mac.
+- Windows jobs, runner groups, custom labels and `runs-on` picked from a matrix stay as they are, with the reason on the row.
+
+Pick the jobs and press **Move to Dokploy runners**. Dokploy opens one pull request that changes only those `runs-on` lines; comments, formatting and every other line stay as they were. Nothing runs on your servers until you merge it. Dokploy's runner image has fewer tools than GitHub's hosted runners, so a job that relied on one may need a setup step.
+
 ### Sizes
 
 Add a size label next to `dokploy` to give a job more room:
@@ -79,12 +89,47 @@ Add a size label next to `dokploy` to give a job more room:
 | `dokploy-8cpu` | 8 CPUs, 16 GB |
 | `dokploy-arm` or `arm64` | Only a server with an arm64 CPU |
 | `dokploy-x64` or `x64` | Only an x64 server |
+| `dokploy-android` | An x64 server with `/dev/kvm`, for the Android emulator |
+| `dokploy-macos` or `macos` | One of your Macs |
 
 ```yaml
 runs-on: [self-hosted, dokploy, dokploy-4cpu, dokploy-arm]
 ```
 
 The runner and its Docker daemon each get that limit. Without a size label a job gets the CPU and memory set on the Runners tab. Dokploy reads each server's CPU count, memory and architecture once an hour. A job asking for a size no allowed server has (8 CPUs on 4-core servers, or arm64 when every server is x64) is skipped at once, and its row in Recent jobs says why. A job whose size fits but whose server is busy waits in the queue.
+
+### Android
+
+Android emulator jobs need KVM. Servers that have `/dev/kvm` show **KVM** in the server list. A job on `dokploy-android` only goes to those, and its runner gets the device:
+
+```yaml
+jobs:
+  instrumented:
+    runs-on: [self-hosted, dokploy, dokploy-android]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: ./gradlew connectedCheck
+```
+
+### macOS
+
+Apple's licence allows macOS only on Apple hardware, so Dokploy can't run macOS on a Linux server. Add a Mac (a Mac mini or a spare laptop) under **Servers** with an SSH key; it doesn't need Dokploy's Docker setup. Then pick it under **Macs for macOS jobs** on the Runners tab and save.
+
+Jobs on `dokploy-macos` then run on it with the GitHub runner installed natively in `~/.dokploy-ci`, as the SSH user. **Install runner** downloads it ahead of time; otherwise the first job does. Each job runs in its own copy of the runner, which is removed when the job ends, and a job doesn't start when the Mac has less than 10 GB free. A Mac only takes macOS jobs.
+
+### Runner isolation
+
+**Runner isolation** on the Runners tab picks the container runtime:
+
+- **Docker** (default): the runner and its Docker daemon are ordinary containers.
+- **gVisor**: runners run under `runsc`. gVisor can't run a privileged Docker daemon, so jobs there get none and `docker` commands fail.
+- **Kata Containers**: the runner and its Docker daemon run in Kata microVMs.
+
+Dokploy only uses a runtime on servers where `docker info` lists it. Elsewhere the job runs with plain Docker and its row says so. Cleanup, CPU, memory and disk limits are the same in every mode. Docker Desktop's Docker Sandboxes are a desktop feature and don't exist on Linux servers.
 
 ### Warm runners
 

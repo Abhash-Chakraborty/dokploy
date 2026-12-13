@@ -1,5 +1,8 @@
+import {
+	findRuntime,
+	ISOLATION_LABELS,
+} from "@dokploy/server/services/abhash/ci/isolation";
 import { SIZE_LABELS } from "@dokploy/server/services/abhash/ci/sizes";
-import { CI_GRANTS } from "@dokploy/server/services/abhash/github/app-grants";
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -16,6 +19,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	GithubPermissions,
+	WorkflowFinder,
+} from "~/components/abhash/ci/ci-workflows";
 import { DocsLinks } from "~/components/abhash/docs-links";
 import { RunnerIsolationHint } from "~/components/abhash/security/runner-isolation";
 import {
@@ -77,6 +84,8 @@ export const CiRunnersContent = () => (
 	<Bento>
 		<RunnerSettings />
 		<Setup />
+		<GithubPermissions />
+		<WorkflowFinder />
 		<Repositories />
 		<RecentJobs />
 	</Bento>
@@ -258,6 +267,32 @@ const RunnerSettings = () => {
 									>
 										{server.name}
 									</label>
+									{server.kvm && (
+										<Badge
+											variant="blank"
+											title="/dev/kvm is there, so dokploy-android jobs can run here"
+										>
+											KVM
+										</Badge>
+									)}
+									{draft.isolation !== "docker" && server.runtimes !== null && (
+										<Badge
+											variant={
+												hasRuntime(server.runtimes, draft.isolation)
+													? "green"
+													: "orange"
+											}
+											title={
+												hasRuntime(server.runtimes, draft.isolation)
+													? `Jobs here run under ${ISOLATION_LABELS[draft.isolation]}`
+													: `${ISOLATION_LABELS[draft.isolation]} isn't installed here, so jobs run with plain Docker`
+											}
+										>
+											{hasRuntime(server.runtimes, draft.isolation)
+												? ISOLATION_LABELS[draft.isolation]
+												: "Plain Docker"}
+										</Badge>
+									)}
 									<span className="font-mono text-[12px] text-muted-foreground tabular-nums">
 										{server.running} running · disk {server.diskPercent ?? "–"}%
 										· memory {server.memPercent ?? "–"}%
@@ -273,6 +308,40 @@ const RunnerSettings = () => {
 				</p>
 				<RunnerIsolationHint />
 			</div>
+
+			<div className="flex flex-col divide-y divide-border/60 border-t border-border/60">
+				<SettingRow
+					htmlFor="ci-isolation"
+					label="Runner isolation"
+					description={ISOLATION_HELP[draft.isolation]}
+					control={
+						<Select
+							value={draft.isolation}
+							onValueChange={(isolation) =>
+								set({ isolation: isolation as Settings["isolation"] })
+							}
+						>
+							<SelectTrigger id="ci-isolation" className="w-40">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(ISOLATION_LABELS).map(([value, label]) => (
+									<SelectItem key={value} value={value}>
+										{label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					}
+				/>
+			</div>
+
+			<MacHosts
+				macs={data.macs}
+				choices={data.macChoices}
+				selected={draft.macServers}
+				onChange={(macServers) => set({ macServers })}
+			/>
 
 			<FormGrid>
 				<NumberField
@@ -378,6 +447,154 @@ const RunnerSettings = () => {
 	);
 };
 
+const hasRuntime = (runtimes: string[], isolation: Settings["isolation"]) =>
+	isolation === "docker" || findRuntime(isolation, runtimes) !== null;
+
+const ISOLATION_HELP: Record<Settings["isolation"], string> = {
+	docker:
+		"Runners are ordinary containers next to a privileged Docker daemon of their own. gVisor and Kata add a sandbox where a server has them installed. Docker Desktop's Docker Sandboxes don't exist on Linux servers.",
+	gvisor:
+		"Runners run under gVisor (runsc) on servers that have it, otherwise with plain Docker; the job says which. gVisor can't run a privileged Docker daemon, so docker commands don't work in jobs there.",
+	kata: "Runners and their Docker daemon run in Kata microVMs on servers that have it, otherwise with plain Docker; the job says which. Cleanup and limits stay the same.",
+};
+
+type MacRow = RouterOutputs["ci"]["settings"]["macs"][number];
+
+/** Macs reached over SSH that run macOS jobs with the GitHub runner installed natively. */
+const MacHosts = ({
+	macs,
+	choices,
+	selected,
+	onChange,
+}: {
+	macs: MacRow[];
+	choices: { id: string; name: string }[];
+	selected: string[];
+	onChange: (ids: string[]) => void;
+}) => {
+	const [adding, setAdding] = useState("");
+	const prepare = api.ci.prepareMac.useMutation({
+		onSuccess: () => toast.success("The GitHub runner is installed on the Mac"),
+		onError: (error) => toast.error(error.message),
+	});
+	const known = new Map([
+		...choices.map((c) => [c.id, { id: c.id, name: c.name }] as const),
+		...macs.map((m) => [m.id, m] as const),
+	]);
+	const rows = selected.map(
+		(id) =>
+			macs.find((m) => m.id === id) ?? {
+				id,
+				name: known.get(id)?.name ?? id,
+				running: 0,
+				isMac: null,
+				arch: null,
+			},
+	);
+	const left = choices.filter((c) => !selected.includes(c.id));
+	return (
+		<div className="flex flex-col gap-2 border-t border-border/60 pt-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<p className="text-sm font-medium">Macs for macOS jobs</p>
+				{left.length > 0 && (
+					<div className="flex items-center gap-2">
+						<Select value={adding} onValueChange={setAdding}>
+							<SelectTrigger className="w-48 max-w-[50vw]" aria-label="Server">
+								<SelectValue placeholder="Pick a server" />
+							</SelectTrigger>
+							<SelectContent>
+								{left.map((c) => (
+									<SelectItem key={c.id} value={c.id}>
+										{c.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={!adding}
+							onClick={() => {
+								onChange([...selected, adding]);
+								setAdding("");
+							}}
+						>
+							<Plus className="size-4" />
+							Add a Mac
+						</Button>
+					</div>
+				)}
+			</div>
+			{rows.length === 0 ? (
+				<p className="text-[13px] text-muted-foreground">
+					Apple's licence allows macOS only on Apple hardware, so macOS jobs
+					need a Mac of yours. Add it under Servers with an SSH key (no Docker
+					setup needed), pick it here and save. Jobs with{" "}
+					<code>dokploy-macos</code> then run on it with the GitHub runner
+					installed natively, each in its own folder that is removed when the
+					job ends.
+				</p>
+			) : (
+				<ul className="flex flex-col gap-1.5">
+					{rows.map((mac) => (
+						<li
+							key={mac.id}
+							className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/60 px-3 py-2"
+						>
+							<span className="min-w-0 flex-1 truncate text-sm">
+								{mac.name}
+							</span>
+							{mac.isMac === false ? (
+								<Badge variant="red" title="uname says this isn't macOS">
+									Not a Mac
+								</Badge>
+							) : mac.isMac ? (
+								<Badge variant="green">macOS {mac.arch ?? ""}</Badge>
+							) : (
+								<Badge variant="blank">Not checked yet</Badge>
+							)}
+							<span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+								{mac.running} running
+							</span>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={!macs.some((m) => m.id === mac.id)}
+								title={
+									macs.some((m) => m.id === mac.id)
+										? "Download the GitHub runner now instead of at the first job"
+										: "Save first"
+								}
+								isLoading={
+									prepare.isPending && prepare.variables?.serverId === mac.id
+								}
+								onClick={() => prepare.mutate({ serverId: mac.id })}
+							>
+								Install runner
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon"
+								className="size-7"
+								aria-label={`Remove ${mac.name}`}
+								onClick={() => onChange(selected.filter((id) => id !== mac.id))}
+							>
+								<Trash2 className="size-3.5" />
+							</Button>
+						</li>
+					))}
+				</ul>
+			)}
+			{rows.length > 0 && (
+				<p className="text-[13px] text-muted-foreground">
+					Before each job Dokploy checks the Mac has 10 GB free. Macs only take
+					macOS jobs, and Linux servers never get them.
+				</p>
+			)}
+		</div>
+	);
+};
+
 const ClearActionsCache = () => {
 	const clear = api.ci.clearActionsCache.useMutation({
 		onSuccess: (r) =>
@@ -422,6 +639,8 @@ const SIZE_ROWS = [
 	})),
 	{ label: "dokploy-arm", detail: "An arm64 server" },
 	{ label: "dokploy-x64", detail: "An x64 server" },
+	{ label: "dokploy-android", detail: "Android emulator, needs /dev/kvm" },
+	{ label: "dokploy-macos", detail: "One of your Macs" },
 ];
 
 const CopyButton = ({ text }: { text: string }) => {
@@ -444,12 +663,11 @@ const CopyButton = ({ text }: { text: string }) => {
 };
 
 const Setup = () => {
-	const { data: grants } = api.ci.grants.useQuery();
 	return (
 		<Tile
 			span={5}
 			title="Set up a workflow"
-			description="Point a job at Dokploy, then make sure the GitHub App may register runners."
+			description="Point a job at Dokploy, or move existing jobs from Workflows below."
 		>
 			<div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/40 py-1 pr-1 pl-3">
 				<code className="truncate font-mono text-[13px]">{RUNS_ON}</code>
@@ -486,74 +704,12 @@ const Setup = () => {
 					the reason in Recent jobs.
 				</p>
 			</div>
-			<div className="flex flex-col gap-2">
-				<p className="text-sm font-medium">GitHub App permissions</p>
-				<ul className="flex flex-col gap-1 text-[13px]">
-					{CI_GRANTS.map((g) => (
-						<li key={g.permission} className="flex flex-wrap gap-x-1.5">
-							<span className="font-medium">
-								{g.label} ({g.access === "write" ? "read and write" : "read"})
-							</span>
-							<span className="text-muted-foreground">{g.why}</span>
-						</li>
-					))}
-					<li className="flex flex-wrap gap-x-1.5">
-						<span className="font-medium">Workflow job event</span>
-						<span className="text-muted-foreground">
-							Hear about queued jobs
-						</span>
-					</li>
-				</ul>
-				<p className="text-[13px] text-muted-foreground">
-					Apps created from now on ask for these. For an older app, open its
-					settings on GitHub, add them under Permissions and events, then accept
-					the change on each installation.
-				</p>
-			</div>
-			{grants && grants.length > 0 && (
-				<ul className="flex flex-col gap-1.5">
-					{grants.map((g) => {
-						const missing = g.missing
-							? [
-									...g.missing.permissions.map(
-										(p) =>
-											CI_GRANTS.find((c) => c.permission === p)?.label ?? p,
-									),
-									...(g.missing.event ? ["Workflow job event"] : []),
-								]
-							: [];
-						return (
-							<li
-								key={g.githubId}
-								className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border/60 px-3 py-2 text-[13px]"
-							>
-								<span className="min-w-0 flex-1 truncate font-medium">
-									{g.name}
-								</span>
-								{g.error ? (
-									<Badge variant="orange">Couldn't check</Badge>
-								) : missing.length === 0 ? (
-									<Badge variant="green">Ready</Badge>
-								) : (
-									<span className="text-destructive">
-										Missing: {missing.join(", ")}
-									</span>
-								)}
-								{g.appUrl && missing.length > 0 && (
-									<a
-										href={g.appUrl}
-										target="_blank"
-										rel="noreferrer"
-										className="inline-flex items-center gap-1 text-primary hover:underline"
-									>
-										Open app <ExternalLink className="size-3" />
-									</a>
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
+			<p className="text-[13px] text-muted-foreground">
+				For Android, put <code>reactivecircus/android-emulator-runner</code> in
+				a job on <code>dokploy-android</code>: the runner gets{" "}
+				<code>/dev/kvm</code> from an x64 server that has it, marked KVM under
+				Servers. Hardware acceleration then works as on GitHub's Linux runners.
+			</p>
 		</Tile>
 	);
 };

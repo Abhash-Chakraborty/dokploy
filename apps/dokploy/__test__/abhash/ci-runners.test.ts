@@ -368,7 +368,7 @@ describe("GitHub App grants", () => {
 				events: ["push"],
 			}),
 		).toEqual({
-			permissions: ["administration", "actions", "secrets"],
+			permissions: ["administration", "actions", "secrets", "workflows"],
 			event: true,
 		});
 		expect(
@@ -378,6 +378,7 @@ describe("GitHub App grants", () => {
 					actions: "write",
 					secrets: "write",
 					statuses: "write",
+					workflows: "write",
 				},
 				events: ["push", "workflow_job"],
 			}),

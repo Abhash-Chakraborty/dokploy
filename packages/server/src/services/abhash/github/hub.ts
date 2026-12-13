@@ -698,3 +698,85 @@ export const rerunFailedJobs = async (
 		{ owner, repo, run_id: runId },
 	);
 };
+
+const ownerCache = new Map<
+	string,
+	{ at: number; value: { login: string; type: string } | null }
+>();
+
+/** The user or organization that owns the GitHub App itself. */
+export const appOwner = async (
+	p: Provider,
+): Promise<{ login: string; type: string } | null> => {
+	const key = `${p.githubAppId}:${p.githubUrl}`;
+	const hit = ownerCache.get(key);
+	if (hit && Date.now() - hit.at < TTL_MS * 10) return hit.value;
+	const value = await appClient(p)
+		.rest.apps.getAuthenticated()
+		.then(({ data }) => {
+			const owner = (data?.owner ?? null) as {
+				login?: string;
+				type?: string;
+			} | null;
+			return owner?.login
+				? { login: owner.login, type: owner.type ?? "User" }
+				: null;
+		})
+		.catch(() => null);
+	ownerCache.set(key, { at: Date.now(), value });
+	return value;
+};
+
+const MAX_WORKFLOW_FILES = 40;
+const MAX_WORKFLOW_BYTES = 256 * 1024;
+
+/** The workflow files of a repository at a ref, with their text. */
+export const readWorkflowFiles = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	ref: string,
+): Promise<{ path: string; text: string; sha: string }[]> => {
+	const client = installationClient(p);
+	let entries: { path: string; name: string; type: string; size: number }[];
+	try {
+		const { data } = await client.rest.repos.getContent({
+			owner,
+			repo,
+			path: ".github/workflows",
+			ref,
+		});
+		entries = Array.isArray(data) ? data : [];
+	} catch (error) {
+		if ((error as { status?: number }).status === 404) return [];
+		throw error;
+	}
+	const files = entries
+		.filter(
+			(e) =>
+				e.type === "file" &&
+				/\.ya?ml$/i.test(e.name) &&
+				e.size <= MAX_WORKFLOW_BYTES,
+		)
+		.slice(0, MAX_WORKFLOW_FILES);
+	const out = await Promise.all(
+		files.map(async (f) => {
+			const { data } = await client.rest.repos.getContent({
+				owner,
+				repo,
+				path: f.path,
+				ref,
+			});
+			return !Array.isArray(data) && data.type === "file" && "content" in data
+				? {
+						path: f.path,
+						text: Buffer.from(data.content, "base64").toString("utf8"),
+						sha: data.sha,
+					}
+				: null;
+		}),
+	);
+	return out.filter((f): f is { path: string; text: string; sha: string } =>
+		Boolean(f),
+	);
+};
