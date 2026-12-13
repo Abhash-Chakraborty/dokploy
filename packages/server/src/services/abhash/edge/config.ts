@@ -13,13 +13,36 @@ export type EdgeDomain = {
 
 export const edgeConfigName = (appName: string) => `edge-${appName}`;
 
-/** Addresses a mesh hands out (100.64.0.0/10); nobody outside it can open them. */
-export const isMeshAddress = (ip: string) => {
-	const parts = ip.trim().split(".").map(Number);
-	if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n)))
+const ipv4 = (value: string) => {
+	const parts = value.trim().split(".").map(Number);
+	if (
+		parts.length !== 4 ||
+		parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
+	) {
+		return null;
+	}
+	return parts.reduce((total, octet) => total * 256 + octet, 0);
+};
+
+const inRange = (range: string, ip: number) => {
+	const [base, prefixText] = range.split("/");
+	const start = ipv4(base ?? "");
+	const prefix = Number(prefixText ?? 32);
+	if (start === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32)
 		return false;
-	const [a, b] = parts as [number, number, number, number];
-	return a === 100 && b >= 64 && b <= 127;
+	const size = 2 ** (32 - prefix);
+	return Math.floor(start / size) === Math.floor(ip / size);
+};
+
+/**
+ * Addresses a mesh hands out; nobody outside it can open them. That is
+ * 100.64.0.0/10, plus the ranges of the organization's networks when the
+ * caller knows them (NetBird can use a range of its own).
+ */
+export const isMeshAddress = (ip: string, ranges: readonly string[] = []) => {
+	const value = ipv4(ip);
+	if (value === null) return false;
+	return ["100.64.0.0/10", ...ranges].some((range) => inRange(range, value));
 };
 
 const punycode = (host: string) => {

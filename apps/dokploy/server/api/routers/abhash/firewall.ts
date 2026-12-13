@@ -12,6 +12,10 @@ import {
 	planFirewall,
 } from "@dokploy/server/services/abhash/firewall";
 import { isCidr } from "@dokploy/server/services/abhash/firewall/cidr";
+import {
+	findProvider,
+	listProviders,
+} from "@dokploy/server/services/abhash/mesh/service";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -36,7 +40,11 @@ const sourceInput = z.discriminatedUnion("kind", [
 			.max(43)
 			.refine(isCidr, "An address or a range like 10.0.0.0/8"),
 	}),
-	z.object({ kind: z.literal("mesh") }),
+	// With a provider id, one network ("from Tailscale"); without, any of them.
+	z.object({
+		kind: z.literal("mesh"),
+		providerId: z.string().min(1).optional(),
+	}),
 	z.object({ kind: z.literal("control") }),
 	z.object({ kind: z.literal("group"), groupId: z.string() }),
 ]);
@@ -74,9 +82,17 @@ export const abhashFirewallRouter = createTRPCRouter({
 			orderBy: [asc(abhashFirewallRule.priority)],
 		});
 		const byServer = new Map(settings.map((row) => [row.serverId, row]));
+		// For "from this network" sources in the rule editor.
+		const networks = (await listProviders(organizationId)).map((row) => ({
+			id: row.id,
+			name: row.name,
+			kind: row.kind,
+			active: row.active,
+		}));
 		return {
 			policies,
 			rules,
+			networks,
 			servers: servers.map((row) => ({
 				...row,
 				firewall: byServer.get(row.serverId) ?? null,
@@ -203,6 +219,19 @@ export const abhashFirewallRouter = createTRPCRouter({
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
 			if (input.serverId) await ownServer(organizationId, input.serverId);
+			if (
+				input.source.kind === "mesh" &&
+				input.source.providerId !== undefined
+			) {
+				await findProvider(organizationId, input.source.providerId).catch(
+					() => {
+						throw new TRPCError({
+							code: "NOT_FOUND",
+							message: "Network not found",
+						});
+					},
+				);
+			}
 			const { id, ...values } = input;
 			const [row] = id
 				? await db

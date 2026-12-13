@@ -1,6 +1,7 @@
 import { Resolver } from "node:dns/promises";
 import { isMeshAddress } from "../edge/config";
 import { dnsTargetFor, findZoneForHost, recordsOf } from "../edge/dns";
+import { meshRangesFor } from "../mesh/service";
 import {
 	classifyHostRecords,
 	cloudflareDnsUrl,
@@ -116,6 +117,7 @@ export const getHostDnsStatus = async (
 	if (!canLookupHost(name)) return null;
 
 	const target = await dnsTargetFor(serverId);
+	const meshRanges = await meshRangesFor(organizationId).catch(() => []);
 	const found = await findZoneForHost(organizationId, name);
 	const zoneName = found ? normalizeHost(found.zone.name) : null;
 	const isCloudflare = found?.provider.config.providerType === "cloudflare";
@@ -154,7 +156,11 @@ export const getHostDnsStatus = async (
 	return {
 		host: name,
 		target,
-		targetIssue: !target ? "no-ip" : isMeshAddress(target) ? "mesh" : null,
+		targetIssue: !target
+			? "no-ip"
+			: isMeshAddress(target, meshRanges)
+				? "mesh"
+				: null,
 		zone: found && {
 			dnsProviderId: found.provider.dnsProviderId,
 			providerName: found.provider.name,

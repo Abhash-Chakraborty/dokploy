@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../../db";
 import {
@@ -11,8 +11,10 @@ import { defineJob } from "../jobs/registry";
 import { closeConnection, execPooled } from "../ssh/pool";
 import {
 	activeProvider,
+	activeProviders,
 	clientFor,
 	meshName,
+	serverMemberships,
 	serverMesh,
 	syncPeers,
 } from "./service";
@@ -40,7 +42,18 @@ export const readMeshIp = (kind: MeshKind, output: string) => {
 	}
 };
 
-const requireProvider = async (organizationId: string) => {
+/**
+ * The network a join or leave is for: the one asked for, which has to be
+ * active, or the preferred one.
+ */
+const requireProvider = async (organizationId: string, providerId?: string) => {
+	if (providerId) {
+		const provider = (await activeProviders(organizationId)).find(
+			(row) => row.id === providerId,
+		);
+		if (!provider) throw new Error("That network is not active");
+		return provider;
+	}
 	const provider = await activeProvider(organizationId);
 	if (!provider) {
 		throw new Error("No mesh provider is active for this organization");
@@ -54,6 +67,8 @@ export const meshJoinJob = defineJob({
 	input: z.object({
 		organizationId: z.string(),
 		serverId: z.string(),
+		/** Which network; the preferred one when left out. */
+		providerId: z.string().optional(),
 		/** Switch Dokploy's own connection to the mesh address afterwards. */
 		useForSsh: z.boolean().default(true),
 	}),
@@ -62,7 +77,25 @@ export const meshJoinJob = defineJob({
 	timeoutMs: 20 * 60_000,
 	lock: (input) => ({ key: `server:${input.serverId}`, limit: 1 }),
 	run: async ({ input, log, redact }) => {
-		const provider = await requireProvider(input.organizationId);
+		const provider = await requireProvider(
+			input.organizationId,
+			input.providerId,
+		);
+		// Tailscale and Headscale share one client on the server, which can
+		// only be logged in to one of them at a time.
+		const sharedClient = (await serverMemberships(input.serverId)).find(
+			(entry) =>
+				entry.providerId !== provider.id &&
+				entry.provider.active &&
+				entry.meshIp &&
+				provider.kind !== "netbird" &&
+				entry.provider.kind !== "netbird",
+		);
+		if (sharedClient) {
+			throw new Error(
+				`This server is already in ${sharedClient.provider.name}, which uses the same client as ${provider.name}. A server can be in only one of them.`,
+			);
+		}
 		const client = await clientFor(provider);
 		const row = await db.query.server.findFirst({
 			where: eq(server.serverId, input.serverId),
@@ -117,9 +150,8 @@ export const meshJoinJob = defineJob({
 				lastSeenAt: new Date(),
 			})
 			.onConflictDoUpdate({
-				target: abhashServerMesh.serverId,
+				target: [abhashServerMesh.serverId, abhashServerMesh.providerId],
 				set: {
-					providerId: provider.id,
 					meshIp,
 					meshHostname: hostname,
 					status: "connected",
@@ -129,7 +161,19 @@ export const meshJoinJob = defineJob({
 			});
 		await syncPeers(input.organizationId);
 
-		if (input.useForSsh) {
+		const meta = await db.query.abhashServerMeta.findFirst({
+			where: eq(abhashServerMeta.serverId, input.serverId),
+			columns: { connectVia: true },
+		});
+		const onAnother = (await serverMemberships(input.serverId)).some(
+			(row) =>
+				row.providerId !== provider.id && row.provider.active && row.meshIp,
+		);
+		if (input.useForSsh && meta?.connectVia === "mesh" && onAnother) {
+			// Already reached over a secure network; this one joins the list
+			// of paths without changing how Dokploy connects.
+			await log("Dokploy already connects over the secure network");
+		} else if (input.useForSsh) {
 			// Prove SSH works over the mesh before making it the way in, and
 			// fall back to the public address if it does not.
 			await db
@@ -164,36 +208,67 @@ export const meshLeaveJob = defineJob({
 	input: z.object({
 		organizationId: z.string(),
 		serverId: z.string(),
+		/** Which network; the preferred one when left out. */
+		providerId: z.string().optional(),
 	}),
 	title: () => "Leave the secure network",
 	destructive: true,
 	timeoutMs: 10 * 60_000,
 	lock: (input) => ({ key: `server:${input.serverId}`, limit: 1 }),
 	run: async ({ input, log }) => {
-		const provider = await requireProvider(input.organizationId);
+		const provider = await requireProvider(
+			input.organizationId,
+			input.providerId,
+		);
 		const client = await clientFor(provider);
-		const existing = await serverMesh(input.serverId);
+		const existing = await serverMesh(input.serverId, provider.id);
+		if (input.providerId && !existing) {
+			// Nothing to leave; changing the route would only cut access.
+			throw new Error(`This server isn't in ${provider.name}`);
+		}
+		const membership = and(
+			eq(abhashServerMesh.serverId, input.serverId),
+			eq(abhashServerMesh.providerId, provider.id),
+		);
+		// Another active network the server stays on keeps it reachable.
+		const staying = (await serverMemberships(input.serverId)).some(
+			(row) =>
+				row.providerId !== provider.id && row.provider.active && row.meshIp,
+		);
 
-		// Come back over the public address first, or the next step cuts the
-		// connection it is running on.
-		await db
-			.update(abhashServerMeta)
-			.set({ connectVia: "public", updatedAt: new Date() })
-			.where(eq(abhashServerMeta.serverId, input.serverId));
+		if (staying && existing) {
+			// Forget this network first, so the next connection goes over one
+			// the server stays on rather than the one being shut down.
+			await db.delete(abhashServerMesh).where(membership);
+		} else {
+			// Come back over the public address first, or the next step cuts
+			// the connection it is running on.
+			await db
+				.update(abhashServerMeta)
+				.set({ connectVia: "public", updatedAt: new Date() })
+				.where(eq(abhashServerMeta.serverId, input.serverId));
+		}
 		closeConnection(input.serverId);
 
-		const left = await execPooled(input.serverId, client.leaveCommand(), {
-			timeoutMs: 120_000,
-		});
+		let left: Awaited<ReturnType<typeof execPooled>>;
+		try {
+			left = await execPooled(input.serverId, client.leaveCommand(), {
+				timeoutMs: 120_000,
+			});
+		} catch (error) {
+			if (staying && existing) {
+				const { provider: _network, ...row } = existing;
+				await db.insert(abhashServerMesh).values(row).onConflictDoNothing();
+			}
+			throw error;
+		}
 		await log(`Client stopped (exit ${left.exitCode})`);
 		if (existing?.peerId) {
 			await client.removePeer(existing.peerId).catch(async (error) => {
 				await log(`Could not delete the peer: ${error}`);
 			});
 		}
-		await db
-			.delete(abhashServerMesh)
-			.where(eq(abhashServerMesh.serverId, input.serverId));
+		await db.delete(abhashServerMesh).where(membership);
 		return { removed: !!existing?.peerId };
 	},
 });

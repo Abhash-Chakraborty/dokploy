@@ -25,6 +25,7 @@ import {
 } from "@dokploy/server/setup/traefik-setup";
 import slug from "slugify";
 import { Client } from "ssh2";
+import { directSshTarget } from "../services/abhash/ssh/pool";
 import { currentLogLimits } from "../services/abhash/upkeep/log-limits";
 import { daemonLogScript } from "../services/abhash/upkeep/logic";
 import { recreateDirectory } from "../utils/filesystem/directory";
@@ -324,6 +325,11 @@ const installRequirements = async (
 
 	const isBuildServer = server.serverType === "build";
 
+	// The mesh address or the working failover path, with the host key check.
+	const target = await directSshTarget(server).catch((error) => {
+		onData?.(`❌ ${error instanceof Error ? error.message : String(error)}`);
+		throw error;
+	});
 	return new Promise<void>((resolve, reject) => {
 		client
 			.once("ready", () => {
@@ -390,7 +396,7 @@ const installRequirements = async (
 				}
 			})
 			.connect({
-				host: server.ipAddress,
+				...target,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,

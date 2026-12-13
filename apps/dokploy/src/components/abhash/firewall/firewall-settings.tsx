@@ -119,7 +119,29 @@ const Plan = ({ server }: { server: ServerRow }) => {
 	);
 };
 
-const AddRule = ({ servers }: { servers: ServerRow[] }) => {
+type Network = { id: string; name: string; active: boolean };
+
+/** How a rule's source reads in the list. */
+const sourceLabel = (
+	source: { kind: string; value?: string; providerId?: string },
+	networks: Network[],
+) => {
+	if (source.kind === "cidr") return source.value ?? "";
+	if (source.kind === "mesh") {
+		if (!source.providerId) return "secure network";
+		const network = networks.find((entry) => entry.id === source.providerId);
+		return network ? network.name : "a removed network";
+	}
+	return source.kind;
+};
+
+const AddRule = ({
+	servers,
+	networks,
+}: {
+	servers: ServerRow[];
+	networks: Network[];
+}) => {
 	const utils = api.useUtils();
 	const [open, setOpen] = useState(false);
 	const [serverId, setServerId] = useState(servers[0]?.serverId ?? "");
@@ -127,7 +149,9 @@ const AddRule = ({ servers }: { servers: ServerRow[] }) => {
 	const [action, setAction] = useState<"allow" | "deny" | "limit">("allow");
 	const [protocol, setProtocol] = useState<"tcp" | "udp">("tcp");
 	const [port, setPort] = useState("");
-	const [sourceKind, setSourceKind] = useState<"any" | "cidr" | "mesh">("any");
+	// "network:<id>" picks one network; "mesh" means any of them.
+	const [sourceKind, setSourceKind] = useState<string>("any");
+	const activeNetworks = networks.filter((network) => network.active);
 	const [cidr, setCidr] = useState("");
 	const [comment, setComment] = useState("");
 	const save = api.firewall.saveRule.useMutation();
@@ -222,18 +246,26 @@ const AddRule = ({ servers }: { servers: ServerRow[] }) => {
 					</div>
 					<div className="flex flex-col gap-1.5">
 						<Label>From</Label>
-						<Select
-							value={sourceKind}
-							onValueChange={(value) =>
-								setSourceKind(value as "any" | "cidr" | "mesh")
-							}
-						>
+						<Select value={sourceKind} onValueChange={setSourceKind}>
 							<SelectTrigger>
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="any">Anywhere</SelectItem>
-								<SelectItem value="mesh">The secure network</SelectItem>
+								<SelectItem value="mesh">
+									{activeNetworks.length > 1
+										? "Any secure network"
+										: "The secure network"}
+								</SelectItem>
+								{activeNetworks.length > 1 &&
+									activeNetworks.map((network) => (
+										<SelectItem
+											key={network.id}
+											value={`network:${network.id}`}
+										>
+											{network.name} only
+										</SelectItem>
+									))}
 								<SelectItem value="cidr">A specific range</SelectItem>
 							</SelectContent>
 						</Select>
@@ -272,7 +304,12 @@ const AddRule = ({ servers }: { servers: ServerRow[] }) => {
 									source:
 										sourceKind === "cidr"
 											? { kind: "cidr", value: cidr }
-											: { kind: sourceKind },
+											: sourceKind.startsWith("network:")
+												? {
+														kind: "mesh",
+														providerId: sourceKind.slice("network:".length),
+													}
+												: { kind: sourceKind as "any" | "mesh" },
 									comment,
 									priority: 100,
 									enabled: true,
@@ -316,7 +353,11 @@ export const FirewallSettings = () => {
 			<PageHeader
 				title="Firewall"
 				description="Rules derived per server, applied with an automatic rollback."
-				actions={hasServers ? <AddRule servers={servers} /> : undefined}
+				actions={
+					hasServers ? (
+						<AddRule servers={servers} networks={data?.networks ?? []} />
+					) : undefined
+				}
 			/>
 			<JobsOffBanner feature="Firewall applies" />
 
@@ -515,9 +556,7 @@ export const FirewallSettings = () => {
 												{rule.protocol}/{rule.port}
 											</TableCell>
 											<TableCell className="text-muted-foreground">
-												{rule.source.kind === "cidr"
-													? rule.source.value
-													: rule.source.kind}
+												{sourceLabel(rule.source, data?.networks ?? [])}
 											</TableCell>
 											<TableCell className="text-muted-foreground">
 												{rule.chain === "docker" ? "Published port" : "Server"}

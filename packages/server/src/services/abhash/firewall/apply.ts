@@ -6,21 +6,25 @@ import {
 	abhashServerMeta,
 	server,
 } from "../../../db/schema";
+import { getWebServerSettings } from "../../web-server-settings";
 import { tryAcquire } from "../jobs/locks";
 import { defineJob } from "../jobs/registry";
+import { inRanges, rangeFromIp } from "../mesh/ranges";
+import { meshOrgSettings, orgNetworks, serverNetworks } from "../mesh/service";
 import {
 	notifyFirewallApplied,
 	notifyFirewallDrift,
 } from "../notifications/security-events";
+import { connectCandidates } from "../ssh/address";
 import { closeConnection, execPooled } from "../ssh/pool";
 import { asRoot } from "../ssh/root";
 import { emitEvent } from "../webhooks";
-import { cidrContains } from "./cidr";
+import { CGNAT_RANGE } from "./cidr";
 import {
 	type CompileContext,
 	type CompiledRule,
 	compileRules,
-	meshSubnetFor,
+	pathOrigins,
 	wouldLockOut,
 } from "./compile";
 import {
@@ -44,22 +48,78 @@ export const contextFor = async (
 	const meta = await db.query.abhashServerMeta.findFirst({
 		where: eq(abhashServerMeta.serverId, serverId),
 	});
-	const meshSubnet = await meshSubnetFor(serverId);
+	const [mine, all, settings] = await Promise.all([
+		serverNetworks(serverId),
+		orgNetworks(organizationId),
+		meshOrgSettings(organizationId),
+	]);
+	// With one network, only the preferred membership counts and its range is
+	// derived from the server's address exactly as v0.52 did (CGNAT, else the
+	// /16), so a range read from NetBird later can't change the rules.
+	const networks = settings.multiNetwork
+		? mine
+		: mine.slice(0, 1).map((entry) => ({
+				...entry,
+				range: rangeFromIp(entry.meshIp) ?? entry.range,
+			}));
+	const meshSubnets = [...new Set(networks.map((entry) => entry.range))];
+	const meshSubnet = meshSubnets[0] ?? null;
+	const candidates = row
+		? await connectCandidates({
+				serverId,
+				ipAddress: row.ipAddress,
+				organizationId,
+			})
+		: [];
+	const web = await getWebServerSettings().catch(() => null);
 	return {
 		serverId,
 		organizationId,
 		sshPort: row?.port ?? 22,
 		meshSubnet,
+		meshSubnets,
 		// Dokploy reaches the server over the mesh or its public address; the
-		// SSH rule must cover whichever it is.
-		// A server registered by its mesh address (NetBird and Tailscale both
-		// hand out 100.64.0.0/10) is reached over the mesh whatever the stored
-		// default says.
+		// SSH rule must cover whichever it is. A server registered by its mesh
+		// address is reached over the mesh whatever the stored default says.
 		controlAddress:
 			meta?.connectVia === "mesh" ||
-			(row?.ipAddress && cidrContains("100.64.0.0/10", row.ipAddress))
+			(row?.ipAddress && inRanges([CGNAT_RANGE, ...meshSubnets], row.ipAddress))
 				? meshSubnet
 				: null,
+		controlAddresses: settings.multiNetwork
+			? [
+					...new Set(
+						candidates.flatMap((candidate) => {
+							const network = networks.find(
+								(entry) => entry.providerId === candidate.providerId,
+							);
+							return network ? [network.range] : [];
+						}),
+					),
+				]
+			: undefined,
+		networks: all.map(({ providerId, name, kind, range }) => ({
+			providerId,
+			name,
+			kind,
+			range,
+		})),
+		meshKinds: settings.multiNetwork
+			? [...new Set(networks.map((entry) => entry.kind))]
+			: undefined,
+		origins: pathOrigins({
+			candidates,
+			networks: [
+				...networks,
+				...all.filter(
+					(entry) =>
+						!networks.some((own) => own.providerId === entry.providerId),
+				),
+			],
+			serverIp: web?.serverIp ?? null,
+			multiNetwork: settings.multiNetwork,
+			meshSubnet,
+		}),
 	};
 };
 

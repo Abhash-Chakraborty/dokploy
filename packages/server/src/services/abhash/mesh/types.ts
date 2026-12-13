@@ -215,6 +215,8 @@ export interface MeshProvider {
 	/** Reachability plus a human-readable version, for the settings page. */
 	test(): Promise<{ ok: boolean; detail: string }>;
 	listPeers(): Promise<MeshPeer[]>;
+	/** The range the network hands addresses out from, when the API says. */
+	networkRange?(): Promise<string | null>;
 	/** A single-use key that puts a server straight into Dokploy's groups. */
 	createEnrollmentKey(name: string): Promise<EnrollmentKey>;
 	/** What to run on the server to join, for the given OS family. */
@@ -299,6 +301,44 @@ const reasonOf = (text: string) => {
 	return text.slice(0, 200);
 };
 
+const isLocalHost = (hostname: string) => {
+	const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+	if (host === "localhost" || host === "::1") return true;
+	// A single-label name only resolves inside a private network, e.g. a
+	// Docker service name like netbird-management.
+	if (/^[a-z0-9-]+$/.test(host)) return true;
+	const octets = host.split(".").map(Number);
+	if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n))) {
+		return false;
+	}
+	const [a, b] = octets as [number, number, number, number];
+	return (
+		a === 127 ||
+		a === 10 ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 168) ||
+		(a === 100 && b >= 64 && b <= 127)
+	);
+};
+
+/**
+ * The API token travels with every call, so it only goes over TLS (with
+ * normal certificate checks) unless the URL is explicitly http and local.
+ */
+export const assertSafeBaseUrl = (baseUrl: string) => {
+	let url: URL;
+	try {
+		url = new URL(trimUrl(baseUrl));
+	} catch {
+		throw new MeshApiError("The management URL is not a valid URL");
+	}
+	if (url.protocol === "https:") return;
+	if (url.protocol === "http:" && isLocalHost(url.hostname)) return;
+	throw new MeshApiError(
+		"The management URL must use https, unless it is a local http address",
+	);
+};
+
 /** Like `request`, but also returns the response headers (ETags). */
 export const send = async <T>(
 	context: ProviderContext,
@@ -306,6 +346,7 @@ export const send = async <T>(
 	init: RequestOptions,
 ): Promise<{ data: T; headers: Headers }> => {
 	const { auth, raw, ...rest } = init;
+	assertSafeBaseUrl(context.baseUrl);
 	const response = await fetch(`${trimUrl(context.baseUrl)}${path}`, {
 		...rest,
 		headers: {

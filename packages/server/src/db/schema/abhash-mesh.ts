@@ -4,6 +4,7 @@ import {
 	index,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -24,6 +25,14 @@ export type MeshSettings = {
 	swarmOverMesh: boolean;
 	/** NetBird only: post-quantum keys on top of WireGuard, permissive so older peers still connect. */
 	rosenpass?: boolean;
+	/**
+	 * The network's address range. Headscale: set by hand, since its API
+	 * doesn't say. NetBird: read from the account during sync. Tailscale is
+	 * always 100.64.0.0/10. Only private or CGNAT ranges of /28 or wider count.
+	 */
+	networkRange?: string;
+	/** The address of the peer Dokploy runs on, cached during sync. */
+	controlPeerIp?: string;
 };
 
 /** A file in a GitHub repository that holds the network's policy. */
@@ -45,9 +54,10 @@ export const DEFAULT_MESH_SETTINGS: MeshSettings = {
 };
 
 /**
- * The mesh Dokploy manages. One provider is active per organization: the
- * servers' addresses and firewall rules follow it, so two at once would be
- * ambiguous.
+ * A network Dokploy manages. Usually one provider is active per
+ * organization. With "more than one secure network" on, several can be
+ * active and one of them is preferred: Dokploy connects over the preferred
+ * network and only fails over to the others.
  */
 export const abhashMeshProvider = pgTable(
 	"abhash_mesh_provider",
@@ -69,6 +79,8 @@ export const abhashMeshProvider = pgTable(
 			.notNull()
 			.default(DEFAULT_MESH_SETTINGS),
 		active: boolean("active").notNull().default(false),
+		/** The network Dokploy tries first; at most one per organization. */
+		preferred: boolean("preferred").notNull().default(false),
 		lastSyncAt: timestamp("last_sync_at"),
 		lastSyncError: text("last_sync_error"),
 		/** The peer Dokploy itself runs on; it goes into the control group or tag. */
@@ -79,20 +91,21 @@ export const abhashMeshProvider = pgTable(
 	},
 	(t) => [
 		uniqueIndex("abhash_mesh_provider_name_idx").on(t.organizationId, t.name),
-		// At most one active provider per organization.
-		uniqueIndex("abhash_mesh_provider_active_idx")
+		// At most one preferred provider per organization.
+		uniqueIndex("abhash_mesh_provider_preferred_idx")
 			.on(t.organizationId)
-			.where(sql`${t.active}`),
+			.where(sql`${t.preferred}`),
 	],
 );
 
 export type MeshPeerStatus = "unknown" | "connected" | "disconnected";
 
+/** A server's membership in one network; a server can be in several. */
 export const abhashServerMesh = pgTable(
 	"abhash_server_mesh",
 	{
 		serverId: text("server_id")
-			.primaryKey()
+			.notNull()
 			.references(() => server.serverId, { onDelete: "cascade" }),
 		providerId: text("provider_id")
 			.notNull()
@@ -107,8 +120,31 @@ export const abhashServerMesh = pgTable(
 		joinedAt: timestamp("joined_at"),
 		lastSeenAt: timestamp("last_seen_at"),
 	},
-	(t) => [index("abhash_server_mesh_provider_idx").on(t.providerId)],
+	(t) => [
+		primaryKey({
+			name: "abhash_server_mesh_server_provider_pk",
+			columns: [t.serverId, t.providerId],
+		}),
+		index("abhash_server_mesh_provider_idx").on(t.providerId),
+		index("abhash_server_mesh_server_idx").on(t.serverId),
+	],
 );
+
+/** Per-organization switches for the secure network. */
+export const abhashMeshOrg = pgTable("abhash_mesh_org", {
+	organizationId: text("organization_id")
+		.primaryKey()
+		.references(() => organization.id, { onDelete: "cascade" }),
+	/** Lets more than one provider be active at once. Off by default. */
+	multiNetwork: boolean("multi_network").notNull().default(false),
+	/**
+	 * With several networks, Dokploy fails over only to the other secure
+	 * networks. Falling back to a server's public address needs this on, so
+	 * blocking the mesh can't push Dokploy onto the internet.
+	 */
+	publicFallback: boolean("public_fallback").notNull().default(false),
+	updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
 
 export type MeshPolicySource = "dokploy" | "provider" | "repo";
 

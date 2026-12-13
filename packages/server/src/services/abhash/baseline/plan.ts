@@ -4,7 +4,7 @@ import type {
 	BaselineStep,
 	KeptPort,
 } from "../../../db/schema";
-import { cidrContains, meshSubnetFromIp } from "../firewall/cidr";
+import { CGNAT_RANGE, cidrContains, meshSubnetFromIp } from "../firewall/cidr";
 import type { CompiledRule } from "../firewall/compile";
 import type { Discovery } from "./scripts";
 
@@ -16,8 +16,6 @@ const isLoopback = (address: string) =>
 	address === "::1" ||
 	address.startsWith("::ffff:127.") ||
 	address === "localhost";
-
-const isMesh = (address: string) => cidrContains("100.64.0.0/10", address);
 
 const covers = (rule: CompiledRule, protocol: string, port: number) => {
 	const [start, end] = rule.port.split(":").map(Number);
@@ -42,7 +40,12 @@ export const computeKept = (
 	discovery: Discovery,
 	rules: CompiledRule[],
 	now: string,
+	/** The organization's mesh ranges; CGNAT always counts. */
+	meshRanges: string[] = [],
 ): KeptPort[] => {
+	const ranges = [...new Set([CGNAT_RANGE, ...meshRanges])];
+	const isMesh = (address: string) =>
+		ranges.some((range) => cidrContains(range, address));
 	const inputOpen =
 		discovery.ufw !== "active" || discovery.ufwDefaultIncoming === "allow";
 	const kept = new Map<string, KeptPort>();

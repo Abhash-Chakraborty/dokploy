@@ -6,6 +6,7 @@ export * from "./netbird";
 export * from "./netbird-network";
 export * from "./policy";
 export * from "./policy-guard";
+export * from "./ranges";
 export * from "./repo";
 export * from "./service";
 export * from "./tailscale";

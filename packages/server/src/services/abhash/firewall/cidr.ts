@@ -47,6 +47,10 @@ export const cidrContains = (range: string, address: string) => {
 	return mask > 0 && network(base) === network(inner as string);
 };
 
+/** CIDR blocks are either nested or apart, so this is containment either way. */
+export const cidrOverlaps = (a: string, b: string) =>
+	cidrContains(a, b) || cidrContains(b, a);
+
 /** Tailscale and NetBird both hand out addresses from the CGNAT range. */
 export const CGNAT_RANGE = "100.64.0.0/10";
 

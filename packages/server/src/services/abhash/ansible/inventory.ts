@@ -3,6 +3,8 @@ import { Client } from "ssh2";
 import { db } from "../../../db";
 import type { AnsibleTargets } from "../../../db/schema";
 import { server } from "../../../db/schema";
+import { connectCandidates } from "../ssh/address";
+import { currentCandidate } from "../ssh/paths";
 import { HostKeyMismatchError, verifyHostKey } from "../ssh/pool";
 
 export type InventoryHost = {
@@ -12,6 +14,8 @@ export type InventoryHost = {
 	port: number;
 	user: string;
 	privateKey: string;
+	/** False when this is a failover path, where no key may be learned. */
+	mayPin?: boolean;
 };
 
 const slug = (name: string) =>
@@ -40,21 +44,27 @@ export const resolveTargets = async (
 		with: { sshKey: true },
 	});
 	const named = new Map<string, number>();
-	return rows
-		.filter((row) => row.sshKey?.privateKey)
-		.map((row) => {
-			const base = slug(row.name);
-			const seen = named.get(base) ?? 0;
-			named.set(base, seen + 1);
-			return {
-				serverId: row.serverId,
-				name: seen === 0 ? base : `${base}-${seen + 1}`,
-				address: row.ipAddress,
-				port: row.port,
-				user: row.username,
-				privateKey: row.sshKey?.privateKey as string,
-			};
+	const hosts: InventoryHost[] = [];
+	for (const row of rows.filter((entry) => entry.sshKey?.privateKey)) {
+		const base = slug(row.name);
+		const seen = named.get(base) ?? 0;
+		named.set(base, seen + 1);
+		// The same address the SSH pool uses: with one network, the one it
+		// always used; with several, the working path.
+		const candidates = await connectCandidates(row);
+		const path = currentCandidate(row.serverId, candidates);
+		if (!path) continue;
+		hosts.push({
+			serverId: row.serverId,
+			name: seen === 0 ? base : `${base}-${seen + 1}`,
+			address: path.address,
+			port: row.port,
+			user: row.username,
+			privateKey: row.sshKey?.privateKey as string,
+			mayPin: path.address === candidates[0]?.address,
 		});
+	}
+	return hosts;
 };
 
 export const renderInventory = (hosts: InventoryHost[]) =>
@@ -102,7 +112,7 @@ export const scanHostKey = (host: InventoryHost, timeoutMs = 10_000) =>
 				privateKey: host.privateKey,
 				readyTimeout: timeoutMs,
 				hostVerifier: (key: Buffer, callback: (ok: boolean) => void) => {
-					verifyHostKey(host.serverId, key)
+					verifyHostKey(host.serverId, key, { mayPin: host.mayPin ?? true })
 						.then((trusted) => {
 							if (trusted) {
 								// OpenSSH writes a bare host for port 22 and [host]:port

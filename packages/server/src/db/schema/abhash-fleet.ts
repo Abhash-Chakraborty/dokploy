@@ -44,6 +44,19 @@ export const abhashServerGroup = pgTable(
 	],
 );
 
+/** Where Dokploy reaches a server while its preferred path is down. */
+export type ConnectPathState = {
+	address: string;
+	/** The network's name, or null for the public address. */
+	network: string | null;
+	providerId: string | null;
+	/** The path Dokploy prefers but couldn't reach. */
+	preferredAddress: string;
+	preferredNetwork: string | null;
+	reason: string;
+	since: string;
+};
+
 /**
  * Everything the command centre knows about a server beyond upstream's row:
  * how to reach it, its pinned host key, what it is for, and how it looked
@@ -72,6 +85,8 @@ export const abhashServerMeta = pgTable(
 		/** Trusted on first use; a change blocks connections until accepted. */
 		hostKey: text("host_key"),
 		hostKeyMismatch: boolean("host_key_mismatch").notNull().default(false),
+		/** Set while Dokploy reaches the server through a failover path. */
+		connectPath: jsonb("connect_path").$type<ConnectPathState>(),
 		health: text("health").$type<ServerHealth>().notNull().default("unknown"),
 		healthMessage: text("health_message"),
 		facts: jsonb("facts").$type<ServerFacts>(),
