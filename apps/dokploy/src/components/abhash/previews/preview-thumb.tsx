@@ -140,6 +140,11 @@ function PreviewCardBody({ row }: { row: PreviewRow }) {
 			<div className="flex min-w-0 flex-col gap-0.5 text-[13px]">
 				{row.title && <span className="truncate font-medium">{row.title}</span>}
 				<PreviewAddress row={row} className="text-muted-foreground" />
+				{row.error && (
+					<span className="text-xs text-amber-600 dark:text-amber-400">
+						{row.error}
+					</span>
+				)}
 				<span className="text-xs text-muted-foreground">
 					Taken {takenAgo(row)}
 					{" · "}

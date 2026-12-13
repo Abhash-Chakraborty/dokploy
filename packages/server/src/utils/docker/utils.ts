@@ -26,8 +26,11 @@ import { execAsync, execAsyncRemote } from "../process/execAsync";
 import { spawnAsync } from "../process/spawnAsync";
 import { getRemoteDocker } from "../servers/remote-docker";
 import {
+	dfBytes,
+	dfSize,
 	forgetDockerOutput,
-	SYSTEM_DF,
+	peekDockerOutput,
+	type ScanResult,
 	SYSTEM_DF_VERBOSE,
 	sharedDockerOutput,
 } from "./disk-usage-cache";
@@ -338,23 +341,116 @@ export const parseSizeToBytes = (size: string): number => {
 	return value * (multipliers[unit] || 0);
 };
 
+type DfRow = Record<string, unknown>;
+type VerboseDf = {
+	Images?: DfRow[];
+	Containers?: DfRow[];
+	Volumes?: DfRow[];
+	BuildCache?: DfRow[];
+};
+
+const count = (value: unknown) =>
+	Number.parseInt(
+		typeof value === "string" ? value : String(value ?? ""),
+		10,
+	) || 0;
+
+const usageItem = (
+	type: string,
+	totalCount: number,
+	active: number,
+	sizeBytes: number,
+	reclaimableBytes: number,
+): DockerDiskUsageItem => ({
+	type,
+	totalCount,
+	active,
+	size: dfSize(sizeBytes),
+	reclaimable:
+		sizeBytes > 0
+			? `${dfSize(reclaimableBytes)} (${Math.floor((reclaimableBytes * 100) / sizeBytes)}%)`
+			: dfSize(reclaimableBytes),
+	sizeBytes,
+});
+
+/**
+ * The four totals of plain `docker system df`, worked out from the verbose
+ * output so the panel runs one scan instead of two (each sizes every volume).
+ * Counts follow the Docker CLI. Image size is approximate: the verbose output
+ * has no layer total, so shared layers count once per distinct shared size.
+ */
+export const diskUsageFromVerbose = (stdout: string): DockerDiskUsageItem[] => {
+	const df = JSON.parse(stdout.trim() || "{}") as VerboseDf;
+	const images = df.Images ?? [];
+	const containers = df.Containers ?? [];
+	const volumes = df.Volumes ?? [];
+	const cache = df.BuildCache ?? [];
+	const sum = (rows: DfRow[], field: string) =>
+		rows.reduce((total, row) => total + dfBytes(row[field]), 0);
+
+	const imageBytes =
+		sum(images, "UniqueSize") +
+		[...new Set(images.map((image) => dfBytes(image.SharedSize)))].reduce(
+			(total, bytes) => total + bytes,
+			0,
+		);
+	const unusedImages = images.filter((image) => count(image.Containers) === 0);
+	const stopped = containers.filter(
+		(container) => String(container.State ?? "").toLowerCase() !== "running",
+	);
+	const unlinked = volumes.filter((volume) => count(volume.Links) === 0);
+	const ownCache = cache.filter((entry) => entry.Shared !== "true");
+
+	return [
+		usageItem(
+			"Images",
+			images.length,
+			images.length - unusedImages.length,
+			imageBytes,
+			sum(unusedImages, "UniqueSize"),
+		),
+		usageItem(
+			"Containers",
+			containers.length,
+			containers.length - stopped.length,
+			sum(containers, "Size"),
+			sum(stopped, "Size"),
+		),
+		usageItem(
+			"Local Volumes",
+			volumes.length,
+			volumes.length - unlinked.length,
+			sum(volumes, "Size"),
+			sum(unlinked, "Size"),
+		),
+		usageItem(
+			"Build Cache",
+			cache.length,
+			cache.filter((entry) => entry.InUse === "true").length,
+			sum(ownCache, "Size"),
+			sum(
+				ownCache.filter((entry) => entry.InUse !== "true"),
+				"Size",
+			),
+		),
+	];
+};
+
 export const getDockerDiskUsage = async (
 	serverId?: string,
-): Promise<DockerDiskUsageItem[]> => {
-	const stdout = await sharedDockerOutput(serverId, SYSTEM_DF);
+): Promise<DockerDiskUsageItem[]> =>
+	diskUsageFromVerbose(await sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE));
 
-	const lines = stdout.trim().split("\n").filter(Boolean);
-	return lines.map((line) => {
-		const data = JSON.parse(line);
-		return {
-			type: data.Type,
-			totalCount: Number.parseInt(data.TotalCount, 10) || 0,
-			active: Number.parseInt(data.Active, 10) || 0,
-			size: data.Size,
-			reclaimable: data.Reclaimable,
-			sizeBytes: parseSizeToBytes(data.Size),
-		};
-	});
+/** {@link getDockerDiskUsage} that answers at once with the last numbers while a scan runs. */
+export const peekDockerDiskUsage = async (
+	serverId?: string,
+): Promise<ScanResult<DockerDiskUsageItem[]>> => {
+	const peek = await peekDockerOutput(serverId, SYSTEM_DF_VERBOSE);
+	return {
+		data: peek.stdout === null ? null : diskUsageFromVerbose(peek.stdout),
+		scanning: peek.scanning,
+		updatedAt: peek.at,
+	};
 };
 
 export interface DockerBuildCacheItem {
@@ -370,31 +466,33 @@ export interface DockerBuildCacheItem {
 	inUse: boolean;
 }
 
-export const getBuildCache = async (
-	serverId?: string,
-): Promise<DockerBuildCacheItem[]> => {
-	try {
-		const stdout = await sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE);
+const buildCacheFromVerbose = (stdout: string): DockerBuildCacheItem[] => {
+	const diskUsage = JSON.parse(stdout.trim() || "{}");
+	return ((diskUsage?.BuildCache ?? []) as Record<string, string>[]).map(
+		(entry) => ({
+			id: entry.ID ?? "",
+			type: entry.CacheType ?? "",
+			description: entry.Description ?? "",
+			size: entry.Size ?? "",
+			sizeBytes: parseSizeToBytes(entry.Size ?? ""),
+			createdSince: entry.CreatedSince ?? "",
+			lastUsedSince: entry.LastUsedSince ?? "",
+			usageCount: Number.parseInt(entry.UsageCount ?? "0", 10) || 0,
+			shared: entry.Shared === "true",
+			inUse: entry.InUse === "true",
+		}),
+	);
+};
 
-		const diskUsage = JSON.parse(stdout.trim());
-		return ((diskUsage?.BuildCache ?? []) as Record<string, string>[]).map(
-			(entry) => ({
-				id: entry.ID ?? "",
-				type: entry.CacheType ?? "",
-				description: entry.Description ?? "",
-				size: entry.Size ?? "",
-				sizeBytes: parseSizeToBytes(entry.Size ?? ""),
-				createdSince: entry.CreatedSince ?? "",
-				lastUsedSince: entry.LastUsedSince ?? "",
-				usageCount: Number.parseInt(entry.UsageCount ?? "0", 10) || 0,
-				shared: entry.Shared === "true",
-				inUse: entry.InUse === "true",
-			}),
-		);
-	} catch (error) {
-		console.error(error);
-		return [];
-	}
+export const peekBuildCache = async (
+	serverId?: string,
+): Promise<ScanResult<DockerBuildCacheItem[]>> => {
+	const peek = await peekDockerOutput(serverId, SYSTEM_DF_VERBOSE);
+	return {
+		data: peek.stdout === null ? null : buildCacheFromVerbose(peek.stdout),
+		scanning: peek.scanning,
+		updatedAt: peek.at,
+	};
 };
 
 /**

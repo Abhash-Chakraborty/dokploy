@@ -4,8 +4,9 @@ import {
 } from "@dokploy/server/utils/process/execAsync";
 import { quote } from "shell-quote";
 import {
+	peekDockerOutput,
+	type ScanResult,
 	SYSTEM_DF_VERBOSE,
-	sharedDockerOutput,
 } from "../utils/docker/disk-usage-cache";
 import { CONTAINER_FILE_SIZE_LIMIT } from "./docker";
 
@@ -42,21 +43,28 @@ export const getVolumes = async (serverId?: string) => {
 	}
 };
 
-export const getVolumesSize = async (serverId?: string) => {
-	try {
-		const stdout = await sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE);
+export type VolumeSize = { name: string; size: string | null };
 
-		const diskUsage = JSON.parse(stdout.trim());
-		return ((diskUsage?.Volumes ?? []) as Partial<DockerVolume>[])
-			.filter((volume) => volume?.Name)
-			.map((volume) => ({
-				name: volume.Name as string,
-				size: volume.Size ?? null,
-			}));
-	} catch (error) {
-		console.error(error);
-		return [];
-	}
+const volumeSizesFromVerbose = (stdout: string): VolumeSize[] => {
+	const diskUsage = JSON.parse(stdout.trim() || "{}");
+	return ((diskUsage?.Volumes ?? []) as Partial<DockerVolume>[])
+		.filter((volume) => volume?.Name)
+		.map((volume) => ({
+			name: volume.Name as string,
+			size: volume.Size ?? null,
+		}));
+};
+
+/** Volume sizes without waiting for `docker system df`: the last sizes, and whether newer ones are coming. */
+export const peekVolumesSize = async (
+	serverId?: string,
+): Promise<ScanResult<VolumeSize[]>> => {
+	const peek = await peekDockerOutput(serverId, SYSTEM_DF_VERBOSE);
+	return {
+		data: peek.stdout === null ? null : volumeSizesFromVerbose(peek.stdout),
+		scanning: peek.scanning,
+		updatedAt: peek.at,
+	};
 };
 
 export const getVolumeConfig = async (

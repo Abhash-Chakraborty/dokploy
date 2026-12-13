@@ -78,6 +78,33 @@ export type MeshRoute = {
 	groups?: string[];
 };
 
+/** A backend a published service forwards to. */
+export type MeshProxyTarget = {
+	/** NetBird's target kind: peer, host, domain, subnet or cluster. */
+	type: string;
+	/** IP or name the proxy dials; for a peer target, the peer's mesh IP. */
+	host: string | null;
+	port: number;
+	protocol: string;
+	path: string | null;
+	enabled: boolean;
+	/** Device name, for a peer target. */
+	peerName?: string;
+};
+
+/** A service the mesh's reverse proxy publishes on a domain. */
+export type MeshProxy = {
+	id: string;
+	domain: string;
+	enabled: boolean;
+	/** Only reachable from inside the mesh. */
+	private: boolean;
+	/** Visitors sign in (SSO, password, PIN or a header) before the page. */
+	gated: boolean;
+	status: string | null;
+	targets: MeshProxyTarget[];
+};
+
 export type MeshNameserverGroup = {
 	id: string;
 	name: string;
@@ -214,6 +241,8 @@ export interface MeshProvider {
 	listRules?(): Promise<MeshRule[]>;
 	setRuleEnabled?(id: string, enabled: boolean): Promise<void>;
 	listRoutes?(): Promise<MeshRoute[]>;
+	/** Services the provider's reverse proxy publishes on domains. */
+	listProxies?(): Promise<MeshProxy[]>;
 	setRouteEnabled?(route: MeshRoute, enabled: boolean): Promise<void>;
 	getDns?(): Promise<MeshDns>;
 	listKeys?(): Promise<MeshKey[]>;

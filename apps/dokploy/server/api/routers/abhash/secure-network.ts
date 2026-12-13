@@ -548,6 +548,11 @@ export const abhashSecureNetworkRouter = createTRPCRouter({
 		return listOf(client.listRoutes?.bind(client));
 	}),
 
+	proxies: adminProcedure.query(async ({ ctx }) => {
+		const { client } = await load(ctx);
+		return listOf(client.listProxies?.bind(client));
+	}),
+
 	setRouteEnabled: adminProcedure
 		.input(z.object({ route: routeInput, enabled: z.boolean() }))
 		.mutation(async ({ ctx, input }) => {

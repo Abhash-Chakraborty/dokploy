@@ -96,6 +96,10 @@ export type ShotSummary = {
 	error?: string;
 	/** Set when no address answered within the wait. */
 	unreachable?: boolean;
+	/** The page drew nothing (no text, images or canvas) even after a few extra seconds. */
+	blank?: boolean;
+	/** The page asks to sign in: a password box, or a login address after a redirect. */
+	signIn?: boolean;
 };
 
 /**

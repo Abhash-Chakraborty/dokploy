@@ -4,8 +4,8 @@ import {
 	findServerById,
 	getVolumeConfig,
 	getVolumes,
-	getVolumesSize,
 	listVolumeFiles,
+	peekVolumesSize,
 	readVolumeFile,
 	removeVolume,
 	writeVolumeFile,
@@ -62,7 +62,7 @@ export const dockerVolumeRouter = createTRPCRouter({
 					throw new TRPCError({ code: "UNAUTHORIZED" });
 				}
 			}
-			return await getVolumesSize(input.serverId);
+			return await peekVolumesSize(input.serverId);
 		}),
 
 	listVolumeFiles: withPermission("docker", "read")

@@ -17,6 +17,10 @@ import {
 } from "lucide-react";
 import * as React from "react";
 import {
+	pollWhileScanning,
+	ScanStatus,
+} from "~/components/abhash/docker/scan-status";
+import {
 	Stat,
 	StatStrip,
 	StatStripSkeleton,
@@ -81,26 +85,6 @@ export const ShowContainers = ({ serverId }: Props) => {
 		serverId,
 	});
 	const [view, setView] = useContainersView();
-	// Sizing runs docker system df -v, which can take most of a minute, so it
-	// starts once the list is on screen and each cell waits for it on its own.
-	const disk = api.docker.getContainerDisk.useQuery(
-		{ serverId },
-		{
-			enabled: !!data && data.length > 0,
-			staleTime: 60_000,
-			retry: false,
-			refetchOnWindowFocus: false,
-		},
-	);
-	const meta = React.useMemo<ContainersTableMeta>(
-		() => ({
-			disk: disk.data,
-			diskPending: disk.isPending,
-			diskFailed: disk.isError,
-		}),
-		[disk.data, disk.isPending, disk.isError],
-	);
-
 	const stateCount = React.useMemo(() => {
 		const counts: Record<string, number> = {};
 		for (const container of data ?? []) {
@@ -117,6 +101,29 @@ export const ShowContainers = ({ serverId }: Props) => {
 	const [columnVisibility, setColumnVisibility] =
 		React.useState<VisibilityState>({});
 	const [rowSelection, setRowSelection] = React.useState({});
+
+	// Sizing runs docker system df -v and a helper container that reads every
+	// log, so it only runs while the Disk column is on screen. The server answers
+	// at once with the last sizes and the cells refresh when its scan ends.
+	const diskShown = columnVisibility.disk !== false;
+	const disk = api.docker.getContainerDisk.useQuery(
+		{ serverId },
+		{
+			enabled: diskShown && !!data && data.length > 0,
+			staleTime: 60_000,
+			retry: false,
+			refetchOnWindowFocus: false,
+			refetchInterval: pollWhileScanning,
+		},
+	);
+	const meta = React.useMemo<ContainersTableMeta>(
+		() => ({
+			disk: disk.data?.data ?? undefined,
+			diskPending: disk.isPending || disk.data?.data === null,
+			diskFailed: disk.isError,
+		}),
+		[disk.data, disk.isPending, disk.isError],
+	);
 
 	const table = useReactTable({
 		data: data ?? [],
@@ -143,6 +150,11 @@ export const ShowContainers = ({ serverId }: Props) => {
 			<SectionHeader
 				title="Containers"
 				description="Containers running on the selected server."
+				actions={
+					disk.data?.data ? (
+						<ScanStatus scanning={disk.data.scanning} className="sm:pt-1" />
+					) : undefined
+				}
 			/>
 			{isPending ? (
 				<StatStripSkeleton />
