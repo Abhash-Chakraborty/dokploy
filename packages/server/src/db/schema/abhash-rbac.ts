@@ -145,6 +145,39 @@ export const abhashUserSuspension = pgTable("abhash_user_suspension", {
 	disabledApiKeyIds: text("disabled_api_key_ids").array().notNull().default([]),
 });
 
+/**
+ * A member from outside the company: limited to the projects granted to
+ * them, with an optional end date after which they are suspended.
+ */
+export const abhashMemberExternal = pgTable(
+	"abhash_member_external",
+	{
+		memberId: text("member_id")
+			.primaryKey()
+			.references(() => member.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "cascade" }),
+		expiresAt: timestamp("expires_at"),
+		sponsorUserId: text("sponsor_user_id").references(() => user.id, {
+			onDelete: "set null",
+		}),
+		note: text("note"),
+		reminded: boolean("reminded").notNull().default(false),
+		// Set when the end date passed and access was cut.
+		endedAt: timestamp("ended_at"),
+		createdBy: text("created_by"),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+	},
+	(t) => [
+		index("abhash_member_external_org_idx").on(t.organizationId),
+		index("abhash_member_external_expires_idx").on(t.expiresAt),
+	],
+);
+
 export const abhashTeamRelations = relations(abhashTeam, ({ many, one }) => ({
 	members: many(abhashTeamMember),
 	organization: one(organization, {

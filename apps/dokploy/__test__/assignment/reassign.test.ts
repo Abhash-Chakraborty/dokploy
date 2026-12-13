@@ -21,6 +21,7 @@ vi.mock("@dokploy/server/db", () => {
 			}),
 		})),
 		query: {
+			abhashMemberExternal: { findFirst: async () => undefined },
 			member: { findFirst: vi.fn(() => Promise.resolve(state.target)) },
 			projects: { findMany: vi.fn(() => Promise.resolve(state.projects)) },
 		},

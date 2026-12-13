@@ -13,6 +13,22 @@ import {
 	session,
 } from "@dokploy/server/db/schema";
 import {
+	checkEmailAllowed,
+	domainOf,
+	type EmailDomainPolicy,
+	getEmailPolicy,
+	membersOutsidePolicy,
+	normalizePolicy,
+	saveEmailPolicy,
+} from "@dokploy/server/services/abhash/access-rules/email-policy";
+import {
+	extendExternal,
+	externalForMember,
+	externalsIn,
+	makeInternal,
+	setExternal,
+} from "@dokploy/server/services/abhash/access-rules/externals";
+import {
 	isFlagEnabled,
 	setSetting,
 } from "@dokploy/server/services/abhash/flags";
@@ -473,6 +489,69 @@ const targetMember = async (
 	return row;
 };
 
+type ExternalRow = Awaited<ReturnType<typeof externalsIn>>[number];
+
+const externalView = (row: ExternalRow | undefined) =>
+	row
+		? {
+				expiresAt: row.expiresAt,
+				sponsorUserId: row.sponsorUserId,
+				note: row.note,
+				endedAt: row.endedAt,
+			}
+		: null;
+
+const policyInput = z.object({
+	allowed: z.array(z.string().max(253)).max(200),
+	blocked: z.array(z.string().max(253)).max(200),
+	exceptions: z.array(z.string().max(320)).max(500),
+	externalsAnyDomain: z.boolean(),
+});
+
+const emailPolicyRouter = createTRPCRouter({
+	get: adminProcedure.query(async ({ ctx }) => {
+		const orgId = ctx.session.activeOrganizationId;
+		const policy = await getEmailPolicy(orgId);
+		return { policy, outside: await membersOutsidePolicy(orgId, policy) };
+	}),
+
+	/**
+	 * Only governs who may join; nobody already in is removed. Saving a policy
+	 * that would turn away the caller's own address needs `allowSelf`, so the
+	 * page can ask first.
+	 */
+	save: adminProcedure
+		.input(policyInput.extend({ allowSelf: z.boolean().default(false) }))
+		.mutation(async ({ ctx, input }) => {
+			const orgId = ctx.session.activeOrganizationId;
+			const { allowSelf, ...raw } = input;
+			let policy: EmailDomainPolicy;
+			try {
+				policy = normalizePolicy(raw);
+			} catch (error) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: error instanceof Error ? error.message : "Invalid policy",
+				});
+			}
+			const self = checkEmailAllowed(policy, ctx.user.email);
+			if (!self.ok && !allowSelf) {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message: `${domainOf(ctx.user.email)} is your own domain. With these rules, new people from it couldn't join.`,
+				});
+			}
+			await saveEmailPolicy(orgId, policy, ctx.user.id);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "organization",
+				resourceId: orgId,
+				metadata: { emailPolicy: policy },
+			});
+			return { policy, outside: await membersOutsidePolicy(orgId, policy) };
+		}),
+});
+
 const membersRouter = createTRPCRouter({
 	list: withPermission("member", "read").query(async ({ ctx }) => {
 		const orgId = ctx.session.activeOrganizationId;
@@ -506,6 +585,9 @@ const membersRouter = createTRPCRouter({
 			db.query.abhashUserSuspension.findMany(),
 			db.query.abhashMemberMeta.findMany(),
 		]);
+		const externals = new Map(
+			(await externalsIn(orgId)).map((e) => [e.memberId, e]),
+		);
 		const suspended = new Map(suspensions.map((s) => [s.userId, s]));
 		const meta = new Map(metas.map((m) => [m.memberId, m]));
 		return rows.map((row) => ({
@@ -524,8 +606,85 @@ const membersRouter = createTRPCRouter({
 			suspension: suspended.get(row.userId) ?? null,
 			roleSource: meta.get(row.id)?.roleSource ?? "manual",
 			rolePinned: meta.get(row.id)?.rolePinned ?? false,
+			external: externalView(externals.get(row.id)),
 		}));
 	}),
+
+	setExternal: adminProcedure
+		.input(
+			z.object({
+				memberId: z.string(),
+				expiresAt: z.coerce.date().nullable(),
+				sponsorUserId: z.string().min(1).nullable(),
+				note: z.string().trim().max(300).nullable(),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const target = await targetMember(ctx, { memberId: input.memberId });
+			await refuseAgent(target.userId, "marked external");
+			if (input.expiresAt && input.expiresAt <= new Date()) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Pick an end date in the future",
+				});
+			}
+			const { memberId, ...terms } = input;
+			await setExternal({
+				memberId,
+				organizationId: ctx.session.activeOrganizationId,
+				terms,
+				by: ctx.user.id,
+			});
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: target.userId,
+				metadata: { external: terms },
+			});
+			return true;
+		}),
+
+	extendExternal: adminProcedure
+		.input(z.object({ memberId: z.string(), reactivate: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			const target = await targetMember(ctx, { memberId: input.memberId });
+			const result = await extendExternal({
+				memberId: input.memberId,
+				organizationId: ctx.session.activeOrganizationId,
+			});
+			const suspension = await db.query.abhashUserSuspension.findFirst({
+				where: (s, { eq }) => eq(s.userId, target.userId),
+			});
+			const reactivated = input.reactivate && !!suspension;
+			if (reactivated) {
+				await reactivateUser({ userId: target.userId, actorId: ctx.user.id });
+			}
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: target.userId,
+				metadata: { externalUntil: result.expiresAt, reactivated },
+			});
+			return {
+				expiresAt: result.expiresAt,
+				reactivated,
+				stillSuspended: !!suspension && !reactivated,
+			};
+		}),
+
+	makeInternal: adminProcedure
+		.input(z.object({ memberId: z.string() }))
+		.mutation(async ({ ctx, input }) => {
+			const target = await targetMember(ctx, { memberId: input.memberId });
+			await makeInternal(input.memberId, ctx.session.activeOrganizationId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: target.userId,
+				metadata: { external: null },
+			});
+			return true;
+		}),
 
 	suspend: adminProcedure
 		.input(
@@ -677,6 +836,12 @@ const membersRouter = createTRPCRouter({
 				throw new TRPCError({
 					code: "BAD_REQUEST",
 					message: "Reactivate this member before making them the owner",
+				});
+			}
+			if (await externalForMember(next.id)) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Make this member internal before making them the owner",
 				});
 			}
 			await db.transaction(async (tx) => {
@@ -1021,4 +1186,5 @@ export const abhashAccessRouter = createTRPCRouter({
 	teams: teamsRouter,
 	bindings: bindingsRouter,
 	members: membersRouter,
+	emailPolicy: emailPolicyRouter,
 });

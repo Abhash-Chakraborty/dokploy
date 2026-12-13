@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DomainDnsChip } from "~/components/abhash/dns/domain-dns-chip";
 import { useEdgeForwarded } from "~/components/abhash/edge/edge-forwarding-switch";
 import { PublishedByNetbird } from "~/components/abhash/network/published-note";
 import {
@@ -586,6 +587,9 @@ export const ShowDomains = ({ id, type }: Props) => {
 														</span>
 													</span>
 												))}
+												{!item.host.includes("sslip.io") && (
+													<DomainDnsChip domainId={item.domainId} />
+												)}
 												<TooltipProvider>
 													<Tooltip>
 														<TooltipTrigger asChild>

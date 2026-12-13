@@ -6,6 +6,16 @@ import {
 	sendInvitationEmail,
 	withInstanceOwnerLock,
 } from "@dokploy/server/index";
+import { joinError } from "@dokploy/server/services/abhash/access-rules/email-policy";
+import {
+	assertSponsor,
+	externalForMember,
+} from "@dokploy/server/services/abhash/access-rules/externals";
+import {
+	dropInviteExternal,
+	inviteExternalsFor,
+	saveInviteExternal,
+} from "@dokploy/server/services/abhash/access-rules/invite-external";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
 import {
 	dropInviteGrants,
@@ -389,12 +399,44 @@ export const organizationRouter = createTRPCRouter({
 							.max(100),
 					})
 					.optional(),
+				// Joins as an external member: limited to the access above, until the end date.
+				external: z
+					.object({
+						expiresAt: z.coerce.date().nullable(),
+						sponsorUserId: z.string().min(1).nullable(),
+						note: z.string().trim().max(300).nullable(),
+					})
+					.optional(),
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
 			const orgId = ctx.session.activeOrganizationId;
 			const email = input.email.toLowerCase();
 			if (input.access) await validateInviteGrants(orgId, input.access);
+			const blocked = await joinError(orgId, email, {
+				external: !!input.external,
+			});
+			if (blocked) {
+				throw new TRPCError({ code: "BAD_REQUEST", message: blocked });
+			}
+			if (input.external) {
+				if (input.role === "admin") {
+					throw new TRPCError({
+						code: "BAD_REQUEST",
+						message: "External members can't be admins",
+					});
+				}
+				if (
+					input.external.expiresAt &&
+					input.external.expiresAt <= new Date()
+				) {
+					throw new TRPCError({
+						code: "BAD_REQUEST",
+						message: "Pick an end date in the future",
+					});
+				}
+				await assertSponsor(orgId, input.external.sponsorUserId);
+			}
 
 			if (IS_CLOUD) {
 				await assertMemberLimit(orgId);
@@ -488,6 +530,9 @@ export const organizationRouter = createTRPCRouter({
 			if (created && input.access) {
 				await saveInviteGrants(created.id, input.access, ctx.user.id);
 			}
+			if (created && input.external) {
+				await saveInviteExternal(created.id, input.external, ctx.user.id);
+			}
 
 			if (IS_CLOUD && created) {
 				const host =
@@ -516,6 +561,7 @@ export const organizationRouter = createTRPCRouter({
 					type: "inviteMember",
 					role: input.role,
 					access: input.access ?? null,
+					external: input.external ?? null,
 				},
 			});
 			return created;
@@ -526,10 +572,16 @@ export const organizationRouter = createTRPCRouter({
 			where: eq(invitation.organizationId, ctx.session.activeOrganizationId),
 			orderBy: [desc(invitation.status), desc(invitation.expiresAt)],
 		});
-		const grants = await inviteGrantsFor(
-			rows.filter((r) => r.status === "pending").map((r) => r.id),
-		);
-		return rows.map((r) => ({ ...r, access: grants.get(r.id) ?? null }));
+		const pending = rows.filter((r) => r.status === "pending").map((r) => r.id);
+		const [grants, externals] = await Promise.all([
+			inviteGrantsFor(pending),
+			inviteExternalsFor(pending),
+		]);
+		return rows.map((r) => ({
+			...r,
+			access: grants.get(r.id) ?? null,
+			external: externals.get(r.id) ?? null,
+		}));
 	}),
 	removeInvitation: withPermission("member", "create")
 		.use(requireSensitiveVerification)
@@ -559,6 +611,7 @@ export const organizationRouter = createTRPCRouter({
 				.delete(invitation)
 				.where(eq(invitation.id, input.invitationId));
 			await dropInviteGrants(input.invitationId);
+			await dropInviteExternal(input.invitationId);
 			await audit(ctx, {
 				action: "delete",
 				resourceType: "organization",
@@ -646,6 +699,14 @@ export const organizationRouter = createTRPCRouter({
 				throw new TRPCError({
 					code: "FORBIDDEN",
 					message: "Only owners and admins can assign or change the admin role",
+				});
+			}
+
+			if (input.role === "admin" && (await externalForMember(target.id))) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message:
+						"External members can't be admins. Make them internal first.",
 				});
 			}
 

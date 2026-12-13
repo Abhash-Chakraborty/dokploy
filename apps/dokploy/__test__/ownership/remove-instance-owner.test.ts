@@ -38,6 +38,7 @@ vi.mock("@dokploy/server/services/sensitive-action", () => ({
 vi.mock("@dokploy/server/db", () => ({
 	db: {
 		query: {
+			abhashMemberExternal: { findFirst: async () => undefined },
 			member: {
 				findFirst: vi.fn(async () => ({
 					id: "member-1",

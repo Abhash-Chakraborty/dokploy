@@ -3,6 +3,8 @@ import { format } from "date-fns";
 import {
 	Ban,
 	Bot,
+	CalendarClock,
+	CalendarPlus,
 	Crown,
 	KeyRound,
 	Lock,
@@ -10,8 +12,11 @@ import {
 	MoreHorizontal,
 	RotateCcw,
 	ShieldCheck,
+	UserCheck,
 	UserMinus,
+	UserRoundCog,
 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { AddUserPermissions } from "~/components/dashboard/settings/users/add-permissions";
 import { ChangeRole } from "~/components/dashboard/settings/users/change-role";
@@ -21,6 +26,7 @@ import { ListSkeleton } from "~/components/shared/skeletons";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -29,6 +35,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { Label } from "~/components/ui/label";
 import {
 	Table,
 	TableBody,
@@ -38,6 +45,8 @@ import {
 	TableRow,
 } from "~/components/ui/table";
 import { api } from "~/utils/api";
+import { EmailDomainsTile } from "./email-domains-tile";
+import { ExternalDialog } from "./external-dialog";
 import { MemberAccessSheet } from "./member-access-sheet";
 
 const ROLE_VARIANT: Record<string, "default" | "secondary" | "outline"> = {
@@ -47,6 +56,14 @@ const ROLE_VARIANT: Record<string, "default" | "secondary" | "outline"> = {
 
 // Service accounts are members with a generated, undeliverable address.
 const isAgentEmail = (email: string) => email.endsWith("@agents.invalid");
+
+type Filter = "all" | "internal" | "external";
+
+const FILTERS: { value: Filter; label: string }[] = [
+	{ value: "all", label: "All" },
+	{ value: "internal", label: "Internal" },
+	{ value: "external", label: "External" },
+];
 
 const initials = (name: string, email: string) =>
 	(name || email)
@@ -67,6 +84,10 @@ export const MembersTab = () => {
 	const pin = api.access.members.setRolePinned.useMutation();
 	const removeMember = api.access.members.remove.useMutation();
 	const transferOwnership = api.access.members.transferOwnership.useMutation();
+	const extendExternal = api.access.members.extendExternal.useMutation();
+	const makeInternal = api.access.members.makeInternal.useMutation();
+	const [filter, setFilter] = useState<Filter>("all");
+	const [reactivateOnExtend, setReactivateOnExtend] = useState(true);
 
 	const isOwnerMe = me?.role === "owner";
 	const isAdmin = isOwnerMe || me?.role === "admin";
@@ -78,6 +99,7 @@ export const MembersTab = () => {
 			utils.access.members.list.invalidate(),
 			utils.user.all.invalidate(),
 			utils.user.get.invalidate(),
+			utils.access.emailPolicy.get.invalidate(),
 		]);
 
 	if (isLoading) {
@@ -92,15 +114,51 @@ export const MembersTab = () => {
 	const suspendedCount = everyone.filter(
 		(m) => !!m.suspension || !!m.user.banned,
 	).length;
+	const externalCount = everyone.filter((m) => !!m.external).length;
+	const shown = everyone.filter((m) =>
+		filter === "all" ? true : (filter === "external") === !!m.external,
+	);
 
 	return (
 		<div className="flex flex-col gap-4">
 			<Bento>
-				<StatTile label="People" value={everyone.length - agents} />
+				<StatTile
+					label="People"
+					value={everyone.length - agents}
+					hint={externalCount ? `${externalCount} external` : undefined}
+				/>
 				<StatTile label="Agents" value={agents} />
 				<StatTile label="Owner and admins" value={admins} />
 				<StatTile label="Suspended" value={suspendedCount} />
 			</Bento>
+			{externalCount > 0 && (
+				<div
+					role="radiogroup"
+					aria-label="Show members"
+					className="flex w-fit items-center gap-1 rounded-lg border border-border/70 bg-card/40 p-1"
+				>
+					{FILTERS.map((option) => (
+						<Button
+							key={option.value}
+							role="radio"
+							aria-checked={filter === option.value}
+							size="sm"
+							variant={filter === option.value ? "secondary" : "ghost"}
+							className="h-7 px-3"
+							onClick={() => setFilter(option.value)}
+						>
+							{option.label}
+							<span className="text-xs text-muted-foreground tabular-nums">
+								{option.value === "all"
+									? everyone.length
+									: option.value === "external"
+										? externalCount
+										: everyone.length - externalCount}
+							</span>
+						</Button>
+					))}
+				</div>
+			)}
 			<div className="overflow-x-auto">
 				<Table>
 					<TableHeader>
@@ -116,7 +174,7 @@ export const MembersTab = () => {
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{[...(members ?? [])]
+						{[...shown]
 							.sort(
 								(a, b) =>
 									Number(isAgentEmail(a.user.email)) -
@@ -129,6 +187,10 @@ export const MembersTab = () => {
 									m.user.name || (agent ? "Unnamed agent" : m.user.email);
 								const isOwner = m.role === "owner";
 								const suspended = !!m.suspension || !!m.user.banned;
+								const external = m.external;
+								const endsOn = external?.expiresAt
+									? format(new Date(external.expiresAt), "PP")
+									: null;
 								return (
 									<TableRow
 										key={m.memberId}
@@ -168,17 +230,36 @@ export const MembersTab = () => {
 															</p>
 														)
 													)}
+													{external && (
+														<p className="truncate text-xs text-muted-foreground">
+															{external.endedAt
+																? `External access ended ${endsOn ?? ""}`
+																: endsOn
+																	? `External until ${endsOn}`
+																	: "External, no end date"}
+														</p>
+													)}
 												</div>
 											</div>
 										</TableCell>
 										<TableCell>
-											<div className="flex items-center gap-1">
+											<div className="flex flex-wrap items-center gap-1">
 												<Badge
 													variant={ROLE_VARIANT[m.role] ?? "outline"}
 													className="capitalize"
 												>
 													{m.role}
 												</Badge>
+												{external && (
+													<Badge
+														variant="orange"
+														title={
+															endsOn ? `External until ${endsOn}` : "External"
+														}
+													>
+														External
+													</Badge>
+												)}
 												{m.rolePinned && (
 													<Lock
 														className="size-3 text-muted-foreground"
@@ -214,6 +295,11 @@ export const MembersTab = () => {
 											<div className="flex items-center gap-1">
 												{suspended ? (
 													<Badge variant="destructive">Suspended</Badge>
+												) : external &&
+													(external.endedAt ||
+														(external.expiresAt &&
+															new Date(external.expiresAt) <= new Date())) ? (
+													<Badge variant="orange">Access ended</Badge>
 												) : (
 													<Badge variant="outline">Active</Badge>
 												)}
@@ -306,6 +392,124 @@ export const MembersTab = () => {
 															</DropdownMenuItem>
 														) : (
 															<>
+																{external ? (
+																	<>
+																		<ExternalDialog
+																			memberId={m.memberId}
+																			userId={m.userId}
+																			label={label}
+																			current={external}
+																			onSaved={refresh}
+																		>
+																			<DropdownMenuItem
+																				onSelect={(e) => e.preventDefault()}
+																			>
+																				<CalendarClock className="size-4" />
+																				Set end date and sponsor
+																			</DropdownMenuItem>
+																		</ExternalDialog>
+																		<DialogAction
+																			title={`Extend ${label}'s access by 30 days?`}
+																			description={
+																				suspended
+																					? "Their account is suspended, so the new end date alone won't let them back in."
+																					: `The end date moves 30 days past ${endsOn ?? "today"}.`
+																			}
+																			type="default"
+																			extra={
+																				suspended ? (
+																					<div className="flex items-center gap-2 text-sm">
+																						<Checkbox
+																							id={`reactivate-${m.memberId}`}
+																							checked={reactivateOnExtend}
+																							onCheckedChange={(on) =>
+																								setReactivateOnExtend(
+																									on === true,
+																								)
+																							}
+																						/>
+																						<Label
+																							htmlFor={`reactivate-${m.memberId}`}
+																						>
+																							Reactivate their account too
+																						</Label>
+																					</div>
+																				) : undefined
+																			}
+																			onClick={async () => {
+																				await extendExternal
+																					.mutateAsync({
+																						memberId: m.memberId,
+																						reactivate: reactivateOnExtend,
+																					})
+																					.then(async (result) => {
+																						await refresh();
+																						toast.success(
+																							`Access extended to ${format(new Date(result.expiresAt), "PP")}`,
+																						);
+																					})
+																					.catch((error: Error) =>
+																						toast.error(error.message),
+																					);
+																			}}
+																		>
+																			<DropdownMenuItem
+																				onSelect={(e) => e.preventDefault()}
+																			>
+																				<CalendarPlus className="size-4" />
+																				Extend 30 days
+																			</DropdownMenuItem>
+																		</DialogAction>
+																		<DialogAction
+																			title={`Make ${label} internal?`}
+																			description="Their end date goes away and their role applies in full again, including organization-wide access."
+																			type="default"
+																			onClick={async () => {
+																				await makeInternal
+																					.mutateAsync({ memberId: m.memberId })
+																					.then(async () => {
+																						await refresh();
+																						toast.success(
+																							"Now an internal member",
+																						);
+																					})
+																					.catch((error: Error) =>
+																						toast.error(error.message),
+																					);
+																			}}
+																		>
+																			<DropdownMenuItem
+																				onSelect={(e) => e.preventDefault()}
+																			>
+																				<UserCheck className="size-4" />
+																				Make internal
+																			</DropdownMenuItem>
+																		</DialogAction>
+																	</>
+																) : (
+																	m.role !== "admin" && (
+																		<ExternalDialog
+																			memberId={m.memberId}
+																			userId={m.userId}
+																			label={label}
+																			current={null}
+																			onSaved={refresh}
+																		>
+																			<DropdownMenuItem
+																				onSelect={(e) => e.preventDefault()}
+																			>
+																				<UserRoundCog className="size-4" />
+																				<div className="flex flex-col">
+																					<span>Mark as external</span>
+																					<span className="text-xs text-muted-foreground">
+																						Granted projects only, with an end
+																						date
+																					</span>
+																				</div>
+																			</DropdownMenuItem>
+																		</ExternalDialog>
+																	)
+																)}
 																<DropdownMenuItem
 																	onSelect={async () => {
 																		await pin
@@ -337,7 +541,7 @@ export const MembersTab = () => {
 																		</span>
 																	</div>
 																</DropdownMenuItem>
-																{isOwnerMe && !suspended && (
+																{isOwnerMe && !suspended && !external && (
 																	<DialogAction
 																		title={`Make ${label} the owner?`}
 																		description="They get full control of this organization, including billing and deleting it. You stay on as an admin, and only the new owner can undo this."
@@ -445,6 +649,11 @@ export const MembersTab = () => {
 					</TableBody>
 				</Table>
 			</div>
+			{isAdmin && (
+				<Bento>
+					<EmailDomainsTile />
+				</Bento>
+			)}
 		</div>
 	);
 };

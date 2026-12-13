@@ -6,6 +6,8 @@ import type {
 export interface DnsZone {
 	id: string;
 	name: string;
+	accountId?: string;
+	accountName?: string;
 }
 
 export interface DnsRecordInput {

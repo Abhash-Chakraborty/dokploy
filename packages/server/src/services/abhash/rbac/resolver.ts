@@ -1,12 +1,21 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../../db";
-import { abhashRoleBinding, member } from "../../../db/schema";
+import {
+	abhashMemberExternal,
+	abhashRoleBinding,
+	member,
+} from "../../../db/schema";
 import type { BindingScope } from "../../../db/schema/abhash-rbac";
 import {
 	enterpriseOnlyResources,
 	statements,
 } from "../../../lib/access-control";
+import {
+	clampExternalBindings,
+	clampExternalRole,
+	hasEnded,
+} from "../access-rules/clamp";
 import { loadRole, ORG_ROLE, roleGrants, SCOPED_RESOURCES } from "./roles";
 import {
 	ancestry,
@@ -36,7 +45,7 @@ export type RbacCtx = {
 
 type MemberFields = typeof member.$inferSelect;
 
-type MemberRow = NonNullable<Awaited<ReturnType<typeof loadMemberRow>>>;
+type MemberRow = Awaited<ReturnType<typeof requireMember>>;
 
 const loadMemberRow = (userId: string, organizationId: string) =>
 	db.query.member.findFirst({
@@ -50,10 +59,40 @@ const loadMemberRow = (userId: string, organizationId: string) =>
 const denied = (message = "Permission denied") =>
 	new TRPCError({ code: "UNAUTHORIZED", message });
 
+type External = typeof abhashMemberExternal.$inferSelect;
+
+/**
+ * An external member acts as a plain member limited to what was granted on
+ * projects and environments, and has no access once their end date passes.
+ */
+export const asExternal = <T extends { role: string }>(
+	row: T,
+	external: Pick<External, "expiresAt" | "endedAt"> | null | undefined,
+	now = new Date(),
+): T & { external: boolean } => {
+	if (!external) return { ...row, external: false };
+	if (hasEnded(external, now)) {
+		throw denied("Your access to this organization has ended");
+	}
+	return { ...row, role: clampExternalRole(row.role), external: true };
+};
+
 const requireMember = async (userId: string, organizationId: string) => {
 	const row = await loadMemberRow(userId, organizationId);
 	if (!row || row.user.banned) throw denied();
-	return row;
+	const external = await db.query.abhashMemberExternal.findFirst({
+		where: eq(abhashMemberExternal.memberId, row.id),
+		columns: { expiresAt: true, endedAt: true },
+	});
+	return asExternal(row, external);
+};
+
+const bindingsOf = async (
+	row: { userId: string; external: boolean },
+	organizationId: string,
+) => {
+	const bindings = await bindingsFor(row.userId, organizationId);
+	return row.external ? clampExternalBindings(bindings) : bindings;
 };
 
 // A page's tRPC batch runs a dozen permission checks for the same person.
@@ -203,7 +242,7 @@ export const checkPermission = async (
 	const row = await memberFor(ctx);
 	if (isPrivileged(row)) return checkPrivileged(row, orgId, permissions);
 
-	const bindings = await bindingsFor(row.userId, orgId);
+	const bindings = await bindingsOf(row, orgId);
 	const orgRoles = await rolesFor([ORG_ROLE], row, orgId);
 	const allRoles = await rolesFor(
 		[ORG_ROLE, ...bindings.map((b) => b.role)],
@@ -239,10 +278,7 @@ export const checkScoped = async (
 	if (isPrivileged(row)) return checkPrivileged(row, orgId, needed);
 
 	const chain = await ancestry(target);
-	const applicable = applicableBindings(
-		await bindingsFor(row.userId, orgId),
-		chain,
-	);
+	const applicable = applicableBindings(await bindingsOf(row, orgId), chain);
 	if (applicable.length === 0) throw denied(message);
 	const roles = await rolesFor(
 		applicable.map((b) => b.role),
@@ -282,7 +318,7 @@ export const secretsHiddenAt = async (
 	const row = await memberFor(ctx);
 	if (isPrivileged(row)) return false;
 	const applicable = applicableBindings(
-		await bindingsFor(row.userId, orgId),
+		await bindingsOf(row, orgId),
 		await ancestry(target),
 	);
 	const roles = await rolesFor(
@@ -338,7 +374,7 @@ export const resolvePermissions = async (ctx: RbacCtx) => {
 	const orgId = ctx.session.activeOrganizationId;
 	const row = await memberFor(ctx);
 	const privileged = isPrivileged(row);
-	const bindings = privileged ? [] : await bindingsFor(row.userId, orgId);
+	const bindings = privileged ? [] : await bindingsOf(row, orgId);
 	return flagsFrom({
 		privileged,
 		orgRoles: await rolesFor([ORG_ROLE], row, orgId),
@@ -376,7 +412,7 @@ const accessOf = async (
 	row: MemberRow,
 	organizationId: string,
 ): Promise<Visibility> => {
-	const bindings = await bindingsFor(row.userId, organizationId);
+	const bindings = await bindingsOf(row, organizationId);
 	const orgWide = bindings.filter(
 		(b) => b.scopeType === "organization" && b.inherit,
 	);

@@ -12,6 +12,7 @@ import * as bcrypt from "bcrypt";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { IS_CLOUD } from "../constants";
 import { auth } from "../lib/auth";
+import { joinError } from "./abhash/access-rules/email-policy";
 
 export type User = typeof user.$inferSelect;
 
@@ -426,6 +427,8 @@ export const createOrganizationUserWithCredentials = async ({
 }) => {
 	const normalizedEmail = email.trim().toLowerCase();
 	const now = new Date();
+	const blocked = await joinError(organizationId, normalizedEmail);
+	if (blocked) throw new TRPCError({ code: "BAD_REQUEST", message: blocked });
 
 	return await db.transaction(async (tx) => {
 		const existingUser = await tx.query.user.findFirst({

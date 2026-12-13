@@ -1,25 +1,45 @@
 import { eq } from "drizzle-orm";
 import { db } from "../../../db";
 import { applications, compose, server } from "../../../db/schema";
-import { type DnsZone, getDnsClient } from "../../../utils/dns";
+import { type DnsRecord, type DnsZone, getDnsClient } from "../../../utils/dns";
 import { findDnsProvidersByOrganizationId } from "../../dns-provider";
 import { getWebServerSettings } from "../../web-server-settings";
+import { classifyHostRecords, normalizeHost } from "../dns/shared";
 import { isMeshAddress } from "./config";
 import { isEdgeForwarded } from "./index";
 
-type Provider = Awaited<
+export type Provider = Awaited<
 	ReturnType<typeof findDnsProvidersByOrganizationId>
 >[number];
 
-export type HostZone = {
-	dnsProviderId: string;
-	providerName: string;
-	zoneId: string;
-	zoneName: string;
+const ZONES_TTL_MS = 180_000;
+const RECORDS_TTL_MS = 30_000;
+const zoneCache = new Map<string, { zones: DnsZone[]; expiresAt: number }>();
+const recordCache = new Map<
+	string,
+	{ records: Promise<DnsRecord[]>; expiresAt: number }
+>();
+
+/**
+ * A zone's records, shared for a short while so a page of domain rows in the
+ * same zone costs one listing.
+ */
+export const recordsOf = (provider: Provider, zoneId: string) => {
+	const key = `${provider.dnsProviderId}:${zoneId}`;
+	const hit = recordCache.get(key);
+	if (hit && hit.expiresAt > Date.now()) return hit.records;
+	const records = getDnsClient(provider.config.providerType).listRecords(
+		provider.config,
+		zoneId,
+	);
+	recordCache.set(key, { records, expiresAt: Date.now() + RECORDS_TTL_MS });
+	records.catch(() => recordCache.delete(key));
+	return records;
 };
 
-const ZONES_TTL_MS = 60_000;
-const zoneCache = new Map<string, { zones: DnsZone[]; expiresAt: number }>();
+export const forgetZoneRecords = (dnsProviderId: string, zoneId: string) => {
+	recordCache.delete(`${dnsProviderId}:${zoneId}`);
+};
 
 const zonesOf = async (provider: Provider) => {
 	const hit = zoneCache.get(provider.dnsProviderId);
@@ -34,8 +54,7 @@ const zonesOf = async (provider: Provider) => {
 	return zones;
 };
 
-const normalize = (name: string) =>
-	name.trim().toLowerCase().replace(/\.$/, "");
+const normalize = normalizeHost;
 
 /** The most specific stored zone that the host belongs to. */
 export const pickZone = <Z extends { name: string }>(
@@ -73,16 +92,6 @@ export const findZoneForHost = async (
 	return found;
 };
 
-export const describeZone = (
-	found: { provider: Provider; zone: DnsZone } | null,
-): HostZone | null =>
-	found && {
-		dnsProviderId: found.provider.dnsProviderId,
-		providerName: found.provider.name,
-		zoneId: found.zone.id,
-		zoneName: normalize(found.zone.name),
-	};
-
 /**
  * Edge-forwarded and local services are reached through the main server;
  * every other one through its own server.
@@ -99,7 +108,7 @@ export const dnsTargetFor = async (serverId: string | null | undefined) => {
 	return row?.ipAddress ?? "";
 };
 
-const serviceServerId = async (target: {
+export const serviceServerId = async (target: {
 	applicationId?: string | null;
 	composeId?: string | null;
 }) => {
@@ -124,10 +133,18 @@ export type DnsRecordResult =
 	| { ok: true; zone: string; ip: string; changed: boolean }
 	| { ok: false; warning: string };
 
+export type DnsRecordOptions = {
+	/** Cloudflare's orange cloud for a new record, or the new value for an existing one. */
+	proxied?: boolean;
+	/** Replace records at the host that point somewhere else. */
+	overwrite?: boolean;
+};
+
 /**
  * Points an A record for the domain's host at the server that receives its
- * traffic. Reports problems instead of throwing, because the domain itself
- * is already saved.
+ * traffic. Records that point elsewhere are only replaced with `overwrite`.
+ * Reports problems instead of throwing, because the domain itself is
+ * already saved.
  */
 export const ensureDomainDnsRecord = async (
 	organizationId: string,
@@ -136,6 +153,7 @@ export const ensureDomainDnsRecord = async (
 		applicationId?: string | null;
 		composeId?: string | null;
 	},
+	options: DnsRecordOptions = {},
 ): Promise<DnsRecordResult> => {
 	try {
 		const host = normalize(domain.host);
@@ -161,32 +179,79 @@ export const ensureDomainDnsRecord = async (
 				warning: `The DNS record was not created: ${ip} only works inside the mesh. Route this server's domains through the main server instead.`,
 			};
 		}
-		const client = getDnsClient(found.provider.config.providerType);
-		const config = found.provider.config;
-		const existing = (await client.listRecords(config, found.zone.id)).filter(
-			(record) => record.type === "A" && normalize(record.name) === host,
+		const { provider, zone } = found;
+		const client = getDnsClient(provider.config.providerType);
+		const config = provider.config;
+		forgetZoneRecords(provider.dnsProviderId, zone.id);
+		const report = classifyHostRecords(
+			await recordsOf(provider, zone.id),
+			host,
+			ip,
 		);
-		if (existing.some((record) => record.content.trim() === ip)) {
-			return { ok: true, zone: zoneName, ip, changed: false };
-		}
-		const [current] = existing;
-		if (current) {
-			await client.updateRecord(config, found.zone.id, current.id, {
+		const proxied = options.proxied;
+		const done = (changed: boolean): DnsRecordResult => {
+			if (changed) forgetZoneRecords(provider.dnsProviderId, zone.id);
+			return { ok: true, zone: zoneName, ip, changed };
+		};
+
+		if (report.state === "wildcard") return done(false);
+
+		if (report.state === "matches" && report.match) {
+			const match = report.match;
+			if (
+				proxied === undefined ||
+				match.proxied === undefined ||
+				match.proxied === proxied ||
+				!options.overwrite
+			) {
+				return done(false);
+			}
+			await client.updateRecord(config, zone.id, match.id, {
 				type: "A",
 				name: host,
 				content: ip,
-				ttl: current.ttl,
-				proxied: current.proxied,
+				ttl: match.ttl,
+				proxied,
 			});
-		} else {
-			await client.upsertRecord(config, {
-				zoneId: found.zone.id,
-				type: "A",
-				name: host,
-				content: ip,
-			});
+			return done(true);
 		}
-		return { ok: true, zone: zoneName, ip, changed: true };
+
+		if (report.state === "elsewhere") {
+			if (!options.overwrite) {
+				const where = report.current
+					.map((record) => `${record.type} ${record.content}`)
+					.join(", ");
+				return {
+					ok: false,
+					warning: `The DNS record was not changed: ${host} already points at ${where}. Overwrite it to point it at ${ip}.`,
+				};
+			}
+			const keep =
+				report.match ?? report.current.find((record) => record.type === "A");
+			for (const record of report.current) {
+				if (record === keep) continue;
+				await client.deleteRecord(config, zone.id, record.id);
+			}
+			if (keep) {
+				await client.updateRecord(config, zone.id, keep.id, {
+					type: "A",
+					name: host,
+					content: ip,
+					ttl: keep.ttl,
+					proxied: proxied ?? keep.proxied,
+				});
+				return done(true);
+			}
+		}
+
+		await client.upsertRecord(config, {
+			zoneId: zone.id,
+			type: "A",
+			name: host,
+			content: ip,
+			...(proxied !== undefined && { proxied }),
+		});
+		return done(true);
 	} catch (error) {
 		return {
 			ok: false,

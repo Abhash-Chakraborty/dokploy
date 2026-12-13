@@ -8,6 +8,7 @@ import { HIDE_METADATA } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import type { Member } from "better-auth/plugins";
 import { z } from "zod";
+import { joinError } from "../access-rules/email-policy";
 import { isFlagEnabled } from "../flags";
 import { verifyScimBearer } from "./tokens";
 
@@ -18,6 +19,7 @@ const MEDIA_TYPES = ["application/json", "application/scim+json"];
 const STATUS_NAMES = {
 	400: "BAD_REQUEST",
 	401: "UNAUTHORIZED",
+	403: "FORBIDDEN",
 	404: "NOT_FOUND",
 	409: "CONFLICT",
 } as const;
@@ -547,6 +549,8 @@ export const abhashScimUsers = () =>
 					if (existingUser) {
 						throw scimError(409, "User already exists", "uniqueness");
 					}
+					const blocked = await joinError(connection.organizationId, email);
+					if (blocked) throw scimError(403, blocked);
 
 					let [user, account] = await ctx.context.adapter.transaction(
 						async () => {

@@ -40,6 +40,7 @@ vi.mock("@dokploy/server/db", () => {
 		db: {
 			select: vi.fn(() => selectChain),
 			query: {
+				abhashMemberExternal: { findFirst: async () => undefined },
 				member: {
 					findFirst: vi.fn(() => Promise.resolve(memberToReturn)),
 					findMany: vi.fn(() => Promise.resolve([])),

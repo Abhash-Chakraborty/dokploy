@@ -3,7 +3,7 @@ import {
 	proxiableDnsRecordTypes,
 } from "@dokploy/server/db/schema";
 import type { z } from "zod";
-import { type DnsClient, dnsFetch } from "./types";
+import { type DnsClient, type DnsZone, dnsFetch } from "./types";
 
 type CloudflareConfig = z.infer<typeof cloudflareDnsConfigSchema>;
 
@@ -104,14 +104,20 @@ const cfFetch = async <T>(
 
 export const cloudflareClient: DnsClient<CloudflareConfig> = {
 	async listZones(config) {
-		const zones: { id: string; name: string }[] = [];
+		const zones: DnsZone[] = [];
 		let page = 1;
 		while (true) {
-			const result = await cfFetch<{ id: string; name: string }[]>(
-				config,
-				`/zones?per_page=50&page=${page}`,
+			const result = await cfFetch<
+				{ id: string; name: string; account?: { id?: string; name?: string } }[]
+			>(config, `/zones?per_page=50&page=${page}`);
+			zones.push(
+				...result.map((zone) => ({
+					id: zone.id,
+					name: zone.name,
+					...(zone.account?.id && { accountId: zone.account.id }),
+					...(zone.account?.name && { accountName: zone.account.name }),
+				})),
 			);
-			zones.push(...result.map((zone) => ({ id: zone.id, name: zone.name })));
 			if (result.length < 50) {
 				break;
 			}
