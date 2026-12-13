@@ -3,6 +3,11 @@ import { formatDistanceToNow } from "date-fns";
 import { Network, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+	type ConnectPath,
+	FailoverBadge,
+	FailoverNotice,
+} from "~/components/abhash/mesh/failover-notice";
 import { MeshIcon } from "~/components/icons/abhash/mesh-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
 import {
@@ -90,6 +95,9 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 	);
 	const [rosenpass, setRosenpass] = useState(
 		provider?.settings.rosenpass ?? false,
+	);
+	const [networkRange, setNetworkRange] = useState(
+		provider?.settings.networkRange ?? "",
 	);
 	const save = api.mesh.save.useMutation();
 
@@ -206,6 +214,19 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 							/>
 						</div>
 					</div>
+					{kind === "headscale" && (
+						<div className="flex flex-col gap-1.5">
+							<Label>Address range</Label>
+							<Input
+								value={networkRange}
+								placeholder="100.64.0.0/10"
+								onChange={(event) => setNetworkRange(event.target.value)}
+							/>
+							<p className="text-xs text-muted-foreground">
+								Headscale's prefixes setting. Leave empty for the default.
+							</p>
+						</div>
+					)}
 					<div className="flex flex-col">
 						<SettingRow
 							htmlFor="mesh-manage-dns"
@@ -264,6 +285,10 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 										swarmOverMesh,
 										rosenpass: kind === "netbird" && rosenpass,
 										sshPort: Number(sshPort) || 22,
+										networkRange:
+											kind === "headscale" && networkRange.trim()
+												? networkRange.trim()
+												: undefined,
 									},
 								})
 								.then(async () => {
@@ -378,6 +403,98 @@ const DetectedMesh = () => {
 	);
 };
 
+type ServerRow = RouterOutputs["mesh"]["list"]["servers"][number];
+
+/** One row per server, with its address and status on each active network. */
+const MultiNetworkServers = ({
+	servers,
+	networks,
+	onJoin,
+	onLeave,
+}: {
+	servers: ServerRow[];
+	networks: Provider[];
+	onJoin: (serverId: string, providerId: string) => Promise<void>;
+	onLeave: (serverId: string, providerId: string) => Promise<void>;
+}) => (
+	<Table>
+		<TableHeader>
+			<TableRow className="hover:bg-transparent">
+				<TableHead className="pl-0">Server</TableHead>
+				{networks.map((network) => (
+					<TableHead key={network.id}>
+						{network.name}
+						{network.preferred ? " (preferred)" : ""}
+					</TableHead>
+				))}
+				<TableHead className="w-full pr-0">Dokploy connects over</TableHead>
+			</TableRow>
+		</TableHeader>
+		<TableBody>
+			{servers.map((row) => (
+				<TableRow key={row.serverId}>
+					<TableCell className="pl-0 font-medium">{row.name}</TableCell>
+					{networks.map((network) => {
+						const member = row.networks.find(
+							(entry) => entry.providerId === network.id,
+						);
+						return (
+							<TableCell key={network.id}>
+								<div className="flex items-center gap-2">
+									{member ? (
+										<>
+											<Badge
+												variant={
+													member.status === "connected" ? "green" : "yellow"
+												}
+											>
+												{member.status}
+											</Badge>
+											<span className="font-mono text-xs text-muted-foreground">
+												{member.meshIp ?? "—"}
+											</span>
+											<Button
+												variant="ghost"
+												size="sm"
+												onClick={() => onLeave(row.serverId, network.id)}
+											>
+												Leave
+											</Button>
+										</>
+									) : (
+										<Button
+											variant="outline"
+											size="sm"
+											onClick={() => onJoin(row.serverId, network.id)}
+										>
+											Join
+										</Button>
+									)}
+								</div>
+							</TableCell>
+						);
+					})}
+					<TableCell className="pr-0">
+						{row.connectPath ? (
+							<FailoverBadge
+								name={row.name}
+								path={row.connectPath as ConnectPath}
+							/>
+						) : (
+							<span className="text-[13px] text-muted-foreground">
+								{row.connectVia === "mesh"
+									? (networks.find((network) => network.preferred)?.name ??
+										"the mesh")
+									: `its address ${row.ipAddress}`}
+							</span>
+						)}
+					</TableCell>
+				</TableRow>
+			))}
+		</TableBody>
+	</Table>
+);
+
 export const MeshSettings = () => {
 	const utils = api.useUtils();
 	const { data } = api.mesh.list.useQuery();
@@ -388,10 +505,28 @@ export const MeshSettings = () => {
 	const join = api.mesh.join.useMutation();
 	const leave = api.mesh.leave.useMutation();
 	const remove = api.mesh.remove.useMutation();
+	const saveSettings = api.mesh.saveSettings.useMutation();
+	const setNetworkActive = api.mesh.setNetworkActive.useMutation();
+	const setPreferred = api.mesh.setPreferred.useMutation();
 	const [preview, setPreview] = useState<string | null>(null);
 
-	const active = data?.providers.find((provider) => provider.active);
+	const multi = data?.settings.multiNetwork ?? false;
+	const actives = data?.providers.filter((provider) => provider.active) ?? [];
+	const active = actives.find((provider) => provider.preferred) ?? actives[0];
 	const joined = data?.servers.filter((row) => row.mesh) ?? [];
+	const refresh = () => utils.mesh.list.invalidate();
+	const changeSettings = async (change: {
+		multiNetwork?: boolean;
+		publicFallback?: boolean;
+	}) => {
+		await saveSettings
+			.mutateAsync(change)
+			.then(async () => {
+				toast.success("Saved");
+				await refresh();
+			})
+			.catch(fail);
+	};
 	const connected = joined.filter(
 		(row) => row.mesh?.status === "connected",
 	).length;
@@ -400,7 +535,11 @@ export const MeshSettings = () => {
 		<PageContainer>
 			<PageHeader
 				title="Secure network"
-				description="One private network for your servers. One provider at a time."
+				description={
+					multi
+						? "Private networks for your servers. Dokploy connects over the preferred one."
+						: "One private network for your servers. One provider at a time."
+				}
 				actions={
 					<>
 						<Button variant="ghost" size="sm" asChild>
@@ -421,10 +560,15 @@ export const MeshSettings = () => {
 				</Bento>
 			) : (
 				<Bento>
+					<FailoverNotice className="col-span-full" servers={data.servers} />
 					<Tile
 						span={7}
 						title="Providers"
-						description="Dokploy manages only the provider marked active."
+						description={
+							multi
+								? "Dokploy connects over the preferred network and fails over to the other active ones."
+								: "Dokploy manages only the provider marked active."
+						}
 					>
 						{data.providers.length === 0 ? (
 							<EmptyState
@@ -454,6 +598,9 @@ export const MeshSettings = () => {
 														<Badge variant="green">active</Badge>
 													) : (
 														<Badge variant="outline">inactive</Badge>
+													)}
+													{multi && provider.active && provider.preferred && (
+														<Badge variant="blue">preferred</Badge>
 													)}
 												</div>
 												<p className="truncate text-[13px] text-muted-foreground">
@@ -514,7 +661,59 @@ export const MeshSettings = () => {
 											>
 												Preview changes
 											</Button>
-											{!provider.active && (
+											{multi && !provider.active && (
+												<Button
+													size="sm"
+													onClick={async () => {
+														await setNetworkActive
+															.mutateAsync({ id: provider.id, active: true })
+															.then(async () => {
+																toast.success(`${provider.name} is on`);
+																await refresh();
+															})
+															.catch(fail);
+													}}
+												>
+													Turn on
+												</Button>
+											)}
+											{multi && provider.active && !provider.preferred && (
+												<Button
+													variant="outline"
+													size="sm"
+													onClick={async () => {
+														await setPreferred
+															.mutateAsync({ id: provider.id })
+															.then(async () => {
+																toast.success(
+																	`Dokploy now connects over ${provider.name} first`,
+																);
+																await refresh();
+															})
+															.catch(fail);
+													}}
+												>
+													Make preferred
+												</Button>
+											)}
+											{multi && provider.active && (
+												<Button
+													variant="ghost"
+													size="sm"
+													onClick={async () => {
+														await setNetworkActive
+															.mutateAsync({ id: provider.id, active: false })
+															.then(async () => {
+																toast.success(`${provider.name} is off`);
+																await refresh();
+															})
+															.catch(fail);
+													}}
+												>
+													Turn off
+												</Button>
+											)}
+											{!multi && !provider.active && (
 												<Button
 													size="sm"
 													onClick={async () => {
@@ -532,7 +731,7 @@ export const MeshSettings = () => {
 													Use this one
 												</Button>
 											)}
-											{provider.active && (
+											{!multi && provider.active && (
 												<Button
 													variant="ghost"
 													size="sm"
@@ -605,7 +804,9 @@ export const MeshSettings = () => {
 							}
 						>
 							<KeyValueList>
-								<KeyValue label="Active provider">
+								<KeyValue
+									label={multi ? "Preferred network" : "Active provider"}
+								>
 									<span className="truncate">{active.name}</span>
 								</KeyValue>
 								<KeyValue label="Servers joined">
@@ -629,6 +830,47 @@ export const MeshSettings = () => {
 						<DetectedMesh />
 					)}
 
+					<Tile
+						span={12}
+						title="More than one network"
+						description="Run two networks side by side, for example NetBird for daily access and Tailscale as a fallback."
+					>
+						<div className="flex flex-col">
+							<SettingRow
+								htmlFor="mesh-multi"
+								label="Use more than one secure network"
+								description="Several providers can be active. Dokploy connects over the preferred one and switches to another only when it doesn't connect."
+								control={
+									<Switch
+										id="mesh-multi"
+										checked={multi}
+										disabled={saveSettings.isPending}
+										onCheckedChange={(checked) =>
+											changeSettings({ multiNetwork: checked })
+										}
+									/>
+								}
+							/>
+							{multi && (
+								<SettingRow
+									htmlFor="mesh-public-fallback"
+									label="Fall back to public addresses"
+									description="Off by default: when every network is down, Dokploy stops instead of connecting over the internet."
+									control={
+										<Switch
+											id="mesh-public-fallback"
+											checked={data.settings.publicFallback}
+											disabled={saveSettings.isPending}
+											onCheckedChange={(checked) =>
+												changeSettings({ publicFallback: checked })
+											}
+										/>
+									}
+								/>
+							)}
+						</div>
+					</Tile>
+
 					{preview && (
 						<Tile span={12} title="Planned changes">
 							<pre className="overflow-auto rounded-md bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap">
@@ -641,101 +883,136 @@ export const MeshSettings = () => {
 						<Tile
 							span={12}
 							title="Servers"
-							description={`Join a server to put it on ${active.name}. Dokploy then reaches it over the mesh.`}
+							description={
+								multi
+									? "Join a server to each network you want it on. Dokploy reaches it over the preferred one."
+									: `Join a server to put it on ${active.name}. Dokploy then reaches it over the mesh.`
+							}
 						>
-							<Table>
-								<TableHeader>
-									<TableRow className="hover:bg-transparent">
-										<TableHead className="pl-0">Server</TableHead>
-										<TableHead>Status</TableHead>
-										<TableHead>Address</TableHead>
-										<TableHead className="w-full">Client</TableHead>
-										<TableHead className="pr-0">
-											<span className="sr-only">Actions</span>
-										</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{data.servers.map((row) => (
-										<TableRow key={row.serverId}>
-											<TableCell className="pl-0 font-medium">
-												{row.name}
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-2">
-													{row.mesh ? (
-														<Badge
-															variant={
-																row.mesh.status === "connected"
-																	? "green"
-																	: "yellow"
-															}
-														>
-															{row.mesh.status}
-														</Badge>
-													) : (
-														<Badge variant="outline">not in the mesh</Badge>
-													)}
-													{row.mesh?.adopted && (
-														<Badge variant="secondary">adopted</Badge>
-													)}
-												</div>
-											</TableCell>
-											<TableCell className="font-mono text-xs text-muted-foreground">
-												{row.mesh?.meshIp
-													? `${row.mesh.meshIp} · ${row.mesh.meshHostname}`
-													: row.ipAddress}
-											</TableCell>
-											<TableCell className="text-muted-foreground">
-												{row.mesh?.clientVersion ?? "—"}
-											</TableCell>
-											<TableCell className="pr-0 text-right">
-												{row.mesh ? (
-													<Button
-														variant="outline"
-														size="sm"
-														onClick={async () => {
-															await leave
-																.mutateAsync({ serverId: row.serverId })
-																.then((result) =>
-																	toast.success(
-																		result.approvalId
-																			? "Waiting for approval"
-																			: "Leaving — follow it in Activity",
-																	),
-																)
-																.catch(fail);
-														}}
-													>
-														Leave
-													</Button>
-												) : (
-													<Button
-														size="sm"
-														onClick={async () => {
-															await join
-																.mutateAsync({
-																	serverId: row.serverId,
-																	useForSsh: true,
-																})
-																.then((result) =>
-																	toast.success(
-																		result.approvalId
-																			? "Waiting for approval"
-																			: "Joining — follow it in Activity",
-																	),
-																)
-																.catch(fail);
-														}}
-													>
-														Join
-													</Button>
-												)}
-											</TableCell>
+							{multi ? (
+								<MultiNetworkServers
+									servers={data.servers}
+									networks={actives}
+									onJoin={async (serverId, providerId) => {
+										await join
+											.mutateAsync({ serverId, providerId, useForSsh: true })
+											.then((result) =>
+												toast.success(
+													result.approvalId
+														? "Waiting for approval"
+														: "Joining — follow it in Activity",
+												),
+											)
+											.catch(fail);
+									}}
+									onLeave={async (serverId, providerId) => {
+										await leave
+											.mutateAsync({ serverId, providerId })
+											.then((result) =>
+												toast.success(
+													result.approvalId
+														? "Waiting for approval"
+														: "Leaving — follow it in Activity",
+												),
+											)
+											.catch(fail);
+									}}
+								/>
+							) : (
+								<Table>
+									<TableHeader>
+										<TableRow className="hover:bg-transparent">
+											<TableHead className="pl-0">Server</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Address</TableHead>
+											<TableHead className="w-full">Client</TableHead>
+											<TableHead className="pr-0">
+												<span className="sr-only">Actions</span>
+											</TableHead>
 										</TableRow>
-									))}
-								</TableBody>
-							</Table>
+									</TableHeader>
+									<TableBody>
+										{data.servers.map((row) => (
+											<TableRow key={row.serverId}>
+												<TableCell className="pl-0 font-medium">
+													{row.name}
+												</TableCell>
+												<TableCell>
+													<div className="flex items-center gap-2">
+														{row.mesh ? (
+															<Badge
+																variant={
+																	row.mesh.status === "connected"
+																		? "green"
+																		: "yellow"
+																}
+															>
+																{row.mesh.status}
+															</Badge>
+														) : (
+															<Badge variant="outline">not in the mesh</Badge>
+														)}
+														{row.mesh?.adopted && (
+															<Badge variant="secondary">adopted</Badge>
+														)}
+													</div>
+												</TableCell>
+												<TableCell className="font-mono text-xs text-muted-foreground">
+													{row.mesh?.meshIp
+														? `${row.mesh.meshIp} · ${row.mesh.meshHostname}`
+														: row.ipAddress}
+												</TableCell>
+												<TableCell className="text-muted-foreground">
+													{row.mesh?.clientVersion ?? "—"}
+												</TableCell>
+												<TableCell className="pr-0 text-right">
+													{row.mesh ? (
+														<Button
+															variant="outline"
+															size="sm"
+															onClick={async () => {
+																await leave
+																	.mutateAsync({ serverId: row.serverId })
+																	.then((result) =>
+																		toast.success(
+																			result.approvalId
+																				? "Waiting for approval"
+																				: "Leaving — follow it in Activity",
+																		),
+																	)
+																	.catch(fail);
+															}}
+														>
+															Leave
+														</Button>
+													) : (
+														<Button
+															size="sm"
+															onClick={async () => {
+																await join
+																	.mutateAsync({
+																		serverId: row.serverId,
+																		useForSsh: true,
+																	})
+																	.then((result) =>
+																		toast.success(
+																			result.approvalId
+																				? "Waiting for approval"
+																				: "Joining — follow it in Activity",
+																		),
+																	)
+																	.catch(fail);
+															}}
+														>
+															Join
+														</Button>
+													)}
+												</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
+							)}
 						</Tile>
 					)}
 				</Bento>

@@ -1,27 +1,27 @@
 import { createHash } from "node:crypto";
 import { eq, isNull } from "drizzle-orm";
-import { Client } from "ssh2";
+import type { Client } from "ssh2";
 import { db } from "../../../db";
 import { abhashServerMeta, server } from "../../../db/schema";
 import { findServerById } from "../../server";
-import { connectAddress } from "./address";
+import { createAuditLog } from "../audit-log";
+import { connectCandidates } from "./address";
+import {
+	connectWithFailover,
+	dialSsh,
+	type FailoverEvent,
+	type HostKeyVerdict,
+	type PathCandidate,
+} from "./paths";
+
+export { HostKeyMismatchError, HostKeyNotPinnedError } from "./paths";
 
 const IDLE_MS = 60_000;
-const READY_TIMEOUT_MS = 20_000;
 const KEEPALIVE_MS = 15_000;
 // sshd allows 10 sessions per connection by default; stay well under it and
 // retry the rest, since other Dokploy features share these connections.
 const MAX_CONCURRENT_PER_SERVER = 6;
 const CHANNEL_RETRIES = 4;
-
-export class HostKeyMismatchError extends Error {
-	constructor(public readonly serverId: string) {
-		super(
-			"The server's SSH host key changed. Dokploy refuses to connect until an admin accepts the new key.",
-		);
-		this.name = "HostKeyMismatchError";
-	}
-}
 
 type Entry = {
 	client: Client;
@@ -56,10 +56,17 @@ const meta = (serverId: string) =>
  * without recording it would leave the server unpinned, and every later
  * connection would accept whatever key it was shown.
  */
-export const verifyHostKey = async (serverId: string, key: Buffer) => {
+export const hostKeyVerdict = async (
+	serverId: string,
+	key: Buffer,
+	options: { mayPin: boolean } = { mayPin: true },
+): Promise<HostKeyVerdict> => {
 	const seen = fingerprint(key);
 	const row = await meta(serverId);
 	if (!row?.hostKey) {
+		// A key is only ever learned over the preferred path, never over a
+		// failover one that someone blocking the mesh pushed Dokploy onto.
+		if (!options.mayPin) return "unpinned";
 		const organizationId =
 			row?.organizationId ??
 			(
@@ -68,7 +75,7 @@ export const verifyHostKey = async (serverId: string, key: Buffer) => {
 					columns: { organizationId: true },
 				})
 			)?.organizationId;
-		if (!organizationId) return false;
+		if (!organizationId) return "mismatch";
 		await db
 			.insert(abhashServerMeta)
 			.values({ serverId, organizationId, hostKey: seen })
@@ -78,46 +85,101 @@ export const verifyHostKey = async (serverId: string, key: Buffer) => {
 				// Two first connections can race; only one of them pins.
 				setWhere: isNull(abhashServerMeta.hostKey),
 			});
-		return (await meta(serverId))?.hostKey === seen;
+		return (await meta(serverId))?.hostKey === seen ? "ok" : "mismatch";
 	}
-	if (row.hostKey === seen) return true;
+	if (row.hostKey === seen) return "ok";
 	await db
 		.update(abhashServerMeta)
 		.set({ hostKeyMismatch: true, updatedAt: new Date() })
 		.where(eq(abhashServerMeta.serverId, serverId));
-	return false;
+	return "mismatch";
+};
+
+export const verifyHostKey = async (serverId: string, key: Buffer) =>
+	(await hostKeyVerdict(serverId, key)) === "ok";
+
+const pathLabel = (path: PathCandidate) =>
+	path.network
+		? `${path.network} (${path.address})`
+		: `the public address ${path.address}`;
+
+/**
+ * Notes a change of path on the server's row, for the notice in the UI,
+ * and in the audit log.
+ */
+export const recordPathChange = async (
+	server: { serverId: string; name: string; organizationId: string },
+	event: FailoverEvent,
+	failover: boolean,
+) => {
+	await db
+		.update(abhashServerMeta)
+		.set({
+			connectPath: failover
+				? {
+						address: event.to.address,
+						network: event.to.network,
+						providerId: event.to.providerId,
+						preferredAddress: event.from.address,
+						preferredNetwork: event.from.network,
+						reason: event.reason,
+						since: new Date().toISOString(),
+					}
+				: null,
+			updatedAt: new Date(),
+		})
+		.where(eq(abhashServerMeta.serverId, server.serverId));
+	await createAuditLog({
+		organizationId: server.organizationId,
+		userId: null,
+		userEmail: "system",
+		userRole: "system",
+		action: "update",
+		resourceType: "server",
+		resourceId: server.serverId,
+		resourceName: failover
+			? `${server.name}: ${event.from.network ?? event.from.address} isn't reachable, using ${pathLabel(event.to)}`
+			: `${server.name}: back on ${pathLabel(event.to)}`,
+		metadata: {
+			event: failover ? "ssh.failover" : "ssh.recovered",
+			from: event.from.address,
+			fromNetwork: event.from.network,
+			to: event.to.address,
+			toNetwork: event.to.network,
+			reason: event.reason,
+		},
+	});
 };
 
 const connect = async (serverId: string) => {
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
-	const address = await connectAddress(server);
-
-	return new Promise<Client>((resolve, reject) => {
-		const client = new Client();
-		let mismatch = false;
-		client
-			.once("ready", () => resolve(client))
-			.once("error", (error) =>
-				reject(mismatch ? new HostKeyMismatchError(serverId) : error),
-			)
-			.connect({
-				host: address,
-				port: server.port,
-				username: server.username,
-				privateKey: server.sshKey?.privateKey,
-				readyTimeout: READY_TIMEOUT_MS,
-				keepaliveInterval: KEEPALIVE_MS,
-				hostVerifier: (key: Buffer, callback?: (ok: boolean) => void) => {
-					// ssh2 accepts a callback for async verification.
-					void verifyHostKey(serverId, key).then((ok) => {
-						mismatch = !ok;
-						callback?.(ok);
-					});
-					return undefined as unknown as boolean;
+	const candidates = await connectCandidates(server);
+	const { result } = await connectWithFailover(
+		serverId,
+		candidates,
+		(candidate, options) =>
+			dialSsh(
+				serverId,
+				candidate.address,
+				{
+					port: server.port,
+					username: server.username,
+					privateKey: server.sshKey?.privateKey,
+					keepaliveInterval: KEEPALIVE_MS,
 				},
-			});
-	});
+				{
+					timeoutMs: options.timeoutMs,
+					verify: (key) =>
+						hostKeyVerdict(serverId, key, { mayPin: options.mayPin }),
+				},
+			),
+		{
+			onFailover: (event) => recordPathChange(server, event, true),
+			onRecover: (event) => recordPathChange(server, event, false),
+		},
+	);
+	return result;
 };
 
 const release = (serverId: string, entry: Entry) => {

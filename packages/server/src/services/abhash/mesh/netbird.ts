@@ -234,6 +234,14 @@ export const netbird = (context: ProviderContext): MeshProvider => {
 			}));
 		},
 
+		/** The account's network range (Settings > Networks in NetBird). */
+		async networkRange() {
+			const accounts =
+				await api<{ settings?: { network_range?: unknown } }[]>("/accounts");
+			const range = accounts?.[0]?.settings?.network_range;
+			return typeof range === "string" ? range : null;
+		},
+
 		async createEnrollmentKey(name: string): Promise<EnrollmentKey> {
 			const servers = await ensureGroup(groupNames.servers, false);
 			const created = await api<{ key: string; expires: string }>(

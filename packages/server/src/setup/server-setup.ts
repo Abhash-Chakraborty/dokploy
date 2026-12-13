@@ -25,6 +25,7 @@ import {
 } from "@dokploy/server/setup/traefik-setup";
 import slug from "slugify";
 import { Client } from "ssh2";
+import { connectAddress } from "../services/abhash/ssh/address";
 import { currentLogLimits } from "../services/abhash/upkeep/log-limits";
 import { daemonLogScript } from "../services/abhash/upkeep/logic";
 import { recreateDirectory } from "../utils/filesystem/directory";
@@ -324,6 +325,8 @@ const installRequirements = async (
 
 	const isBuildServer = server.serverType === "build";
 
+	// The mesh address, or the failover path while the preferred one is down.
+	const connectHost = await connectAddress(server);
 	return new Promise<void>((resolve, reject) => {
 		client
 			.once("ready", () => {
@@ -390,7 +393,7 @@ const installRequirements = async (
 				}
 			})
 			.connect({
-				host: server.ipAddress,
+				host: connectHost,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,

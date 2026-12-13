@@ -20,12 +20,12 @@ export type RuleProtocol = "tcp" | "udp";
 /**
  * Where traffic may come from. `mesh` and `control` resolve at compile time
  * to the mesh subnet and the address Dokploy connects from, so a rule keeps
- * meaning when those change.
+ * meaning when those change. `mesh` with a provider id is that one network.
  */
 export type RuleSource =
 	| { kind: "any" }
 	| { kind: "cidr"; value: string }
-	| { kind: "mesh" }
+	| { kind: "mesh"; providerId?: string }
 	| { kind: "control" }
 	| { kind: "group"; groupId: string };
 

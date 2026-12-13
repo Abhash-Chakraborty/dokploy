@@ -3,6 +3,8 @@ import { db } from "../../../db";
 import { abhashServerMesh, type MeshKind, server } from "../../../db/schema";
 import { execPooled } from "../ssh/pool";
 import { readMeshIp } from "./jobs";
+import { inRanges } from "./ranges";
+import { meshRangesFor } from "./service";
 
 export interface DetectedMesh {
 	serverId: string;
@@ -118,6 +120,7 @@ export const detectMesh = async (
 		where: eq(server.organizationId, organizationId),
 		columns: { serverId: true, name: true, ipAddress: true },
 	});
+	const ranges = await meshRangesFor(organizationId).catch(() => []);
 	const tracked = new Set(
 		(
 			await db
@@ -133,7 +136,8 @@ export const detectMesh = async (
 				name: row.name,
 				ipAddress: row.ipAddress,
 				tracked: tracked.has(row.serverId),
-				connectedOverMesh: isMeshAddress(row.ipAddress),
+				connectedOverMesh:
+					isMeshAddress(row.ipAddress) || inRanges(ranges, row.ipAddress),
 			};
 			try {
 				const result = await execPooled(row.serverId, PROBE, {

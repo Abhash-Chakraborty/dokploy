@@ -1,23 +1,31 @@
 import { db } from "@dokploy/server/db";
 import {
 	abhashMeshProvider,
+	abhashServerMesh,
+	abhashServerMeta,
 	DEFAULT_MESH_SETTINGS,
 	server,
 } from "@dokploy/server/db/schema";
 import { enqueueJobForActor } from "@dokploy/server/services/abhash/agents";
 import {
 	activeProvider,
+	assertSafeBaseUrl,
 	clientFor,
 	detectMesh,
 	findProvider,
 	headscalePolicySnippet,
 	listProviders,
+	meshOrgSettings,
+	saveMeshOrgSettings,
 	setActiveProvider,
+	setPreferredProvider,
+	setProviderActive,
 	syncPeers,
 	TAILSCALE_API_URL,
+	validateMeshRange,
 } from "@dokploy/server/services/abhash/mesh";
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
 import { adminProcedure, createTRPCRouter } from "../../trpc";
@@ -39,6 +47,15 @@ const settingsInput = z.object({
 	sshPort: z.number().int().min(1).max(65535),
 	swarmOverMesh: z.boolean(),
 	rosenpass: z.boolean().optional(),
+	/** Headscale only; NetBird's is read from its API, Tailscale's is fixed. */
+	networkRange: z
+		.string()
+		.trim()
+		.refine(
+			(value) => !!validateMeshRange(value),
+			"A private range of /28 or wider, like 100.64.0.0/10",
+		)
+		.optional(),
 });
 
 const ownServer = async (organizationId: string, serverId: string) => {
@@ -58,20 +75,113 @@ export const abhashMeshRouter = createTRPCRouter({
 	list: adminProcedure.query(async ({ ctx }) => {
 		const organizationId = ctx.session.activeOrganizationId;
 		const providers = await listProviders(organizationId);
-		const peers = await db.query.abhashServerMesh.findMany();
+		const settings = await meshOrgSettings(organizationId);
+		const peers = providers.length
+			? await db.query.abhashServerMesh.findMany({
+					where: inArray(
+						abhashServerMesh.providerId,
+						providers.map((row) => row.id),
+					),
+				})
+			: [];
 		const servers = await db.query.server.findMany({
 			where: eq(server.organizationId, organizationId),
 			columns: { serverId: true, name: true, ipAddress: true },
 		});
-		const byServer = new Map(peers.map((row) => [row.serverId, row]));
+		const metas = await db.query.abhashServerMeta.findMany({
+			where: eq(abhashServerMeta.organizationId, organizationId),
+			columns: { serverId: true, connectVia: true, connectPath: true },
+		});
+		// Preferred network first, so "mesh" is what single-network pages show.
+		const rank = (providerId: string) => {
+			const provider = providers.find((row) => row.id === providerId);
+			if (!provider) return 9;
+			return provider.active ? (provider.preferred ? 0 : 1) : 2;
+		};
 		return {
 			providers,
-			servers: servers.map((row) => ({
-				...row,
-				mesh: byServer.get(row.serverId) ?? null,
-			})),
+			settings,
+			servers: servers.map((row) => {
+				const networks = peers
+					.filter((peer) => peer.serverId === row.serverId)
+					.sort((a, b) => rank(a.providerId) - rank(b.providerId));
+				const meta = metas.find((entry) => entry.serverId === row.serverId);
+				return {
+					...row,
+					mesh: networks[0] ?? null,
+					networks,
+					connectVia: meta?.connectVia ?? "public",
+					connectPath: meta?.connectPath ?? null,
+				};
+			}),
 		};
 	}),
+
+	/** The organization's switches: several networks, and public fallback. */
+	saveSettings: adminProcedure
+		.input(
+			z.object({
+				multiNetwork: z.boolean().optional(),
+				publicFallback: z.boolean().optional(),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const next = await saveMeshOrgSettings(organizationId, input).catch(
+				(error) => {
+					throw asTrpc(error);
+				},
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "security",
+				resourceName: "secure network settings",
+				metadata: next,
+			});
+			return next;
+		}),
+
+	/** Turns one network on or off; needs the multi-network switch for a second. */
+	setNetworkActive: adminProcedure
+		.input(z.object({ id: z.string(), active: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const rows = await setProviderActive(
+				organizationId,
+				input.id,
+				input.active,
+			).catch((error) => {
+				throw asTrpc(error);
+			});
+			await audit(ctx, {
+				action: "update",
+				resourceType: "security",
+				resourceId: input.id,
+				resourceName: `mesh network ${input.active ? "on" : "off"}`,
+				metadata: { providerId: input.id, active: input.active },
+			});
+			return rows;
+		}),
+
+	/** The network Dokploy connects over first. */
+	setPreferred: adminProcedure
+		.input(z.object({ id: z.string() }))
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const rows = await setPreferredProvider(organizationId, input.id).catch(
+				(error) => {
+					throw asTrpc(error);
+				},
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "security",
+				resourceId: input.id,
+				resourceName: "preferred mesh network",
+				metadata: { providerId: input.id },
+			});
+			return rows;
+		}),
 
 	/**
 	 * Reads the mesh client on each server directly. A fleet already joined by
@@ -105,6 +215,27 @@ export const abhashMeshRouter = createTRPCRouter({
 				...rest,
 				baseUrl: rest.kind === "tailscale" ? TAILSCALE_API_URL : rest.baseUrl,
 			};
+			try {
+				assertSafeBaseUrl(values.baseUrl);
+			} catch (error) {
+				throw asTrpc(error);
+			}
+			if (id) {
+				// Values Dokploy cached during sync stay; only what the form
+				// holds changes.
+				const current = await findProvider(organizationId, id).catch(
+					(error) => {
+						throw asTrpc(error);
+					},
+				);
+				values.settings = {
+					...current.settings,
+					...values.settings,
+					...(rest.kind === "headscale"
+						? { networkRange: values.settings.networkRange }
+						: {}),
+				};
+			}
 			const [row] = id
 				? await db
 						.update(abhashMeshProvider)
@@ -226,7 +357,12 @@ export const abhashMeshRouter = createTRPCRouter({
 
 	join: adminProcedure
 		.input(
-			z.object({ serverId: z.string(), useForSsh: z.boolean().default(true) }),
+			z.object({
+				serverId: z.string(),
+				useForSsh: z.boolean().default(true),
+				/** Which network; the preferred one when left out. */
+				providerId: z.string().optional(),
+			}),
 		)
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
@@ -267,14 +403,20 @@ export const abhashMeshRouter = createTRPCRouter({
 		}),
 
 	leave: adminProcedure
-		.input(z.object({ serverId: z.string() }))
+		.input(
+			z.object({ serverId: z.string(), providerId: z.string().optional() }),
+		)
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
 			const target = await ownServer(organizationId, input.serverId);
 			try {
 				const queued = await enqueueJobForActor(
 					"mesh.leave",
-					{ organizationId, serverId: input.serverId },
+					{
+						organizationId,
+						serverId: input.serverId,
+						providerId: input.providerId,
+					},
 					{
 						actor: ctx.actor ?? {
 							type: "user",

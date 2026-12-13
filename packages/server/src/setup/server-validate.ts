@@ -1,4 +1,5 @@
 import { Client } from "ssh2";
+import { connectAddress } from "../services/abhash/ssh/address";
 import { findServerById } from "../services/server";
 
 export const validateDocker = () => `
@@ -116,6 +117,8 @@ export const serverValidate = async (serverId: string) => {
 		throw new Error("No SSH Key found");
 	}
 
+	// The mesh address, or the failover path while the preferred one is down.
+	const connectHost = await connectAddress(server);
 	return new Promise<string>((resolve, reject) => {
 		client
 			.once("ready", () => {
@@ -197,7 +200,7 @@ export const serverValidate = async (serverId: string) => {
 				}
 			})
 			.connect({
-				host: server.ipAddress,
+				host: connectHost,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,

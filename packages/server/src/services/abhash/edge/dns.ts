@@ -5,6 +5,7 @@ import { type DnsRecord, type DnsZone, getDnsClient } from "../../../utils/dns";
 import { findDnsProvidersByOrganizationId } from "../../dns-provider";
 import { getWebServerSettings } from "../../web-server-settings";
 import { classifyHostRecords, normalizeHost } from "../dns/shared";
+import { meshRangesFor } from "../mesh/service";
 import { isMeshAddress } from "./config";
 import { isEdgeForwarded } from "./index";
 
@@ -173,7 +174,9 @@ export const ensureDomainDnsRecord = async (
 					"The DNS record was not created: the server has no IP address set",
 			};
 		}
-		if (isMeshAddress(ip)) {
+		if (
+			isMeshAddress(ip, await meshRangesFor(organizationId).catch(() => []))
+		) {
 			return {
 				ok: false,
 				warning: `The DNS record was not created: ${ip} only works inside the mesh. Route this server's domains through the main server instead.`,

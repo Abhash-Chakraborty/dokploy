@@ -34,6 +34,7 @@ import {
 } from "../firewall/compile";
 import { type RenderedFirewall, render } from "../firewall/render";
 import { getSetting, setSetting } from "../flags";
+import { meshRangesFor } from "../mesh/service";
 import { sendFactsNotification } from "../notify";
 import { getPlatformDefaults } from "../platform-defaults";
 import { quoteForShell } from "../ssh/elevate";
@@ -438,6 +439,7 @@ export const applyBaseline = async (
 				discovery,
 				initial.rules,
 				new Date().toISOString(),
+				await meshRangesFor(organizationId).catch(() => []),
 			);
 			kept = mergeKept(kept, found);
 			await db

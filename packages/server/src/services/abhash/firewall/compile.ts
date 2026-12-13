@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "../../../db";
 import {
@@ -7,6 +8,7 @@ import {
 	abhashServerMesh,
 	abhashServerMeta,
 	type KeptPort,
+	type MeshKind,
 	mariadb,
 	mongo,
 	mysql,
@@ -18,8 +20,10 @@ import {
 	redis,
 	server,
 } from "../../../db/schema";
-import { activeProvider } from "../mesh/service";
-import { cidrContains, isCidr, meshSubnetFromIp } from "./cidr";
+import { validateMeshRange } from "../mesh/ranges";
+import { activeProvider, serverNetworks } from "../mesh/service";
+import type { PathCandidate } from "../ssh/paths";
+import { CGNAT_RANGE, cidrContains, isCidr } from "./cidr";
 
 export type CompiledRule = {
 	chain: RuleChain;
@@ -34,17 +38,77 @@ export type CompiledRule = {
 	origin: string;
 };
 
+/** An active network of the organization, for "from this network" rules. */
+export type ContextNetwork = {
+	providerId: string;
+	name: string;
+	kind: MeshKind;
+	range: string;
+};
+
+/** One way Dokploy reaches the server, and the address it comes from. */
+export type ControlOrigin = {
+	/** "NetBird", "Tailscale", "the public address" … */
+	label: string;
+	/** Null when unknown: then only a rule from anywhere covers it. */
+	address: string | null;
+};
+
 export type CompileContext = {
 	serverId: string;
 	organizationId: string;
 	/** The address Dokploy connects from, so a rule cannot lock it out. */
 	controlAddress?: string | null;
+	/** The preferred network's range for this server. */
 	meshSubnet?: string | null;
+	/**
+	 * The ranges of every active network the server is on, preferred first.
+	 * Left out, it is just `meshSubnet`, which is all one network needs.
+	 */
+	meshSubnets?: string[];
+	/** Ranges "from Dokploy" rules allow, when there are several. */
+	controlAddresses?: string[];
+	/** The organization's active networks, for per-network sources. */
+	networks?: ContextNetwork[];
+	/** The mesh clients on the server, for their UDP ports. */
+	meshKinds?: MeshKind[];
+	/**
+	 * Every path Dokploy may connect over, failover ones included. The
+	 * lock-out guard refuses rules that cut any of them.
+	 */
+	origins?: ControlOrigin[];
 	sshPort: number;
 };
 
-// Both providers hand out addresses from the CGNAT range.
-const MESH_DEFAULT_SUBNET = "100.64.0.0/10";
+/** The ranges "from the secure network" stands for on this server. */
+export const meshSources = (
+	context: Pick<CompileContext, "meshSubnet" | "meshSubnets">,
+) => {
+	const list = context.meshSubnets?.length
+		? context.meshSubnets
+		: context.meshSubnet
+			? [context.meshSubnet]
+			: [];
+	return [...new Set(list)];
+};
+
+/** Where "from Dokploy" traffic comes from; empty when nothing is known. */
+const controlSources = (context: CompileContext) => {
+	if (context.controlAddresses?.length) {
+		return [...new Set(context.controlAddresses)];
+	}
+	if (context.controlAddress) return [context.controlAddress];
+	return meshSources(context);
+};
+
+/** A network's range, only ever a private range and never "anywhere". */
+const networkRange = (context: CompileContext, providerId: string) => {
+	const network = context.networks?.find(
+		(entry) => entry.providerId === providerId,
+	);
+	const range = validateMeshRange(network?.range);
+	return range ? [range] : [];
+};
 
 /**
  * The addresses a source stands for. An empty list means the rule matches
@@ -61,13 +125,11 @@ const resolveSource = async (
 		case "cidr":
 			return isCidr(source.value) ? [source.value] : [];
 		case "mesh":
-			return context.meshSubnet ? [context.meshSubnet] : [];
+			return source.providerId
+				? networkRange(context, source.providerId)
+				: meshSources(context);
 		case "control":
-			return context.controlAddress
-				? [context.controlAddress]
-				: context.meshSubnet
-					? [context.meshSubnet]
-					: [];
+			return controlSources(context);
 		case "group":
 			return groupAddresses(context.organizationId, source.groupId);
 		default:
@@ -132,7 +194,7 @@ const databasePorts = async (serverId: string) => {
  */
 export const keptRules = (
 	kept: KeptPort[],
-	context: Pick<CompileContext, "meshSubnet" | "sshPort">,
+	context: Pick<CompileContext, "meshSubnet" | "meshSubnets" | "sshPort">,
 ): CompiledRule[] =>
 	kept.flatMap((entry): CompiledRule[] => {
 		const base = {
@@ -156,38 +218,61 @@ export const keptRules = (
 				},
 			];
 		}
-		if (entry.scope === "mesh" && context.meshSubnet) {
-			return [
-				{
-					...base,
-					action: "allow",
-					from: context.meshSubnet,
-					comment: `${label}, mesh only`,
-				},
-			];
+		const sources = meshSources(context);
+		if (entry.scope === "mesh" && sources.length > 0) {
+			return sources.map((from) => ({
+				...base,
+				action: "allow" as const,
+				from,
+				comment: `${label}, mesh only`,
+			}));
 		}
 		return entry.chain === "docker"
 			? [{ ...base, action: "deny", from: "any", comment: "Closed" }]
 			: [];
 	});
 
+/** The UDP port each mesh client listens on. */
+const MESH_CLIENT_PORT: Record<MeshKind, string> = {
+	netbird: "51820",
+	tailscale: "41641",
+	headscale: "41641",
+};
+
+/** Everything the rules are built from, loaded once. */
+export type CompileState = {
+	disabledAutoRules: string[];
+	openDatabases: string[];
+	keptPorts: KeptPort[];
+	swarmActive: boolean;
+	serverType: string | null;
+	databases: { port: number; name: string }[];
+	/** The mesh client kinds on the server; empty uses port 41641. */
+	meshKinds: MeshKind[];
+	userRules: {
+		id: string;
+		chain: RuleChain;
+		action: RuleAction;
+		protocol: RuleProtocol;
+		port: string;
+		comment: string;
+		/** Already resolved; empty drops the rule. */
+		from: string[];
+	}[];
+};
+
 /**
- * Turns "what is deployed here" into rules, then adds the ones you wrote.
- * Auto rules carry a reason so the UI can explain them and you can switch
- * any of them off.
+ * Turns what is deployed into rules, then adds the ones you wrote. No
+ * database here, so the output for a given state can be tested directly.
  */
-export const compileRules = async (
+export const buildRules = (
 	context: CompileContext,
-): Promise<CompiledRule[]> => {
-	const settings = await db.query.abhashServerFirewall.findFirst({
-		where: eq(abhashServerFirewall.serverId, context.serverId),
-	});
-	const baseline = await db.query.abhashServerBaseline.findFirst({
-		where: eq(abhashServerBaseline.target, context.serverId),
-		columns: { keptPorts: true, openDatabases: true },
-	});
-	const openDatabases = new Set(baseline?.openDatabases ?? []);
-	const disabled = new Set(settings?.disabledAutoRules ?? []);
+	state: CompileState,
+): CompiledRule[] => {
+	const disabled = new Set(state.disabledAutoRules);
+	const openDatabases = new Set(state.openDatabases);
+	const mesh = meshSources(context);
+	const fromMesh = mesh.length > 0 ? mesh : ["any"];
 	const rules: CompiledRule[] = [];
 	const auto = (
 		reason: string,
@@ -203,26 +288,19 @@ export const compileRules = async (
 
 	// SSH: from the mesh when there is one, otherwise rate-limited from
 	// anywhere, so a server is never left unreachable.
-	auto("ssh", {
-		chain: "input",
-		action: context.meshSubnet ? "allow" : "limit",
-		protocol: "tcp",
-		port: String(context.sshPort),
-		from: context.meshSubnet ?? "any",
-		comment: context.meshSubnet ? "SSH from the mesh" : "SSH (rate limited)",
-	});
-
-	const meta = await db.query.abhashServerMeta.findFirst({
-		where: eq(abhashServerMeta.serverId, context.serverId),
-	});
-	const facts = meta?.facts;
+	for (const from of fromMesh) {
+		auto("ssh", {
+			chain: "input",
+			action: mesh.length > 0 ? "allow" : "limit",
+			protocol: "tcp",
+			port: String(context.sshPort),
+			from,
+			comment: mesh.length > 0 ? "SSH from the mesh" : "SSH (rate limited)",
+		});
+	}
 
 	// Traefik runs on every deploy server, so HTTP and HTTPS stay open.
-	const row = await db.query.server.findFirst({
-		where: eq(server.serverId, context.serverId),
-		columns: { serverType: true },
-	});
-	if (row?.serverType !== "build") {
+	if (state.serverType !== "build") {
 		auto("web", {
 			chain: "input",
 			action: "allow",
@@ -242,65 +320,125 @@ export const compileRules = async (
 	}
 
 	// Swarm only ever talks to other servers, never to the internet.
-	if (facts?.swarm === "active") {
-		const from = context.meshSubnet ?? "any";
-		for (const [protocol, ports] of [
-			["tcp", ["2377", "7946"]],
-			["udp", ["7946", "4789"]],
-		] as const) {
-			for (const port of ports) {
-				auto("swarm", {
-					chain: "input",
-					action: "allow",
-					protocol,
-					port,
-					from,
-					comment: "Docker Swarm between servers",
-				});
+	if (state.swarmActive) {
+		for (const from of fromMesh) {
+			for (const [protocol, ports] of [
+				["tcp", ["2377", "7946"]],
+				["udp", ["7946", "4789"]],
+			] as const) {
+				for (const port of ports) {
+					auto("swarm", {
+						chain: "input",
+						action: "allow",
+						protocol,
+						port,
+						from,
+						comment: "Docker Swarm between servers",
+					});
+				}
 			}
 		}
 	}
 
 	// The monitoring agent answers only to Dokploy.
-	auto("monitoring", {
-		chain: "input",
-		action: "allow",
-		protocol: "tcp",
-		port: "4500",
-		from: context.controlAddress ?? context.meshSubnet ?? "any",
-		comment: "Metrics agent",
-	});
-
-	if (context.meshSubnet) {
-		const provider = await activeProvider(context.organizationId);
-		auto("mesh", {
+	const control = controlSources(context);
+	for (const from of control.length > 0 ? control : ["any"]) {
+		auto("monitoring", {
 			chain: "input",
 			action: "allow",
-			protocol: "udp",
-			port: provider?.kind === "netbird" ? "51820" : "41641",
-			from: "any",
-			comment: "Mesh client",
+			protocol: "tcp",
+			port: "4500",
+			from,
+			comment: "Metrics agent",
 		});
+	}
+
+	if (mesh.length > 0) {
+		const ports = [
+			...new Set(
+				state.meshKinds.length > 0
+					? state.meshKinds.map((kind) => MESH_CLIENT_PORT[kind])
+					: ["41641"],
+			),
+		];
+		for (const port of ports) {
+			auto("mesh", {
+				chain: "input",
+				action: "allow",
+				protocol: "udp",
+				port,
+				from: "any",
+				comment: "Mesh client",
+			});
+		}
 	}
 
 	// A database with a published port: reachable from the mesh only, unless
 	// a rule you wrote says otherwise.
-	for (const database of await databasePorts(context.serverId)) {
-		auto(`database:${database.name}`, {
-			chain: "docker",
-			action: "allow",
-			protocol: "tcp",
-			port: String(database.port),
-			from: openDatabases.has(database.name)
-				? "any"
-				: (context.meshSubnet ?? "any"),
-			comment: openDatabases.has(database.name)
-				? `${database.name} (open to the internet on purpose)`
-				: `${database.name} (published port)`,
-		});
+	for (const database of state.databases) {
+		const open = openDatabases.has(database.name);
+		for (const from of open ? ["any"] : fromMesh) {
+			auto(`database:${database.name}`, {
+				chain: "docker",
+				action: "allow",
+				protocol: "tcp",
+				port: String(database.port),
+				from,
+				comment: open
+					? `${database.name} (open to the internet on purpose)`
+					: `${database.name} (published port)`,
+			});
+		}
 	}
 
-	const userRules = await db.query.abhashFirewallRule.findMany({
+	const written: CompiledRule[] = state.userRules.flatMap((rule) =>
+		rule.from.map((from) => ({
+			chain: rule.chain,
+			action: rule.action,
+			protocol: rule.protocol,
+			port: rule.port,
+			from,
+			comment: rule.comment || "Custom rule",
+			origin: `user:${rule.id}`,
+		})),
+	);
+
+	// Both ufw and the managed chain stop at the first rule that matches, so
+	// the rules you wrote go first, lowest priority number first. That is what
+	// lets a deny of yours override an allow that was derived. Kept ports come
+	// next, so a port that was in use before the baseline stays reachable.
+	return [...written, ...keptRules(state.keptPorts, context), ...rules];
+};
+
+/**
+ * Turns "what is deployed here" into rules, then adds the ones you wrote.
+ * Auto rules carry a reason so the UI can explain them and you can switch
+ * any of them off.
+ */
+export const compileRules = async (
+	context: CompileContext,
+): Promise<CompiledRule[]> => {
+	const settings = await db.query.abhashServerFirewall.findFirst({
+		where: eq(abhashServerFirewall.serverId, context.serverId),
+	});
+	const baseline = await db.query.abhashServerBaseline.findFirst({
+		where: eq(abhashServerBaseline.target, context.serverId),
+		columns: { keptPorts: true, openDatabases: true },
+	});
+	const meta = await db.query.abhashServerMeta.findFirst({
+		where: eq(abhashServerMeta.serverId, context.serverId),
+	});
+	const row = await db.query.server.findFirst({
+		where: eq(server.serverId, context.serverId),
+		columns: { serverType: true },
+	});
+	let meshKinds = context.meshKinds ?? [];
+	if (!context.meshKinds && meshSources(context).length > 0) {
+		const provider = await activeProvider(context.organizationId);
+		meshKinds = provider ? [provider.kind] : [];
+	}
+
+	const userRows = await db.query.abhashFirewallRule.findMany({
 		where: and(
 			eq(abhashFirewallRule.organizationId, context.organizationId),
 			eq(abhashFirewallRule.enabled, true),
@@ -308,67 +446,106 @@ export const compileRules = async (
 		orderBy: [abhashFirewallRule.priority, abhashFirewallRule.createdAt],
 	});
 	const policyIds = settings?.policyIds ?? [];
-	const written: CompiledRule[] = [];
-	for (const rule of userRules) {
+	const userRules: CompileState["userRules"] = [];
+	for (const rule of userRows) {
 		const applies =
 			rule.serverId === context.serverId ||
 			(rule.policyId && policyIds.includes(rule.policyId));
 		if (!applies) continue;
-		for (const from of await resolveSource(rule.source, context)) {
-			written.push({
-				chain: rule.chain,
-				action: rule.action,
-				protocol: rule.protocol,
-				port: rule.port,
-				from,
-				comment: rule.comment || "Custom rule",
-				origin: `user:${rule.id}`,
-			});
-		}
+		userRules.push({
+			id: rule.id,
+			chain: rule.chain,
+			action: rule.action,
+			protocol: rule.protocol,
+			port: rule.port,
+			comment: rule.comment,
+			from: await resolveSource(rule.source, context),
+		});
 	}
 
-	// Both ufw and the managed chain stop at the first rule that matches, so
-	// the rules you wrote go first, lowest priority number first. That is what
-	// lets a deny of yours override an allow that was derived. Kept ports come
-	// next, so a port that was in use before the baseline stays reachable.
-	return [
-		...written,
-		...keptRules(baseline?.keptPorts ?? [], context),
-		...rules,
-	];
+	return buildRules(context, {
+		disabledAutoRules: settings?.disabledAutoRules ?? [],
+		openDatabases: baseline?.openDatabases ?? [],
+		keptPorts: baseline?.keptPorts ?? [],
+		swarmActive: meta?.facts?.swarm === "active",
+		serverType: row?.serverType ?? null,
+		databases: await databasePorts(context.serverId),
+		meshKinds,
+		userRules,
+	});
 };
+
+/** Exported for tests: how a stored source resolves in a context. */
+export const resolveRuleSource = resolveSource;
 
 /**
- * The mesh range a server is on, used for "from the mesh" rules. Both
- * providers hand out addresses from the whole CGNAT range, so that is the
- * range; another mesh keeps the server's own /16.
+ * The mesh range a server is on, used for "from the mesh" rules: its
+ * preferred network's range. A tailnet hands out addresses from the whole
+ * CGNAT range, so that is its range; another mesh uses the range it
+ * reports, or the server's own /16.
  */
-export const meshSubnetFor = async (serverId: string) => {
-	const row = await db.query.abhashServerMesh.findFirst({
-		where: eq(abhashServerMesh.serverId, serverId),
-	});
-	if (!row?.meshIp) return null;
-	return meshSubnetFromIp(row.meshIp) ?? MESH_DEFAULT_SUBNET;
-};
+export const meshSubnetFor = async (serverId: string) =>
+	(await serverNetworks(serverId))[0]?.range ?? null;
 
-/** Nothing may be applied that would cut the connection Dokploy uses. */
-export const wouldLockOut = (
+/**
+ * Where Dokploy's connections come from on each path it may use. On a
+ * network that is Dokploy's own peer address there, or the network's range
+ * while that isn't known. On the public address it is Dokploy's public IP.
+ */
+export const pathOrigins = (input: {
+	candidates: PathCandidate[];
+	networks: {
+		providerId: string;
+		name: string;
+		range: string;
+		controlIp: string | null;
+	}[];
+	serverIp: string | null;
+	multiNetwork: boolean;
+	meshSubnet: string | null;
+}): ControlOrigin[] =>
+	input.candidates.map((candidate) => {
+		const network =
+			input.networks.find(
+				(entry) => entry.providerId === candidate.providerId,
+			) ??
+			input.networks.find((entry) =>
+				cidrContains(entry.range, candidate.address),
+			);
+		if (network) {
+			return {
+				label: network.name,
+				address: network.controlIp ?? network.range,
+			};
+		}
+		if (cidrContains(CGNAT_RANGE, candidate.address)) {
+			return { label: "the mesh", address: input.meshSubnet ?? CGNAT_RANGE };
+		}
+		const publicIp =
+			input.serverIp && isIP(input.serverIp) === 4 ? input.serverIp : null;
+		return {
+			label: "the public address",
+			// One network: without Dokploy's public IP the mesh range stands in,
+			// as it always did. With several, an unknown source needs "anywhere".
+			address: publicIp ?? (input.multiNetwork ? null : input.meshSubnet),
+		};
+	});
+
+const sshCheck = (
 	rules: CompiledRule[],
-	context: CompileContext,
+	sshPort: number,
+	origin: string | null,
 ) => {
-	const address = context.controlAddress;
-	// Without a known address, the mesh range stands in for where Dokploy is.
-	const origin = address ?? context.meshSubnet;
 	const covers = (rule: CompiledRule) =>
 		rule.from === "any" || (!!origin && cidrContains(rule.from, origin));
-	const [low, high] = [String(context.sshPort), String(context.sshPort)];
+	const port = String(sshPort);
 	const onSsh = (rule: CompiledRule) => {
 		const [start, end] = rule.port.split(":");
 		return (
 			rule.chain === "input" &&
 			rule.protocol === "tcp" &&
-			Number(start) <= Number(low) &&
-			Number(end ?? start) >= Number(high)
+			Number(start) <= Number(port) &&
+			Number(end ?? start) >= Number(port)
 		);
 	};
 	// First match wins on the server, so it has to win here too: an allow
@@ -382,4 +559,31 @@ export const wouldLockOut = (
 	return first.action === "deny" || first.action === "reject"
 		? "A rule blocks SSH from the address Dokploy connects from before any rule allows it"
 		: null;
+};
+
+/**
+ * Nothing may be applied that would cut a connection Dokploy uses,
+ * including the failover paths it may need when the preferred one is down.
+ */
+export const wouldLockOut = (
+	rules: CompiledRule[],
+	context: CompileContext,
+) => {
+	if (context.origins?.length) {
+		for (const origin of context.origins) {
+			const problem = sshCheck(rules, context.sshPort, origin.address);
+			if (problem) {
+				return context.origins.length > 1
+					? `${problem} over ${origin.label}`
+					: problem;
+			}
+		}
+		return null;
+	}
+	// Without a known address, the mesh range stands in for where Dokploy is.
+	return sshCheck(
+		rules,
+		context.sshPort,
+		context.controlAddress ?? context.meshSubnet ?? null,
+	);
 };

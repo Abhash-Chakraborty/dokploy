@@ -1,16 +1,12 @@
 import { eq } from "drizzle-orm";
 import { db } from "../../../db";
-import {
-	abhashServerMesh,
-	applications,
-	compose,
-	server,
-} from "../../../db/schema";
+import { applications, compose, server } from "../../../db/schema";
 import {
 	removeTraefikConfig,
 	writeTraefikConfig,
 } from "../../../utils/traefik/application";
 import { getSetting, setSetting } from "../flags";
+import { serverMesh } from "../mesh/service";
 import { buildEdgeConfig, type EdgeDomain, edgeConfigName } from "./config";
 
 export * from "./config";
@@ -35,10 +31,8 @@ export const isEdgeForwarded = async (serverId: string | null | undefined) =>
 
 /** The address the main server's Traefik uses to reach a remote one. */
 export const edgeTarget = async (serverId: string) => {
-	const mesh = await db.query.abhashServerMesh.findFirst({
-		where: eq(abhashServerMesh.serverId, serverId),
-		columns: { meshIp: true },
-	});
+	// The preferred network's address; with one network, its only one.
+	const mesh = await serverMesh(serverId);
 	if (mesh?.meshIp) return mesh.meshIp;
 	const row = await db.query.server.findFirst({
 		where: eq(server.serverId, serverId),

@@ -1,6 +1,55 @@
 import { eq } from "drizzle-orm";
 import { db } from "../../../db";
-import { abhashServerMesh, abhashServerMeta } from "../../../db/schema";
+import { abhashServerMeta } from "../../../db/schema";
+import { membershipRange, providerRange } from "../mesh/ranges";
+import { meshOrgSettings, serverMemberships } from "../mesh/service";
+import { currentCandidate, orderCandidates, type PathCandidate } from "./paths";
+
+type ServerAddress = {
+	serverId: string;
+	ipAddress: string;
+	organizationId?: string | null;
+};
+
+/**
+ * Every address Dokploy may use for a server, in the order it tries them.
+ * One network (or none): exactly the one address it always used.
+ */
+export const connectCandidates = async (
+	server: ServerAddress,
+): Promise<PathCandidate[]> => {
+	const [meta, memberships] = await Promise.all([
+		db.query.abhashServerMeta.findFirst({
+			where: eq(abhashServerMeta.serverId, server.serverId),
+			columns: { connectVia: true, organizationId: true },
+		}),
+		serverMemberships(server.serverId),
+	]);
+	const organizationId =
+		server.organizationId ??
+		meta?.organizationId ??
+		memberships[0]?.provider.organizationId;
+	const settings = organizationId
+		? await meshOrgSettings(organizationId)
+		: { multiNetwork: false, publicFallback: false };
+	return orderCandidates({
+		ipAddress: server.ipAddress,
+		connectVia: meta?.connectVia === "mesh" ? "mesh" : "public",
+		multiNetwork: settings.multiNetwork,
+		publicFallback: settings.publicFallback,
+		memberships: memberships.map((row) => ({
+			providerId: row.providerId,
+			name: row.provider.name,
+			kind: row.provider.kind,
+			meshIp: row.meshIp,
+			preferred: row.provider.preferred,
+			active: row.provider.active,
+			range:
+				membershipRange(row.provider, row.meshIp) ??
+				providerRange(row.provider),
+		})),
+	});
+};
 
 /**
  * Whether Dokploy reaches a server over the mesh: the server is set to
@@ -13,15 +62,21 @@ export const meshAddressFor = async (serverId: string) => {
 		columns: { connectVia: true },
 	});
 	if (meta?.connectVia !== "mesh") return null;
-	const mesh = await db.query.abhashServerMesh.findFirst({
-		where: eq(abhashServerMesh.serverId, serverId),
-		columns: { meshIp: true },
-	});
+	const memberships = await serverMemberships(serverId);
+	const active = memberships.filter((row) => row.provider.active);
+	const mesh = (active.length > 0 ? active : memberships).find(
+		(row) => row.meshIp,
+	);
 	return mesh?.meshIp || null;
 };
 
-/** The address SSH, Docker and file copies use for a server. */
-export const connectAddress = async (server: {
-	serverId: string;
-	ipAddress: string;
-}) => (await meshAddressFor(server.serverId)) ?? server.ipAddress;
+/**
+ * The address SSH, Docker and file copies use for a server: the first
+ * candidate, or the failover path while the preferred one is down.
+ */
+export const connectAddress = async (server: ServerAddress) => {
+	const candidates = await connectCandidates(server);
+	return (
+		currentCandidate(server.serverId, candidates)?.address ?? server.ipAddress
+	);
+};

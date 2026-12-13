@@ -8,10 +8,15 @@ import {
 	writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { paths } from "../../../constants";
 import { db } from "../../../db";
-import { applications, compose, server } from "../../../db/schema";
+import {
+	abhashServerMesh,
+	applications,
+	compose,
+	server,
+} from "../../../db/schema";
 import { betterAuthSecret } from "../../../lib/auth-secret";
 import { execAsyncRemote } from "../../../utils/process/execAsync";
 import { getDokployUrl } from "../../admin";
@@ -19,7 +24,7 @@ import { getAiSettingsByOrganizationId } from "../../ai";
 import { getTraefikOverview } from "../../settings";
 import { HOST_TARGET } from "../builds/placement";
 import { getCiRepo, getCiSettings } from "../ci/settings";
-import { activeProvider } from "../mesh/service";
+import { activeProvider, activeProviders } from "../mesh/service";
 import { sendFactsNotification } from "../notify";
 import { meshAddressFor } from "../ssh/address";
 import { execPooled } from "../ssh/pool";
@@ -594,7 +599,21 @@ export const rosenpassStatus = async (organizationId: string) => {
 		where: eq(server.organizationId, organizationId),
 		columns: { serverId: true, name: true },
 	});
-	const meshRows = await db.query.abhashServerMesh.findMany();
+	// Rosenpass is NetBird's. With several networks only the servers on a
+	// NetBird one count; with one, every joined server, as before.
+	const active = await activeProviders(organizationId);
+	const netbirds = active.filter((provider) => provider.kind === "netbird");
+	const meshRows =
+		active.length > 1
+			? netbirds.length === 0
+				? []
+				: await db.query.abhashServerMesh.findMany({
+						where: inArray(
+							abhashServerMesh.providerId,
+							netbirds.map((provider) => provider.id),
+						),
+					})
+			: await db.query.abhashServerMesh.findMany();
 	const joined = new Set(meshRows.map((m) => m.serverId));
 	return Promise.all(
 		rows

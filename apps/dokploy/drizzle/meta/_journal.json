@@ -1793,6 +1793,13 @@
       "when": 1797636173310,
       "tag": "0255_abhash_member_external",
       "breakpoints": true
+    },
+    {
+      "idx": 256,
+      "version": "7",
+      "when": 1797636233310,
+      "tag": "0256_abhash_multi_network",
+      "breakpoints": true
     }
   ]
 }

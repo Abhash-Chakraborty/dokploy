@@ -2,6 +2,7 @@ import { findServerById } from "@dokploy/server/services/server";
 import { nanoid } from "nanoid";
 import { quote } from "shell-quote";
 import { Client, type ClientChannel } from "ssh2";
+import { connectAddress } from "../../services/abhash/ssh/address";
 import { sshKeepalive } from "../process/execAsync";
 import {
 	buildSandboxKillCommand,
@@ -55,6 +56,8 @@ const connect = async (serverId: string) => {
 	if (!server.sshKeyId) {
 		throw new Error("No SSH key available for this server");
 	}
+	// The mesh address, or the failover path while the preferred one is down.
+	const connectHost = await connectAddress(server);
 	return new Promise<Client>((resolve, reject) => {
 		const conn = new Client();
 		conn
@@ -64,7 +67,7 @@ const connect = async (serverId: string) => {
 				reject(new Error(`SSH connection error: ${error.message}`));
 			})
 			.connect({
-				host: server.ipAddress,
+				host: connectHost,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,

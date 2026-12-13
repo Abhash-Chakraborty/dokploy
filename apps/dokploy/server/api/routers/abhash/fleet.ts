@@ -1,7 +1,9 @@
 import { IS_CLOUD } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
 import {
+	abhashMeshProvider,
 	abhashServerGroup,
+	abhashServerMesh,
 	abhashServerMeta,
 	server,
 } from "@dokploy/server/db/schema";
@@ -35,7 +37,7 @@ import {
 	getServicesByServerId,
 } from "@dokploy/server/services/server";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
 import {
@@ -246,11 +248,57 @@ export const abhashFleetRouter = createTRPCRouter({
 			orderBy: [asc(abhashServerGroup.name)],
 		});
 		const byServer = new Map(meta.map((row) => [row.serverId, row]));
+		// Each network a server is on, for the address and status per network.
+		const providers = await db.query.abhashMeshProvider.findMany({
+			where: eq(abhashMeshProvider.organizationId, organizationId),
+			columns: {
+				id: true,
+				name: true,
+				kind: true,
+				active: true,
+				preferred: true,
+			},
+		});
+		const memberships = providers.length
+			? await db.query.abhashServerMesh.findMany({
+					where: inArray(
+						abhashServerMesh.providerId,
+						providers.map((row) => row.id),
+					),
+					columns: {
+						serverId: true,
+						providerId: true,
+						meshIp: true,
+						status: true,
+					},
+				})
+			: [];
+		const networksOf = (serverId: string) =>
+			memberships.flatMap((row) => {
+				const provider = providers.find((entry) => entry.id === row.providerId);
+				return row.serverId === serverId && provider?.active
+					? [
+							{
+								providerId: row.providerId,
+								name: provider.name,
+								kind: provider.kind,
+								preferred: provider.preferred,
+								meshIp: row.meshIp,
+								status: row.status,
+							},
+						]
+					: [];
+			});
 		return {
 			groups,
 			servers: servers.map((row) => ({
 				...row,
 				meta: byServer.get(row.serverId) ?? null,
+				networks: networksOf(row.serverId).sort(
+					(a, b) =>
+						Number(b.preferred) - Number(a.preferred) ||
+						a.name.localeCompare(b.name),
+				),
 			})),
 		};
 	}),

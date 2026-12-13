@@ -27,6 +27,11 @@ import {
 	useApplyBaseline,
 } from "~/components/abhash/fleet/fleet-actions";
 import { JobsOffBanner } from "~/components/abhash/jobs/jobs-off-banner";
+import {
+	type ConnectPath,
+	FailoverBadge,
+	FailoverNotice,
+} from "~/components/abhash/mesh/failover-notice";
 import { SharedCiBadge } from "~/components/abhash/security/runner-isolation";
 import { ContainerLogsSheet } from "~/components/abhash/upkeep/container-logs-sheet";
 import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
@@ -134,6 +139,9 @@ const ServerMetaLine = ({
 	hostKeyMismatch,
 	tags,
 	serverId,
+	name,
+	connectPath,
+	networks = [],
 }: {
 	health?: keyof typeof HEALTH_VARIANT;
 	healthMessage?: string | null;
@@ -141,9 +149,21 @@ const ServerMetaLine = ({
 	hostKeyMismatch?: boolean;
 	tags: string[];
 	serverId: string;
+	name: string;
+	connectPath?: ConnectPath | null;
+	networks?: { name: string; meshIp: string | null; status: string }[];
 }) => {
 	const showHealth = health && health !== "online" && health !== "unknown";
-	if (!showHealth && !maintenance && !hostKeyMismatch && tags.length === 0) {
+	// With one network there is nothing to tell apart, so nothing is shown.
+	const showNetworks = networks.length > 1;
+	if (
+		!showHealth &&
+		!maintenance &&
+		!hostKeyMismatch &&
+		!connectPath &&
+		!showNetworks &&
+		tags.length === 0
+	) {
 		return null;
 	}
 	return (
@@ -163,6 +183,19 @@ const ServerMetaLine = ({
 				</Badge>
 			)}
 			{hostKeyMismatch && <AcceptHostKey serverId={serverId} />}
+			<FailoverBadge name={name} path={connectPath} />
+			{showNetworks &&
+				networks.map((network) => (
+					<Badge
+						key={network.name}
+						variant="outline"
+						className="font-mono text-[10px]"
+						title={`${network.name}: ${network.status}`}
+					>
+						{network.name} {network.meshIp ?? "—"}
+						{network.status === "connected" ? "" : ` · ${network.status}`}
+					</Badge>
+				))}
 			{tags.map((entry) => (
 				<Badge key={entry} variant="outline" className="text-[10px]">
 					{entry}
@@ -197,6 +230,9 @@ export const ShowServers = () => {
 	});
 	const meta = new Map(
 		(fleet?.servers ?? []).map((row) => [row.serverId, row.meta]),
+	);
+	const networksOf = new Map(
+		(fleet?.servers ?? []).map((row) => [row.serverId, row.networks]),
 	);
 	const isAdmin = !!fleet;
 	const { data: logSizes, isPending: logsPending } = api.upkeep.logs.useQuery(
@@ -847,6 +883,12 @@ export const ShowServers = () => {
 					<FleetBulkActions servers={servers} selected={selection.selected} />
 				</SelectionBar>
 			)}
+			<FailoverNotice
+				servers={(fleet?.servers ?? []).map((row) => ({
+					name: row.name,
+					connectPath: row.meta?.connectPath,
+				}))}
+			/>
 			<TooltipProvider delayDuration={200}>
 				{isPending ? (
 					<ListSkeleton rowHeight={57} columns={7} />
@@ -1022,6 +1064,9 @@ export const ShowServers = () => {
 													hostKeyMismatch={info?.hostKeyMismatch}
 													tags={info?.tags ?? []}
 													serverId={server.serverId}
+													name={server.name}
+													connectPath={info?.connectPath}
+													networks={networksOf.get(server.serverId)}
 												/>,
 											)}
 											{liveCells(row)}

@@ -4,7 +4,7 @@ import { db } from "../../../db";
 import { abhashMeshProvider } from "../../../db/schema";
 import { latestVersion, recordPolicyVersion } from "./policy";
 import { openPolicyPullRequest } from "./repo";
-import { clientFor, type ProviderRow, syncPeers } from "./service";
+import { clientFor, type ProviderRow, syncNetwork } from "./service";
 
 let started = false;
 
@@ -18,7 +18,7 @@ const errorText = (error: unknown) =>
  */
 export const watchProvider = async (row: ProviderRow) => {
 	try {
-		await syncPeers(row.organizationId);
+		await syncNetwork(row);
 	} catch (error) {
 		await db
 			.update(abhashMeshProvider)
