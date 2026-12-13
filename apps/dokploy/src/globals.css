@@ -730,6 +730,41 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		}
 	}
 
+	.t-scroll-list {
+		scrollbar-width: thin;
+		scrollbar-color: transparent transparent;
+		transition: scrollbar-color 100ms;
+	}
+
+	.t-scroll-list:hover,
+	.t-scroll-list:focus-visible {
+		scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent)
+			transparent;
+	}
+
+	:is(.group:hover, .group:focus-within) .t-marquee[data-overflow] .t-marquee-text,
+	.t-marquee[data-overflow]:hover .t-marquee-text {
+		display: inline-block;
+		animation: t-marquee var(--marquee-time, 6s) ease-in-out 300ms infinite alternate;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.t-marquee .t-marquee-text {
+			animation: none !important;
+		}
+	}
+
+	@keyframes t-marquee {
+		0%,
+		12% {
+			transform: translateX(0);
+		}
+		88%,
+		100% {
+			transform: translateX(var(--marquee-shift, 0));
+		}
+	}
+
 	.t-selection-bar {
 		animation: t-selection-in 320ms cubic-bezier(0.34, 1.36, 0.64, 1) both;
 	}

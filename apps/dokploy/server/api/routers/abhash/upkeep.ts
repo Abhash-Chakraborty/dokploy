@@ -22,7 +22,9 @@ import {
 import {
 	capDaemonLogs,
 	getTidyPolicy,
+	listContainerLogs,
 	setTidyPolicy,
+	shrinkContainerLogs,
 } from "@dokploy/server/services/abhash/upkeep/tidy";
 import {
 	assertServerAccess,
@@ -87,6 +89,51 @@ export const abhashUpkeepRouter = createTRPCRouter({
 			}),
 		);
 	}),
+
+	/** Each container's log files on one server, biggest first. */
+	containerLogs: adminProcedure.input(target).query(async ({ ctx, input }) => {
+		await assertServerAccess(ctx.session, input.serverId);
+		try {
+			return await listContainerLogs(input.serverId);
+		} catch (error) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}),
+
+	shrinkContainerLogs: adminProcedure
+		.input(
+			target.extend({
+				containerIds: z
+					.array(z.string().regex(/^[0-9a-f]{64}$/))
+					.min(1)
+					.max(500),
+				keepMb: z.number().int().min(0).max(1024),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			await assertServerAccess(ctx.session, input.serverId);
+			const result = await shrinkContainerLogs(
+				input.serverId,
+				input.containerIds,
+				input.keepMb,
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "server",
+				resourceId: input.serverId ?? undefined,
+				resourceName: input.serverId ?? "Dokploy host",
+				metadata: {
+					containerLogs:
+						input.keepMb === 0 ? "cleared" : `kept ${input.keepMb} MB`,
+					containers: input.containerIds.length,
+					freedBytes: result.freedBytes,
+				},
+			});
+			return result;
+		}),
 
 	tidyPolicy: adminProcedure.input(target).query(async ({ ctx, input }) => {
 		await assertServerAccess(ctx.session, input.serverId);

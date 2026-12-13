@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -96,54 +97,56 @@ export const ActivityTab = ({ serverId, canEdit }: Props) => {
 			<div className="space-y-2">
 				<h4 className="text-sm font-semibold">Active sessions</h4>
 				<div className="rounded-lg border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>User</TableHead>
-								<TableHead>Terminal</TableHead>
-								<TableHead>From</TableHead>
-								<TableHead>Since</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{(data.activeSessions ?? []).length === 0 ? (
-								<EmptyRow colSpan={5} label="No active sessions" />
-							) : (
-								(data.activeSessions ?? []).map((session) => {
-									const isPanelSession =
-										!!session.from &&
-										(data.panelIps ?? []).includes(session.from);
-									return (
-										<TableRow key={`${session.user}-${session.terminal}`}>
-											<TableCell>{session.user}</TableCell>
-											<TableCell>{session.terminal}</TableCell>
-											<TableCell className="font-mono text-xs">
-												<div className="flex items-center gap-2">
-													{session.from ?? "local"}
-													{isPanelSession && (
-														<Badge variant="blue">Dokploy</Badge>
-													)}
-												</div>
-											</TableCell>
-											<TableCell>{session.since}</TableCell>
-											<TableCell>
-												<SessionActions
-													serverId={serverId}
-													terminal={session.terminal}
-													user={session.user}
-													from={session.from}
-													isPanelSession={isPanelSession}
-													canEdit={canEdit}
-													onDisconnected={refetch}
-												/>
-											</TableCell>
-										</TableRow>
-									);
-								})
-							)}
-						</TableBody>
-					</Table>
+					<ScrollList maxHeight="28rem" label="Active sessions">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>User</TableHead>
+									<TableHead>Terminal</TableHead>
+									<TableHead>From</TableHead>
+									<TableHead>Since</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{(data.activeSessions ?? []).length === 0 ? (
+									<EmptyRow colSpan={5} label="No active sessions" />
+								) : (
+									(data.activeSessions ?? []).map((session) => {
+										const isPanelSession =
+											!!session.from &&
+											(data.panelIps ?? []).includes(session.from);
+										return (
+											<TableRow key={`${session.user}-${session.terminal}`}>
+												<TableCell>{session.user}</TableCell>
+												<TableCell>{session.terminal}</TableCell>
+												<TableCell className="font-mono text-xs">
+													<div className="flex items-center gap-2">
+														{session.from ?? "local"}
+														{isPanelSession && (
+															<Badge variant="blue">Dokploy</Badge>
+														)}
+													</div>
+												</TableCell>
+												<TableCell>{session.since}</TableCell>
+												<TableCell>
+													<SessionActions
+														serverId={serverId}
+														terminal={session.terminal}
+														user={session.user}
+														from={session.from}
+														isPanelSession={isPanelSession}
+														canEdit={canEdit}
+														onDisconnected={refetch}
+													/>
+												</TableCell>
+											</TableRow>
+										);
+									})
+								)}
+							</TableBody>
+						</Table>
+					</ScrollList>
 				</div>
 			</div>
 
@@ -151,30 +154,32 @@ export const ActivityTab = ({ serverId, canEdit }: Props) => {
 				<div className="space-y-2">
 					<h4 className="text-sm font-semibold">Recent logins</h4>
 					<div className="rounded-lg border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>User</TableHead>
-									<TableHead>From</TableHead>
-									<TableHead>When</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{(data.recentLogins ?? []).length === 0 ? (
-									<EmptyRow colSpan={3} label="No login history available" />
-								) : (
-									(data.recentLogins ?? []).map((login, index) => (
-										<TableRow key={`${login.user}-${login.when}-${index}`}>
-											<TableCell>{login.user}</TableCell>
-											<TableCell className="font-mono text-xs">
-												{login.from}
-											</TableCell>
-											<TableCell className="text-xs">{login.when}</TableCell>
-										</TableRow>
-									))
-								)}
-							</TableBody>
-						</Table>
+						<ScrollList maxHeight="28rem" label="Recent sign-ins">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>User</TableHead>
+										<TableHead>From</TableHead>
+										<TableHead>When</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{(data.recentLogins ?? []).length === 0 ? (
+										<EmptyRow colSpan={3} label="No login history available" />
+									) : (
+										(data.recentLogins ?? []).map((login, index) => (
+											<TableRow key={`${login.user}-${login.when}-${index}`}>
+												<TableCell>{login.user}</TableCell>
+												<TableCell className="font-mono text-xs">
+													{login.from}
+												</TableCell>
+												<TableCell className="text-xs">{login.when}</TableCell>
+											</TableRow>
+										))
+									)}
+								</TableBody>
+							</Table>
+						</ScrollList>
 					</div>
 				</div>
 
@@ -199,37 +204,39 @@ export const ActivityTab = ({ serverId, canEdit }: Props) => {
 						)}
 					</div>
 					<div className="rounded-lg border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>IP address</TableHead>
-									<TableHead className="text-right">Attempts</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{filteredFailedLogins.length === 0 ? (
-									<EmptyRow
-										colSpan={2}
-										label={
-											failedLogins.length === 0
-												? "No failed logins"
-												: "No matches"
-										}
-									/>
-								) : (
-									pagedFailedLogins.map((source) => (
-										<TableRow key={source.ip}>
-											<TableCell className="font-mono text-xs">
-												{source.ip}
-											</TableCell>
-											<TableCell className="text-right">
-												{source.attempts.toLocaleString()}
-											</TableCell>
-										</TableRow>
-									))
-								)}
-							</TableBody>
-						</Table>
+						<ScrollList maxHeight="28rem" label="Failed sign-ins">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>IP address</TableHead>
+										<TableHead className="text-right">Attempts</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{filteredFailedLogins.length === 0 ? (
+										<EmptyRow
+											colSpan={2}
+											label={
+												failedLogins.length === 0
+													? "No failed logins"
+													: "No matches"
+											}
+										/>
+									) : (
+										pagedFailedLogins.map((source) => (
+											<TableRow key={source.ip}>
+												<TableCell className="font-mono text-xs">
+													{source.ip}
+												</TableCell>
+												<TableCell className="text-right">
+													{source.attempts.toLocaleString()}
+												</TableCell>
+											</TableRow>
+										))
+									)}
+								</TableBody>
+							</Table>
+						</ScrollList>
 					</div>
 					{filteredFailedLogins.length > FAILED_LOGINS_PAGE_SIZE && (
 						<div className="flex items-center justify-between text-xs text-muted-foreground">

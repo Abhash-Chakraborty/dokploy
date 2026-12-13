@@ -9,13 +9,6 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-	GlassButtonGroup,
-	GlassButtonGroupItem,
-	GlassButtonGroupSeparator,
-	GlassButtonGroupText,
-} from "~/components/vendor/liquid-glass/glass-button-group";
-import { GlassSwap } from "~/components/vendor/liquid-glass/glass-layer";
 import { cn } from "~/lib/utils";
 
 export function useSelection(ids: readonly string[]) {
@@ -91,6 +84,9 @@ function useMainBox() {
 	return box;
 }
 
+const BAR_BUTTON =
+	"inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors duration-100 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
+
 const OPEN_DIALOG =
 	"[role=dialog][data-state=open],[role=alertdialog][data-state=open]";
 
@@ -156,41 +152,47 @@ export function SelectionBar({
 				inert={!open}
 				className="t-selection-bar pointer-events-auto max-w-full"
 			>
-				<GlassButtonGroup
-					material="clear"
-					size="md"
+				<div
+					role="toolbar"
 					aria-label={label}
-					className="max-w-full flex-wrap justify-center shadow-lg shadow-black/15 sm:flex-nowrap dark:shadow-black/50"
+					className="flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-border/80 bg-popover/95 p-1 text-popover-foreground shadow-lg shadow-black/10 backdrop-blur-sm sm:flex-nowrap dark:shadow-black/40"
 				>
-					<GlassButtonGroup material="clear">
-						<GlassButtonGroupItem onClick={clear} reveal="Clear">
-							<X />
-						</GlassButtonGroupItem>
-						<GlassButtonGroupText
-							aria-live="polite"
-							className="tabular-nums !opacity-100"
+					<div className="flex items-center gap-0.5">
+						<button
+							type="button"
+							onClick={clear}
+							aria-label="Clear selection"
+							className={BAR_BUTTON}
 						>
-							<GlassSwap>{`${count} selected`}</GlassSwap>
-						</GlassButtonGroupText>
-						<GlassButtonGroupItem
+							<X className="size-4" />
+						</button>
+						<span
+							aria-live="polite"
+							className="px-2 text-sm font-medium tabular-nums"
+						>
+							{count} selected
+						</span>
+						<button
+							type="button"
 							onClick={allSelected ? clear : selectAll}
 							disabled={busy}
-							className="opacity-80"
+							className={cn(BAR_BUTTON, "text-muted-foreground")}
 						>
-							<GlassSwap>
-								{allSelected ? "Deselect all" : `Select all ${total}`}
-							</GlassSwap>
-						</GlassButtonGroupItem>
-					</GlassButtonGroup>
+							{allSelected ? "Deselect all" : `Select all ${total}`}
+						</button>
+					</div>
 					{children && (
 						<>
-							<GlassButtonGroupSeparator />
-							<div className="no-scrollbar max-w-full overflow-x-auto rounded-full">
-								<GlassButtonGroup material="clear">{children}</GlassButtonGroup>
+							<span
+								aria-hidden
+								className="mx-1 hidden h-5 w-px bg-border sm:block"
+							/>
+							<div className="no-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto">
+								{children}
 							</div>
 						</>
 					)}
-				</GlassButtonGroup>
+				</div>
 			</div>
 		</div>,
 		document.body,
@@ -200,12 +202,16 @@ export function SelectionBar({
 export function SelectionAction({
 	className,
 	tone,
+	type = "button",
 	...props
-}: ComponentProps<typeof GlassButtonGroupItem> & { tone?: "danger" }) {
+}: ComponentProps<"button"> & { tone?: "danger" }) {
 	return (
-		<GlassButtonGroupItem
+		<button
+			type={type}
 			className={cn(
-				tone === "danger" && "text-red-600 dark:text-red-400",
+				BAR_BUTTON,
+				tone === "danger" &&
+					"text-red-600 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 dark:hover:text-red-400",
 				className,
 			)}
 			{...props}

@@ -1,4 +1,5 @@
 import { AlertBlock } from "~/components/shared/alert-block";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { Badge } from "~/components/ui/badge";
 import {
 	Table,
@@ -89,57 +90,59 @@ export const ExposedPortsTab = ({ serverId }: Props) => {
 			)}
 
 			<div className="rounded-lg border">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Port</TableHead>
-							<TableHead>Service</TableHead>
-							<TableHead>Process</TableHead>
-							<TableHead>Listening on</TableHead>
-							<TableHead>Risk</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{ports.length === 0 ? (
+				<ScrollList maxHeight="28rem" label="Exposed ports">
+					<Table>
+						<TableHeader>
 							<TableRow>
-								<TableCell
-									colSpan={5}
-									className="text-center text-muted-foreground"
-								>
-									No public ports found
-								</TableCell>
+								<TableHead>Port</TableHead>
+								<TableHead>Service</TableHead>
+								<TableHead>Process</TableHead>
+								<TableHead>Listening on</TableHead>
+								<TableHead>Risk</TableHead>
 							</TableRow>
-						) : (
-							ports.map((port) => {
-								const badge = RISK_BADGES[port.risk];
-								return (
-									<TableRow key={`${port.protocol}/${port.port}`}>
-										<TableCell className="font-mono">
-											{port.port}/{port.protocol}
-										</TableCell>
-										<TableCell>{port.label ?? "Unknown"}</TableCell>
-										<TableCell>
-											<div className="flex flex-col">
-												<span>{port.dockerName ?? port.process ?? "-"}</span>
-												{port.dockerName && (
-													<span className="text-xs text-muted-foreground">
-														Docker
-													</span>
-												)}
-											</div>
-										</TableCell>
-										<TableCell className="font-mono text-xs">
-											{port.addresses.join(", ")}
-										</TableCell>
-										<TableCell>
-											<Badge variant={badge.variant}>{badge.label}</Badge>
-										</TableCell>
-									</TableRow>
-								);
-							})
-						)}
-					</TableBody>
-				</Table>
+						</TableHeader>
+						<TableBody>
+							{ports.length === 0 ? (
+								<TableRow>
+									<TableCell
+										colSpan={5}
+										className="text-center text-muted-foreground"
+									>
+										No public ports found
+									</TableCell>
+								</TableRow>
+							) : (
+								ports.map((port) => {
+									const badge = RISK_BADGES[port.risk];
+									return (
+										<TableRow key={`${port.protocol}/${port.port}`}>
+											<TableCell className="font-mono">
+												{port.port}/{port.protocol}
+											</TableCell>
+											<TableCell>{port.label ?? "Unknown"}</TableCell>
+											<TableCell>
+												<div className="flex flex-col">
+													<span>{port.dockerName ?? port.process ?? "-"}</span>
+													{port.dockerName && (
+														<span className="text-xs text-muted-foreground">
+															Docker
+														</span>
+													)}
+												</div>
+											</TableCell>
+											<TableCell className="font-mono text-xs">
+												{port.addresses.join(", ")}
+											</TableCell>
+											<TableCell>
+												<Badge variant={badge.variant}>{badge.label}</Badge>
+											</TableCell>
+										</TableRow>
+									);
+								})
+							)}
+						</TableBody>
+					</Table>
+				</ScrollList>
 			</div>
 		</div>
 	);

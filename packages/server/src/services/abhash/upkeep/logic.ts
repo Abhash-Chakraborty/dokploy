@@ -648,3 +648,86 @@ export const expiringSoon = (
 		})
 		.filter((cert): cert is ExpiringCert => !!cert && cert.daysLeft <= days)
 		.sort((a, b) => a.daysLeft - b.daysLeft);
+
+const CONTAINER_ID = /^[0-9a-f]{64}$/;
+
+/** One line per container folder: `<id> <bytes> <files>`, over every log file. */
+export const containerLogListScript = (dockerRoot: string) => `
+${logFilesPrelude(dockerRoot)}
+for d in "$root"/containers/*/; do
+  [ -d "$d" ] || continue
+  id=$(basename "$d")
+  total=0
+  files=0
+  for f in "$d"*-json.log "$d"*-json.log.*; do
+    [ -f "$f" ] || continue
+    logn "$f"; [ "$n" = - ] && continue
+    total=$((total + $(size "$f")))
+    files=$((files + 1))
+  done
+  [ "$files" -gt 0 ] && echo "$id $total $files"
+done
+`;
+
+export type ContainerLogSize = { id: string; bytes: number; files: number };
+
+export const parseContainerLogList = (stdout: string): ContainerLogSize[] =>
+	stdout
+		.split("\n")
+		.map((line) => line.trim().split(/\s+/))
+		.filter(
+			(parts) =>
+				parts.length === 3 &&
+				CONTAINER_ID.test(parts[0] ?? "") &&
+				Number.isFinite(Number(parts[1])),
+		)
+		.map(([id, bytes, files]) => ({
+			id: id as string,
+			bytes: Number(bytes),
+			files: Number(files) || 0,
+		}));
+
+/**
+ * Keeps the newest \`keepBytes\` of each named container's live log (all of
+ * it gone at 0) and removes its rotated files. Same truncate-then-append as
+ * the tidy trim, so Docker keeps writing to the same file. Prints the bytes
+ * freed.
+ */
+export const containerLogShrinkScript = (
+	dockerRoot: string,
+	ids: string[],
+	keepBytes: number,
+) => {
+	const valid = ids.filter((id) => CONTAINER_ID.test(id));
+	return `
+${logFilesPrelude(dockerRoot)}
+keep=${Math.max(0, Math.round(keepBytes))}
+freed=0
+for id in ${valid.join(" ") || "none"}; do
+  d="$root/containers/$id/"
+  [ -d "$d" ] || continue
+  for f in "$d"*-json.log.*; do
+    [ -f "$f" ] || continue
+    logn "$f"; [ "$n" = - ] && continue
+    s=$(size "$f"); rm -f -- "$f" && freed=$((freed + s))
+  done
+  for f in "$d"*-json.log; do
+    [ -f "$f" ] || continue
+    s=$(size "$f")
+    if [ "$keep" -eq 0 ]; then
+      : >"$f" && freed=$((freed + s))
+    elif [ "$s" -gt "$keep" ]; then
+      t=$(mktemp) || continue
+      if tail -c "$keep" "$f" | tail -n +2 >"$t" && : >"$f" && cat "$t" >>"$f"; then
+        freed=$((freed + s - $(size "$f")))
+      fi
+      rm -f "$t"
+    fi
+  done
+done
+echo "freed $freed"
+`;
+};
+
+export const parseFreed = (stdout: string) =>
+	Number(/freed (\d+)/.exec(stdout)?.[1] ?? 0) || 0;

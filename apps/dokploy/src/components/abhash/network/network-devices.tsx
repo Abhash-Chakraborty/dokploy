@@ -15,6 +15,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, Tile } from "~/components/shared/layout";
+import { MarqueeText } from "~/components/shared/marquee-text";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -310,233 +312,243 @@ export const DevicesTab = ({ overview }: { overview: Overview }) => {
 					/>
 				)
 			) : (
-				<Table>
-					<TableHeader>
-						<TableRow className="hover:bg-transparent">
-							<TableHead className="pl-0">Device</TableHead>
-							<TableHead>Status</TableHead>
-							<TableHead>Address</TableHead>
-							<TableHead>System</TableHead>
-							<TableHead className="w-full">
-								{overview.provider.kind === "netbird" ? "Groups" : "Tags"}
-							</TableHead>
-							<TableHead>Key expiry</TableHead>
-							<TableHead className="pr-0">
-								<span className="sr-only">Actions</span>
-							</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{devices.map((device) => {
-							const linked = servers.get(device.id);
-							const isControl = overview.provider.controlPeerId === device.id;
-							return (
-								<TableRow key={device.id} className="t-route group">
-									<TableCell className="pl-0">
-										<div className="flex min-w-0 items-center gap-2.5">
-											<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-												{linked || isControl ? (
-													<Server className="size-4" aria-hidden />
-												) : (
-													<Laptop className="size-4" aria-hidden />
-												)}
-											</span>
-											<div className="flex min-w-0 flex-col">
-												<span className="flex items-center gap-1.5 truncate font-medium">
-													<Highlight text={device.name} query={query} />
-													{isControl && <Badge variant="blue">Dokploy</Badge>}
+				<ScrollList maxHeight="36rem" label="Devices">
+					<Table>
+						<TableHeader>
+							<TableRow className="hover:bg-transparent">
+								<TableHead className="pl-0">Device</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead>Address</TableHead>
+								<TableHead>System</TableHead>
+								<TableHead className="w-full">
+									{overview.provider.kind === "netbird" ? "Groups" : "Tags"}
+								</TableHead>
+								<TableHead>Key expiry</TableHead>
+								<TableHead className="pr-0">
+									<span className="sr-only">Actions</span>
+								</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{devices.map((device) => {
+								const linked = servers.get(device.id);
+								const isControl = overview.provider.controlPeerId === device.id;
+								return (
+									<TableRow key={device.id} className="t-route group">
+										<TableCell className="max-w-72 pl-0">
+											<div className="flex min-w-0 items-center gap-2.5">
+												<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+													{linked || isControl ? (
+														<Server className="size-4" aria-hidden />
+													) : (
+														<Laptop className="size-4" aria-hidden />
+													)}
 												</span>
-												<span className="truncate text-xs text-muted-foreground">
-													{linked
-														? `Server ${linked.name}`
-														: (device.user ?? device.hostname ?? "")}
-												</span>
-											</div>
-										</div>
-									</TableCell>
-									<TableCell>
-										<div className="flex flex-col gap-0.5">
-											<span className="flex items-center gap-1.5 text-sm">
-												<span
-													className={cn(
-														"size-2 rounded-full",
-														device.pending
-															? "bg-amber-500"
-															: device.connected
-																? "bg-status-running"
-																: "bg-muted-foreground/40",
-													)}
-													aria-hidden
-												/>
-												{device.pending
-													? "Waiting for approval"
-													: device.connected
-														? "Online"
-														: "Offline"}
-											</span>
-											{!device.connected && device.lastSeen && (
-												<span className="text-xs text-muted-foreground">
-													Seen {ago(device.lastSeen)}
-												</span>
-											)}
-										</div>
-									</TableCell>
-									<TableCell className="font-mono text-xs text-muted-foreground">
-										<Highlight text={device.ip || "none"} query={query} />
-									</TableCell>
-									<TableCell className="text-xs text-muted-foreground">
-										<div className="flex flex-col">
-											<span>
-												<Highlight
-													text={device.os ?? "Unknown"}
-													query={query}
-												/>
-											</span>
-											{device.version && <span>{device.version}</span>}
-										</div>
-									</TableCell>
-									<TableCell>
-										<div className="flex flex-wrap gap-1">
-											{[
-												...device.groups.map((group) => group.name),
-												...device.tags,
-											].map((entry) => (
-												<Chip
-													key={entry}
-													tone={
-														entry.includes(`${overview.provider.prefix}-`)
-															? "dokploy"
-															: undefined
-													}
-												>
-													{entry}
-												</Chip>
-											))}
-										</div>
-									</TableCell>
-									<TableCell className="text-xs text-muted-foreground">
-										{device.expiryDisabled === null
-											? "Unknown"
-											: device.expiryDisabled
-												? "Never expires"
-												: device.expiresAt
-													? `Expires ${ago(device.expiresAt)}`
-													: "Expires"}
-									</TableCell>
-									<TableCell className="pr-0 text-right">
-										<div className="flex items-center justify-end gap-1">
-											{device.pending && caps.approve && (
-												<Button
-													size="sm"
-													isLoading={
-														approve.isPending &&
-														approve.variables?.id === device.id
-													}
-													onClick={() =>
-														approve.mutate({ id: device.id, name: device.name })
-													}
-												>
-													<BadgeCheck className="size-4" />
-													Approve
-												</Button>
-											)}
-											<DropdownMenu>
-												<DropdownMenuTrigger asChild>
-													<Button
-														variant="ghost"
-														size="icon-sm"
-														aria-label={`Actions for ${device.name}`}
-													>
-														<MoreHorizontal className="size-4" />
-													</Button>
-												</DropdownMenuTrigger>
-												<DropdownMenuContent align="end">
-													{caps.rename && (
-														<DropdownMenuItem
-															onSelect={() =>
-																setEdit({ kind: "rename", device })
-															}
-														>
-															<Pencil className="size-4" />
-															Rename
-														</DropdownMenuItem>
-													)}
-													{caps.setGroups && (
-														<DropdownMenuItem
-															onSelect={() =>
-																setEdit({ kind: "groups", device })
-															}
-														>
-															<Users className="size-4" />
-															Groups
-														</DropdownMenuItem>
-													)}
-													{caps.setTags && (
-														<DropdownMenuItem
-															onSelect={() => setEdit({ kind: "tags", device })}
-														>
-															<Tags className="size-4" />
-															Tags
-														</DropdownMenuItem>
-													)}
-													{caps.expiry && device.expiryDisabled !== null && (
-														<DropdownMenuItem
-															onSelect={() =>
-																expiry.mutate({
-																	id: device.id,
-																	disabled: !device.expiryDisabled,
-																})
-															}
-														>
-															<TimerOff className="size-4" />
-															{device.expiryDisabled
-																? "Turn key expiry on"
-																: "Turn key expiry off"}
-														</DropdownMenuItem>
-													)}
-													{!isControl && (
-														<DropdownMenuItem
-															onSelect={() =>
-																control.mutate({ peerId: device.id })
-															}
-														>
-															<Server className="size-4" />
-															This is Dokploy's machine
-														</DropdownMenuItem>
-													)}
-													<DropdownMenuSeparator />
-													<DialogAction
-														title={`Remove ${device.name} from the network?`}
-														description={
+												<div className="flex min-w-0 flex-col">
+													<span className="flex items-center gap-1.5 truncate font-medium">
+														<Highlight text={device.name} query={query} />
+														{isControl && <Badge variant="blue">Dokploy</Badge>}
+													</span>
+													<MarqueeText
+														className="text-xs text-muted-foreground"
+														text={
 															linked
-																? `This is server ${linked.name}. It loses its mesh address at once and Dokploy can only reach it over its public address. To take a server out cleanly, use Leave in the secure network settings.`
-																: "It loses its mesh address at once. To come back it needs a new join key."
+																? `Server ${linked.name}`
+																: (device.user ?? device.hostname ?? "")
+														}
+													/>
+												</div>
+											</div>
+										</TableCell>
+										<TableCell>
+											<div className="flex flex-col gap-0.5">
+												<span className="flex items-center gap-1.5 text-sm">
+													<span
+														className={cn(
+															"size-2 rounded-full",
+															device.pending
+																? "bg-amber-500"
+																: device.connected
+																	? "bg-status-running"
+																	: "bg-muted-foreground/40",
+														)}
+														aria-hidden
+													/>
+													{device.pending
+														? "Waiting for approval"
+														: device.connected
+															? "Online"
+															: "Offline"}
+												</span>
+												{!device.connected && device.lastSeen && (
+													<span className="text-xs text-muted-foreground">
+														Seen {ago(device.lastSeen)}
+													</span>
+												)}
+											</div>
+										</TableCell>
+										<TableCell className="font-mono text-xs text-muted-foreground">
+											<Highlight text={device.ip || "none"} query={query} />
+										</TableCell>
+										<TableCell className="text-xs text-muted-foreground">
+											<div className="flex flex-col">
+												<span>
+													<Highlight
+														text={device.os ?? "Unknown"}
+														query={query}
+													/>
+												</span>
+												{device.version && <span>{device.version}</span>}
+											</div>
+										</TableCell>
+										<TableCell>
+											<div className="flex flex-wrap gap-1">
+												{[
+													...device.groups.map((group) => group.name),
+													...device.tags,
+												].map((entry) => (
+													<Chip
+														key={entry}
+														tone={
+															entry.includes(`${overview.provider.prefix}-`)
+																? "dokploy"
+																: undefined
+														}
+													>
+														{entry}
+													</Chip>
+												))}
+											</div>
+										</TableCell>
+										<TableCell className="text-xs text-muted-foreground">
+											{device.expiryDisabled === null
+												? "Unknown"
+												: device.expiryDisabled
+													? "Never expires"
+													: device.expiresAt
+														? `Expires ${ago(device.expiresAt)}`
+														: "Expires"}
+										</TableCell>
+										<TableCell className="pr-0 text-right">
+											<div className="flex items-center justify-end gap-1">
+												{device.pending && caps.approve && (
+													<Button
+														size="sm"
+														isLoading={
+															approve.isPending &&
+															approve.variables?.id === device.id
 														}
 														onClick={() =>
-															remove.mutate({
+															approve.mutate({
 																id: device.id,
 																name: device.name,
 															})
 														}
 													>
-														<DropdownMenuItem
-															variant="destructive"
-															onSelect={(event) => event.preventDefault()}
-															disabled={isControl}
+														<BadgeCheck className="size-4" />
+														Approve
+													</Button>
+												)}
+												<DropdownMenu>
+													<DropdownMenuTrigger asChild>
+														<Button
+															variant="ghost"
+															size="icon-sm"
+															aria-label={`Actions for ${device.name}`}
 														>
-															<Trash2 className="size-4" />
-															Remove
-														</DropdownMenuItem>
-													</DialogAction>
-												</DropdownMenuContent>
-											</DropdownMenu>
-										</div>
-									</TableCell>
-								</TableRow>
-							);
-						})}
-					</TableBody>
-				</Table>
+															<MoreHorizontal className="size-4" />
+														</Button>
+													</DropdownMenuTrigger>
+													<DropdownMenuContent align="end">
+														{caps.rename && (
+															<DropdownMenuItem
+																onSelect={() =>
+																	setEdit({ kind: "rename", device })
+																}
+															>
+																<Pencil className="size-4" />
+																Rename
+															</DropdownMenuItem>
+														)}
+														{caps.setGroups && (
+															<DropdownMenuItem
+																onSelect={() =>
+																	setEdit({ kind: "groups", device })
+																}
+															>
+																<Users className="size-4" />
+																Groups
+															</DropdownMenuItem>
+														)}
+														{caps.setTags && (
+															<DropdownMenuItem
+																onSelect={() =>
+																	setEdit({ kind: "tags", device })
+																}
+															>
+																<Tags className="size-4" />
+																Tags
+															</DropdownMenuItem>
+														)}
+														{caps.expiry && device.expiryDisabled !== null && (
+															<DropdownMenuItem
+																onSelect={() =>
+																	expiry.mutate({
+																		id: device.id,
+																		disabled: !device.expiryDisabled,
+																	})
+																}
+															>
+																<TimerOff className="size-4" />
+																{device.expiryDisabled
+																	? "Turn key expiry on"
+																	: "Turn key expiry off"}
+															</DropdownMenuItem>
+														)}
+														{!isControl && (
+															<DropdownMenuItem
+																onSelect={() =>
+																	control.mutate({ peerId: device.id })
+																}
+															>
+																<Server className="size-4" />
+																This is Dokploy's machine
+															</DropdownMenuItem>
+														)}
+														<DropdownMenuSeparator />
+														<DialogAction
+															title={`Remove ${device.name} from the network?`}
+															description={
+																linked
+																	? `This is server ${linked.name}. It loses its mesh address at once and Dokploy can only reach it over its public address. To take a server out cleanly, use Leave in the secure network settings.`
+																	: "It loses its mesh address at once. To come back it needs a new join key."
+															}
+															onClick={() =>
+																remove.mutate({
+																	id: device.id,
+																	name: device.name,
+																})
+															}
+														>
+															<DropdownMenuItem
+																variant="destructive"
+																onSelect={(event) => event.preventDefault()}
+																disabled={isControl}
+															>
+																<Trash2 className="size-4" />
+																Remove
+															</DropdownMenuItem>
+														</DialogAction>
+													</DropdownMenuContent>
+												</DropdownMenu>
+											</div>
+										</TableCell>
+									</TableRow>
+								);
+							})}
+						</TableBody>
+					</Table>
+				</ScrollList>
 			)}
 		</Tile>
 	);

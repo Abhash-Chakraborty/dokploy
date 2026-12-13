@@ -12,11 +12,11 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { EmptyState, Tile } from "~/components/shared/layout";
+import { EmptyState, SPAN, Tile } from "~/components/shared/layout";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { ListSkeleton, TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -35,6 +35,7 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
+import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import {
 	ago,
@@ -88,7 +89,6 @@ const RepoLink = ({ overview }: { overview: Overview }) => {
 	const [owner = "", name = ""] = repo.split("/");
 	return (
 		<Tile
-			span={5}
 			title="Keep it in a repository"
 			description="A push that changes the file applies it. Changes made here or in the provider's dashboard come back as a pull request."
 			footer={
@@ -424,8 +424,8 @@ export const PolicyTab = ({
 							setDraft(value);
 							setPreview(null);
 						}}
-						minHeight="28rem"
-						maxHeight="40rem"
+						minHeight="22rem"
+						maxHeight="30rem"
 						wrapperClassName="rounded-lg border border-border/70"
 					/>
 				</div>
@@ -436,69 +436,75 @@ export const PolicyTab = ({
 				)}
 			</Tile>
 
-			<Tile
-				span={5}
-				title="Before you apply"
-				description="What Dokploy checks, and what would change."
+			<div
+				className={cn("flex min-w-0 flex-col gap-3 @lg/bento:gap-4", SPAN[5])}
 			>
-				<ul className="flex flex-col gap-2 text-sm">
-					<li className="flex items-start gap-2.5">
-						<Badge variant="blue">Dokploy</Badge>
-						<span className="min-w-0 text-muted-foreground">
-							{doc.owned.length
-								? `Lines ${doc.owned.map((range) => (range.from === range.to ? range.from : `${range.from}–${range.to}`)).join(", ")} belong to Dokploy. Edits to them are refused; change them in the secure network settings.`
-								: `Entries named ${doc.prefix}-… belong to Dokploy once it adds them; edits to them are refused.`}
-						</span>
-					</li>
-					<li className="flex items-start gap-2.5 text-muted-foreground">
-						<CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-						Dokploy refuses a file that removes its SSH path from the control
-						machine to your servers on port {overview.provider.sshPort}.
-					</li>
-				</ul>
-				{preview && (
-					<div className="flex flex-col gap-3">
-						{preview.problems.length > 0 ? (
-							<AlertBlock type="error">
-								<ul className="flex list-disc flex-col gap-1 pl-4">
-									{preview.problems.map((problem) => (
-										<li key={problem}>{problem}</li>
+				<Tile
+					title="Before you apply"
+					description="What Dokploy checks, and what would change."
+				>
+					<ul className="flex flex-col gap-2 text-sm">
+						<li className="flex items-start gap-2.5">
+							<Badge variant="blue">Dokploy</Badge>
+							<span className="min-w-0 text-muted-foreground">
+								{doc.owned.length
+									? `Lines ${doc.owned.map((range) => (range.from === range.to ? range.from : `${range.from}–${range.to}`)).join(", ")} belong to Dokploy. Edits to them are refused; change them in the secure network settings.`
+									: `Entries named ${doc.prefix}-… belong to Dokploy once it adds them; edits to them are refused.`}
+							</span>
+						</li>
+						<li className="flex items-start gap-2.5 text-muted-foreground">
+							<CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+							Dokploy refuses a file that removes its SSH path from the control
+							machine to your servers on port {overview.provider.sshPort}.
+						</li>
+					</ul>
+					{preview && (
+						<div className="flex flex-col gap-3">
+							{preview.problems.length > 0 ? (
+								<AlertBlock type="error">
+									<ul className="flex list-disc flex-col gap-1 pl-4">
+										{preview.problems.map((problem) => (
+											<li key={problem}>{problem}</li>
+										))}
+									</ul>
+								</AlertBlock>
+							) : (
+								<AlertBlock type="success">
+									{preview.stale
+										? "Valid, but the provider's copy changed since you opened it."
+										: "Valid. Nothing here touches Dokploy's entries."}
+								</AlertBlock>
+							)}
+							{preview.changes.length > 0 && (
+								<ul className="flex flex-col gap-1 text-xs">
+									{preview.changes.map((change) => (
+										<li
+											key={change}
+											className="font-mono text-muted-foreground"
+										>
+											{change}
+										</li>
 									))}
 								</ul>
-							</AlertBlock>
-						) : (
-							<AlertBlock type="success">
-								{preview.stale
-									? "Valid, but the provider's copy changed since you opened it."
-									: "Valid. Nothing here touches Dokploy's entries."}
-							</AlertBlock>
-						)}
-						{preview.changes.length > 0 && (
-							<ul className="flex flex-col gap-1 text-xs">
-								{preview.changes.map((change) => (
-									<li key={change} className="font-mono text-muted-foreground">
-										{change}
-									</li>
-								))}
-							</ul>
-						)}
-						<DiffView
-							rows={preview.diff}
-							empty="Same as what the network runs now"
+							)}
+							<DiffView
+								rows={preview.diff}
+								empty="Same as what the network runs now"
+							/>
+						</div>
+					)}
+					{!preview && (
+						<EmptyState
+							icon={GitCompare}
+							title="Check to see the difference"
+							description="Check validates the file and shows each line that would change."
+							className="border-0 px-0 py-1"
 						/>
-					</div>
-				)}
-				{!preview && (
-					<EmptyState
-						icon={GitCompare}
-						title="Check to see the difference"
-						description="Check validates the file and shows each line that would change."
-						className="border-0 px-0 py-1"
-					/>
-				)}
-			</Tile>
+					)}
+				</Tile>
 
-			<RepoLink overview={overview} />
+				<RepoLink overview={overview} />
+			</div>
 
 			<Dialog open={confirm} onOpenChange={setConfirm}>
 				<DialogContent className="sm:max-w-2xl">
@@ -562,26 +568,22 @@ export const HistoryTab = ({
 }) => {
 	const utils = api.useUtils();
 	const { data, isPending, error } = api.secureNetwork.history.useQuery();
-	const [picked, setPicked] = useState<string[]>([]);
-	const [from, to] = [...picked].sort((a, b) => {
-		const rows = data ?? [];
-		return (
-			rows.findIndex((row) => row.id === b) -
-			rows.findIndex((row) => row.id === a)
-		);
-	});
+	const [shownId, setShownId] = useState<string | null>(null);
+	const rows = data ?? [];
+	const shownIndex = rows.findIndex((row) => row.id === shownId);
+	const before = shownIndex >= 0 ? rows[shownIndex + 1] : undefined;
 	const diff = api.secureNetwork.compareVersions.useQuery(
-		{ from: from ?? "", to: to ?? "" },
-		{ enabled: !!from && !!to },
+		{ from: before?.id ?? "", to: shownId ?? "" },
+		{ enabled: !!shownId && !!before },
 	);
 	const [loading, setLoading] = useState<string | null>(null);
 
 	return (
 		<>
 			<Tile
-				span={picked.length === 2 ? 5 : 12}
+				span={shownId ? 5 : 12}
 				title="History"
-				description="Every version Dokploy has seen. Changes made in the provider's dashboard are picked up every 5 minutes. Pick two to compare."
+				description="Every version Dokploy has seen. Changes made in the provider's dashboard are picked up every 5 minutes."
 			>
 				{error && <p className="text-sm text-destructive">{error.message}</p>}
 				{isPending ? (
@@ -593,81 +595,102 @@ export const HistoryTab = ({
 						description="The first one is recorded within 5 minutes of turning the provider on, and on every apply."
 					/>
 				) : (
-					<ul className="flex flex-col">
-						{data.map((row) => (
-							<li
-								key={row.id}
-								className="t-route group flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
-							>
-								<Checkbox
-									aria-label="Compare this version"
-									checked={picked.includes(row.id)}
-									onCheckedChange={(checked) =>
-										setPicked((list) =>
-											checked
-												? [...list.slice(-1), row.id]
-												: list.filter((id) => id !== row.id),
-										)
-									}
-								/>
-								<div className="flex min-w-0 flex-1 flex-col">
-									<span className="flex items-center gap-2 text-sm">
-										<Badge
-											variant={
-												row.source === "dokploy"
-													? "blue"
-													: row.source === "repo"
-														? "green"
-														: "outline"
+					<ScrollList maxHeight="34rem" label="Versions">
+						<ul className="flex flex-col">
+							{data.map((row, index) => (
+								<li
+									key={row.id}
+									className={cn(
+										"t-route group flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0",
+										shownId === row.id && "rounded-md bg-muted/40",
+									)}
+								>
+									<div className="flex min-w-0 flex-1 flex-col">
+										<span className="flex items-center gap-2 text-sm">
+											<Badge
+												variant={
+													row.source === "dokploy"
+														? "blue"
+														: row.source === "repo"
+															? "green"
+															: "outline"
+												}
+											>
+												{SOURCE_LABEL[row.source] ?? row.source}
+											</Badge>
+											<span className="truncate">
+												{row.note ??
+													(row.actor ? `By ${row.actor}` : "No note")}
+											</span>
+										</span>
+										<span className="truncate text-xs text-muted-foreground">
+											{ago(row.createdAt)}
+											{row.actor && row.note ? ` · ${row.actor}` : ""}
+											{` · ${row.hash}`}
+										</span>
+									</div>
+									{index < data.length - 1 && (
+										<Button
+											variant={shownId === row.id ? "secondary" : "ghost"}
+											size="sm"
+											aria-pressed={shownId === row.id}
+											onClick={() =>
+												setShownId((current) =>
+													current === row.id ? null : row.id,
+												)
 											}
 										>
-											{SOURCE_LABEL[row.source] ?? row.source}
-										</Badge>
-										<span className="truncate">
-											{row.note ?? (row.actor ? `By ${row.actor}` : "No note")}
-										</span>
-									</span>
-									<span className="truncate text-xs text-muted-foreground">
-										{ago(row.createdAt)}
-										{row.actor && row.note ? ` · ${row.actor}` : ""}
-										{` · ${row.hash}`}
-									</span>
-								</div>
-								<Button
-									variant="ghost"
-									size="sm"
-									isLoading={loading === row.id}
-									className="opacity-0 transition-opacity duration-100 group-focus-within:opacity-100 group-hover:opacity-100"
-									onClick={async () => {
-										setLoading(row.id);
-										try {
-											const version = await utils.secureNetwork.version.fetch({
-												id: row.id,
-											});
-											onRestore({
-												content: version.content,
-												label: `the version from ${ago(row.createdAt)}`,
-											});
-										} catch (failure) {
-											fail(failure as Error);
-										} finally {
-											setLoading(null);
-										}
-									}}
-								>
-									<RotateCcw className="size-4" />
-									Restore this version
-								</Button>
-							</li>
-						))}
-					</ul>
+											<GitCompare className="size-4" />
+											What changed
+										</Button>
+									)}
+									<Button
+										variant="ghost"
+										size="sm"
+										isLoading={loading === row.id}
+										className="opacity-0 transition-opacity duration-100 group-focus-within:opacity-100 group-hover:opacity-100"
+										onClick={async () => {
+											setLoading(row.id);
+											try {
+												const version = await utils.secureNetwork.version.fetch(
+													{
+														id: row.id,
+													},
+												);
+												onRestore({
+													content: version.content,
+													label: `the version from ${ago(row.createdAt)}`,
+												});
+											} catch (failure) {
+												fail(failure as Error);
+											} finally {
+												setLoading(null);
+											}
+										}}
+									>
+										<RotateCcw className="size-4" />
+										Restore this version
+									</Button>
+								</li>
+							))}
+						</ul>
+					</ScrollList>
 				)}
 			</Tile>
-			{picked.length === 2 && (
+			{shownId && (
 				<Tile
 					span={7}
-					title="Compared"
-					description="Red lines are only in the older version, green lines only in the newer one."
+					title="What changed"
+					description={
+						before
+							? `From the version ${ago(before.createdAt)} to the one ${ago(rows[shownIndex]?.createdAt ?? before.createdAt)}. Red lines were removed, green lines added.`
+							: "This is the first version Dokploy recorded."
+					}
+					actions={
+						<Button variant="ghost" size="sm" onClick={() => setShownId(null)}>
+							Close
+						</Button>
+					}
 				>
 					{diff.isPending ? (
 						<ListSkeleton rowHeight={20} columns={1} />

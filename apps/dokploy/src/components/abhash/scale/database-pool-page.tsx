@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import { Bento, EmptyState, StatTile, Tile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -251,28 +252,34 @@ export function DatabasePoolPage() {
 									No databases on this server.
 								</p>
 							) : (
-								<ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/60">
-									{row.databaseList.map((db) => (
-										<li
-											key={db.id}
-											className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]"
-										>
-											<span className="flex min-w-0 items-center gap-2">
-												<Database
-													className="size-3.5 shrink-0 text-muted-foreground"
-													aria-hidden
-												/>
-												<span className="truncate">{db.name}</span>
-												<span className="truncate text-muted-foreground">
-													{db.projectName}
+								<ScrollList
+									maxHeight="18rem"
+									label={`Databases on ${row.name}`}
+									className="rounded-lg border border-border/60"
+								>
+									<ul className="flex flex-col divide-y divide-border/60">
+										{row.databaseList.map((db) => (
+											<li
+												key={db.id}
+												className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]"
+											>
+												<span className="flex min-w-0 items-center gap-2">
+													<Database
+														className="size-3.5 shrink-0 text-muted-foreground"
+														aria-hidden
+													/>
+													<span className="truncate">{db.name}</span>
+													<span className="truncate text-muted-foreground">
+														{db.projectName}
+													</span>
 												</span>
-											</span>
-											<span className="shrink-0 text-muted-foreground">
-												{ENGINE_LABEL[db.type] ?? db.type}
-											</span>
-										</li>
-									))}
-								</ul>
+												<span className="shrink-0 text-muted-foreground">
+													{ENGINE_LABEL[db.type] ?? db.type}
+												</span>
+											</li>
+										))}
+									</ul>
+								</ScrollList>
 							)}
 							{row.probe && Object.keys(row.probe.connections).length > 0 && (
 								<p className="text-xs text-muted-foreground">
