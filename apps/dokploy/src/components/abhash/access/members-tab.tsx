@@ -243,7 +243,7 @@ export const MembersTab = () => {
 											</div>
 										</TableCell>
 										<TableCell>
-											<div className="flex items-center gap-1">
+											<div className="flex flex-wrap items-center gap-1">
 												<Badge
 													variant={ROLE_VARIANT[m.role] ?? "outline"}
 													className="capitalize"
@@ -295,6 +295,11 @@ export const MembersTab = () => {
 											<div className="flex items-center gap-1">
 												{suspended ? (
 													<Badge variant="destructive">Suspended</Badge>
+												) : external &&
+													(external.endedAt ||
+														(external.expiresAt &&
+															new Date(external.expiresAt) <= new Date())) ? (
+													<Badge variant="orange">Access ended</Badge>
 												) : (
 													<Badge variant="outline">Active</Badge>
 												)}
