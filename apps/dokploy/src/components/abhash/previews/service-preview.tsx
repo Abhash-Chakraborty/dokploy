@@ -510,7 +510,7 @@ function History({
 				value={[selectedId]}
 				onValueChange={(value) => value[0] && onSelect(value[0])}
 				deselectable={false}
-				className="-mx-1 flex gap-0.5 overflow-x-auto px-1 pt-0.5 pb-1"
+				className="no-scrollbar -mx-1 flex gap-0.5 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1 pt-0.5 pb-1"
 			>
 				{rows.map((row) => (
 					<Toggle

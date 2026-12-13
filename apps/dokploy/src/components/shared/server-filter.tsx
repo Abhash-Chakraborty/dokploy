@@ -161,7 +161,9 @@ export const ServerFilter = ({
 		<div className="flex flex-col gap-4 w-full">
 			{!inlinePicker && (leading || controls) && (
 				<div className="flex w-full items-center justify-between gap-3">
-					<div className="min-w-0 flex-1 overflow-x-auto">{leading}</div>
+					<div className="no-scrollbar min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
+						{leading}
+					</div>
 					{controls}
 				</div>
 			)}

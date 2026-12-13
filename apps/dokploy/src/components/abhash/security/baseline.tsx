@@ -617,7 +617,7 @@ const OpenToInternet = () => {
 									setScopeFilter(value as typeof scopeFilter)
 								}
 							>
-								<TabsList className="h-8">
+								<TabsList>
 									<TabsTrigger value="all" className="text-xs">
 										All {ports.length}
 									</TabsTrigger>
