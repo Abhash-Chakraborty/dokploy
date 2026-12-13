@@ -24,10 +24,8 @@ export const startLogCleanup = async (
 				const { DYNAMIC_TRAEFIK_PATH } = paths();
 				const accessLogPath = path.join(DYNAMIC_TRAEFIK_PATH, "access.log");
 
-				if (!fs.existsSync(accessLogPath)) {
-					console.error("Access log file does not exist");
-					return;
-				}
+				// Access logging is off by default, so there is often nothing to trim.
+				if (!fs.existsSync(accessLogPath)) return;
 
 				// In-place rewrite: `mv` changes the inode and breaks file bind mounts.
 				await execAsync(

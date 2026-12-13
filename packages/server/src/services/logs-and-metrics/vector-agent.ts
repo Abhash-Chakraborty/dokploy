@@ -110,9 +110,8 @@ export const removeServerVectorAgent = async (server: Server) => {
 			removeVectorAgent(server.serverId),
 		);
 	} catch (error) {
-		console.error(
-			`[Vector] Failed to remove agent for server ${server.serverId} before deletion:`,
-			error,
+		console.warn(
+			`[Vector] Could not remove the agent from server ${server.serverId} before deleting it: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		return error instanceof Error ? error.message : String(error);
 	}

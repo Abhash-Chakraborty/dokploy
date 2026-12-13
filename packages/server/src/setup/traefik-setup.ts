@@ -185,7 +185,7 @@ const recreateStandaloneTraefik = async ({
 			await sleep(5000);
 		}
 		await created.rename({ name: containerName });
-		await created.start();
+		await startWithRetry(created);
 		await waitUntilStable(created);
 	} catch (error) {
 		if (!current) {
@@ -218,6 +218,34 @@ const recreateStandaloneTraefik = async ({
 
 	await current?.remove({ force: true }).catch(() => {});
 	console.log("Traefik Started ✅");
+};
+
+// The old container's ports and network endpoint can take a few seconds to
+// be released after it stops, so these start errors usually clear by
+// themselves.
+const TRANSIENT_START_ERROR =
+	/port is already allocated|address already in use|failed to set up container networking|failed to create endpoint|network .* not found|endpoint with name .* already exists/i;
+
+export const startWithRetry = async (
+	container: Pick<Container, "start">,
+	attempts = 4,
+	delayMs = 3000,
+) => {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			await container.start();
+			return;
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			if (attempt >= attempts || !TRANSIENT_START_ERROR.test(message)) {
+				throw error;
+			}
+			console.warn(
+				`Traefik did not start (${message.slice(0, 160)}), retrying in ${delayMs / 1000}s`,
+			);
+			await sleep(delayMs);
+		}
+	}
 };
 
 const NEXT_TRAEFIK_CONTAINER = "dokploy-traefik-next";
