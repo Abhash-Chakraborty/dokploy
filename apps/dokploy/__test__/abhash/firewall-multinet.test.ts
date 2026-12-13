@@ -241,24 +241,24 @@ describe("two networks", () => {
 describe("rule sources", () => {
 	it("mesh means any active network of this server", async () => {
 		expect(await resolveRuleSource({ kind: "mesh" }, twoNetworks)).toEqual([
-			"10.88.0.0/16",
-			"100.64.0.0/10",
+			{ from: "10.88.0.0/16" },
+			{ from: "100.64.0.0/10" },
 		]);
 		expect(
 			await resolveRuleSource(
 				{ kind: "mesh" },
 				{ ...base, meshSubnet: "100.64.0.0/10" },
 			),
-		).toEqual(["100.64.0.0/10"]);
+		).toEqual([{ from: "100.64.0.0/10" }]);
 	});
 
 	it("a per-network source is that network's range only", async () => {
 		expect(
 			await resolveRuleSource({ kind: "mesh", providerId: "ts" }, twoNetworks),
-		).toEqual(["100.64.0.0/10"]);
+		).toEqual([{ from: "100.64.0.0/10" }]);
 		expect(
 			await resolveRuleSource({ kind: "mesh", providerId: "nb" }, twoNetworks),
-		).toEqual(["10.88.0.0/16"]);
+		).toEqual([{ from: "10.88.0.0/16" }]);
 	});
 
 	it("an unknown network matches nothing instead of anywhere", async () => {

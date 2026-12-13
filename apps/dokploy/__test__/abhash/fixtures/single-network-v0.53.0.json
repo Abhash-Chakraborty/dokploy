@@ -1,0 +1,1155 @@
+{
+	"tailscale, reached over the mesh": {
+		"rules": [
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "8080",
+				"from": "any",
+				"comment": "Public API",
+				"origin": "user:r-any"
+			},
+			{
+				"chain": "input",
+				"action": "deny",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "203.0.113.0/24",
+				"comment": "Custom rule",
+				"origin": "user:r-cidr"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9100:9110",
+				"from": "100.64.0.0/10",
+				"comment": "Exporters",
+				"origin": "user:r-mesh"
+			},
+			{
+				"chain": "input",
+				"action": "limit",
+				"protocol": "tcp",
+				"port": "2222",
+				"from": "100.64.0.0/10",
+				"comment": "Second SSH",
+				"origin": "user:r-own-net"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9000",
+				"from": "100.64.0.0/10",
+				"comment": "From Dokploy",
+				"origin": "user:r-control"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "6379",
+				"from": "100.64.0.0/10",
+				"comment": "Redis",
+				"origin": "user:r-docker-mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "27017",
+				"from": "100.64.0.0/10",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-net"
+			},
+			{
+				"chain": "docker",
+				"action": "reject",
+				"protocol": "udp",
+				"port": "5353",
+				"from": "2001:db8::/32",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-deny"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "9000",
+				"origin": "kept:tcp-9000",
+				"action": "allow",
+				"from": "100.64.0.0/10",
+				"comment": "Kept open (minio), mesh only"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "22",
+				"origin": "kept:tcp-22",
+				"action": "limit",
+				"from": "any",
+				"comment": "Kept open (sshd)"
+			},
+			{
+				"chain": "docker",
+				"protocol": "tcp",
+				"port": "8443",
+				"origin": "kept:tcp-8443",
+				"action": "deny",
+				"from": "any",
+				"comment": "Closed"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "100.64.0.0/10",
+				"comment": "SSH from the mesh",
+				"origin": "auto:ssh"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "80",
+				"from": "any",
+				"comment": "HTTP",
+				"origin": "auto:web"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "2377",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "7946",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "7946",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "4789",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "4500",
+				"from": "100.64.0.0/10",
+				"comment": "Metrics agent",
+				"origin": "auto:monitoring"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "41641",
+				"from": "any",
+				"comment": "Mesh client",
+				"origin": "auto:mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "5432",
+				"from": "100.64.0.0/10",
+				"comment": "shop-db (published port)",
+				"origin": "auto:database:shop-db"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "3306",
+				"from": "any",
+				"comment": "public-db (open to the internet on purpose)",
+				"origin": "auto:database:public-db"
+			}
+		],
+		"ufw": [
+			"ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'",
+			"ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'",
+			"ufw allow from 100.64.0.0/10 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'",
+			"ufw limit from 100.64.0.0/10 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'",
+			"ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:user:r-control'",
+			"ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'",
+			"ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'",
+			"ufw allow from 100.64.0.0/10 to any port 22 proto tcp comment 'dokploy:auto:ssh'",
+			"ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'",
+			"ufw allow from 100.64.0.0/10 to any port 2377 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 7946 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 7946 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 4789 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'",
+			"ufw allow from any to any port 41641 proto udp comment 'dokploy:auto:mesh'"
+		],
+		"dockerBlock": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"dockerBlock6": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"hash": "a923e6076e4d4967",
+		"script": "set -eu\nDIR=/etc/dokploy/abhash/firewall\nmkdir -p \"$DIR\"\n\n# 1. Snapshot, so the rollback has something to restore.\niptables-save > \"$DIR/iptables.backup\"\nip6tables-save > \"$DIR/ip6tables.backup\" 2>/dev/null || true\nrm -rf \"$DIR/ufw.backup\"\necho inactive > \"$DIR/ufw.was\"\nif command -v ufw >/dev/null 2>&1; then\n\tcp -a /etc/ufw \"$DIR/ufw.backup\" 2>/dev/null || true\n\tufw status verbose > \"$DIR/ufw.before\" 2>/dev/null || true\n\tif ufw status 2>/dev/null | grep -q \"Status: active\"; then echo active > \"$DIR/ufw.was\"; fi\nfi\n\ncat > \"$DIR/rollback.sh\" <<'ROLLBACK'\n#!/bin/sh\nset -eu\nDIR=/etc/dokploy/abhash/firewall\n[ -f \"$DIR/confirmed\" ] && exit 0\nif [ -d \"$DIR/ufw.backup\" ]; then\n\trm -rf /etc/ufw && cp -a \"$DIR/ufw.backup\" /etc/ufw\nfi\nif command -v ufw >/dev/null 2>&1; then\n\tif [ \"$(cat \"$DIR/ufw.was\" 2>/dev/null)\" = active ]; then\n\t\tufw reload >/dev/null 2>&1 || true\n\telse\n\t\tufw --force disable >/dev/null 2>&1 || true\n\tfi\nfi\niptables-restore < \"$DIR/iptables.backup\" 2>/dev/null || true\nif [ -s \"$DIR/ip6tables.backup\" ]; then ip6tables-restore < \"$DIR/ip6tables.backup\" 2>/dev/null || true; fi\necho \"dokploy firewall rolled back at $(date -Is)\" >> \"$DIR/rollback.log\"\nROLLBACK\nchmod +x \"$DIR/rollback.sh\"\nrm -f \"$DIR/confirmed\"\n\n# 2. Arm the rollback. systemd-run when there is systemd, a background\n#    sleep otherwise, so this works on a plain container too.\nif command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n\tsystemd-run --unit=dokploy-firewall-rollback --on-active=120 \"$DIR/rollback.sh\" >/dev/null 2>&1\n\techo systemd > \"$DIR/rollback.mode\"\nelse\n\tnohup sh -c 'sleep 120; /etc/dokploy/abhash/firewall/rollback.sh' >/dev/null 2>&1 &\n\techo $! > \"$DIR/rollback.pid\"\n\techo nohup > \"$DIR/rollback.mode\"\nfi\n\nufw show added 2>/dev/null | grep \"^ufw \" | grep -v \"comment 'dokploy:\" > \"$DIR/own.rules\" || true\nufw show added 2>/dev/null | grep \"comment 'dokploy:\" | sed 's/^ufw /ufw --force delete /' > \"$DIR/owned.delete\" || true\nif [ -s \"$DIR/owned.delete\" ]; then sh \"$DIR/owned.delete\" >/dev/null; fi\nufw default deny incoming >/dev/null\nufw default allow outgoing >/dev/null\nif grep -Eq '^ufw [a-z]+ (in )?((8080/tcp|8080)( |$)|(from any )?to any port 8080( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 8080/tcp\"; else ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 203\\.0\\.113\\.0\\/24 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 9100:9110( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9100:9110/tcp\"; else ufw allow from 100.64.0.0/10 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 2222( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2222/tcp\"; else ufw limit from 100.64.0.0/10 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:user:r-control'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((22/tcp|22)( |$)|(from any )?to any port 22( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw allow from 100.64.0.0/10 to any port 22 proto tcp comment 'dokploy:auto:ssh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((80/tcp|80)( |$)|(from any )?to any port 80( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 80/tcp\"; else ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 2377( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2377/tcp\"; else ufw allow from 100.64.0.0/10 to any port 2377 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 7946( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/tcp\"; else ufw allow from 100.64.0.0/10 to any port 7946 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 7946( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/udp\"; else ufw allow from 100.64.0.0/10 to any port 7946 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 4789( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4789/udp\"; else ufw allow from 100.64.0.0/10 to any port 4789 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 4500( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4500/tcp\"; else ufw allow from 100.64.0.0/10 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((41641/udp|41641)( |$)|(from any )?to any port 41641( proto udp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 41641/udp\"; else ufw allow from any to any port 41641 proto udp comment 'dokploy:auto:mesh'; fi\nufw --force enable >/dev/null\nAFTER=/etc/ufw/after.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nAFTER=/etc/ufw/after6.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK6'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK6\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nufw reload >/dev/null 2>&1 || true\necho \"a923e6076e4d4967\" > \"$DIR/applied.hash\"\necho \"APPLIED a923e6076e4d4967\"\n",
+		"lockout": null
+	},
+	"netbird, reached over the public address": {
+		"rules": [
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "8080",
+				"from": "any",
+				"comment": "Public API",
+				"origin": "user:r-any"
+			},
+			{
+				"chain": "input",
+				"action": "deny",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "203.0.113.0/24",
+				"comment": "Custom rule",
+				"origin": "user:r-cidr"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9100:9110",
+				"from": "10.88.0.0/16",
+				"comment": "Exporters",
+				"origin": "user:r-mesh"
+			},
+			{
+				"chain": "input",
+				"action": "limit",
+				"protocol": "tcp",
+				"port": "2222",
+				"from": "10.88.0.0/16",
+				"comment": "Second SSH",
+				"origin": "user:r-own-net"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9000",
+				"from": "10.88.0.0/16",
+				"comment": "From Dokploy",
+				"origin": "user:r-control"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "6379",
+				"from": "10.88.0.0/16",
+				"comment": "Redis",
+				"origin": "user:r-docker-mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "27017",
+				"from": "10.88.0.0/16",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-net"
+			},
+			{
+				"chain": "docker",
+				"action": "reject",
+				"protocol": "udp",
+				"port": "5353",
+				"from": "2001:db8::/32",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-deny"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "9000",
+				"origin": "kept:tcp-9000",
+				"action": "allow",
+				"from": "10.88.0.0/16",
+				"comment": "Kept open (minio), mesh only"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "22",
+				"origin": "kept:tcp-22",
+				"action": "allow",
+				"from": "any",
+				"comment": "Kept open (sshd)"
+			},
+			{
+				"chain": "docker",
+				"protocol": "tcp",
+				"port": "8443",
+				"origin": "kept:tcp-8443",
+				"action": "deny",
+				"from": "any",
+				"comment": "Closed"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "2202",
+				"from": "10.88.0.0/16",
+				"comment": "SSH from the mesh",
+				"origin": "auto:ssh"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "80",
+				"from": "any",
+				"comment": "HTTP",
+				"origin": "auto:web"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "2377",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "7946",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "7946",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "4789",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "4500",
+				"from": "10.88.0.0/16",
+				"comment": "Metrics agent",
+				"origin": "auto:monitoring"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "51820",
+				"from": "any",
+				"comment": "Mesh client",
+				"origin": "auto:mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "5432",
+				"from": "10.88.0.0/16",
+				"comment": "shop-db (published port)",
+				"origin": "auto:database:shop-db"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "3306",
+				"from": "any",
+				"comment": "public-db (open to the internet on purpose)",
+				"origin": "auto:database:public-db"
+			}
+		],
+		"ufw": [
+			"ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'",
+			"ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'",
+			"ufw allow from 10.88.0.0/16 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'",
+			"ufw limit from 10.88.0.0/16 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'",
+			"ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:user:r-control'",
+			"ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'",
+			"ufw allow from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'",
+			"ufw allow from 10.88.0.0/16 to any port 2202 proto tcp comment 'dokploy:auto:ssh'",
+			"ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'",
+			"ufw allow from 10.88.0.0/16 to any port 2377 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 7946 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 7946 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 4789 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'",
+			"ufw allow from any to any port 51820 proto udp comment 'dokploy:auto:mesh'"
+		],
+		"dockerBlock": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"dockerBlock6": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"hash": "37f7af40b8ea998e",
+		"script": "set -eu\nDIR=/etc/dokploy/abhash/firewall\nmkdir -p \"$DIR\"\n\n# 1. Snapshot, so the rollback has something to restore.\niptables-save > \"$DIR/iptables.backup\"\nip6tables-save > \"$DIR/ip6tables.backup\" 2>/dev/null || true\nrm -rf \"$DIR/ufw.backup\"\necho inactive > \"$DIR/ufw.was\"\nif command -v ufw >/dev/null 2>&1; then\n\tcp -a /etc/ufw \"$DIR/ufw.backup\" 2>/dev/null || true\n\tufw status verbose > \"$DIR/ufw.before\" 2>/dev/null || true\n\tif ufw status 2>/dev/null | grep -q \"Status: active\"; then echo active > \"$DIR/ufw.was\"; fi\nfi\n\ncat > \"$DIR/rollback.sh\" <<'ROLLBACK'\n#!/bin/sh\nset -eu\nDIR=/etc/dokploy/abhash/firewall\n[ -f \"$DIR/confirmed\" ] && exit 0\nif [ -d \"$DIR/ufw.backup\" ]; then\n\trm -rf /etc/ufw && cp -a \"$DIR/ufw.backup\" /etc/ufw\nfi\nif command -v ufw >/dev/null 2>&1; then\n\tif [ \"$(cat \"$DIR/ufw.was\" 2>/dev/null)\" = active ]; then\n\t\tufw reload >/dev/null 2>&1 || true\n\telse\n\t\tufw --force disable >/dev/null 2>&1 || true\n\tfi\nfi\niptables-restore < \"$DIR/iptables.backup\" 2>/dev/null || true\nif [ -s \"$DIR/ip6tables.backup\" ]; then ip6tables-restore < \"$DIR/ip6tables.backup\" 2>/dev/null || true; fi\necho \"dokploy firewall rolled back at $(date -Is)\" >> \"$DIR/rollback.log\"\nROLLBACK\nchmod +x \"$DIR/rollback.sh\"\nrm -f \"$DIR/confirmed\"\n\n# 2. Arm the rollback. systemd-run when there is systemd, a background\n#    sleep otherwise, so this works on a plain container too.\nif command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n\tsystemd-run --unit=dokploy-firewall-rollback --on-active=120 \"$DIR/rollback.sh\" >/dev/null 2>&1\n\techo systemd > \"$DIR/rollback.mode\"\nelse\n\tnohup sh -c 'sleep 120; /etc/dokploy/abhash/firewall/rollback.sh' >/dev/null 2>&1 &\n\techo $! > \"$DIR/rollback.pid\"\n\techo nohup > \"$DIR/rollback.mode\"\nfi\n\nufw show added 2>/dev/null | grep \"^ufw \" | grep -v \"comment 'dokploy:\" > \"$DIR/own.rules\" || true\nufw show added 2>/dev/null | grep \"comment 'dokploy:\" | sed 's/^ufw /ufw --force delete /' > \"$DIR/owned.delete\" || true\nif [ -s \"$DIR/owned.delete\" ]; then sh \"$DIR/owned.delete\" >/dev/null; fi\nufw default deny incoming >/dev/null\nufw default allow outgoing >/dev/null\nif grep -Eq '^ufw [a-z]+ (in )?((8080/tcp|8080)( |$)|(from any )?to any port 8080( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 8080/tcp\"; else ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 203\\.0\\.113\\.0\\/24 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 9100:9110( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9100:9110/tcp\"; else ufw allow from 10.88.0.0/16 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 2222( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2222/tcp\"; else ufw limit from 10.88.0.0/16 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:user:r-control'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((22/tcp|22)( |$)|(from any )?to any port 22( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw allow from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 2202( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2202/tcp\"; else ufw allow from 10.88.0.0/16 to any port 2202 proto tcp comment 'dokploy:auto:ssh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((80/tcp|80)( |$)|(from any )?to any port 80( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 80/tcp\"; else ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 2377( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2377/tcp\"; else ufw allow from 10.88.0.0/16 to any port 2377 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 7946( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/tcp\"; else ufw allow from 10.88.0.0/16 to any port 7946 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 7946( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/udp\"; else ufw allow from 10.88.0.0/16 to any port 7946 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 4789( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4789/udp\"; else ufw allow from 10.88.0.0/16 to any port 4789 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 4500( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4500/tcp\"; else ufw allow from 10.88.0.0/16 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((51820/udp|51820)( |$)|(from any )?to any port 51820( proto udp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 51820/udp\"; else ufw allow from any to any port 51820 proto udp comment 'dokploy:auto:mesh'; fi\nufw --force enable >/dev/null\nAFTER=/etc/ufw/after.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nAFTER=/etc/ufw/after6.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK6'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK6\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nufw reload >/dev/null 2>&1 || true\necho \"37f7af40b8ea998e\" > \"$DIR/applied.hash\"\necho \"APPLIED 37f7af40b8ea998e\"\n",
+		"lockout": "No SSH rule covers the address Dokploy connects from"
+	},
+	"headscale with its own range": {
+		"rules": [
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "8080",
+				"from": "any",
+				"comment": "Public API",
+				"origin": "user:r-any"
+			},
+			{
+				"chain": "input",
+				"action": "deny",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "203.0.113.0/24",
+				"comment": "Custom rule",
+				"origin": "user:r-cidr"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9100:9110",
+				"from": "100.100.0.0/16",
+				"comment": "Exporters",
+				"origin": "user:r-mesh"
+			},
+			{
+				"chain": "input",
+				"action": "limit",
+				"protocol": "tcp",
+				"port": "2222",
+				"from": "100.100.0.0/16",
+				"comment": "Second SSH",
+				"origin": "user:r-own-net"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9000",
+				"from": "100.100.0.0/16",
+				"comment": "From Dokploy",
+				"origin": "user:r-control"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "6379",
+				"from": "100.100.0.0/16",
+				"comment": "Redis",
+				"origin": "user:r-docker-mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "27017",
+				"from": "100.100.0.0/16",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-net"
+			},
+			{
+				"chain": "docker",
+				"action": "reject",
+				"protocol": "udp",
+				"port": "5353",
+				"from": "2001:db8::/32",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-deny"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "9000",
+				"origin": "kept:tcp-9000",
+				"action": "allow",
+				"from": "100.100.0.0/16",
+				"comment": "Kept open (minio), mesh only"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "22",
+				"origin": "kept:tcp-22",
+				"action": "limit",
+				"from": "any",
+				"comment": "Kept open (sshd)"
+			},
+			{
+				"chain": "docker",
+				"protocol": "tcp",
+				"port": "8443",
+				"origin": "kept:tcp-8443",
+				"action": "deny",
+				"from": "any",
+				"comment": "Closed"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "100.100.0.0/16",
+				"comment": "SSH from the mesh",
+				"origin": "auto:ssh"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "80",
+				"from": "any",
+				"comment": "HTTP",
+				"origin": "auto:web"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "4500",
+				"from": "100.100.0.0/16",
+				"comment": "Metrics agent",
+				"origin": "auto:monitoring"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "41641",
+				"from": "any",
+				"comment": "Mesh client",
+				"origin": "auto:mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "5432",
+				"from": "100.100.0.0/16",
+				"comment": "shop-db (published port)",
+				"origin": "auto:database:shop-db"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "3306",
+				"from": "any",
+				"comment": "public-db (open to the internet on purpose)",
+				"origin": "auto:database:public-db"
+			}
+		],
+		"ufw": [
+			"ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'",
+			"ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'",
+			"ufw allow from 100.100.0.0/16 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'",
+			"ufw limit from 100.100.0.0/16 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'",
+			"ufw allow from 100.100.0.0/16 to any port 9000 proto tcp comment 'dokploy:user:r-control'",
+			"ufw allow from 100.100.0.0/16 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'",
+			"ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'",
+			"ufw allow from 100.100.0.0/16 to any port 22 proto tcp comment 'dokploy:auto:ssh'",
+			"ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'",
+			"ufw allow from 100.100.0.0/16 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'",
+			"ufw allow from any to any port 41641 proto udp comment 'dokploy:auto:mesh'"
+		],
+		"dockerBlock": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 100.100.0.0/16 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 100.100.0.0/16 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 100.100.0.0/16 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"dockerBlock6": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"hash": "ecf7d4c289e32ed1",
+		"script": "set -eu\nDIR=/etc/dokploy/abhash/firewall\nmkdir -p \"$DIR\"\n\n# 1. Snapshot, so the rollback has something to restore.\niptables-save > \"$DIR/iptables.backup\"\nip6tables-save > \"$DIR/ip6tables.backup\" 2>/dev/null || true\nrm -rf \"$DIR/ufw.backup\"\necho inactive > \"$DIR/ufw.was\"\nif command -v ufw >/dev/null 2>&1; then\n\tcp -a /etc/ufw \"$DIR/ufw.backup\" 2>/dev/null || true\n\tufw status verbose > \"$DIR/ufw.before\" 2>/dev/null || true\n\tif ufw status 2>/dev/null | grep -q \"Status: active\"; then echo active > \"$DIR/ufw.was\"; fi\nfi\n\ncat > \"$DIR/rollback.sh\" <<'ROLLBACK'\n#!/bin/sh\nset -eu\nDIR=/etc/dokploy/abhash/firewall\n[ -f \"$DIR/confirmed\" ] && exit 0\nif [ -d \"$DIR/ufw.backup\" ]; then\n\trm -rf /etc/ufw && cp -a \"$DIR/ufw.backup\" /etc/ufw\nfi\nif command -v ufw >/dev/null 2>&1; then\n\tif [ \"$(cat \"$DIR/ufw.was\" 2>/dev/null)\" = active ]; then\n\t\tufw reload >/dev/null 2>&1 || true\n\telse\n\t\tufw --force disable >/dev/null 2>&1 || true\n\tfi\nfi\niptables-restore < \"$DIR/iptables.backup\" 2>/dev/null || true\nif [ -s \"$DIR/ip6tables.backup\" ]; then ip6tables-restore < \"$DIR/ip6tables.backup\" 2>/dev/null || true; fi\necho \"dokploy firewall rolled back at $(date -Is)\" >> \"$DIR/rollback.log\"\nROLLBACK\nchmod +x \"$DIR/rollback.sh\"\nrm -f \"$DIR/confirmed\"\n\n# 2. Arm the rollback. systemd-run when there is systemd, a background\n#    sleep otherwise, so this works on a plain container too.\nif command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n\tsystemd-run --unit=dokploy-firewall-rollback --on-active=120 \"$DIR/rollback.sh\" >/dev/null 2>&1\n\techo systemd > \"$DIR/rollback.mode\"\nelse\n\tnohup sh -c 'sleep 120; /etc/dokploy/abhash/firewall/rollback.sh' >/dev/null 2>&1 &\n\techo $! > \"$DIR/rollback.pid\"\n\techo nohup > \"$DIR/rollback.mode\"\nfi\n\nufw show added 2>/dev/null | grep \"^ufw \" | grep -v \"comment 'dokploy:\" > \"$DIR/own.rules\" || true\nufw show added 2>/dev/null | grep \"comment 'dokploy:\" | sed 's/^ufw /ufw --force delete /' > \"$DIR/owned.delete\" || true\nif [ -s \"$DIR/owned.delete\" ]; then sh \"$DIR/owned.delete\" >/dev/null; fi\nufw default deny incoming >/dev/null\nufw default allow outgoing >/dev/null\nif grep -Eq '^ufw [a-z]+ (in )?((8080/tcp|8080)( |$)|(from any )?to any port 8080( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 8080/tcp\"; else ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 203\\.0\\.113\\.0\\/24 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.100\\.0\\.0\\/16 to any port 9100:9110( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9100:9110/tcp\"; else ufw allow from 100.100.0.0/16 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.100\\.0\\.0\\/16 to any port 2222( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2222/tcp\"; else ufw limit from 100.100.0.0/16 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.100\\.0\\.0\\/16 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 100.100.0.0/16 to any port 9000 proto tcp comment 'dokploy:user:r-control'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.100\\.0\\.0\\/16 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 100.100.0.0/16 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((22/tcp|22)( |$)|(from any )?to any port 22( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.100\\.0\\.0\\/16 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw allow from 100.100.0.0/16 to any port 22 proto tcp comment 'dokploy:auto:ssh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((80/tcp|80)( |$)|(from any )?to any port 80( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 80/tcp\"; else ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.100\\.0\\.0\\/16 to any port 4500( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4500/tcp\"; else ufw allow from 100.100.0.0/16 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((41641/udp|41641)( |$)|(from any )?to any port 41641( proto udp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 41641/udp\"; else ufw allow from any to any port 41641 proto udp comment 'dokploy:auto:mesh'; fi\nufw --force enable >/dev/null\nAFTER=/etc/ufw/after.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 100.100.0.0/16 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 100.100.0.0/16 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 100.100.0.0/16 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nAFTER=/etc/ufw/after6.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK6'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK6\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nufw reload >/dev/null 2>&1 || true\necho \"ecf7d4c289e32ed1\" > \"$DIR/applied.hash\"\necho \"APPLIED ecf7d4c289e32ed1\"\n",
+		"lockout": null
+	},
+	"no network at all": {
+		"rules": [
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "8080",
+				"from": "any",
+				"comment": "Public API",
+				"origin": "user:r-any"
+			},
+			{
+				"chain": "input",
+				"action": "deny",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "203.0.113.0/24",
+				"comment": "Custom rule",
+				"origin": "user:r-cidr"
+			},
+			{
+				"chain": "docker",
+				"action": "reject",
+				"protocol": "udp",
+				"port": "5353",
+				"from": "2001:db8::/32",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-deny"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "22",
+				"origin": "kept:tcp-22",
+				"action": "limit",
+				"from": "any",
+				"comment": "Kept open (sshd)"
+			},
+			{
+				"chain": "docker",
+				"protocol": "tcp",
+				"port": "8443",
+				"origin": "kept:tcp-8443",
+				"action": "deny",
+				"from": "any",
+				"comment": "Closed"
+			},
+			{
+				"chain": "input",
+				"action": "limit",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "any",
+				"comment": "SSH (rate limited)",
+				"origin": "auto:ssh"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "2377",
+				"from": "any",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "7946",
+				"from": "any",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "7946",
+				"from": "any",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "4789",
+				"from": "any",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "4500",
+				"from": "any",
+				"comment": "Metrics agent",
+				"origin": "auto:monitoring"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "5432",
+				"from": "any",
+				"comment": "shop-db (published port)",
+				"origin": "auto:database:shop-db"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "3306",
+				"from": "any",
+				"comment": "public-db (open to the internet on purpose)",
+				"origin": "auto:database:public-db"
+			}
+		],
+		"ufw": [
+			"ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'",
+			"ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'",
+			"ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'",
+			"ufw limit from any to any port 22 proto tcp comment 'dokploy:auto:ssh'",
+			"ufw allow from any to any port 2377 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from any to any port 7946 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from any to any port 7946 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from any to any port 4789 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from any to any port 4500 proto tcp comment 'dokploy:auto:monitoring'"
+		],
+		"dockerBlock": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"dockerBlock6": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"hash": "9d832e63e68fc230",
+		"script": "set -eu\nDIR=/etc/dokploy/abhash/firewall\nmkdir -p \"$DIR\"\n\n# 1. Snapshot, so the rollback has something to restore.\niptables-save > \"$DIR/iptables.backup\"\nip6tables-save > \"$DIR/ip6tables.backup\" 2>/dev/null || true\nrm -rf \"$DIR/ufw.backup\"\necho inactive > \"$DIR/ufw.was\"\nif command -v ufw >/dev/null 2>&1; then\n\tcp -a /etc/ufw \"$DIR/ufw.backup\" 2>/dev/null || true\n\tufw status verbose > \"$DIR/ufw.before\" 2>/dev/null || true\n\tif ufw status 2>/dev/null | grep -q \"Status: active\"; then echo active > \"$DIR/ufw.was\"; fi\nfi\n\ncat > \"$DIR/rollback.sh\" <<'ROLLBACK'\n#!/bin/sh\nset -eu\nDIR=/etc/dokploy/abhash/firewall\n[ -f \"$DIR/confirmed\" ] && exit 0\nif [ -d \"$DIR/ufw.backup\" ]; then\n\trm -rf /etc/ufw && cp -a \"$DIR/ufw.backup\" /etc/ufw\nfi\nif command -v ufw >/dev/null 2>&1; then\n\tif [ \"$(cat \"$DIR/ufw.was\" 2>/dev/null)\" = active ]; then\n\t\tufw reload >/dev/null 2>&1 || true\n\telse\n\t\tufw --force disable >/dev/null 2>&1 || true\n\tfi\nfi\niptables-restore < \"$DIR/iptables.backup\" 2>/dev/null || true\nif [ -s \"$DIR/ip6tables.backup\" ]; then ip6tables-restore < \"$DIR/ip6tables.backup\" 2>/dev/null || true; fi\necho \"dokploy firewall rolled back at $(date -Is)\" >> \"$DIR/rollback.log\"\nROLLBACK\nchmod +x \"$DIR/rollback.sh\"\nrm -f \"$DIR/confirmed\"\n\n# 2. Arm the rollback. systemd-run when there is systemd, a background\n#    sleep otherwise, so this works on a plain container too.\nif command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n\tsystemd-run --unit=dokploy-firewall-rollback --on-active=120 \"$DIR/rollback.sh\" >/dev/null 2>&1\n\techo systemd > \"$DIR/rollback.mode\"\nelse\n\tnohup sh -c 'sleep 120; /etc/dokploy/abhash/firewall/rollback.sh' >/dev/null 2>&1 &\n\techo $! > \"$DIR/rollback.pid\"\n\techo nohup > \"$DIR/rollback.mode\"\nfi\n\nufw show added 2>/dev/null | grep \"^ufw \" | grep -v \"comment 'dokploy:\" > \"$DIR/own.rules\" || true\nufw show added 2>/dev/null | grep \"comment 'dokploy:\" | sed 's/^ufw /ufw --force delete /' > \"$DIR/owned.delete\" || true\nif [ -s \"$DIR/owned.delete\" ]; then sh \"$DIR/owned.delete\" >/dev/null; fi\nufw default deny incoming >/dev/null\nufw default allow outgoing >/dev/null\nif grep -Eq '^ufw [a-z]+ (in )?((8080/tcp|8080)( |$)|(from any )?to any port 8080( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 8080/tcp\"; else ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 203\\.0\\.113\\.0\\/24 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((22/tcp|22)( |$)|(from any )?to any port 22( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((22/tcp|22)( |$)|(from any )?to any port 22( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw limit from any to any port 22 proto tcp comment 'dokploy:auto:ssh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((2377/tcp|2377)( |$)|(from any )?to any port 2377( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2377/tcp\"; else ufw allow from any to any port 2377 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((7946/tcp|7946)( |$)|(from any )?to any port 7946( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/tcp\"; else ufw allow from any to any port 7946 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((7946/udp|7946)( |$)|(from any )?to any port 7946( proto udp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/udp\"; else ufw allow from any to any port 7946 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((4789/udp|4789)( |$)|(from any )?to any port 4789( proto udp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4789/udp\"; else ufw allow from any to any port 4789 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((4500/tcp|4500)( |$)|(from any )?to any port 4500( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4500/tcp\"; else ufw allow from any to any port 4500 proto tcp comment 'dokploy:auto:monitoring'; fi\nufw --force enable >/dev/null\nAFTER=/etc/ufw/after.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nAFTER=/etc/ufw/after6.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK6'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK6\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nufw reload >/dev/null 2>&1 || true\necho \"9d832e63e68fc230\" > \"$DIR/applied.hash\"\necho \"APPLIED 9d832e63e68fc230\"\n",
+		"lockout": null
+	},
+	"multi-network switch on, one network active": {
+		"rules": [
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "8080",
+				"from": "any",
+				"comment": "Public API",
+				"origin": "user:r-any"
+			},
+			{
+				"chain": "input",
+				"action": "deny",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "203.0.113.0/24",
+				"comment": "Custom rule",
+				"origin": "user:r-cidr"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9100:9110",
+				"from": "10.88.0.0/16",
+				"comment": "Exporters",
+				"origin": "user:r-mesh"
+			},
+			{
+				"chain": "input",
+				"action": "limit",
+				"protocol": "tcp",
+				"port": "2222",
+				"from": "10.88.0.0/16",
+				"comment": "Second SSH",
+				"origin": "user:r-own-net"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9000",
+				"from": "10.88.0.0/16",
+				"comment": "From Dokploy",
+				"origin": "user:r-control"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "6379",
+				"from": "10.88.0.0/16",
+				"comment": "Redis",
+				"origin": "user:r-docker-mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "27017",
+				"from": "10.88.0.0/16",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-net"
+			},
+			{
+				"chain": "docker",
+				"action": "reject",
+				"protocol": "udp",
+				"port": "5353",
+				"from": "2001:db8::/32",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-deny"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "9000",
+				"origin": "kept:tcp-9000",
+				"action": "allow",
+				"from": "10.88.0.0/16",
+				"comment": "Kept open (minio), mesh only"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "22",
+				"origin": "kept:tcp-22",
+				"action": "limit",
+				"from": "any",
+				"comment": "Kept open (sshd)"
+			},
+			{
+				"chain": "docker",
+				"protocol": "tcp",
+				"port": "8443",
+				"origin": "kept:tcp-8443",
+				"action": "deny",
+				"from": "any",
+				"comment": "Closed"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "10.88.0.0/16",
+				"comment": "SSH from the mesh",
+				"origin": "auto:ssh"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "80",
+				"from": "any",
+				"comment": "HTTP",
+				"origin": "auto:web"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "2377",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "7946",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "7946",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "4789",
+				"from": "10.88.0.0/16",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "4500",
+				"from": "10.88.0.0/16",
+				"comment": "Metrics agent",
+				"origin": "auto:monitoring"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "51820",
+				"from": "any",
+				"comment": "Mesh client",
+				"origin": "auto:mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "5432",
+				"from": "10.88.0.0/16",
+				"comment": "shop-db (published port)",
+				"origin": "auto:database:shop-db"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "3306",
+				"from": "any",
+				"comment": "public-db (open to the internet on purpose)",
+				"origin": "auto:database:public-db"
+			}
+		],
+		"ufw": [
+			"ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'",
+			"ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'",
+			"ufw allow from 10.88.0.0/16 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'",
+			"ufw limit from 10.88.0.0/16 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'",
+			"ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:user:r-control'",
+			"ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'",
+			"ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'",
+			"ufw allow from 10.88.0.0/16 to any port 22 proto tcp comment 'dokploy:auto:ssh'",
+			"ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'",
+			"ufw allow from 10.88.0.0/16 to any port 2377 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 7946 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 7946 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 4789 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 10.88.0.0/16 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'",
+			"ufw allow from any to any port 51820 proto udp comment 'dokploy:auto:mesh'"
+		],
+		"dockerBlock": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"dockerBlock6": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"hash": "01c51aaf908b699a",
+		"script": "set -eu\nDIR=/etc/dokploy/abhash/firewall\nmkdir -p \"$DIR\"\n\n# 1. Snapshot, so the rollback has something to restore.\niptables-save > \"$DIR/iptables.backup\"\nip6tables-save > \"$DIR/ip6tables.backup\" 2>/dev/null || true\nrm -rf \"$DIR/ufw.backup\"\necho inactive > \"$DIR/ufw.was\"\nif command -v ufw >/dev/null 2>&1; then\n\tcp -a /etc/ufw \"$DIR/ufw.backup\" 2>/dev/null || true\n\tufw status verbose > \"$DIR/ufw.before\" 2>/dev/null || true\n\tif ufw status 2>/dev/null | grep -q \"Status: active\"; then echo active > \"$DIR/ufw.was\"; fi\nfi\n\ncat > \"$DIR/rollback.sh\" <<'ROLLBACK'\n#!/bin/sh\nset -eu\nDIR=/etc/dokploy/abhash/firewall\n[ -f \"$DIR/confirmed\" ] && exit 0\nif [ -d \"$DIR/ufw.backup\" ]; then\n\trm -rf /etc/ufw && cp -a \"$DIR/ufw.backup\" /etc/ufw\nfi\nif command -v ufw >/dev/null 2>&1; then\n\tif [ \"$(cat \"$DIR/ufw.was\" 2>/dev/null)\" = active ]; then\n\t\tufw reload >/dev/null 2>&1 || true\n\telse\n\t\tufw --force disable >/dev/null 2>&1 || true\n\tfi\nfi\niptables-restore < \"$DIR/iptables.backup\" 2>/dev/null || true\nif [ -s \"$DIR/ip6tables.backup\" ]; then ip6tables-restore < \"$DIR/ip6tables.backup\" 2>/dev/null || true; fi\necho \"dokploy firewall rolled back at $(date -Is)\" >> \"$DIR/rollback.log\"\nROLLBACK\nchmod +x \"$DIR/rollback.sh\"\nrm -f \"$DIR/confirmed\"\n\n# 2. Arm the rollback. systemd-run when there is systemd, a background\n#    sleep otherwise, so this works on a plain container too.\nif command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n\tsystemd-run --unit=dokploy-firewall-rollback --on-active=120 \"$DIR/rollback.sh\" >/dev/null 2>&1\n\techo systemd > \"$DIR/rollback.mode\"\nelse\n\tnohup sh -c 'sleep 120; /etc/dokploy/abhash/firewall/rollback.sh' >/dev/null 2>&1 &\n\techo $! > \"$DIR/rollback.pid\"\n\techo nohup > \"$DIR/rollback.mode\"\nfi\n\nufw show added 2>/dev/null | grep \"^ufw \" | grep -v \"comment 'dokploy:\" > \"$DIR/own.rules\" || true\nufw show added 2>/dev/null | grep \"comment 'dokploy:\" | sed 's/^ufw /ufw --force delete /' > \"$DIR/owned.delete\" || true\nif [ -s \"$DIR/owned.delete\" ]; then sh \"$DIR/owned.delete\" >/dev/null; fi\nufw default deny incoming >/dev/null\nufw default allow outgoing >/dev/null\nif grep -Eq '^ufw [a-z]+ (in )?((8080/tcp|8080)( |$)|(from any )?to any port 8080( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 8080/tcp\"; else ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 203\\.0\\.113\\.0\\/24 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 9100:9110( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9100:9110/tcp\"; else ufw allow from 10.88.0.0/16 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 2222( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2222/tcp\"; else ufw limit from 10.88.0.0/16 to any port 2222 proto tcp comment 'dokploy:user:r-own-net'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:user:r-control'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 10.88.0.0/16 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((22/tcp|22)( |$)|(from any )?to any port 22( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw allow from 10.88.0.0/16 to any port 22 proto tcp comment 'dokploy:auto:ssh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((80/tcp|80)( |$)|(from any )?to any port 80( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 80/tcp\"; else ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 2377( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2377/tcp\"; else ufw allow from 10.88.0.0/16 to any port 2377 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 7946( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/tcp\"; else ufw allow from 10.88.0.0/16 to any port 7946 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 7946( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/udp\"; else ufw allow from 10.88.0.0/16 to any port 7946 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 4789( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4789/udp\"; else ufw allow from 10.88.0.0/16 to any port 4789 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 10\\.88\\.0\\.0\\/16 to any port 4500( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4500/tcp\"; else ufw allow from 10.88.0.0/16 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((51820/udp|51820)( |$)|(from any )?to any port 51820( proto udp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 51820/udp\"; else ufw allow from any to any port 51820 proto udp comment 'dokploy:auto:mesh'; fi\nufw --force enable >/dev/null\nAFTER=/etc/ufw/after.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 27017 -j RETURN -m comment --comment \"dokploy:user:r-docker-net\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 10.88.0.0/16 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nAFTER=/etc/ufw/after6.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK6'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 27017 -j DROP -m comment --comment \"dokploy:user:r-docker-net:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK6\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nufw reload >/dev/null 2>&1 || true\necho \"01c51aaf908b699a\" > \"$DIR/applied.hash\"\necho \"APPLIED 01c51aaf908b699a\"\n",
+		"lockout": null
+	},
+	"legacy context with only the subnet": {
+		"rules": [
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "8080",
+				"from": "any",
+				"comment": "Public API",
+				"origin": "user:r-any"
+			},
+			{
+				"chain": "input",
+				"action": "deny",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "203.0.113.0/24",
+				"comment": "Custom rule",
+				"origin": "user:r-cidr"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9100:9110",
+				"from": "100.64.0.0/10",
+				"comment": "Exporters",
+				"origin": "user:r-mesh"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "9000",
+				"from": "100.64.0.0/10",
+				"comment": "From Dokploy",
+				"origin": "user:r-control"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "6379",
+				"from": "100.64.0.0/10",
+				"comment": "Redis",
+				"origin": "user:r-docker-mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "reject",
+				"protocol": "udp",
+				"port": "5353",
+				"from": "2001:db8::/32",
+				"comment": "Custom rule",
+				"origin": "user:r-docker-deny"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "9000",
+				"origin": "kept:tcp-9000",
+				"action": "allow",
+				"from": "100.64.0.0/10",
+				"comment": "Kept open (minio), mesh only"
+			},
+			{
+				"chain": "input",
+				"protocol": "tcp",
+				"port": "22",
+				"origin": "kept:tcp-22",
+				"action": "limit",
+				"from": "any",
+				"comment": "Kept open (sshd)"
+			},
+			{
+				"chain": "docker",
+				"protocol": "tcp",
+				"port": "8443",
+				"origin": "kept:tcp-8443",
+				"action": "deny",
+				"from": "any",
+				"comment": "Closed"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "22",
+				"from": "100.64.0.0/10",
+				"comment": "SSH from the mesh",
+				"origin": "auto:ssh"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "80",
+				"from": "any",
+				"comment": "HTTP",
+				"origin": "auto:web"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "2377",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "7946",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "7946",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "4789",
+				"from": "100.64.0.0/10",
+				"comment": "Docker Swarm between servers",
+				"origin": "auto:swarm"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "4500",
+				"from": "100.64.0.0/10",
+				"comment": "Metrics agent",
+				"origin": "auto:monitoring"
+			},
+			{
+				"chain": "input",
+				"action": "allow",
+				"protocol": "udp",
+				"port": "41641",
+				"from": "any",
+				"comment": "Mesh client",
+				"origin": "auto:mesh"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "5432",
+				"from": "100.64.0.0/10",
+				"comment": "shop-db (published port)",
+				"origin": "auto:database:shop-db"
+			},
+			{
+				"chain": "docker",
+				"action": "allow",
+				"protocol": "tcp",
+				"port": "3306",
+				"from": "any",
+				"comment": "public-db (open to the internet on purpose)",
+				"origin": "auto:database:public-db"
+			}
+		],
+		"ufw": [
+			"ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'",
+			"ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'",
+			"ufw allow from 100.64.0.0/10 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'",
+			"ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:user:r-control'",
+			"ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'",
+			"ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'",
+			"ufw allow from 100.64.0.0/10 to any port 22 proto tcp comment 'dokploy:auto:ssh'",
+			"ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'",
+			"ufw allow from 100.64.0.0/10 to any port 2377 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 7946 proto tcp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 7946 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 4789 proto udp comment 'dokploy:auto:swarm'",
+			"ufw allow from 100.64.0.0/10 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'",
+			"ufw allow from any to any port 41641 proto udp comment 'dokploy:auto:mesh'"
+		],
+		"dockerBlock": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"dockerBlock6": "# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL",
+		"hash": "83cd5056d9b1c32e",
+		"script": "set -eu\nDIR=/etc/dokploy/abhash/firewall\nmkdir -p \"$DIR\"\n\n# 1. Snapshot, so the rollback has something to restore.\niptables-save > \"$DIR/iptables.backup\"\nip6tables-save > \"$DIR/ip6tables.backup\" 2>/dev/null || true\nrm -rf \"$DIR/ufw.backup\"\necho inactive > \"$DIR/ufw.was\"\nif command -v ufw >/dev/null 2>&1; then\n\tcp -a /etc/ufw \"$DIR/ufw.backup\" 2>/dev/null || true\n\tufw status verbose > \"$DIR/ufw.before\" 2>/dev/null || true\n\tif ufw status 2>/dev/null | grep -q \"Status: active\"; then echo active > \"$DIR/ufw.was\"; fi\nfi\n\ncat > \"$DIR/rollback.sh\" <<'ROLLBACK'\n#!/bin/sh\nset -eu\nDIR=/etc/dokploy/abhash/firewall\n[ -f \"$DIR/confirmed\" ] && exit 0\nif [ -d \"$DIR/ufw.backup\" ]; then\n\trm -rf /etc/ufw && cp -a \"$DIR/ufw.backup\" /etc/ufw\nfi\nif command -v ufw >/dev/null 2>&1; then\n\tif [ \"$(cat \"$DIR/ufw.was\" 2>/dev/null)\" = active ]; then\n\t\tufw reload >/dev/null 2>&1 || true\n\telse\n\t\tufw --force disable >/dev/null 2>&1 || true\n\tfi\nfi\niptables-restore < \"$DIR/iptables.backup\" 2>/dev/null || true\nif [ -s \"$DIR/ip6tables.backup\" ]; then ip6tables-restore < \"$DIR/ip6tables.backup\" 2>/dev/null || true; fi\necho \"dokploy firewall rolled back at $(date -Is)\" >> \"$DIR/rollback.log\"\nROLLBACK\nchmod +x \"$DIR/rollback.sh\"\nrm -f \"$DIR/confirmed\"\n\n# 2. Arm the rollback. systemd-run when there is systemd, a background\n#    sleep otherwise, so this works on a plain container too.\nif command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n\tsystemd-run --unit=dokploy-firewall-rollback --on-active=120 \"$DIR/rollback.sh\" >/dev/null 2>&1\n\techo systemd > \"$DIR/rollback.mode\"\nelse\n\tnohup sh -c 'sleep 120; /etc/dokploy/abhash/firewall/rollback.sh' >/dev/null 2>&1 &\n\techo $! > \"$DIR/rollback.pid\"\n\techo nohup > \"$DIR/rollback.mode\"\nfi\n\nufw show added 2>/dev/null | grep \"^ufw \" | grep -v \"comment 'dokploy:\" > \"$DIR/own.rules\" || true\nufw show added 2>/dev/null | grep \"comment 'dokploy:\" | sed 's/^ufw /ufw --force delete /' > \"$DIR/owned.delete\" || true\nif [ -s \"$DIR/owned.delete\" ]; then sh \"$DIR/owned.delete\" >/dev/null; fi\nufw default deny incoming >/dev/null\nufw default allow outgoing >/dev/null\nif grep -Eq '^ufw [a-z]+ (in )?((8080/tcp|8080)( |$)|(from any )?to any port 8080( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 8080/tcp\"; else ufw allow from any to any port 8080 proto tcp comment 'dokploy:user:r-any'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 203\\.0\\.113\\.0\\/24 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw deny from 203.0.113.0/24 to any port 22 proto tcp comment 'dokploy:user:r-cidr'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 9100:9110( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9100:9110/tcp\"; else ufw allow from 100.64.0.0/10 to any port 9100:9110 proto tcp comment 'dokploy:user:r-mesh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:user:r-control'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 9000( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 9000/tcp\"; else ufw allow from 100.64.0.0/10 to any port 9000 proto tcp comment 'dokploy:kept:tcp-9000'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((22/tcp|22)( |$)|(from any )?to any port 22( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw limit from any to any port 22 proto tcp comment 'dokploy:kept:tcp-22'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 22( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 22/tcp\"; else ufw allow from 100.64.0.0/10 to any port 22 proto tcp comment 'dokploy:auto:ssh'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((80/tcp|80)( |$)|(from any )?to any port 80( proto tcp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 80/tcp\"; else ufw allow from any to any port 80 proto tcp comment 'dokploy:auto:web'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 2377( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 2377/tcp\"; else ufw allow from 100.64.0.0/10 to any port 2377 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 7946( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/tcp\"; else ufw allow from 100.64.0.0/10 to any port 7946 proto tcp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 7946( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 7946/udp\"; else ufw allow from 100.64.0.0/10 to any port 7946 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 4789( proto udp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4789/udp\"; else ufw allow from 100.64.0.0/10 to any port 4789 proto udp comment 'dokploy:auto:swarm'; fi\nif grep -Eq '^ufw [a-z]+ (in )?from 100\\.64\\.0\\.0\\/10 to any port 4500( proto tcp)?( |$)' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 4500/tcp\"; else ufw allow from 100.64.0.0/10 to any port 4500 proto tcp comment 'dokploy:auto:monitoring'; fi\nif grep -Eq '^ufw [a-z]+ (in )?((41641/udp|41641)( |$)|(from any )?to any port 41641( proto udp)?( |$))' \"$DIR/own.rules\"; then echo \"kept the owner's rule for 41641/udp\"; else ufw allow from any to any port 41641 proto udp comment 'dokploy:auto:mesh'; fi\nufw --force enable >/dev/null\nAFTER=/etc/ufw/after.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 6379 -j RETURN -m comment --comment \"dokploy:user:r-docker-mesh\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -s 100.64.0.0/10 -p tcp -m conntrack --ctorigdstport 5432 -j RETURN -m comment --comment \"dokploy:auto:database:shop-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nAFTER=/etc/ufw/after6.rules\nif [ -f \"$AFTER\" ]; then\n\tsed -i '/# BEGIN DOKPLOY FIREWALL/,/# END DOKPLOY FIREWALL/d' \"$AFTER\"\n\tNEXT=\"$AFTER.dokploy-next\"\n\tcat > \"$NEXT\" <<'DOCKERBLOCK6'\n# BEGIN DOKPLOY FIREWALL\n*filter\n:DOKPLOY-FW - [0:0]\n:DOCKER-USER - [0:0]\n-F DOKPLOY-FW\n-A DOKPLOY-FW -s 2001:db8::/32 -p udp -m conntrack --ctstate NEW --ctorigdstport 5353 -j REJECT -m comment --comment \"dokploy:user:r-docker-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 8443 -j DROP -m comment --comment \"dokploy:kept:tcp-8443\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctorigdstport 3306 -j RETURN -m comment --comment \"dokploy:auto:database:public-db\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP -m comment --comment \"dokploy:user:r-docker-mesh:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment \"dokploy:auto:database:shop-db:default-deny\"\n-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 3306 -j DROP -m comment --comment \"dokploy:auto:database:public-db:default-deny\"\n-A DOKPLOY-FW -j RETURN\n-A DOCKER-USER -j DOKPLOY-FW\nCOMMIT\n# END DOKPLOY FIREWALL\nDOCKERBLOCK6\n\tcat \"$AFTER\" >> \"$NEXT\"\n\tcat \"$NEXT\" > \"$AFTER\"\n\trm -f \"$NEXT\"\nfi\nufw reload >/dev/null 2>&1 || true\necho \"83cd5056d9b1c32e\" > \"$DIR/applied.hash\"\necho \"APPLIED 83cd5056d9b1c32e\"\n",
+		"lockout": null
+	}
+}

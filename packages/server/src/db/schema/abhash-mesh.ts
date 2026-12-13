@@ -33,6 +33,12 @@ export type MeshSettings = {
 	networkRange?: string;
 	/** The address of the peer Dokploy runs on, cached during sync. */
 	controlPeerIp?: string;
+	/**
+	 * The interface this network's traffic arrives on, when it isn't the
+	 * client's default (wt0 for NetBird, tailscale0 for the Tailscale client).
+	 * With several networks, firewall rules match it as well as the range.
+	 */
+	interfaceName?: string;
 };
 
 /** A file in a GitHub repository that holds the network's policy. */

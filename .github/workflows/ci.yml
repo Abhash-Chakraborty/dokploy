@@ -107,7 +107,13 @@ jobs:
       # upstream's last migration (0212); upstream's own are not written to re-run.
       - run: psql "$DATABASE_URL" -c "DELETE FROM drizzle.__drizzle_migrations WHERE created_at > 1796383171915"
       - run: pnpm --filter=./apps/dokploy run migration:run
+      # The firewall syntax check runs the rendered rules through
+      # `iptables-restore --test` and `ufw --dry-run`; neither changes anything.
+      - name: Firewall tools for the syntax check
+        run: command -v ufw >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ufw)
       - run: pnpm --filter=./apps/dokploy run test:integration
+        env:
+          FIREWALL_SYNTAX_CHECK: "1"
 
   # Builds the release image natively and boots it, so a bundler or Dockerfile
   # change cannot reach main unless the app really starts and serves its JS.

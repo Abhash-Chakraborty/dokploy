@@ -11,6 +11,7 @@ import {
 } from "../../../db/schema";
 import { resolveSecretRefs } from "../vault/secrets";
 import { headscale } from "./headscale";
+import { meshInterface } from "./interfaces";
 import { netbird } from "./netbird";
 import {
 	membershipRange,
@@ -348,6 +349,8 @@ export type MeshNetwork = {
 	range: string;
 	/** Dokploy's own address on this network, when known. */
 	controlIp: string | null;
+	/** The interface its traffic arrives on; null when it isn't known. */
+	interface: string | null;
 };
 
 /** Every active network of the organization with its range, preferred first. */
@@ -377,6 +380,7 @@ export const orgNetworks = async (
 			preferred: provider.preferred,
 			range,
 			controlIp: validPeerIp(provider.settings?.controlPeerIp, range),
+			interface: meshInterface(provider),
 		};
 	});
 };
@@ -401,6 +405,7 @@ export const serverNetworks = async (serverId: string) =>
 				meshIp: row.meshIp as string,
 				range,
 				controlIp: validPeerIp(row.provider.settings?.controlPeerIp, range),
+				interface: meshInterface(row.provider),
 			},
 		];
 	});

@@ -20,6 +20,7 @@ import {
 	redis,
 	server,
 } from "../../../db/schema";
+import { isInterfaceName } from "../mesh/interfaces";
 import { validateMeshRange } from "../mesh/ranges";
 import { activeProvider, serverNetworks } from "../mesh/service";
 import type { PathCandidate } from "../ssh/paths";
@@ -32,11 +33,18 @@ export type CompiledRule = {
 	port: string;
 	/** Already resolved to something ufw understands. */
 	from: string;
+	/**
+	 * The interface the traffic has to arrive on. Only set with several
+	 * networks; a rule without it matches every interface, as it always did.
+	 */
 	interface?: string;
 	comment: string;
 	/** `auto:<reason>` for a derived rule, `user:<id>` for one you wrote. */
 	origin: string;
 };
+
+/** Where a rule's traffic comes from: an address, and maybe an interface. */
+export type RuleFrom = { from: string; interface?: string };
 
 /** An active network of the organization, for "from this network" rules. */
 export type ContextNetwork = {
@@ -44,6 +52,15 @@ export type ContextNetwork = {
 	name: string;
 	kind: MeshKind;
 	range: string;
+	/** The interface its traffic arrives on; null when it isn't known. */
+	interface?: string | null;
+};
+
+/** One of the server's own networks, for rules scoped to an interface. */
+export type ServerNetwork = {
+	providerId: string;
+	range: string;
+	interface: string | null;
 };
 
 /** One way Dokploy reaches the server, and the address it comes from. */
@@ -52,11 +69,25 @@ export type ControlOrigin = {
 	label: string;
 	/** Null when unknown: then only a rule from anywhere covers it. */
 	address: string | null;
+	/**
+	 * The interface Dokploy's traffic arrives on over this path: the
+	 * network's own. Null or left out when it isn't a network path.
+	 */
+	interface?: string | null;
 };
 
 export type CompileContext = {
 	serverId: string;
 	organizationId: string;
+	/** The organization's "more than one secure network" switch. */
+	multiNetwork?: boolean;
+	/**
+	 * The server's own active networks with their interfaces, preferred
+	 * first. Only used when rules are scoped to interfaces.
+	 */
+	meshNetworks?: ServerNetwork[];
+	/** The networks Dokploy connects over, for "from Dokploy" rules. */
+	controlNetworks?: string[];
 	/** The address Dokploy connects from, so a rule cannot lock it out. */
 	controlAddress?: string | null;
 	/** The preferred network's range for this server. */
@@ -92,6 +123,51 @@ export const meshSources = (
 	return [...new Set(list)];
 };
 
+const plain = (list: string[]): RuleFrom[] => list.map((from) => ({ from }));
+
+/**
+ * Whether rules from a secure network also match its interface. Only with
+ * the multi-network switch on and more than one network active: Tailscale
+ * and Headscale share 100.64.0.0/10, so a range alone can't tell them apart,
+ * and a range alone can be spoofed from another interface. With one network
+ * the rules stay exactly as they were, so their hash doesn't change.
+ */
+export const interfaceScoped = (
+	context: Pick<CompileContext, "multiNetwork" | "networks">,
+) => context.multiNetwork === true && (context.networks?.length ?? 0) > 1;
+
+/** A server network as a source: its range on its interface, or nothing. */
+const networkSource = (network: {
+	range: string;
+	interface?: string | null;
+}): RuleFrom[] => {
+	const range = validateMeshRange(network.range);
+	// An unknown or invalid interface matches nothing, never every interface.
+	if (!range || !isInterfaceName(network.interface)) return [];
+	return [{ from: range, interface: network.interface }];
+};
+
+const unique = (list: RuleFrom[]) => {
+	const seen = new Set<string>();
+	return list.filter((entry) => {
+		const key = `${entry.interface ?? ""} ${entry.from}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+};
+
+/**
+ * "From the secure network": every range the server is on, and with
+ * several networks, each on its own interface.
+ */
+export const meshSourceList = (context: CompileContext): RuleFrom[] => {
+	if (interfaceScoped(context) && context.meshNetworks) {
+		return unique(context.meshNetworks.flatMap(networkSource));
+	}
+	return plain(meshSources(context));
+};
+
 /** Where "from Dokploy" traffic comes from; empty when nothing is known. */
 const controlSources = (context: CompileContext) => {
 	if (context.controlAddresses?.length) {
@@ -101,13 +177,43 @@ const controlSources = (context: CompileContext) => {
 	return meshSources(context);
 };
 
-/** A network's range, only ever a private range and never "anywhere". */
-const networkRange = (context: CompileContext, providerId: string) => {
+const controlSourceList = (context: CompileContext): RuleFrom[] => {
+	if (interfaceScoped(context) && context.meshNetworks) {
+		const ids = context.controlNetworks ?? [];
+		const over = context.meshNetworks.filter((network) =>
+			ids.includes(network.providerId),
+		);
+		if (over.length > 0) return unique(over.flatMap(networkSource));
+		// No network path is known: the server's networks, each on its own
+		// interface, as "from Dokploy" fell back to the mesh before.
+		return meshSourceList(context);
+	}
+	return plain(controlSources(context));
+};
+
+/**
+ * One network as a source. With interfaces in play it is the server's own
+ * membership, so a network the server isn't in matches nothing here, which
+ * is what tells "Tailscale only" from "Headscale only" on the same range.
+ */
+const networkSourceList = (
+	context: CompileContext,
+	providerId: string,
+): RuleFrom[] => {
+	if (interfaceScoped(context)) {
+		const own = context.meshNetworks?.find(
+			(entry) => entry.providerId === providerId,
+		);
+		const known = context.networks?.some(
+			(entry) => entry.providerId === providerId,
+		);
+		return own && known ? networkSource(own) : [];
+	}
 	const network = context.networks?.find(
 		(entry) => entry.providerId === providerId,
 	);
 	const range = validateMeshRange(network?.range);
-	return range ? [range] : [];
+	return range ? [{ from: range }] : [];
 };
 
 /**
@@ -118,22 +224,24 @@ const networkRange = (context: CompileContext, providerId: string) => {
 const resolveSource = async (
 	source: RuleSource,
 	context: CompileContext,
-): Promise<string[]> => {
+): Promise<RuleFrom[]> => {
 	switch (source.kind) {
 		case "any":
-			return ["any"];
+			return [{ from: "any" }];
 		case "cidr":
-			return isCidr(source.value) ? [source.value] : [];
+			return isCidr(source.value) ? [{ from: source.value }] : [];
 		case "mesh":
 			// A stored network id, even an empty or unknown one, never widens
 			// to "any network": it matches that network or nothing.
 			return source.providerId !== undefined && source.providerId !== null
-				? networkRange(context, source.providerId)
-				: meshSources(context);
+				? networkSourceList(context, source.providerId)
+				: meshSourceList(context);
 		case "control":
-			return controlSources(context);
+			return controlSourceList(context);
 		case "group":
-			return groupAddresses(context.organizationId, source.groupId);
+			return plain(
+				await groupAddresses(context.organizationId, source.groupId),
+			);
 		default:
 			return [];
 	}
@@ -188,6 +296,12 @@ const databasePorts = async (serverId: string) => {
 	return ports;
 };
 
+/** A source's fields for a rule; no interface key at all when there is none. */
+const withSource = (source: RuleFrom) =>
+	source.interface
+		? { from: source.from, interface: source.interface }
+		: { from: source.from };
+
 /**
  * Ports that were open and in use when the baseline first ran. They stay as
  * they were until you narrow them to the mesh or close them. Closing a host
@@ -196,7 +310,15 @@ const databasePorts = async (serverId: string) => {
  */
 export const keptRules = (
 	kept: KeptPort[],
-	context: Pick<CompileContext, "meshSubnet" | "meshSubnets" | "sshPort">,
+	context: Pick<
+		CompileContext,
+		| "meshSubnet"
+		| "meshSubnets"
+		| "sshPort"
+		| "multiNetwork"
+		| "networks"
+		| "meshNetworks"
+	>,
 ): CompiledRule[] =>
 	kept.flatMap((entry): CompiledRule[] => {
 		const base = {
@@ -220,15 +342,20 @@ export const keptRules = (
 				},
 			];
 		}
-		const sources = meshSources(context);
-		if (entry.scope === "mesh" && sources.length > 0) {
-			return sources.map((from) => ({
+		const sources =
+			entry.scope === "mesh" && meshSources(context).length > 0
+				? meshSourceList(context as CompileContext)
+				: [];
+		if (sources.length > 0) {
+			return sources.map((source) => ({
 				...base,
 				action: "allow" as const,
-				from,
+				...withSource(source),
 				comment: `${label}, mesh only`,
 			}));
 		}
+		// No usable source (also a network whose interface isn't known):
+		// closed, as a port without a mesh always was.
 		return entry.chain === "docker"
 			? [{ ...base, action: "deny", from: "any", comment: "Closed" }]
 			: [];
@@ -259,7 +386,7 @@ export type CompileState = {
 		port: string;
 		comment: string;
 		/** Already resolved; empty drops the rule. */
-		from: string[];
+		from: RuleFrom[];
 	}[];
 };
 
@@ -274,29 +401,41 @@ export const buildRules = (
 	const disabled = new Set(state.disabledAutoRules);
 	const openDatabases = new Set(state.openDatabases);
 	const mesh = meshSources(context);
-	const fromMesh = mesh.length > 0 ? mesh : ["any"];
+	const scoped = interfaceScoped(context);
+	// Whether there is a mesh is decided by its ranges, as before. With
+	// interfaces in play a network whose interface isn't known drops out of
+	// the list, and an empty list then matches nothing: it never turns into
+	// "anywhere".
+	const fromMesh: RuleFrom[] =
+		mesh.length > 0 ? meshSourceList(context) : [{ from: "any" }];
 	const rules: CompiledRule[] = [];
 	const auto = (
 		reason: string,
-		rule: Omit<CompiledRule, "origin" | "comment"> & { comment?: string },
+		rule: Omit<CompiledRule, "origin" | "comment" | "from"> & {
+			comment?: string;
+			source: RuleFrom;
+		},
 	) => {
 		if (disabled.has(reason)) return;
+		const { source, ...rest } = rule;
 		rules.push({
-			...rule,
+			...rest,
+			...withSource(source),
 			comment: rule.comment ?? reason,
 			origin: `auto:${reason}`,
 		});
 	};
+	const anywhere: RuleFrom = { from: "any" };
 
 	// SSH: from the mesh when there is one, otherwise rate-limited from
 	// anywhere, so a server is never left unreachable.
-	for (const from of fromMesh) {
+	for (const source of fromMesh) {
 		auto("ssh", {
 			chain: "input",
 			action: mesh.length > 0 ? "allow" : "limit",
 			protocol: "tcp",
 			port: String(context.sshPort),
-			from,
+			source,
 			comment: mesh.length > 0 ? "SSH from the mesh" : "SSH (rate limited)",
 		});
 	}
@@ -308,7 +447,7 @@ export const buildRules = (
 			action: "allow",
 			protocol: "tcp",
 			port: "80",
-			from: "any",
+			source: anywhere,
 			comment: "HTTP",
 		});
 		auto("web-tls", {
@@ -316,14 +455,14 @@ export const buildRules = (
 			action: "allow",
 			protocol: "tcp",
 			port: "443",
-			from: "any",
+			source: anywhere,
 			comment: "HTTPS",
 		});
 	}
 
 	// Swarm only ever talks to other servers, never to the internet.
 	if (state.swarmActive) {
-		for (const from of fromMesh) {
+		for (const source of fromMesh) {
 			for (const [protocol, ports] of [
 				["tcp", ["2377", "7946"]],
 				["udp", ["7946", "4789"]],
@@ -334,7 +473,7 @@ export const buildRules = (
 						action: "allow",
 						protocol,
 						port,
-						from,
+						source,
 						comment: "Docker Swarm between servers",
 					});
 				}
@@ -343,14 +482,17 @@ export const buildRules = (
 	}
 
 	// The monitoring agent answers only to Dokploy.
-	const control = controlSources(context);
-	for (const from of control.length > 0 ? control : ["any"]) {
+	const control = controlSourceList(context);
+	// Without any known source the agent stays reachable, as it always was;
+	// with interfaces in play an empty list means none of them is known.
+	const monitoring = control.length > 0 || scoped ? control : [anywhere];
+	for (const source of monitoring) {
 		auto("monitoring", {
 			chain: "input",
 			action: "allow",
 			protocol: "tcp",
 			port: "4500",
-			from,
+			source,
 			comment: "Metrics agent",
 		});
 	}
@@ -369,7 +511,7 @@ export const buildRules = (
 				action: "allow",
 				protocol: "udp",
 				port,
-				from: "any",
+				source: anywhere,
 				comment: "Mesh client",
 			});
 		}
@@ -379,13 +521,26 @@ export const buildRules = (
 	// a rule you wrote says otherwise.
 	for (const database of state.databases) {
 		const open = openDatabases.has(database.name);
-		for (const from of open ? ["any"] : fromMesh) {
+		if (!open && fromMesh.length === 0) {
+			// Docker publishes the port past ufw, so without an allow it would
+			// be open to everyone. Closed until its network's interface is known.
+			auto(`database:${database.name}`, {
+				chain: "docker",
+				action: "deny",
+				protocol: "tcp",
+				port: String(database.port),
+				source: anywhere,
+				comment: `${database.name} (closed: no network interface known)`,
+			});
+			continue;
+		}
+		for (const source of open ? [anywhere] : fromMesh) {
 			auto(`database:${database.name}`, {
 				chain: "docker",
 				action: "allow",
 				protocol: "tcp",
 				port: String(database.port),
-				from,
+				source,
 				comment: open
 					? `${database.name} (open to the internet on purpose)`
 					: `${database.name} (published port)`,
@@ -394,12 +549,12 @@ export const buildRules = (
 	}
 
 	const written: CompiledRule[] = state.userRules.flatMap((rule) =>
-		rule.from.map((from) => ({
+		rule.from.map((source) => ({
 			chain: rule.chain,
 			action: rule.action,
 			protocol: rule.protocol,
 			port: rule.port,
-			from,
+			...withSource(source),
 			comment: rule.comment || "Custom rule",
 			origin: `user:${rule.id}`,
 		})),
@@ -501,6 +656,8 @@ export const pathOrigins = (input: {
 		name: string;
 		range: string;
 		controlIp: string | null;
+		/** The interface its traffic arrives on, when known. */
+		interface?: string | null;
 	}[];
 	serverIp: string | null;
 	multiNetwork: boolean;
@@ -518,6 +675,9 @@ export const pathOrigins = (input: {
 			return {
 				label: network.name,
 				address: network.controlIp ?? network.range,
+				...(network.interface !== undefined
+					? { interface: network.interface }
+					: {}),
 			};
 		}
 		if (cidrContains(CGNAT_RANGE, candidate.address)) {
@@ -542,9 +702,23 @@ const sshCheck = (
 	 * anywhere in it, so a deny over any part of the range counts.
 	 */
 	strict = false,
+	/** The interface Dokploy's traffic arrives on over this path, if known. */
+	via: string | null = null,
 ) => {
+	// A rule for one interface only matches traffic that is known to arrive
+	// there. A deny is the other way round: unless Dokploy's interface is
+	// known to be another one, it may catch Dokploy.
+	const allowsVia = (rule: CompiledRule) =>
+		!rule.interface || (!!via && rule.interface === via);
+	const deniesVia = (rule: CompiledRule) =>
+		!rule.interface || !via || rule.interface === via;
+	const blocks = (rule: CompiledRule) =>
+		rule.action === "deny" || rule.action === "reject";
+	const onInterface = (rule: CompiledRule) =>
+		blocks(rule) ? deniesVia(rule) : allowsVia(rule);
 	const covers = (rule: CompiledRule) =>
-		rule.from === "any" || (!!origin && cidrContains(rule.from, origin));
+		onInterface(rule) &&
+		(rule.from === "any" || (!!origin && cidrContains(rule.from, origin)));
 	const port = String(sshPort);
 	const onSsh = (rule: CompiledRule) => {
 		const [start, end] = rule.port.split(":");
@@ -563,7 +737,8 @@ const sshCheck = (
 		(strict &&
 			isRange &&
 			rule.from !== "any" &&
-			(rule.action === "deny" || rule.action === "reject") &&
+			blocks(rule) &&
+			deniesVia(rule) &&
 			cidrOverlaps(rule.from, origin as string));
 	const first = rules.find((rule) => onSsh(rule) && catches(rule));
 	if (!first) {
@@ -571,7 +746,7 @@ const sshCheck = (
 			? "No SSH rule covers the address Dokploy connects from"
 			: "No rule allows SSH; that would lock Dokploy out";
 	}
-	return first.action === "deny" || first.action === "reject"
+	return blocks(first)
 		? "A rule blocks SSH from the address Dokploy connects from before any rule allows it"
 		: null;
 };
@@ -591,6 +766,7 @@ export const wouldLockOut = (
 				context.sshPort,
 				origin.address,
 				context.origins.length > 1,
+				origin.interface ?? null,
 			);
 			if (problem) {
 				return context.origins.length > 1

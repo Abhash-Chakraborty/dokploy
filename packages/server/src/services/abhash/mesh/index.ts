@@ -1,6 +1,7 @@
 export * from "./detect";
 export * from "./headscale";
 export * from "./hujson";
+export * from "./interfaces";
 export * from "./jobs";
 export * from "./netbird";
 export * from "./netbird-network";

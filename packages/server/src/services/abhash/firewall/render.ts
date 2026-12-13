@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
+import { isInterfaceName } from "../mesh/interfaces";
 import { assertSource } from "./cidr";
 import type { CompiledRule } from "./compile";
 
@@ -25,13 +26,30 @@ const assertOrigin = (origin: string) => {
 	return origin;
 };
 
-/** One ufw command per input rule, tagged so Dokploy's rules are its own. */
+const assertInterface = (name: string) => {
+	if (!isInterfaceName(name)) {
+		throw new Error(
+			`Refusing to render a firewall rule on interface "${name}"`,
+		);
+	}
+	return name;
+};
+
+/**
+ * One ufw command per input rule, tagged so Dokploy's rules are its own. A
+ * rule for one interface reads `ufw allow in on wt0 from …`, the order ufw's
+ * own syntax gives: allow|deny|reject|limit [in [on INTERFACE]] … [from …].
+ * A rule without one is written exactly as before.
+ */
 export const renderUfwRules = (rules: CompiledRule[]) =>
 	rules
 		.filter((rule) => rule.chain === "input")
 		.map((rule) => {
+			const on = rule.interface
+				? ` in on ${assertInterface(rule.interface)}`
+				: "";
 			// --force is only valid for enable/reset/delete, not for a rule.
-			return `ufw ${ufwAction(rule.action)} from ${assertSource(rule.from)} to any port ${assertPort(rule.port)} proto ${rule.protocol} comment 'dokploy:${assertOrigin(rule.origin)}'`;
+			return `ufw ${ufwAction(rule.action)}${on} from ${assertSource(rule.from)} to any port ${assertPort(rule.port)} proto ${rule.protocol} comment 'dokploy:${assertOrigin(rule.origin)}'`;
 		});
 
 /**
@@ -81,9 +99,12 @@ export const renderDockerChain = (
 			source !== "any" &&
 			isIP(source.split("/")[0] ?? "") !== (family === "ipv4" ? 4 : 6);
 		if (!otherFamily) {
+			// DOCKER-USER is called from FORWARD, where -i is the interface
+			// the packet came in on, as in Docker's own DOCKER-USER examples.
+			const on = rule.interface ? ` -i ${assertInterface(rule.interface)}` : "";
 			const from = source === "any" ? "" : ` -s ${source}`;
 			lines.push(
-				`-A ${MANAGED_CHAIN}${from} -p ${rule.protocol} -m conntrack${target === "RETURN" ? "" : " --ctstate NEW"} --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
+				`-A ${MANAGED_CHAIN}${on}${from} -p ${rule.protocol} -m conntrack${target === "RETURN" ? "" : " --ctstate NEW"} --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
 			);
 		}
 		if (target === "RETURN" && !closed.has(`${rule.protocol}:${port}`)) {
@@ -187,17 +208,23 @@ const regexEscape = (value: string) =>
  */
 export const guardOwnRule = (line: string) => {
 	const match =
-		/^ufw [a-z]+ from (\S+) to any port (\S+) proto (\S+) comment /.exec(line);
+		/^ufw [a-z]+ (?:in on (\S+) )?from (\S+) to any port (\S+) proto (\S+) comment /.exec(
+			line,
+		);
 	if (!match) return line;
-	const [, from, port, proto] = match as unknown as [
+	const [, on, from, port, proto] = match as unknown as [
 		string,
+		string | undefined,
 		string,
 		string,
 		string,
 	];
 	const p = regexEscape(port);
-	const pattern =
-		from === "any"
+	// ufw only merges rules that match in full, interface included, so an
+	// interface rule only collides with the owner's rule on that interface.
+	const pattern = on
+		? `^ufw [a-z]+ in on ${regexEscape(on)} ${from === "any" ? "(from any )?" : `from ${regexEscape(from)} `}to any port ${p}( proto ${proto})?( |$)`
+		: from === "any"
 			? `^ufw [a-z]+ (in )?((${p}/${proto}|${p})( |$)|(from any )?to any port ${p}( proto ${proto})?( |$))`
 			: `^ufw [a-z]+ (in )?from ${regexEscape(from)} to any port ${p}( proto ${proto})?( |$)`;
 	return `if grep -Eq '${pattern}' "$DIR/own.rules"; then echo "kept the owner's rule for ${port}/${proto}"; else ${line}; fi`;
