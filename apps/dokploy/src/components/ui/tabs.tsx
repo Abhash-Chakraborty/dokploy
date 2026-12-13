@@ -43,6 +43,14 @@ function Tabs({
 	);
 }
 
+// Underlined lists scroll sideways when the tabs don't fit, never up and down.
+// overflow-x: auto on its own turns overflow-y into auto as well, so a list
+// shorter than its triggers became a small vertical scroller that caught the
+// mouse wheel and clipped the labels. With overflow-y hidden the wheel reaches
+// the page.
+const underlineList =
+	"justify-start gap-3 max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full";
+
 // Underlined tabs are the default; "segmented" keeps the pill look for small
 // in-form toggles where an underline would read as page navigation.
 const tabsListVariants = cva(
@@ -50,9 +58,8 @@ const tabsListVariants = cva(
 	{
 		variants: {
 			variant: {
-				default:
-					"justify-start gap-5 max-w-full overflow-x-auto no-scrollbar rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
-				line: "justify-start gap-5 overflow-x-auto no-scrollbar rounded-none border-b border-border bg-transparent p-0 group-data-[orientation=horizontal]/tabs:w-full",
+				default: underlineList,
+				line: underlineList,
 				segmented:
 					"isolate h-8 justify-center gap-0.5 rounded-md bg-muted p-0.5",
 			},
@@ -100,7 +107,9 @@ function TabsTrigger({
 		<TabsTab
 			className={cn(
 				"relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-sm text-[13px] font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 data-selected:text-foreground group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				"group-data-[variant=default]/tabs-list:py-2.5 group-data-[variant=line]/tabs-list:py-2.5",
+				// Underlined lists clip their overflow, so the focus ring sits inside the trigger.
+				"group-data-[variant=default]/tabs-list:px-1 group-data-[variant=default]/tabs-list:py-2.5 group-data-[variant=default]/tabs-list:focus-visible:ring-inset",
+				"group-data-[variant=line]/tabs-list:px-1 group-data-[variant=line]/tabs-list:py-2.5 group-data-[variant=line]/tabs-list:focus-visible:ring-inset",
 				"group-data-[variant=segmented]/tabs-list:h-full group-data-[variant=segmented]/tabs-list:flex-1 group-data-[variant=segmented]/tabs-list:rounded-md group-data-[variant=segmented]/tabs-list:px-3",
 				className,
 			)}

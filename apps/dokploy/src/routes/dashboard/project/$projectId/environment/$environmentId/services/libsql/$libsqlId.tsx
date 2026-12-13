@@ -153,7 +153,7 @@ function Libsql() {
 									navigate({ search: { tab: e } });
 								}}
 							>
-								<div className="flex flex-row items-center justify-between w-full gap-4 overflow-x-auto">
+								<div className="flex flex-row items-center justify-between w-full gap-4">
 									<TabsList>
 										<TabsTrigger value="general">General</TabsTrigger>
 										<TabsTrigger value="environment">Environment</TabsTrigger>

@@ -291,7 +291,7 @@ export const AdvanceBreadcrumb = () => {
 	return (
 		<HeaderSlot>
 			<div className="flex min-w-0 w-full items-center gap-2">
-				<div className="-ml-2 flex min-w-0 items-center overflow-x-auto">
+				<div className="no-scrollbar -ml-2 flex min-w-0 items-center overflow-x-auto overflow-y-hidden">
 					<Popover open={projectOpen} onOpenChange={setProjectOpen}>
 						<PopoverTrigger asChild>
 							<Button

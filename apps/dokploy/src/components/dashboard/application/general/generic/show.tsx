@@ -32,13 +32,7 @@ import { SaveGitlabProvider } from "./save-gitlab-provider";
 import { UnauthorizedGitProvider } from "./unauthorized-git-provider";
 
 type TabState =
-	| "github"
-	| "docker"
-	| "git"
-	| "drop"
-	| "gitlab"
-	| "bitbucket"
-	| "gitea";
+	"github" | "docker" | "git" | "drop" | "gitlab" | "bitbucket" | "gitea";
 
 interface Props {
 	applicationId: string;
@@ -152,11 +146,8 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 						setSab(e as TabState);
 					}}
 				>
-					<div className="w-full overflow-auto">
-						<TabsList
-							variant="line"
-							className="flex w-max gap-4 justify-start bg-transparent"
-						>
+					<div className="w-full min-w-0">
+						<TabsList variant="line" className="gap-2">
 							<TabsTrigger value="github" className="gap-2">
 								<GithubIcon className="size-4 text-current fill-current" />
 								GitHub

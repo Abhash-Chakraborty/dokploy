@@ -187,17 +187,32 @@ export const ProjectAccessDialog = ({
 													)}
 												</p>
 												<p className="truncate text-xs text-muted-foreground">
-													{scopeLabel(g.scopeType, g.scopeName)}
-													{g.source === "legacy" ? " · carried over" : ""}
+													{g.fixed === "owner"
+														? "Every project, as the organization owner"
+														: scopeLabel(g.scopeType, g.scopeName)}
+													{g.fixed === "self" ? " · you" : ""}
+													{g.source === "legacy" && g.fixed !== "owner"
+														? " · carried over"
+														: ""}
 													{g.source === "sso" || g.source === "scim"
 														? ` · from ${g.source.toUpperCase()}`
 														: ""}
 												</p>
 											</div>
-											<Badge variant="secondary" className="shrink-0">
-												{roleLabel(g.role)}
-											</Badge>
+											{g.fixed === "owner" ? (
+												<Badge
+													className="shrink-0"
+													title="The owner reaches every project. Their access can't be removed."
+												>
+													Owner
+												</Badge>
+											) : (
+												<Badge variant="secondary" className="shrink-0">
+													{roleLabel(g.role)}
+												</Badge>
+											)}
 											{canEdit &&
+												!g.fixed &&
 												g.scopeType !== "organization" &&
 												(g.source === "manual" || g.source === "legacy") && (
 													<Button

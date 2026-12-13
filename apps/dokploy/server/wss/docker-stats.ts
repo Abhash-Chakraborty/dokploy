@@ -11,7 +11,7 @@ import { quote } from "shell-quote";
 import { WebSocketServer } from "ws";
 import { canAccessDockerOverWss, isServiceContainerName } from "./authorize";
 import { findServiceAppName } from "./container-ownership";
-import { hasPlanOverWss } from "./plan";
+import { hasPlanOverWss, needsTwoFactorOverWss } from "./plan";
 
 type AppType = "application" | "stack" | "docker-compose";
 
@@ -98,6 +98,10 @@ export const setupDockerStatsMonitoringSocketServer = (
 		const { user, session } = await validateRequest(req);
 		if (!(await hasPlanOverWss(user, session))) {
 			ws.close(4003, "Subscribe to a plan to use Dokploy");
+			return;
+		}
+		if (await needsTwoFactorOverWss(user, session)) {
+			ws.close(4003, "Set up two-factor authentication first");
 			return;
 		}
 

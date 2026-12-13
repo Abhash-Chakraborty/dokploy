@@ -6,6 +6,7 @@ import {
 	CalendarClock,
 	CalendarPlus,
 	Crown,
+	Fingerprint,
 	KeyRound,
 	Lock,
 	LockOpen,
@@ -306,12 +307,29 @@ export const MembersTab = () => {
 												{m.user.twoFactorEnabled && (
 													<Badge
 														variant="outline"
-														title="Two-factor authentication on"
+														title="Authenticator app set up"
 													>
 														<KeyRound className="size-3" />
 														2FA
 													</Badge>
 												)}
+												{m.hasPasskey && (
+													<Badge variant="outline" title="Has a passkey">
+														<Fingerprint className="size-3" />
+														Passkey
+													</Badge>
+												)}
+												{!agent &&
+													!m.user.twoFactorEnabled &&
+													!m.hasPasskey && (
+														<Badge
+															variant="outline"
+															className="text-muted-foreground"
+															title="No authenticator app or passkey"
+														>
+															No 2FA
+														</Badge>
+													)}
 											</div>
 										</TableCell>
 										<TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
