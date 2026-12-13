@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { quote } from "shell-quote";
 import { z } from "zod";
 import { db } from "../../../db";
 import {
@@ -26,6 +27,16 @@ const statusScript: Record<MeshKind, string> = {
 	headscale: "tailscale status --json 2>/dev/null",
 	tailscale: "tailscale status --json 2>/dev/null",
 };
+
+/**
+ * Runs a client command as root. Installing the client and talking to its
+ * daemon need root, and Dokploy often logs in as a sudo user instead.
+ * `sudo -n` fails at once rather than waiting for a password prompt.
+ */
+export const asRoot = (command: string, username?: string | null) =>
+	!username || username === "root"
+		? command
+		: `sudo -n sh -c ${quote([command])}`;
 
 /** Reads the mesh address the client actually got, from the server itself. */
 export const readMeshIp = (kind: MeshKind, output: string) => {
@@ -104,7 +115,7 @@ export const meshJoinJob = defineJob({
 		const client = await clientFor(provider);
 		const row = await db.query.server.findFirst({
 			where: eq(server.serverId, input.serverId),
-			columns: { name: true },
+			columns: { name: true, username: true },
 		});
 		if (!row) throw new Error("Server not found");
 		const hostname = meshName(row.name);
@@ -125,7 +136,7 @@ export const meshJoinJob = defineJob({
 		await log("Installing and enrolling the client…");
 		const joined = await execPooled(
 			input.serverId,
-			client.joinCommand(enrollment.key, hostname),
+			asRoot(client.joinCommand(enrollment.key, hostname), row.username),
 			{ timeoutMs: 10 * 60_000 },
 		);
 		if (joined.exitCode !== 0) {
@@ -136,7 +147,7 @@ export const meshJoinJob = defineJob({
 
 		const status = await execPooled(
 			input.serverId,
-			statusScript[provider.kind],
+			asRoot(statusScript[provider.kind], row.username),
 			{ timeoutMs: 60_000 },
 		);
 		const meshIp = readMeshIp(provider.kind, status.stdout);
@@ -273,11 +284,17 @@ export const meshLeaveJob = defineJob({
 		}
 		closeConnection(input.serverId);
 
+		const target = await db.query.server.findFirst({
+			where: eq(server.serverId, input.serverId),
+			columns: { username: true },
+		});
 		let left: Awaited<ReturnType<typeof execPooled>>;
 		try {
-			left = await execPooled(input.serverId, client.leaveCommand(), {
-				timeoutMs: 120_000,
-			});
+			left = await execPooled(
+				input.serverId,
+				asRoot(client.leaveCommand(), target?.username),
+				{ timeoutMs: 120_000 },
+			);
 		} catch (error) {
 			if (staying && existing) {
 				const { provider: _network, ...row } = existing;
