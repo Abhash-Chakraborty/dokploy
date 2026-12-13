@@ -9,6 +9,7 @@ import {
 } from "../../../db/schema";
 import { defineJob } from "../jobs/registry";
 import { closeConnection, execPooled } from "../ssh/pool";
+import { checkLeave } from "./membership";
 import {
 	activeProvider,
 	activeProviders,
@@ -16,6 +17,7 @@ import {
 	meshName,
 	serverMemberships,
 	serverMesh,
+	syncOneNetwork,
 	syncPeers,
 } from "./service";
 
@@ -67,7 +69,10 @@ export const meshJoinJob = defineJob({
 	input: z.object({
 		organizationId: z.string(),
 		serverId: z.string(),
-		/** Which network; the preferred one when left out. */
+		/**
+		 * Which network. Dokploy always names it; jobs queued by older
+		 * versions without one join the preferred network.
+		 */
 		providerId: z.string().optional(),
 		/** Switch Dokploy's own connection to the mesh address afterwards. */
 		useForSsh: z.boolean().default(true),
@@ -159,7 +164,8 @@ export const meshJoinJob = defineJob({
 					lastSeenAt: new Date(),
 				},
 			});
-		await syncPeers(input.organizationId);
+		// Only the network joined is read again; the others aren't touched.
+		await syncOneNetwork(provider);
 
 		const meta = await db.query.abhashServerMeta.findFirst({
 			where: eq(abhashServerMeta.serverId, input.serverId),
@@ -208,8 +214,13 @@ export const meshLeaveJob = defineJob({
 	input: z.object({
 		organizationId: z.string(),
 		serverId: z.string(),
-		/** Which network; the preferred one when left out. */
+		/**
+		 * Which network. Dokploy always names it; jobs queued by older
+		 * versions without one leave the preferred network.
+		 */
 		providerId: z.string().optional(),
+		/** The admin confirmed leaving the network Dokploy connects over. */
+		confirm: z.boolean().default(false),
 	}),
 	title: () => "Leave the secure network",
 	destructive: true,
@@ -220,6 +231,18 @@ export const meshLeaveJob = defineJob({
 			input.organizationId,
 			input.providerId,
 		);
+		// Checked again here, right before anything changes: time passes
+		// between the request and the job, an approval may sit in between.
+		const check = await checkLeave({
+			organizationId: input.organizationId,
+			serverId: input.serverId,
+			providerId: provider.id,
+		});
+		if (!check.allowed) throw new Error(check.reason ?? "Leaving is refused");
+		if (check.needsConfirm && !input.confirm) {
+			throw new Error(`${check.reason} Confirm to leave anyway.`);
+		}
+		if (check.needsConfirm) await log(check.reason as string);
 		const client = await clientFor(provider);
 		const existing = await serverMesh(input.serverId, provider.id);
 		if (input.providerId && !existing) {

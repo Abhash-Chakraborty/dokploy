@@ -70,7 +70,21 @@ const KIND_DEFAULTS: Record<Kind, { name: string; tokenRef: string }> = {
 
 const TAILSCALE_API_URL = "https://api.tailscale.com";
 
-const EditProvider = ({ provider }: { provider?: Provider }) => {
+/** The interface each client uses unless told otherwise. */
+const DEFAULT_INTERFACE: Record<Kind, string> = {
+	netbird: "wt0",
+	tailscale: "tailscale0",
+	headscale: "tailscale0",
+};
+
+const EditProvider = ({
+	provider,
+	multi = false,
+}: {
+	provider?: Provider;
+	/** The multi-network switch: only then do rules match the interface. */
+	multi?: boolean;
+}) => {
 	const utils = api.useUtils();
 	const [open, setOpen] = useState(false);
 	const [kind, setKind] = useState<Kind>(provider?.kind ?? "netbird");
@@ -98,6 +112,9 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 	);
 	const [networkRange, setNetworkRange] = useState(
 		provider?.settings.networkRange ?? "",
+	);
+	const [interfaceName, setInterfaceName] = useState(
+		provider?.settings.interfaceName ?? "",
 	);
 	const save = api.mesh.save.useMutation();
 
@@ -214,6 +231,24 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 							/>
 						</div>
 					</div>
+					{multi && (
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="mesh-interface">Network interface</Label>
+							<Input
+								id="mesh-interface"
+								value={interfaceName}
+								placeholder={DEFAULT_INTERFACE[kind]}
+								onChange={(event) => setInterfaceName(event.target.value)}
+							/>
+							<p className="text-xs text-muted-foreground">
+								Firewall rules for this network only match traffic on this
+								interface. Leave empty for {DEFAULT_INTERFACE[kind]}
+								{kind === "netbird"
+									? ". A different name is passed to netbird up when a server joins."
+									: ", the Tailscale client's own."}
+							</p>
+						</div>
+					)}
 					{kind === "headscale" && (
 						<div className="flex flex-col gap-1.5">
 							<Label>Address range</Label>
@@ -289,6 +324,9 @@ const EditProvider = ({ provider }: { provider?: Provider }) => {
 											kind === "headscale" && networkRange.trim()
 												? networkRange.trim()
 												: undefined,
+										// Empty resets it to the default; without the switch
+										// the stored value is left alone.
+										...(multi ? { interfaceName: interfaceName.trim() } : {}),
 									},
 								})
 								.then(async () => {
@@ -405,7 +443,84 @@ const DetectedMesh = () => {
 
 type ServerRow = RouterOutputs["mesh"]["list"]["servers"][number];
 
-/** One row per server, with its address and status on each active network. */
+/**
+ * Leaves one network. Dokploy first checks that this doesn't cut it off:
+ * a refusal is shown as is, and leaving the network Dokploy connects over
+ * right now needs a confirmation that says which path it moves to.
+ */
+const LeaveNetwork = ({
+	serverId,
+	network,
+	onLeave,
+}: {
+	serverId: string;
+	network: Provider;
+	onLeave: (confirm: boolean) => Promise<void>;
+}) => {
+	const utils = api.useUtils();
+	const [checking, setChecking] = useState(false);
+	const [notice, setNotice] = useState<string | null>(null);
+	const start = async () => {
+		setChecking(true);
+		try {
+			const check = await utils.mesh.leaveCheck.fetch(
+				{ serverId, providerId: network.id },
+				{ staleTime: 0 },
+			);
+			if (!check.allowed) {
+				toast.error(check.reason ?? "Leaving is refused");
+			} else if (check.needsConfirm) {
+				setNotice(check.reason);
+			} else {
+				await onLeave(false);
+			}
+		} catch (error) {
+			fail(error as Error);
+		} finally {
+			setChecking(false);
+		}
+	};
+	return (
+		<>
+			<Button variant="ghost" size="sm" isLoading={checking} onClick={start}>
+				Leave
+			</Button>
+			<Dialog
+				open={notice !== null}
+				onOpenChange={(open) => {
+					if (!open) setNotice(null);
+				}}
+			>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Leave {network.name}?</DialogTitle>
+						<DialogDescription>{notice}</DialogDescription>
+					</DialogHeader>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setNotice(null)}>
+							Cancel
+						</Button>
+						<Button
+							variant="destructive"
+							onClick={async () => {
+								setNotice(null);
+								await onLeave(true);
+							}}
+						>
+							Leave {network.name}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
+};
+
+/**
+ * One row per server, with its address and status on every network. Join
+ * and leave act on one network only; a network that is off is shown but
+ * can't be joined or left until it is on again.
+ */
 const MultiNetworkServers = ({
 	servers,
 	networks,
@@ -415,7 +530,11 @@ const MultiNetworkServers = ({
 	servers: ServerRow[];
 	networks: Provider[];
 	onJoin: (serverId: string, providerId: string) => Promise<void>;
-	onLeave: (serverId: string, providerId: string) => Promise<void>;
+	onLeave: (
+		serverId: string,
+		providerId: string,
+		confirm: boolean,
+	) => Promise<void>;
 }) => (
 	<Table>
 		<TableHeader>
@@ -424,7 +543,11 @@ const MultiNetworkServers = ({
 				{networks.map((network) => (
 					<TableHead key={network.id}>
 						{network.name}
-						{network.preferred ? " (preferred)" : ""}
+						{network.active
+							? network.preferred
+								? " (preferred)"
+								: ""
+							: " (off)"}
 					</TableHead>
 				))}
 				<TableHead className="w-full pr-0">Dokploy connects over</TableHead>
@@ -453,15 +576,17 @@ const MultiNetworkServers = ({
 											<span className="font-mono text-xs text-muted-foreground">
 												{member.meshIp ?? "—"}
 											</span>
-											<Button
-												variant="ghost"
-												size="sm"
-												onClick={() => onLeave(row.serverId, network.id)}
-											>
-												Leave
-											</Button>
+											{network.active && (
+												<LeaveNetwork
+													serverId={row.serverId}
+													network={network}
+													onLeave={(confirm) =>
+														onLeave(row.serverId, network.id, confirm)
+													}
+												/>
+											)}
 										</>
-									) : (
+									) : network.active ? (
 										<Button
 											variant="outline"
 											size="sm"
@@ -469,6 +594,8 @@ const MultiNetworkServers = ({
 										>
 											Join
 										</Button>
+									) : (
+										<span className="text-[13px] text-muted-foreground">—</span>
 									)}
 								</div>
 							</TableCell>
@@ -510,8 +637,16 @@ export const MeshSettings = () => {
 	const setPreferred = api.mesh.setPreferred.useMutation();
 	const [preview, setPreview] = useState<string | null>(null);
 
+	const syncOne = api.mesh.sync.useMutation();
 	const multi = data?.settings.multiNetwork ?? false;
 	const actives = data?.providers.filter((provider) => provider.active) ?? [];
+	// Every network for the server table: active ones first, preferred first.
+	const everyNetwork = [...(data?.providers ?? [])].sort(
+		(a, b) =>
+			Number(b.active) - Number(a.active) ||
+			Number(b.preferred) - Number(a.preferred) ||
+			a.name.localeCompare(b.name),
+	);
 	const active = actives.find((provider) => provider.preferred) ?? actives[0];
 	const joined = data?.servers.filter((row) => row.mesh) ?? [];
 	const refresh = () => utils.mesh.list.invalidate();
@@ -548,7 +683,7 @@ export const MeshSettings = () => {
 								Devices, rules and policy
 							</Link>
 						</Button>
-						<EditProvider />
+						<EditProvider multi={multi} />
 					</>
 				}
 			/>
@@ -608,10 +743,18 @@ export const MeshSettings = () => {
 													{provider.kind === "tailscale"
 														? ""
 														: ` · ${provider.baseUrl}`}
+													{multi
+														? ` · ${provider.interface ?? "interface name not valid"}`
+														: ""}
 													{provider.lastSyncAt
 														? ` · synced ${formatDistanceToNow(new Date(provider.lastSyncAt), { addSuffix: true })}`
 														: ""}
 												</p>
+												{multi && provider.lastSyncError && (
+													<p className="truncate text-[13px] text-destructive">
+														Last sync failed: {provider.lastSyncError}
+													</p>
+												)}
 											</div>
 										</div>
 										<div className="flex flex-wrap items-center gap-2">
@@ -661,6 +804,33 @@ export const MeshSettings = () => {
 											>
 												Preview changes
 											</Button>
+											{multi && (
+												<Button
+													variant="outline"
+													size="sm"
+													isLoading={
+														syncOne.isPending &&
+														syncOne.variables?.providerId === provider.id
+													}
+													onClick={async () => {
+														await syncOne
+															.mutateAsync({ providerId: provider.id })
+															.then(async (result) => {
+																toast.success(
+																	`${provider.name}: ${result.matched} of ${result.peers} peers matched a server`,
+																);
+																await refresh();
+															})
+															.catch(async (error) => {
+																fail(error);
+																await refresh();
+															});
+													}}
+												>
+													<RefreshCw className="size-4" />
+													Sync
+												</Button>
+											)}
 											{multi && !provider.active && (
 												<Button
 													size="sm"
@@ -748,7 +918,7 @@ export const MeshSettings = () => {
 													Turn off
 												</Button>
 											)}
-											<EditProvider provider={provider} />
+											<EditProvider provider={provider} multi={multi} />
 											<DialogAction
 												title={`Delete ${provider.name}?`}
 												description="Servers stay in the mesh; Dokploy just stops managing it."
@@ -892,7 +1062,7 @@ export const MeshSettings = () => {
 							{multi ? (
 								<MultiNetworkServers
 									servers={data.servers}
-									networks={actives}
+									networks={everyNetwork}
 									onJoin={async (serverId, providerId) => {
 										await join
 											.mutateAsync({ serverId, providerId, useForSsh: true })
@@ -905,9 +1075,9 @@ export const MeshSettings = () => {
 											)
 											.catch(fail);
 									}}
-									onLeave={async (serverId, providerId) => {
+									onLeave={async (serverId, providerId, confirm) => {
 										await leave
-											.mutateAsync({ serverId, providerId })
+											.mutateAsync({ serverId, providerId, confirm })
 											.then((result) =>
 												toast.success(
 													result.approvalId

@@ -72,9 +72,11 @@ export const contextFor = async (
 			})
 		: [];
 	const web = await getWebServerSettings().catch(() => null);
+	const multi = settings.multiNetwork;
 	return {
 		serverId,
 		organizationId,
+		multiNetwork: multi,
 		sshPort: row?.port ?? 22,
 		meshSubnet,
 		meshSubnets,
@@ -98,11 +100,35 @@ export const contextFor = async (
 					),
 				]
 			: undefined,
-		networks: all.map(({ providerId, name, kind, range }) => ({
+		// With several networks, rules from a network also match the
+		// interface its traffic arrives on (see interfaceScoped).
+		meshNetworks: multi
+			? networks.map((entry) => ({
+					providerId: entry.providerId,
+					range: entry.range,
+					interface: entry.interface,
+				}))
+			: undefined,
+		controlNetworks: multi
+			? [
+					...new Set(
+						candidates.flatMap((candidate) =>
+							candidate.providerId &&
+							networks.some(
+								(entry) => entry.providerId === candidate.providerId,
+							)
+								? [candidate.providerId]
+								: [],
+						),
+					),
+				]
+			: undefined,
+		networks: all.map(({ providerId, name, kind, range, interface: on }) => ({
 			providerId,
 			name,
 			kind,
 			range,
+			interface: on,
 		})),
 		meshKinds: settings.multiNetwork
 			? [...new Set(networks.map((entry) => entry.kind))]

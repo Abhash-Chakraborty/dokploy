@@ -1,3 +1,4 @@
+import { DEFAULT_MESH_INTERFACE, isInterfaceName } from "./interfaces";
 import {
 	buildNetworkJson,
 	isSystemGroup,
@@ -270,9 +271,19 @@ export const netbird = (context: ProviderContext): MeshProvider => {
 			const rosenpass = context.settings.rosenpass
 				? " --enable-rosenpass --rosenpass-permissive"
 				: "";
+			// NetBird CLI: `netbird up --interface-name` (default "wt0"). Only
+			// passed when another name is set, so the firewall's rules for this
+			// network match the interface the client really creates.
+			const configured = context.settings.interfaceName;
+			const iface =
+				configured &&
+				isInterfaceName(configured) &&
+				configured !== DEFAULT_MESH_INTERFACE.netbird
+					? ` --interface-name '${configured}'`
+					: "";
 			return [
 				"curl -fsSL https://pkgs.netbird.io/install.sh | sh",
-				`netbird up --setup-key '${key}' --management-url '${context.baseUrl}' --hostname '${hostname}'${dns}${rosenpass} --allow-server-ssh=false`,
+				`netbird up --setup-key '${key}' --management-url '${context.baseUrl}' --hostname '${hostname}'${dns}${rosenpass}${iface} --allow-server-ssh=false`,
 			].join(" && ");
 		},
 

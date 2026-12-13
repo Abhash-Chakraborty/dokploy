@@ -44,6 +44,8 @@ import {
 	fail,
 	type Overview,
 	SOURCE_LABEL,
+	useNetworkScope,
+	useScopedMutation,
 } from "./network-shared";
 
 type Preview = RouterOutputs["secureNetwork"]["previewPolicy"];
@@ -67,6 +69,7 @@ const fileName = (format: string) =>
 
 const RepoLink = ({ overview }: { overview: Overview }) => {
 	const utils = api.useUtils();
+	const scope = useNetworkScope();
 	const accounts = api.secureNetwork.githubAccounts.useQuery();
 	const link = overview.provider.policyRepo;
 	const [githubId, setGithubId] = useState(link?.githubId ?? "");
@@ -86,6 +89,13 @@ const RepoLink = ({ overview }: { overview: Overview }) => {
 		},
 		onError: fail,
 	});
+	const unlink = api.secureNetwork.unlinkRepo.useMutation({
+		onSuccess: async () => {
+			toast.success("Unlinked");
+			await utils.secureNetwork.overview.invalidate();
+		},
+		onError: fail,
+	});
 	const [owner = "", name = ""] = repo.split("/");
 	return (
 		<Tile
@@ -99,6 +109,7 @@ const RepoLink = ({ overview }: { overview: Overview }) => {
 						isLoading={save.isPending}
 						onClick={() =>
 							save.mutate({
+								...scope,
 								githubId,
 								owner: owner.trim(),
 								repo: name.trim(),
@@ -112,7 +123,12 @@ const RepoLink = ({ overview }: { overview: Overview }) => {
 						{link ? "Save link" : "Link file"}
 					</Button>
 					{link && (
-						<Button size="sm" variant="ghost" onClick={() => save.mutate(null)}>
+						<Button
+							size="sm"
+							variant="ghost"
+							isLoading={unlink.isPending}
+							onClick={() => (scope ? unlink.mutate(scope) : save.mutate(null))}
+						>
 							Unlink
 						</Button>
 					)}
@@ -197,7 +213,7 @@ export const PolicyTab = ({
 	onRestored: () => void;
 }) => {
 	const utils = api.useUtils();
-	const policy = api.secureNetwork.policy.useQuery(undefined, {
+	const policy = api.secureNetwork.policy.useQuery(useNetworkScope(), {
 		refetchOnWindowFocus: false,
 	});
 	const [draft, setDraft] = useState<string | null>(null);
@@ -227,26 +243,30 @@ export const PolicyTab = ({
 		}
 	}, [restore, base, onRestored]);
 
-	const check = api.secureNetwork.previewPolicy.useMutation({ onError: fail });
-	const apply = api.secureNetwork.applyPolicy.useMutation({
-		onSuccess: async (result) => {
-			toast.success(
-				result.changes.length
-					? `Applied: ${result.changes.length} change${result.changes.length === 1 ? "" : "s"}`
-					: "Applied",
-			);
-			setConfirm(false);
-			setPreview(null);
-			setNote("");
-			setBase(null);
-			await utils.secureNetwork.invalidate();
-		},
-		onError: (error) => {
-			setConfirm(false);
-			if (error.data?.code === "CONFLICT") setConflict(true);
-			else fail(error);
-		},
-	});
+	const check = useScopedMutation(
+		api.secureNetwork.previewPolicy.useMutation({ onError: fail }),
+	);
+	const apply = useScopedMutation(
+		api.secureNetwork.applyPolicy.useMutation({
+			onSuccess: async (result) => {
+				toast.success(
+					result.changes.length
+						? `Applied: ${result.changes.length} change${result.changes.length === 1 ? "" : "s"}`
+						: "Applied",
+				);
+				setConfirm(false);
+				setPreview(null);
+				setNote("");
+				setBase(null);
+				await utils.secureNetwork.invalidate();
+			},
+			onError: (error) => {
+				setConfirm(false);
+				if (error.data?.code === "CONFLICT") setConflict(true);
+				else fail(error);
+			},
+		}),
+	);
 
 	if (policy.isPending || draft === null || !base) {
 		return (
@@ -567,13 +587,16 @@ export const HistoryTab = ({
 	onRestore: (version: { content: string; label: string }) => void;
 }) => {
 	const utils = api.useUtils();
-	const { data, isPending, error } = api.secureNetwork.history.useQuery();
+	const { data, isPending, error } = api.secureNetwork.history.useQuery(
+		useNetworkScope(),
+	);
 	const [shownId, setShownId] = useState<string | null>(null);
 	const rows = data ?? [];
 	const shownIndex = rows.findIndex((row) => row.id === shownId);
 	const before = shownIndex >= 0 ? rows[shownIndex + 1] : undefined;
+	const scope = useNetworkScope();
 	const diff = api.secureNetwork.compareVersions.useQuery(
-		{ from: before?.id ?? "", to: shownId ?? "" },
+		{ ...scope, from: before?.id ?? "", to: shownId ?? "" },
 		{ enabled: !!shownId && !!before },
 	);
 	const [loading, setLoading] = useState<string | null>(null);
@@ -654,6 +677,7 @@ export const HistoryTab = ({
 											try {
 												const version = await utils.secureNetwork.version.fetch(
 													{
+														...scope,
 														id: row.id,
 													},
 												);

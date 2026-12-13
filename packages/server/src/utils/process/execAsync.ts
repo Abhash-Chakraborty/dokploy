@@ -11,6 +11,7 @@ import {
 	stagedPath,
 } from "../../services/abhash/ssh/elevate";
 import { execViaPool } from "../../services/abhash/ssh/hook";
+import { keyCheckedTarget } from "../../services/abhash/ssh/pool";
 import { ExecError } from "./ExecError";
 
 // ~2 min without replies before a silent host is treated as dead.
@@ -212,7 +213,7 @@ const execAsyncRemoteRaw = async (
 	if (pooled) return pooled;
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
-	const host = await connectAddress(server);
+	const target = await keyCheckedTarget(server, await connectAddress(server));
 
 	let stdout = "";
 	let stderr = "";
@@ -310,7 +311,7 @@ const execAsyncRemoteRaw = async (
 				}
 			})
 			.connect({
-				host,
+				...target,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,
@@ -347,7 +348,7 @@ const writeFileRemoteRaw = async (
 ): Promise<void> => {
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
-	const host = await connectAddress(server);
+	const target = await keyCheckedTarget(server, await connectAddress(server));
 
 	return new Promise((resolve, reject) => {
 		const conn = new Client();
@@ -396,7 +397,7 @@ const writeFileRemoteRaw = async (
 				);
 			})
 			.connect({
-				host,
+				...target,
 				port: server.port,
 				username: server.username,
 				privateKey: server.sshKey?.privateKey,
