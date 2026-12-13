@@ -50,11 +50,7 @@ export const UpdateServerButton = () => {
 
 				const fetchedUpdateData = await getUpdateData();
 
-				if (fetchedUpdateData?.updateAvailable) {
-					// Stop interval when update is available
-					clearUpdatesInterval();
-					setUpdateData(fetchedUpdateData);
-				}
+				if (fetchedUpdateData) setUpdateData(fetchedUpdateData);
 			} catch (error) {
 				console.error("Error auto-checking for updates:", error);
 			}
