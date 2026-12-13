@@ -3,8 +3,10 @@ import {
 	shortId,
 } from "../../../utils/docker/container-disk";
 import {
+	type DockerOutputPeek,
+	peekDockerOutput,
+	type ScanResult,
 	SYSTEM_DF_VERBOSE,
-	sharedDockerOutput,
 } from "../../../utils/docker/disk-usage-cache";
 import { getPlatformDefaults } from "../platform-defaults";
 import { quoteForShell } from "../ssh/elevate";
@@ -155,18 +157,32 @@ export const parseContainerDisk = (
 	return out;
 };
 
+/** The helper container reads every log file, so its result is kept longer than the df scan. */
+export const CONTAINER_LOG_SCAN_TTL_MS = 5 * 60_000;
+
 /**
- * Disk use of every container on a server. Both reads are cached and shared
- * per server, because `docker system df -v` can take 40 s on a busy host.
+ * Disk use of every container on a server, without waiting for the scans:
+ * `docker system df -v` can take 40 s on a busy host. Sizes stay null until
+ * both scans have answered once; a failed scan leaves its sizes unknown.
  */
-export const getContainerDisk = async (serverId?: string | null) => {
+export const getContainerDisk = async (
+	serverId?: string | null,
+): Promise<ScanResult<Record<string, ContainerDisk>>> => {
 	const { helperImage } = await getPlatformDefaults();
-	const [df, scan] = await Promise.allSettled([
-		sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE),
-		sharedDockerOutput(serverId, containerDiskScript(helperImage)),
+	const failed: DockerOutputPeek = { stdout: "", scanning: false, at: null };
+	const [df, scan] = await Promise.all([
+		peekDockerOutput(serverId, SYSTEM_DF_VERBOSE).catch(() => failed),
+		peekDockerOutput(serverId, containerDiskScript(helperImage), {
+			maxAgeMs: CONTAINER_LOG_SCAN_TTL_MS,
+		}).catch(() => failed),
 	]);
-	return parseContainerDisk(
-		df.status === "fulfilled" ? df.value : "",
-		scan.status === "fulfilled" ? scan.value : "",
-	);
+	const ats = [df.at, scan.at].filter((at): at is number => at !== null);
+	return {
+		data:
+			df.stdout === null || scan.stdout === null
+				? null
+				: parseContainerDisk(df.stdout, scan.stdout),
+		scanning: df.scanning || scan.scanning,
+		updatedAt: ats.length ? Math.min(...ats) : null,
+	};
 };

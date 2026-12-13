@@ -23,7 +23,10 @@ export const pickCiTarget = (input: {
 	candidates: CiCandidate[];
 	maxPerServer: number;
 	maxTotal: number;
-	size?: Pick<CiSize, "cpus" | "memoryGb" | "arch" | "label"> | null;
+	size?:
+		| (Pick<CiSize, "cpus" | "memoryGb" | "arch" | "label"> &
+				Partial<Pick<CiSize, "platform">>)
+		| null;
 }): CiPlacement => {
 	const { maxPerServer, maxTotal, size } = input;
 	if (input.candidates.length === 0)
@@ -34,6 +37,11 @@ export const pickCiTarget = (input: {
 	if (size && candidates.length === 0) {
 		const first = input.candidates[0] as CiCandidate;
 		const asked = [
+			size.platform === "android"
+				? "Android emulator jobs"
+				: size.platform === "macos"
+					? "macOS jobs"
+					: null,
 			size.label ?? `${size.cpus} CPUs`,
 			size.arch ? `on ${size.arch}` : null,
 		]

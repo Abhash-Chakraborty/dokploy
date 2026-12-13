@@ -15,16 +15,22 @@ import {
 	sendTeamsNotification,
 	sendTelegramNotification,
 } from "../../utils/notifications/utils";
+import type { NotifyEventKey } from "./notifications/catalog";
+import { channelHearsEvent, loadChannelChoices } from "./notifications/rules";
 
 export type Fact = { name: string; value: string };
 
 export interface FactsMessage {
 	title: string;
 	facts: Fact[];
-	/** Machine-readable kind for custom webhooks, e.g. "vault-secret-expiry". */
-	type: string;
+	/** Which catalog event this is; also the kind custom webhooks receive. */
+	event: NotifyEventKey | "test";
 	/** Restrict to these channels; empty or missing means every channel. */
 	notificationIds?: string[];
+	/** The projects the event is about, for channels and rules limited to projects. */
+	projectIds?: string[];
+	/** A test send: goes to `notificationIds` whatever they have picked. */
+	test?: boolean;
 }
 
 const escapeHtml = (value: string) =>
@@ -46,9 +52,9 @@ export const listOrganizationChannels = (
 	});
 
 /**
- * Sends a title and a list of facts to an organization's notification
- * channels, formatted for each provider. For events that have no toggle of
- * their own in the notification settings. Returns how many channels it used.
+ * Sends a title and a list of facts to the organization's channels whose own
+ * picks or rules include the event, formatted for each provider. Returns how
+ * many channels it used.
  */
 export const sendFactsNotification = async (
 	organizationId: string,
@@ -79,8 +85,21 @@ export const sendFactsNotification = async (
 		},
 	});
 
+	const choices = await loadChannelChoices(list.map((n) => n.notificationId));
+	const targets = list.filter((notification) =>
+		message.test
+			? !!message.notificationIds?.length
+			: channelHearsEvent(
+					notification,
+					choices.picked.get(notification.notificationId) ?? null,
+					choices.rules.get(notification.notificationId) ?? [],
+					message.event,
+					message.projectIds,
+				),
+	);
+
 	let sent = 0;
-	for (const notification of list) {
+	for (const notification of targets) {
 		const {
 			email,
 			resend,
@@ -155,7 +174,7 @@ export const sendFactsNotification = async (
 				await sendCustomNotification(custom, {
 					title,
 					message: plain,
-					type: message.type,
+					type: message.event,
 					status: "warning",
 					...Object.fromEntries(facts.map((f) => [f.name, f.value])),
 					timestamp: new Date().toISOString(),
@@ -171,7 +190,7 @@ export const sendFactsNotification = async (
 			if (teams) await sendTeamsNotification(teams, { title, facts });
 			sent++;
 		} catch (error) {
-			console.error(`[notify] ${message.type} notification failed`, error);
+			console.error(`[notify] ${message.event} notification failed`, error);
 		}
 	}
 	return sent;

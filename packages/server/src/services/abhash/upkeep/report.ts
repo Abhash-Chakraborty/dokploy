@@ -17,7 +17,6 @@ import {
 	mariadb,
 	mongo,
 	mysql,
-	notifications,
 	postgres,
 	redis,
 	server,
@@ -451,19 +450,10 @@ export const digestFacts = (report: UpkeepReport) => {
 
 /** The weekly digest, to channels that get server threshold alerts. */
 export const sendUpkeepDigest = async (organizationId: string) => {
-	const channels = await db.query.notifications.findMany({
-		where: and(
-			eq(notifications.organizationId, organizationId),
-			eq(notifications.serverThreshold, true),
-		),
-		columns: { notificationId: true },
-	});
-	if (channels.length === 0) return 0;
 	const report = await upkeepReport(organizationId, { fresh: true });
 	return sendFactsNotification(organizationId, {
 		title: "Weekly server upkeep",
-		type: "upkeep-digest",
-		notificationIds: channels.map((channel) => channel.notificationId),
+		event: "upkeep-digest",
 		facts: digestFacts(report),
 	});
 };

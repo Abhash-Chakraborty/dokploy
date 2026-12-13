@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useState } from "react";
+import { describeEvents } from "~/components/abhash/notifications/event-picker";
 import { Button } from "~/components/ui/button";
 import {
 	Popover,
@@ -27,6 +28,10 @@ export const ProjectNotifications = ({ projectId }: { projectId: string }) => {
 		{ projectId },
 		{ enabled: open },
 	);
+	const { data: rules } = api.notificationRules.forProject.useQuery(
+		{ projectId },
+		{ enabled: open },
+	);
 
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
@@ -46,7 +51,7 @@ export const ProjectNotifications = ({ projectId }: { projectId: string }) => {
 							<Skeleton className="h-4 w-3/4" />
 							<Skeleton className="h-3 w-1/2" />
 						</div>
-					) : data?.length === 0 ? (
+					) : data?.length === 0 && !rules?.length ? (
 						<p className="px-3 py-2 text-sm text-muted-foreground">
 							No channel sends alerts for this project.
 						</p>
@@ -70,6 +75,27 @@ export const ProjectNotifications = ({ projectId }: { projectId: string }) => {
 								</div>
 							);
 						})
+					)}
+					{!isPending && !!rules?.length && (
+						<>
+							<div className="mt-1 border-t px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+								Rules that reach this project
+							</div>
+							{rules.map((rule) => (
+								<div key={rule.id} className="px-3 py-2">
+									<div className="flex items-center justify-between gap-2 text-sm">
+										<span className="truncate">{rule.name}</span>
+										<span className="shrink-0 truncate text-xs text-muted-foreground">
+											via {rule.channelName}
+										</span>
+									</div>
+									<p className="text-xs text-muted-foreground">
+										{describeEvents(rule.events)}
+										{rule.projectIds?.length ? "" : " · all projects"}
+									</p>
+								</div>
+							))}
+						</>
 					)}
 				</div>
 				<div className="border-t px-3 py-2">

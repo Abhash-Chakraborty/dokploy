@@ -23,6 +23,11 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
+import {
+	awaitingFirstScan,
+	pollWhileScanning,
+	ScanStatus,
+} from "~/components/abhash/docker/scan-status";
 import { Stat, StatStrip } from "~/components/dashboard/analytics/observe-ui";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
@@ -41,10 +46,12 @@ import {
 } from "~/components/ui/table";
 import { api } from "~/utils/api";
 
-type DiskUsageItem =
-	inferRouterOutputs<AppRouter>["dockerDiskUsage"]["getDiskUsage"][number];
-type BuildCacheBase =
-	inferRouterOutputs<AppRouter>["dockerDiskUsage"]["getBuildCache"][number];
+type DiskUsageItem = NonNullable<
+	inferRouterOutputs<AppRouter>["dockerDiskUsage"]["getDiskUsage"]["data"]
+>[number];
+type BuildCacheBase = NonNullable<
+	inferRouterOutputs<AppRouter>["dockerDiskUsage"]["getBuildCache"]["data"]
+>[number];
 type BuildCacheRow = BuildCacheBase & { key: string };
 
 interface Props {
@@ -82,14 +89,17 @@ const StatCard = ({
 	title,
 	item,
 	isLoading,
+	scanning,
 }: {
 	icon: LucideIcon;
 	title: string;
 	item?: DiskUsageItem;
 	isLoading: boolean;
+	scanning: boolean;
 }) => (
 	<Stat
 		label={title}
+		badge={isLoading ? undefined : <ScanStatus scanning={scanning} />}
 		value={
 			isLoading ? <Skeleton className="my-1 h-6 w-20" /> : (item?.size ?? "-")
 		}
@@ -112,10 +122,18 @@ export const ShowDiskUsage = ({ serverId }: Props) => {
 		pageSize: 10,
 	});
 
-	const { data: diskUsage, isLoading: isLoadingDiskUsage } =
-		api.dockerDiskUsage.getDiskUsage.useQuery({ serverId });
-	const { data: buildCache, isLoading: isLoadingBuildCache } =
-		api.dockerDiskUsage.getBuildCache.useQuery({ serverId });
+	const diskUsageQuery = api.dockerDiskUsage.getDiskUsage.useQuery(
+		{ serverId },
+		{ refetchInterval: pollWhileScanning },
+	);
+	const buildCacheQuery = api.dockerDiskUsage.getBuildCache.useQuery(
+		{ serverId },
+		{ refetchInterval: pollWhileScanning },
+	);
+	const diskUsage = diskUsageQuery.data?.data;
+	const buildCache = buildCacheQuery.data?.data;
+	const isLoadingDiskUsage = awaitingFirstScan(diskUsageQuery);
+	const isLoadingBuildCache = awaitingFirstScan(buildCacheQuery);
 	const { mutateAsync: pruneBuildCache, isPending: isPruning } =
 		api.dockerDiskUsage.pruneBuildCache.useMutation();
 
@@ -273,6 +291,7 @@ export const ShowDiskUsage = ({ serverId }: Props) => {
 						title={stat.title}
 						item={usageByType.get(stat.type)}
 						isLoading={isLoadingDiskUsage}
+						scanning={!!diskUsageQuery.data?.scanning}
 					/>
 				))}
 			</StatStrip>

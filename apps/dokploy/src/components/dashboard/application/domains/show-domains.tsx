@@ -27,6 +27,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { useEdgeForwarded } from "~/components/abhash/edge/edge-forwarding-switch";
+import { PublishedByNetbird } from "~/components/abhash/network/published-note";
 import {
 	RECORD_GRID,
 	RecordGridSkeleton,
@@ -307,6 +308,7 @@ export const ShowDomains = ({ id, type }: Props) => {
 				)}
 			</CardHeader>
 			<CardContent className="@container flex w-full flex-col gap-4">
+				<PublishedByNetbird serviceId={id} type={type} />
 				{isLoadingDomains ? (
 					viewMode === "table" ? (
 						<ListSkeleton rowHeight={53} columns={5} />

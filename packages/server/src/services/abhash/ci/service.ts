@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "../../../db";
 import { github, server } from "../../../db/schema";
 import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
@@ -15,6 +15,7 @@ import {
 	wantsDokployRunner,
 } from "./decide";
 import { cleanupCiLogs, recordWorkflowJob, repoSecretValues } from "./history";
+import { pickRuntime } from "./isolation";
 import {
 	type CiJob,
 	findCiJob,
@@ -24,6 +25,7 @@ import {
 	patchCiJob,
 } from "./jobs";
 import { maskLiveLog } from "./log-store";
+import { macLaunchScript, macSweepScript } from "./mac-runner";
 import {
 	type CiCandidate,
 	pickCiTarget,
@@ -111,7 +113,7 @@ export const getServerShape = async (
 const jobSize = (job: Pick<CiJob, "labels">, settings: CiSettings): CiSize => {
 	const size = parseCiSize(job.labels, settings);
 	return "error" in size
-		? { ...settings, arch: null, labels: [], label: null }
+		? { ...settings, arch: null, platform: "linux", labels: [], label: null }
 		: size;
 };
 
@@ -128,24 +130,29 @@ const splitRepo = (repo: string) => {
 	return { owner, name };
 };
 
-/** Every server that takes builds, with its load and running CI jobs. */
+/**
+ * Every server that takes builds, plus the Macs added for macOS jobs, with
+ * their load and running CI jobs.
+ */
 export const ciTargets = async (
 	organizationId: string,
 	jobs: CiJob[],
+	macs: string[] = [],
 ): Promise<CiCandidate[]> => {
 	const roles = await getHostRoles();
 	const rows = await db.query.server.findMany({
 		where: and(
 			eq(server.organizationId, organizationId),
-			ne(server.serverType, "deploy"),
 			eq(server.serverStatus, "active"),
 			isNotNull(server.sshKeyId),
 		),
-		columns: { serverId: true, name: true },
+		columns: { serverId: true, name: true, serverType: true },
 	});
 	const all = [
 		...(roles.build ? [{ id: HOST_TARGET, name: "This server" }] : []),
-		...rows.map((r) => ({ id: r.serverId, name: r.name })),
+		...rows
+			.filter((r) => r.serverType !== "deploy" || macs.includes(r.serverId))
+			.map((r) => ({ id: r.serverId, name: r.name })),
 	];
 	return Promise.all(
 		all.map(async (c) => ({
@@ -158,15 +165,18 @@ export const ciTargets = async (
 	);
 };
 
-/** The servers this organization lets run CI. */
+/** The servers this organization lets run CI; only Macs for macOS jobs. */
 export const ciCandidates = async (
 	organizationId: string,
-	settings: Pick<CiSettings, "servers">,
+	settings: Pick<CiSettings, "servers" | "macServers">,
 	jobs: CiJob[],
-): Promise<CiCandidate[]> =>
-	(await ciTargets(organizationId, jobs)).filter((c) =>
-		settings.servers.includes(c.id),
+	platform: CiSize["platform"] = "linux",
+): Promise<CiCandidate[]> => {
+	const allowed = platform === "macos" ? settings.macServers : settings.servers;
+	return (await ciTargets(organizationId, jobs, settings.macServers)).filter(
+		(c) => allowed.includes(c.id),
 	);
+};
 
 /** Slots no job record holds: neither running, starting nor kept for debugging. */
 const takenSlots = (jobs: CiJob[]) =>
@@ -204,13 +214,28 @@ const launch = async (
 			j.target === placement.target &&
 			j.cacheVolume === volume,
 	);
+	const mac = size.platform === "macos";
+	const choice = mac
+		? { runtime: null, dind: false, note: null }
+		: pickRuntime(
+				settings.isolation,
+				await getServerShape(placement.target),
+				placement.name,
+			);
 	// Two Docker daemons can't share one data root, so a second job of the
 	// same repository on the same server starts without the cache.
 	const cacheVolume =
-		settings.cache && !repoSettings.noCache && !busy ? volume : null;
-	// A warm runner was started at the default size, so only those jobs take one.
+		!mac && choice.dind && settings.cache && !repoSettings.noCache && !busy
+			? volume
+			: null;
+	// A warm runner was started at the default size with plain Docker, so
+	// only those jobs take one.
 	const warmSlot =
-		settings.warmRunners > 0 && repoSettings.warm && !size.label
+		settings.warmRunners > 0 &&
+		repoSettings.warm &&
+		!size.label &&
+		size.platform === "linux" &&
+		!choice.runtime
 			? await findWarmSlot(placement.target, job.organizationId).catch(
 					() => null,
 				)
@@ -237,26 +262,31 @@ const launch = async (
 		const { cleanup } = await getPlatformDefaults();
 		await runOn(
 			placement.target,
-			launchRunnerScript({
-				jobId: job.id,
-				repo: job.repo,
-				jitConfig,
-				cpus: size.cpus,
-				memoryGb: size.memoryGb,
-				runnerImage: settings.runnerImage,
-				dockerImage: settings.dockerImage,
-				cacheVolume,
-				policy: cleanup,
-				warmSlot,
-				actionsCache: settings.actionsCache
-					? { maxGb: settings.actionsCacheGb }
-					: null,
-			}),
+			mac
+				? macLaunchScript({ jobId: job.id, jitConfig })
+				: launchRunnerScript({
+						jobId: job.id,
+						repo: job.repo,
+						jitConfig,
+						cpus: size.cpus,
+						memoryGb: size.memoryGb,
+						runnerImage: settings.runnerImage,
+						dockerImage: settings.dockerImage,
+						cacheVolume,
+						policy: cleanup,
+						warmSlot,
+						actionsCache: settings.actionsCache
+							? { maxGb: settings.actionsCacheGb }
+							: null,
+						runtime: choice.runtime,
+						dind: choice.dind,
+						kvm: size.platform === "android",
+					}),
 		);
 		const launchedAt = new Date().toISOString();
 		await patchCiJob(job.id, (j) =>
 			j.status === "starting"
-				? { status: "waiting", launchedAt }
+				? { status: "waiting", launchedAt, reason: choice.note }
 				: { launchedAt },
 		);
 	} catch (error) {
@@ -405,7 +435,12 @@ const pumpOnce = async (organizationId: string) => {
 			continue;
 		}
 		const size = jobSize(job, settings);
-		const candidates = await ciCandidates(organizationId, settings, all);
+		const candidates = await ciCandidates(
+			organizationId,
+			settings,
+			all,
+			size.platform,
+		);
 		const choice = pickCiTarget({
 			candidates,
 			maxPerServer: settings.maxPerServer,
@@ -635,9 +670,11 @@ export const sweepCiJobs = async (): Promise<void> => {
 				job,
 				now,
 				timeoutMinutes: timeout,
-				runnerPresent: present
-					? !!present.get(slotOf(job))?.has("runner")
-					: null,
+				// A Mac runs the runner natively, so Docker can't see it.
+				runnerPresent:
+					present && jobSize(job, settings).platform !== "macos"
+						? !!present.get(slotOf(job))?.has("runner")
+						: null,
 			});
 			if (!stop) continue;
 			await teardown(job);
@@ -668,14 +705,22 @@ export const maintainCiServers = async (): Promise<void> => {
 	const jobs = await listCiJobs();
 	const { cleanup, helperImage } = await getPlatformDefaults();
 	const targets = new Set<string>();
+	const macs = new Set<string>();
 	const wantsWarm = new Set<string>();
 	for (const organizationId of new Set(jobs.map((j) => j.organizationId))) {
 		const settings = await getCiSettings(organizationId);
 		for (const id of settings.servers) targets.add(id);
+		for (const id of settings.macServers) macs.add(id);
 		if (settings.enabled && settings.warmRunners > 0)
 			wantsWarm.add(organizationId);
 	}
 	const owned = takenSlots(jobs);
+	for (const target of macs) {
+		if (targets.has(target)) continue;
+		await runOn(target, macSweepScript()).catch((error) =>
+			console.error(`[ci] maintenance on ${target} failed: ${describe(error)}`),
+		);
+	}
 	for (const target of targets) {
 		try {
 			const { stdout } = await runOn(target, listCiContainersScript());

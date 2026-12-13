@@ -16,6 +16,11 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
 import {
+	awaitingFirstScan,
+	pollWhileScanning,
+	ScanStatus,
+} from "~/components/abhash/docker/scan-status";
+import {
 	Stat,
 	StatStrip,
 	StatStripSkeleton,
@@ -169,8 +174,12 @@ export const ShowVolumes = ({ serverId }: Props) => {
 	const { data: volumes, isLoading } = api.dockerVolume.getVolumes.useQuery({
 		serverId,
 	});
-	const { data: sizes, isLoading: isLoadingSizes } =
-		api.dockerVolume.getVolumesSize.useQuery({ serverId });
+	const sizesQuery = api.dockerVolume.getVolumesSize.useQuery(
+		{ serverId },
+		{ refetchInterval: pollWhileScanning },
+	);
+	const sizes = sizesQuery.data?.data;
+	const isLoadingSizes = awaitingFirstScan(sizesQuery);
 
 	const sizeByName = useMemo(
 		() => new Map((sizes ?? []).map((entry) => [entry.name, entry.size])),
@@ -349,7 +358,20 @@ export const ShowVolumes = ({ serverId }: Props) => {
 							/>
 							<Stat
 								label="Total size"
-								value={isLoadingSizes ? "—" : formatTotalSize(sizes ?? [])}
+								value={
+									isLoadingSizes ? (
+										<Skeleton className="my-1 h-6 w-20" />
+									) : sizesQuery.isError ? (
+										"—"
+									) : (
+										formatTotalSize(sizes ?? [])
+									)
+								}
+								badge={
+									isLoadingSizes ? undefined : (
+										<ScanStatus scanning={sizesQuery.data?.scanning} />
+									)
+								}
 								caption="As reported by docker system df"
 							/>
 						</StatStrip>

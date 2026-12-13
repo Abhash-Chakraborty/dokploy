@@ -58,7 +58,7 @@ export const dockerRouter = createTRPCRouter({
 			return await getContainers(input.serverId);
 		}),
 
-	// Read-only and slow (docker system df -v), so the list loads without it.
+	// Answers at once with the last sizes; the client polls while a scan runs.
 	getContainerDisk: withPermission("docker", "read")
 		.input(
 			z.object({

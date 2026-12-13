@@ -1,8 +1,9 @@
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 import { IS_CLOUD } from "../../constants";
 import { db } from "../../db";
 import { account, member, passkey, user } from "../../db/schema";
+import { requestNetworkFields } from "../../lib/audit-stream";
 import { getWebServerSettings } from "../web-server-settings";
 import { createAuditLog } from "./audit-log";
 import { getSetting, isFlagEnabled } from "./flags";
@@ -233,7 +234,52 @@ export const usableMethodsFor = async (
 	return usable;
 };
 
+const FAILED_SIGN_IN_PATHS = [
+	"/sign-in/email",
+	"/two-factor/verify-totp",
+	"/two-factor/verify-backup-code",
+	"/two-factor/verify-otp",
+];
+
+/** Security alerts that hang off auth endpoints; they never hold up the response. */
+const alertOnAuthOutcome = (ctx: {
+	path?: string;
+	body?: unknown;
+	request?: Request;
+	context: {
+		returned?: unknown;
+		session?: { user: { id: string; email: string } } | null;
+	};
+}) => {
+	const path = ctx.path ?? "";
+	const returned = ctx.context.returned;
+	const failed =
+		isAPIError(returned) && [401, 403].includes(returned.statusCode);
+	const ip = ctx.request ? requestNetworkFields(ctx.request.headers).ip : null;
+	if (failed && FAILED_SIGN_IN_PATHS.includes(path)) {
+		const email = (ctx.body as { email?: unknown } | undefined)?.email;
+		void import("./notifications/failed-logins")
+			.then(({ recordFailedSignIn }) =>
+				recordFailedSignIn({
+					email: typeof email === "string" ? email : null,
+					ip,
+					method: path.startsWith("/two-factor") ? "2FA code" : "Password",
+				}),
+			)
+			.catch(() => undefined);
+	}
+	const sessionUser = ctx.context.session?.user;
+	if (!isAPIError(returned) && path === "/two-factor/disable" && sessionUser) {
+		void import("./notifications/security-events")
+			.then(({ notifyTwoFactorDisabled }) =>
+				notifyTwoFactorDisabled(sessionUser, ip),
+			)
+			.catch(() => undefined);
+	}
+};
+
 export const abhashAuthAfter = createAuthMiddleware(async (ctx) => {
 	if (ctx.request && ctx.path?.startsWith("/scim/v2/"))
 		await scimUsersAfter(ctx);
+	if (ctx.request) alertOnAuthOutcome(ctx);
 });

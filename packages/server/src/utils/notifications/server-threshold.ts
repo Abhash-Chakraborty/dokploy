@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db";
 import { notifications } from "../../db/schema";
+import { channelHasEvent } from "./scope";
 import {
 	escapeHtml,
 	sendCustomNotification,
@@ -36,7 +37,7 @@ export const sendServerThresholdNotifications = async (
 
 	const notificationList = await db.query.notifications.findMany({
 		where: and(
-			eq(notifications.serverThreshold, true),
+			channelHasEvent(notifications.serverThreshold),
 			eq(notifications.organizationId, organizationId),
 		),
 		with: {

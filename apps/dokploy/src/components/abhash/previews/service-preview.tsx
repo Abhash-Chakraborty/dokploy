@@ -187,6 +187,13 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 								{selected?.status === "done" && selected.title && (
 									<Detail label="Page">{selected.title}</Detail>
 								)}
+								{selected?.status === "done" && selected.error && (
+									<Detail label="Note">
+										<span title="Previews load the page signed out, so they show what a visitor sees first.">
+											{selected.error}
+										</span>
+									</Detail>
+								)}
 								{addressRow && (
 									<Detail label="Address">
 										<PreviewAddress row={addressRow} />

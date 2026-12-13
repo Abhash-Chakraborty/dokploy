@@ -13,6 +13,7 @@ import {
 	saveInviteGrants,
 	validateInviteGrants,
 } from "@dokploy/server/services/abhash/invite-grants";
+import { notifyRoleChanged } from "@dokploy/server/services/abhash/notifications/security-events";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, exists } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -681,6 +682,12 @@ export const organizationRouter = createTRPCRouter({
 				resourceName: target.user.email,
 				metadata: { before: target.role, after: input.role },
 			});
+			await notifyRoleChanged(ctx.session.activeOrganizationId, {
+				email: target.user.email,
+				before: target.role,
+				after: input.role,
+				by: ctx.user.email,
+			}).catch(() => 0);
 			return true;
 		}),
 	setDefault: protectedProcedure

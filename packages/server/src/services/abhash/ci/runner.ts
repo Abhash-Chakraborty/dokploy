@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { buildCachePrune, type CleanupPolicy } from "../cleanup/smart-prune";
 import { quoteForShell } from "../ssh/elevate";
 import { LIVE_LOG_MARK } from "./log-store";
+import { macTeardownScript } from "./mac-runner";
 
 export const CI_LABEL = "com.abhash.ci";
 export const CI_JOB_LABEL = "com.abhash.ci.job";
@@ -92,6 +93,12 @@ export type RunnerSpec = {
 	warmSlot?: string | null;
 	/** Point the runner at the Actions cache server; null leaves GitHub's cache. */
 	actionsCache?: { maxGb: number } | null;
+	/** A container runtime such as runsc for the runner and its Docker daemon. */
+	runtime?: string | null;
+	/** Start the job's own Docker daemon; off under gVisor, which can't run it. */
+	dind?: boolean;
+	/** Pass /dev/kvm to the runner, for the Android emulator. */
+	kvm?: boolean;
 };
 
 const limits = (spec: Pick<RunnerSpec, "cpus" | "memoryGb">) => {
@@ -228,10 +235,14 @@ export const warmSlotScript = (spec: {
  * starts.
  */
 export const launchRunnerScript = (spec: RunnerSpec): string => {
-	const slot = spec.warmSlot ?? spec.jobId;
+	const dind = spec.dind ?? true;
+	const slot = (dind ? spec.warmSlot : null) ?? spec.jobId;
 	assertSlot(spec.jobId);
 	const n = ciNames(slot);
 	const cap = limits(spec);
+	const runtime = spec.runtime
+		? `--runtime=${quoteForShell(spec.runtime)}`
+		: "";
 	const id = { id: slot, repo: spec.repo };
 	const jit = quoteForShell(`ACTIONS_RUNNER_JITCONFIG=${spec.jitConfig}`);
 	const trim = [
@@ -243,34 +254,44 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 	const runnerCommand = `${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
 	const sticky = spec.cacheVolume ? stickyVolumes(spec.cacheVolume) : null;
 	const repoLabel = `--label ${quoteForShell(`${CI_LABEL}.repo=${spec.repo}`)}`;
-	const cold = spec.warmSlot
-		? []
-		: [
-				createNetwork(n, labels(id, "network")),
-				`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${slot} ${n.work} >/dev/null`,
-				spec.cacheVolume
-					? `docker volume create --label ${CI_CACHE_LABEL}=1 ${repoLabel} ${spec.cacheVolume} >/dev/null`
-					: "",
-				[
-					`docker run -d --rm --name ${n.docker}`,
-					`--network ${n.network} --network-alias docker`,
-					"--privileged",
-					labels(id, "docker"),
-					cap,
-					"-e DOCKER_TLS_CERTDIR=",
-					`-v ${n.work}:${WORK_DIR}`,
-					spec.cacheVolume ? `-v ${spec.cacheVolume}:/var/lib/docker` : "",
-					quoteForShell(spec.dockerImage),
-					">/dev/null",
-				]
-					.filter(Boolean)
-					.join(" "),
-				waitForDocker(n),
-				`docker exec ${n.docker} chown ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR}`,
-				spec.cacheVolume
-					? `docker exec ${n.docker} sh -c ${quoteForShell(trim)} >/dev/null 2>&1 || true`
-					: "",
-			];
+	const cacheVolume = dind ? spec.cacheVolume : null;
+	const daemon = [
+		cacheVolume
+			? `docker volume create --label ${CI_CACHE_LABEL}=1 ${repoLabel} ${cacheVolume} >/dev/null`
+			: "",
+		[
+			`docker run -d --rm --name ${n.docker}`,
+			`--network ${n.network} --network-alias docker`,
+			"--privileged",
+			runtime,
+			labels(id, "docker"),
+			cap,
+			"-e DOCKER_TLS_CERTDIR=",
+			`-v ${n.work}:${WORK_DIR}`,
+			cacheVolume ? `-v ${cacheVolume}:/var/lib/docker` : "",
+			quoteForShell(spec.dockerImage),
+			">/dev/null",
+		]
+			.filter(Boolean)
+			.join(" "),
+		waitForDocker(n),
+		`docker exec ${n.docker} chown ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR}`,
+		cacheVolume
+			? `docker exec ${n.docker} sh -c ${quoteForShell(trim)} >/dev/null 2>&1 || true`
+			: "",
+	];
+	// Without a daemon nothing else sets the work volume's owner.
+	const noDaemon = [
+		`docker run --rm --user 0 --entrypoint chown -v ${n.work}:${WORK_DIR} ${quoteForShell(spec.runnerImage)} ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR} >/dev/null`,
+	];
+	const cold =
+		spec.warmSlot && dind
+			? []
+			: [
+					createNetwork(n, labels(id, "network")),
+					`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${slot} ${n.work} >/dev/null`,
+					...(dind ? daemon : noDaemon),
+				];
 	return [
 		"set -e",
 		...cold,
@@ -293,11 +314,13 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 		[
 			`docker run -d --rm --name ${n.runner}`,
 			`--network ${n.network}`,
+			runtime,
 			labels(id, "runner"),
 			`--label ${CI_LABEL}.for=${spec.jobId}`,
 			cap,
+			spec.kvm ? '--device /dev/kvm --group-add "$(stat -c %g /dev/kvm)"' : "",
 			'--env-file "$envf"',
-			"-e DOCKER_HOST=tcp://docker:2375",
+			dind ? "-e DOCKER_HOST=tcp://docker:2375" : "",
 			spec.actionsCache ? "$cache_env" : "",
 			`-v ${n.work}:${WORK_DIR}`,
 			sticky
@@ -370,7 +393,10 @@ export const teardownScript = (id: string): string => {
 		`for i in 1 2 3 4 5; do docker volume rm ${n.work} >/dev/null 2>&1 && break; docker volume inspect ${n.work} >/dev/null 2>&1 || break; sleep 2; done`,
 		`docker network disconnect -f ${n.network} ${ACTIONS_CACHE_CONTAINER} >/dev/null 2>&1 || true`,
 		`docker network rm ${n.network} >/dev/null 2>&1 || true`,
-	].join("\n");
+		/^\d+$/.test(id) ? macTeardownScript(id) : "",
+	]
+		.filter(Boolean)
+		.join("\n");
 };
 
 /** "<job id> <role> <warm> <organization>" for each CI container on a server. */

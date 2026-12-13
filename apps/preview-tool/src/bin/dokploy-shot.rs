@@ -39,6 +39,8 @@ struct Cdp {
     events: Vec<Value>,
     /// (loaderId, HTTP status) of each main-document response seen.
     documents: Vec<(String, u64)>,
+    /// `host:port` of plain-HTTP internal targets; see [`Cdp::answer_paused`].
+    internal: Vec<String>,
 }
 
 impl Cdp {
@@ -54,7 +56,7 @@ impl Cdp {
         if let MaybeTlsStream::Plain(stream) = socket.get_ref() {
             stream.set_read_timeout(Some(Duration::from_millis(500))).ok();
         }
-        Ok(Self { socket, next_id: 0, session: None, events: Vec::new(), documents: Vec::new() })
+        Ok(Self { socket, next_id: 0, session: None, events: Vec::new(), documents: Vec::new(), internal: Vec::new() })
     }
 
     fn call(&mut self, method: &str, params: Value, deadline: Instant) -> Result<Value, String> {
@@ -115,6 +117,10 @@ impl Cdp {
     }
 
     fn note(&mut self, event: Value) {
+        if event["method"] == "Fetch.requestPaused" {
+            self.answer_paused(&event);
+            return;
+        }
         if event["method"] == "Network.responseReceived" && event["params"]["type"] == "Document" {
             if let (Some(loader), Some(status)) =
                 (event["params"]["loaderId"].as_str(), event["params"]["response"]["status"].as_u64())
@@ -123,6 +129,38 @@ impl Cdp {
             }
         }
         self.events.push(event);
+    }
+
+    /// An app behind a TLS-terminating proxy (Rails' force_ssl, for one)
+    /// redirects a plain-HTTP request to https on the same port, which only
+    /// speaks HTTP. Such requests go out over HTTP with `X-Forwarded-Proto:
+    /// https`, the way the app's own proxy would send them.
+    fn answer_paused(&mut self, event: &Value) {
+        let params = &event["params"];
+        let url = params["request"]["url"].as_str().unwrap_or_default();
+        let mut message = json!({ "method": "Fetch.continueRequest", "params": { "requestId": params["requestId"] } });
+        if let Some(plain) = downgrade(url, &self.internal) {
+            let mut headers: Vec<Value> = params["request"]["headers"]
+                .as_object()
+                .map(|headers| {
+                    headers
+                        .iter()
+                        .filter(|(name, _)| !name.eq_ignore_ascii_case("x-forwarded-proto"))
+                        .map(|(name, value)| json!({ "name": name, "value": value }))
+                        .collect()
+                })
+                .unwrap_or_default();
+            headers.push(json!({ "name": "X-Forwarded-Proto", "value": "https" }));
+            message["params"]["url"] = json!(plain);
+            message["params"]["headers"] = json!(headers);
+        }
+        self.next_id += 1;
+        message["id"] = json!(self.next_id);
+        if let Some(session) = event.get("sessionId") {
+            message["sessionId"] = session.clone();
+        }
+        // The reply carries an id nobody waits for, so `call` passes over it.
+        let _ = self.socket.send(Message::text(message.to_string()));
     }
 
     fn status_of(&self, loader: &str) -> Option<u64> {
@@ -239,6 +277,94 @@ fn has_content(html: &str) -> bool {
     !compact.is_empty() && compact != EMPTY_HTML
 }
 
+/// `host:port` of a URL, with the scheme's default port filled in.
+fn authority(url: &str) -> Option<(&str, String)> {
+    let (scheme, rest) = url.split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    if host.is_empty() {
+        return None;
+    }
+    let port = match scheme {
+        "http" => "80",
+        "https" => "443",
+        _ => return None,
+    };
+    let with_port = if host.rsplit_once(':').is_some_and(|(_, p)| p.chars().all(|c| c.is_ascii_digit())) && !host.ends_with(']') {
+        host.to_owned()
+    } else {
+        format!("{host}:{port}")
+    };
+    Some((scheme, with_port))
+}
+
+/// Container and host-gateway targets: plain HTTP to an address, not a domain.
+fn internal_origins(urls: &[String]) -> Vec<String> {
+    urls.iter()
+        .filter_map(|url| authority(url).filter(|(scheme, _)| *scheme == "http"))
+        .map(|(_, host)| host)
+        .filter(|host| {
+            let name = host.rsplit_once(':').map_or(host.as_str(), |(name, _)| name);
+            name == "host.docker.internal" || name.parse::<std::net::IpAddr>().is_ok()
+        })
+        .collect()
+}
+
+/// The plain-HTTP form of an https URL to one of the internal origins.
+fn downgrade(url: &str, internal: &[String]) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let has_port = host.rsplit_once(':').is_some_and(|(_, p)| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+    // https on its default port is a real TLS endpoint, not a proxy's redirect.
+    if !has_port || !internal.iter().any(|origin| origin == host) {
+        return None;
+    }
+    Some(format!("http://{rest}"))
+}
+
+/// What the page shows after it settled: enough to tell a blank page or a sign-in page.
+const LOOK_EXPRESSION: &str = "(() => { const b = document.body; \
+    return JSON.stringify({ text: b ? b.innerText.trim().length : 0, \
+    media: document.querySelectorAll('img,svg,canvas,video,picture,iframe,object').length, \
+    password: !!document.querySelector('input[type=password]'), href: location.href }); })()";
+
+#[derive(Default)]
+struct Look {
+    text: u64,
+    media: u64,
+    password: bool,
+    href: String,
+}
+
+impl Look {
+    fn parse(raw: &str) -> Self {
+        let value: Value = serde_json::from_str(raw).unwrap_or(Value::Null);
+        Look {
+            text: value["text"].as_u64().unwrap_or(0),
+            media: value["media"].as_u64().unwrap_or(0),
+            password: value["password"].as_bool().unwrap_or(false),
+            href: value["href"].as_str().unwrap_or_default().to_owned(),
+        }
+    }
+
+    fn blank(&self) -> bool {
+        self.text == 0 && self.media == 0
+    }
+
+    /// A password box, or a login-looking address (an app's own, or an identity provider's after a redirect).
+    fn sign_in(&self) -> bool {
+        let path = self
+            .href
+            .split_once("://")
+            .and_then(|(_, rest)| rest.split_once('/'))
+            .map_or("", |(_, path)| path)
+            .to_ascii_lowercase();
+        self.password
+            || ["login", "signin", "sign-in", "sign_in", "sessions/new", "oauth", "openid", "authorize", "authentication", "/auth", "auth/"]
+                .iter()
+                .any(|word| path.contains(word))
+    }
+}
+
 enum Verdict {
     Good,
     /// Answers, but with a client error; used only when nothing answers better.
@@ -312,6 +438,12 @@ fn run(args: Args) -> Result<Value, Value> {
     cdp.call("Page.enable", json!({}), setup).map_err(fail)?;
     cdp.call("Network.enable", json!({}), setup).map_err(fail)?;
     cdp.call("Network.setUserAgentOverride", json!({ "userAgent": DESKTOP_UA }), setup).map_err(fail)?;
+    cdp.internal = internal_origins(&args.urls);
+    if !cdp.internal.is_empty() {
+        let patterns: Vec<Value> =
+            cdp.internal.iter().map(|host| json!({ "urlPattern": format!("https://{host}/*") })).collect();
+        cdp.call("Fetch.enable", json!({ "patterns": patterns }), setup).map_err(fail)?;
+    }
 
     let chosen = pick(&mut cdp, &args.urls, args.wait)?;
     shoot(&mut cdp, &args, &chosen).map_err(fail)
@@ -321,6 +453,7 @@ fn shoot(cdp: &mut Cdp, args: &Args, chosen: &Pick) -> Result<Value, String> {
     let deadline = Instant::now() + args.timeout;
     let mut status = chosen.status;
     let mut title = String::new();
+    let mut look = Look::default();
     for viewport in &VIEWPORTS {
         cdp.call(
             "Emulation.setDeviceMetricsOverride",
@@ -333,6 +466,9 @@ fn shoot(cdp: &mut Cdp, args: &Args, chosen: &Pick) -> Result<Value, String> {
         let loaded = cdp.load(&chosen.url, deadline).map_err(|e| format!("cannot load the page: {e}"))?;
         status = status.or(loaded);
         std::thread::sleep(args.settle.min(deadline.saturating_duration_since(Instant::now())));
+        if !viewport.mobile {
+            look = settle_look(cdp, deadline);
+        }
 
         if title.is_empty() {
             let evaluated = cdp.call("Runtime.evaluate", json!({ "expression": "document.title", "returnByValue": true }), deadline)?;
@@ -346,7 +482,29 @@ fn shoot(cdp: &mut Cdp, args: &Args, chosen: &Pick) -> Result<Value, String> {
         std::fs::write(args.out_dir.join(format!("{}.png", viewport.name)), png).map_err(|e| e.to_string())?;
     }
 
-    Ok(json!({ "status": status, "title": title, "url": chosen.url }))
+    Ok(json!({
+        "status": status,
+        "title": title,
+        "url": chosen.url,
+        "blank": look.blank(),
+        "signIn": !look.blank() && look.sign_in(),
+    }))
+}
+
+/// Reads the page after the settle time, waiting up to five more seconds for
+/// a single-page app that is still drawing its first screen.
+fn settle_look(cdp: &mut Cdp, deadline: Instant) -> Look {
+    let until = (Instant::now() + Duration::from_secs(5)).min(deadline);
+    loop {
+        let look = cdp
+            .call("Runtime.evaluate", json!({ "expression": LOOK_EXPRESSION, "returnByValue": true }), deadline)
+            .map(|value| Look::parse(value["result"]["value"].as_str().unwrap_or_default()))
+            .unwrap_or_default();
+        if !look.blank() || Instant::now() + Duration::from_millis(500) >= until {
+            return look;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
 }
 
 fn main() -> ExitCode {
@@ -388,6 +546,43 @@ mod tests {
         assert!(!has_content(""));
         assert!(!has_content("<html><head></head>\n<body>\n</body></html>"));
         assert!(has_content("<html><head></head><body><div id=\"root\"></div></body></html>"));
+    }
+
+    #[test]
+    fn only_plain_http_addresses_count_as_internal() {
+        let urls = [
+            "http://172.20.0.4:3000/".to_owned(),
+            "http://host.docker.internal:8080/app".to_owned(),
+            "https://shop.example.com/".to_owned(),
+            "http://shop.example.com/".to_owned(),
+            "http://10.0.1.9/".to_owned(),
+        ];
+        assert_eq!(internal_origins(&urls), ["172.20.0.4:3000", "host.docker.internal:8080", "10.0.1.9:80"]);
+    }
+
+    #[test]
+    fn https_redirects_to_an_internal_port_go_out_over_http() {
+        let internal = vec!["172.20.0.4:3000".to_owned()];
+        assert_eq!(
+            downgrade("https://172.20.0.4:3000/sessions/new?x=1", &internal).as_deref(),
+            Some("http://172.20.0.4:3000/sessions/new?x=1")
+        );
+        assert_eq!(downgrade("https://172.20.0.5:3000/", &internal), None);
+        assert_eq!(downgrade("http://172.20.0.4:3000/", &internal), None);
+        assert_eq!(downgrade("https://172.20.0.4/", &["172.20.0.4:80".to_owned()]), None);
+    }
+
+    #[test]
+    fn a_page_is_blank_or_a_sign_in_page() {
+        let look = Look::parse(r#"{"text":0,"media":0,"password":false,"href":"http://10.0.1.2/"}"#);
+        assert!(look.blank());
+        let idp = Look::parse(r#"{"text":40,"media":1,"password":false,"href":"https://id.example.com/flows/login"}"#);
+        assert!(!idp.blank());
+        assert!(idp.sign_in());
+        let form = Look::parse(r#"{"text":40,"media":0,"password":true,"href":"http://10.0.1.2/"}"#);
+        assert!(form.sign_in());
+        let home = Look::parse(r#"{"text":400,"media":3,"password":false,"href":"https://shop.example.com/products"}"#);
+        assert!(!home.sign_in());
     }
 
     #[test]

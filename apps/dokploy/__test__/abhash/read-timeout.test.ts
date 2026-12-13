@@ -1,8 +1,14 @@
+import { TRPCClientError } from "@trpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	pollWhileScanning,
+	SCAN_POLL_MS,
+} from "@/components/abhash/docker/scan-status";
 import {
 	fetchWithReadTimeout,
 	READ_MAX_MS,
 	READ_STALL_MS,
+	shouldRetryQuery,
 } from "@/utils/read-timeout";
 
 type Call = {
@@ -69,8 +75,8 @@ describe("fetchWithReadTimeout", () => {
 
 		const text = response.text();
 		stream.push('{"fast":1}\n');
-		// A slow query (docker system df) answers long after the old 20 s limit.
-		await vi.advanceTimersByTimeAsync(READ_STALL_MS * 3);
+		// A slow query answers long after the stall limit.
+		await vi.advanceTimersByTimeAsync(READ_STALL_MS * 2);
 		stream.push('{"slow":2}\n');
 		stream.end();
 
@@ -126,5 +132,36 @@ describe("fetchWithReadTimeout", () => {
 		expect(fake).toHaveBeenCalledWith("/api/trpc/x", { method: "POST" });
 		calls[0]?.respond(new ReadableStream());
 		await expect(write).resolves.toBeInstanceOf(Response);
+	});
+});
+
+describe("shouldRetryQuery", () => {
+	const timeout = TRPCClientError.from(
+		new DOMException("The server didn't answer in time.", "TimeoutError"),
+	);
+	const network = TRPCClientError.from(new TypeError("Failed to fetch"));
+
+	it("tries a timed-out read only once more", () => {
+		expect(shouldRetryQuery(0, timeout)).toBe(true);
+		expect(shouldRetryQuery(1, timeout)).toBe(false);
+	});
+
+	it("gives other network failures three tries and server errors one", () => {
+		expect(shouldRetryQuery(2, network)).toBe(true);
+		expect(shouldRetryQuery(3, network)).toBe(false);
+		expect(shouldRetryQuery(0, new Error("boom"))).toBe(true);
+		expect(shouldRetryQuery(1, new Error("boom"))).toBe(false);
+	});
+});
+
+describe("pollWhileScanning", () => {
+	it("polls only while the server says a scan is running", () => {
+		expect(pollWhileScanning({ state: { data: { scanning: true } } })).toBe(
+			SCAN_POLL_MS,
+		);
+		expect(pollWhileScanning({ state: { data: { scanning: false } } })).toBe(
+			false,
+		);
+		expect(pollWhileScanning({ state: { data: undefined } })).toBe(false);
 	});
 });

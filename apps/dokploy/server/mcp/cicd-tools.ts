@@ -178,7 +178,7 @@ export const CICD_TOOLS: McpTool[] = [
 	{
 		name: "configure_ci",
 		description:
-			"Change CI runner settings. Only the fields you pass change. servers takes server ids, or __local__ for the Dokploy host. Jobs pick a size with the runs-on labels dokploy-2cpu, dokploy-4cpu or dokploy-8cpu, and an architecture with dokploy-arm or dokploy-x64.",
+			"Change CI runner settings. Only the fields you pass change. servers takes server ids, or __local__ for the Dokploy host. Jobs pick a size with the runs-on labels dokploy-2cpu, dokploy-4cpu or dokploy-8cpu, an architecture with dokploy-arm or dokploy-x64, the Android emulator (KVM) with dokploy-android, and a Mac with dokploy-macos.",
 		annotations: { destructiveHint: false, idempotentHint: true },
 		inputSchema: {
 			type: "object",
@@ -214,6 +214,18 @@ export const CICD_TOOLS: McpTool[] = [
 					description:
 						"Minutes a failed job's workspace stays for a debug terminal. 0 removes it at once.",
 				},
+				isolation: {
+					type: "string",
+					enum: ["docker", "gvisor", "kata"],
+					description:
+						"Runtime for runners. gvisor (runsc) and kata are used only on servers where Docker lists them, otherwise jobs fall back to Docker. Under gVisor jobs get no Docker daemon.",
+				},
+				macServers: {
+					type: "array",
+					items: { type: "string" },
+					description:
+						"Server ids of Macs reached over SSH that run macOS jobs natively.",
+				},
 			},
 		},
 		run: async (caller, args) => {
@@ -237,6 +249,9 @@ export const CICD_TOOLS: McpTool[] = [
 				if (v !== undefined) next[key] = v;
 			}
 			if (Array.isArray(args.servers)) next.servers = args.servers;
+			if (Array.isArray(args.macServers)) next.macServers = args.macServers;
+			const isolation = maybeText(args.isolation);
+			if (isolation) next.isolation = isolation;
 			return caller.ci.saveSettings(next as typeof settings);
 		},
 	},
@@ -280,6 +295,75 @@ export const CICD_TOOLS: McpTool[] = [
 						? null
 						: maybeNumber(args.timeoutMinutes),
 				warm: maybeBool(args.warm),
+			}),
+	},
+	{
+		name: "find_ci_workflows",
+		description:
+			"Every job in the GitHub Actions workflows of the repositories the GitHub Apps can see: where it runs now (GitHub, Dokploy, another self-hosted runner), its platform, and whether one pull request can move it to Dokploy runners, with the reason when it can't.",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				repo: {
+					type: "string",
+					description: "Only this repository, as owner/name.",
+				},
+				projectId: {
+					type: "string",
+					description:
+						"Only the repositories this project's services build from.",
+				},
+				fresh: {
+					type: "boolean",
+					description: "Read the files again instead of the 10 minute cache.",
+				},
+			},
+		},
+		run: async (caller, args) => {
+			const repos = await caller.ci.workflows({
+				projectId: maybeText(args.projectId),
+				fresh: maybeBool(args.fresh),
+			});
+			const only = maybeText(args.repo)?.toLowerCase();
+			return only ? repos.filter((r) => r.repo.toLowerCase() === only) : repos;
+		},
+	},
+	{
+		name: "move_ci_workflows",
+		description:
+			"Open one pull request that changes runs-on of the given jobs to Dokploy runners. Only movable jobs from find_ci_workflows change; the rest of each file stays as it is. Needs the GitHub App's Contents, Workflows and Pull requests write permissions.",
+		annotations: { destructiveHint: false, idempotentHint: false },
+		inputSchema: {
+			type: "object",
+			properties: {
+				githubId: {
+					type: "string",
+					description:
+						"The githubId of the repository, from find_ci_workflows.",
+				},
+				...repoArg,
+				jobs: {
+					type: "array",
+					items: {
+						type: "object",
+						properties: {
+							path: { type: "string" },
+							jobId: { type: "string" },
+						},
+						required: ["path", "jobId"],
+					},
+				},
+			},
+			required: ["githubId", "repo", "jobs"],
+		},
+		run: async (caller, args) =>
+			caller.ci.moveWorkflows({
+				githubId: text(args.githubId, "githubId"),
+				repo: text(args.repo, "repo"),
+				jobs: Array.isArray(args.jobs)
+					? (args.jobs as { path: string; jobId: string }[])
+					: [],
 			}),
 	},
 	{
