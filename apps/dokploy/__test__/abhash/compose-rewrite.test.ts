@@ -109,3 +109,13 @@ describe("env helpers", () => {
 		);
 	});
 });
+
+describe("env written as KEY: value", () => {
+	const env = "FIRST=1\nTOKEN: abc123\nLAST=2";
+
+	it("replaces the line in place, the way dotenv reads it", () => {
+		const next = setEnvVariable(env, "TOKEN", "xyz");
+		expect(next).toBe("FIRST=1\nTOKEN=xyz\nLAST=2");
+		expect(parse(next).TOKEN).toBe("xyz");
+	});
+});
