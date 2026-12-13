@@ -9,7 +9,7 @@ import {
 	isCiContainerName,
 } from "./authorize";
 import { containerBelongsToService } from "./container-ownership";
-import { hasPlanOverWss } from "./plan";
+import { hasPlanOverWss, needsTwoFactorOverWss } from "./plan";
 import {
 	auditWssConnection,
 	isValidContainerId,
@@ -54,6 +54,10 @@ export const setupDockerContainerTerminalWebSocketServer = (
 		auditWssConnection(ws, req, { user, session });
 		if (!(await hasPlanOverWss(user, session))) {
 			ws.close(4003, "Subscribe to a plan to use Dokploy");
+			return;
+		}
+		if (await needsTwoFactorOverWss(user, session)) {
+			ws.close(4003, "Set up two-factor authentication first");
 			return;
 		}
 

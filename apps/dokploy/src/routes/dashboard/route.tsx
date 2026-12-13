@@ -11,6 +11,12 @@ export const Route = createFileRoute("/dashboard")({
 		if (!session) {
 			throw redirect({ to: "/" });
 		}
+		const twoFactor = await context.trpc.access.twoFactor.status
+			.fetch()
+			.catch(() => null);
+		if (twoFactor?.mustSetUp) {
+			throw redirect({ to: "/two-factor-setup" });
+		}
 	},
 	// What DashboardLayout renders on first paint (menu, breadcrumb, org switcher, banners).
 	loader: async ({ context: { trpc } }) => {

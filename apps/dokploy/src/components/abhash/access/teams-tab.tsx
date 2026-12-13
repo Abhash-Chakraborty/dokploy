@@ -107,6 +107,7 @@ const CreateTeam = () => {
 const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 	const utils = api.useUtils();
 	const { data: members } = api.access.members.list.useQuery();
+	const { data: me } = api.user.get.useQuery();
 	const setMembers = api.access.teams.setMembers.useMutation();
 	const update = api.access.teams.update.useMutation();
 	const manual = team.members
@@ -182,39 +183,45 @@ const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 							</div>
 						)}
 						<ul className="max-h-64 divide-y overflow-y-auto divide-border/60">
-							{members?.map((m) => (
-								<li
-									key={m.userId}
-									className="flex items-center gap-3 px-3 py-2"
-								>
-									<Checkbox
-										id={`tm-${team.id}-${m.userId}`}
-										disabled={!canEdit}
-										checked={selected.includes(m.userId)}
-										onCheckedChange={(on) =>
-											setSelected((prev) =>
-												on
-													? [...prev, m.userId]
-													: prev.filter((id) => id !== m.userId),
-											)
-										}
-									/>
-									<Label
-										htmlFor={`tm-${team.id}-${m.userId}`}
-										className="flex-1 font-normal"
+							{members?.map((m) => {
+								// The server refuses taking the owner or yourself out of a team.
+								const locked =
+									manual.includes(m.userId) &&
+									(m.role === "owner" || m.userId === me?.user.id);
+								return (
+									<li
+										key={m.userId}
+										className="flex items-center gap-3 px-3 py-2"
 									>
-										{m.user.name || m.user.email}
-										{m.user.name && (
-											<span className="ml-2 text-xs text-muted-foreground">
-												{m.user.email}
-											</span>
-										)}
-									</Label>
-									<Badge variant="outline" className="capitalize">
-										{m.role}
-									</Badge>
-								</li>
-							))}
+										<Checkbox
+											id={`tm-${team.id}-${m.userId}`}
+											disabled={!canEdit || locked}
+											checked={selected.includes(m.userId)}
+											onCheckedChange={(on) =>
+												setSelected((prev) =>
+													on
+														? [...prev, m.userId]
+														: prev.filter((id) => id !== m.userId),
+												)
+											}
+										/>
+										<Label
+											htmlFor={`tm-${team.id}-${m.userId}`}
+											className="flex-1 font-normal"
+										>
+											{m.user.name || m.user.email}
+											{m.user.name && (
+												<span className="ml-2 text-xs text-muted-foreground">
+													{m.user.email}
+												</span>
+											)}
+										</Label>
+										<Badge variant="outline" className="capitalize">
+											{m.role}
+										</Badge>
+									</li>
+								);
+							})}
 						</ul>
 						{canEdit && (
 							<FormActions>

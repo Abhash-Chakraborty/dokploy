@@ -18,6 +18,10 @@ import {
 	requestSensitiveVerification,
 	VERIFICATION_CANCELLED_MESSAGE,
 } from "~/lib/sensitive-action";
+import {
+	isTwoFactorSetupError,
+	redirectToTwoFactorSetup,
+} from "~/lib/two-factor";
 import { fetchWithReadTimeout } from "./read-timeout";
 
 // Smaller batches: one failed request then costs a few queries instead of every query on the page.
@@ -65,6 +69,7 @@ const sensitiveActionLink: TRPCLink<AppRouter> =
 				next: (value) => observer.next(value),
 				complete: () => observer.complete(),
 				error: async (error) => {
+					if (isTwoFactorSetupError(error)) redirectToTwoFactorSetup();
 					if (
 						op.type === "subscription" ||
 						!isSensitiveVerificationError(error)
