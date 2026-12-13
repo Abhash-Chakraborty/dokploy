@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	HostDnsStatusRow,
+	useHostDnsStatus,
+} from "~/components/abhash/dns/host-dns-status";
 import { SecretPicker } from "~/components/abhash/vault/secret-picker";
 import { AddBitbucketProvider } from "~/components/dashboard/settings/git/bitbucket/add-bitbucket-provider";
 import { AddGiteaProvider } from "~/components/dashboard/settings/git/gitea/add-gitea-provider";
@@ -49,7 +53,6 @@ import { Textarea } from "~/components/ui/textarea";
 import { bundledIcons } from "~/lib/bundled-icons";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
-import { useDebounce } from "~/utils/hooks/use-debounce";
 
 type Overview = RouterOutputs["githubHub"]["overview"];
 type Account = Overview["accounts"][number];
@@ -470,19 +473,11 @@ function DeploySheet({
 	}, [detect.data, envTouched]);
 
 	const portNumber = port ? Number(port) : 3000;
-	const zoneHost = useDebounce(host.trim(), 400);
-	const { data: dnsZone } = api.domain.dnsZone.useQuery(
-		{ host: zoneHost },
-		{
-			enabled:
-				!!repo &&
-				kind === "application" &&
-				zoneHost.includes(".") &&
-				!zoneHost.endsWith("sslip.io"),
-			staleTime: 60_000,
-		},
-	);
-	const zoneMatches = !!dnsZone && zoneHost === host.trim();
+	const dns = useHostDnsStatus({
+		host,
+		enabled: !!repo && kind === "application",
+		serverId: serverId === HOST ? null : serverId,
+	});
 	const domainValid =
 		!host.trim() ||
 		(Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535);
@@ -526,7 +521,7 @@ function DeploySheet({
 							host: host.trim(),
 							port: portNumber,
 							https,
-							createDnsRecord: zoneMatches,
+							createDnsRecord: dns.request,
 						}
 					: undefined,
 			deployNow,
@@ -714,11 +709,12 @@ function DeploySheet({
 									onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
 								/>
 							</div>
-							{zoneMatches && dnsZone && (
-								<p className="text-muted-foreground text-xs">
-									Creates the DNS record in {dnsZone.zoneName}
-								</p>
-							)}
+							<HostDnsStatusRow
+								status={dns.status}
+								checking={dns.checking}
+								choice={dns.choice}
+								onChoiceChange={dns.setChoice}
+							/>
 							{host.trim() && (
 								<Label className="flex items-center gap-2 font-normal">
 									<Checkbox
