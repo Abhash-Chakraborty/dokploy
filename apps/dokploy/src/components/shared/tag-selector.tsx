@@ -95,6 +95,12 @@ export function TagSelector({
 		selectedTags.includes(tag.id),
 	);
 
+	const addCreated = (tagId: string) => {
+		if (!selectedTags.includes(tagId)) {
+			onTagsChange([...selectedTags, tagId]);
+		}
+	};
+
 	return (
 		<div className={cn("w-full", className)}>
 			<Popover open={open} onOpenChange={setOpen}>
@@ -157,35 +163,19 @@ export function TagSelector({
 											Create <strong>{trimmedSearch}</strong>
 										</span>
 									</button>
-								) : (
-									<div className="flex flex-col items-center gap-2 py-1">
+								) : tags.length === 0 ? (
+									<div className="flex flex-col items-center gap-2 py-4">
 										<span className="text-sm text-muted-foreground">
-											No tags found.
+											No tags created yet.
 										</span>
-										<HandleTag
-											onCreated={(tagId) => {
-												if (!selectedTags.includes(tagId)) {
-													onTagsChange([...selectedTags, tagId]);
-												}
-											}}
-										/>
+										<HandleTag onCreated={addCreated} />
 									</div>
+								) : (
+									<span className="text-sm text-muted-foreground">
+										No tags found.
+									</span>
 								)}
 							</CommandEmpty>
-							{tags.length === 0 && !canQuickCreate && (
-								<div className="flex flex-col items-center gap-2 py-4">
-									<span className="text-sm text-muted-foreground">
-										No tags created yet.
-									</span>
-									<HandleTag
-										onCreated={(tagId) => {
-											if (!selectedTags.includes(tagId)) {
-												onTagsChange([...selectedTags, tagId]);
-											}
-										}}
-									/>
-								</div>
-							)}
 							{canQuickCreate && (
 								<CommandGroup>
 									<CommandItem
@@ -229,15 +219,11 @@ export function TagSelector({
 									);
 								})}
 							</CommandGroup>
-							<div className="flex items-center justify-center p-2 border-t">
-								<HandleTag
-									onCreated={(tagId) => {
-										if (!selectedTags.includes(tagId)) {
-											onTagsChange([...selectedTags, tagId]);
-										}
-									}}
-								/>
-							</div>
+							{tags.length > 0 && (
+								<div className="flex items-center justify-center p-2 border-t">
+									<HandleTag onCreated={addCreated} />
+								</div>
+							)}
 						</CommandList>
 					</Command>
 				</PopoverContent>
