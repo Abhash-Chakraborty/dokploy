@@ -176,6 +176,10 @@ const fakeDocker = ({
 		},
 		getContainer: (ref: string) => container(ref),
 		getNetwork: (networkId: string) => ({
+			inspect: async () => {
+				if (networkId !== "dokploy-network") throw new Error("No such network");
+				return { Id: "dokploy-network-id" };
+			},
 			connect: async ({
 				Container,
 				EndpointConfig,
@@ -495,6 +499,17 @@ describe("initializeStandaloneTraefik", () => {
 		expect(fake.containers).toEqual([
 			{ id: "new2", name: "dokploy-traefik", running: true },
 		]);
+	});
+
+	it("joins dokploy-network by its ID, which swarm resolves reliably", async () => {
+		const fake = fakeDocker();
+
+		const error = await recreate(fake);
+
+		expect(error).toBeNull();
+		expect(fake.createdWith()).toMatchObject({
+			NetworkingConfig: { EndpointsConfig: { "dokploy-network-id": {} } },
+		});
 	});
 
 	it("creates Traefik when none exists yet, as on a fresh setup", async () => {

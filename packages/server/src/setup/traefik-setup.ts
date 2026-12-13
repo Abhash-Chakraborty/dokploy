@@ -132,12 +132,19 @@ const recreateStandaloneTraefik = async ({
 				: [{ HostPort: port.publishedPort.toString() }];
 	}
 
+	// Swarm sometimes answers "network dokploy-network not found" when a
+	// container joins the overlay by name; joining by its ID avoids that.
+	let networkId: string | undefined;
+	try {
+		networkId = (await docker.getNetwork("dokploy-network").inspect()).Id;
+	} catch {}
+
 	const settings: ContainerCreateOptions = {
 		name: NEXT_TRAEFIK_CONTAINER,
 		Image: imageName,
 		NetworkingConfig: {
 			EndpointsConfig: {
-				"dokploy-network": {},
+				[networkId ?? "dokploy-network"]: {},
 			},
 		},
 		ExposedPorts: exposedPorts,
