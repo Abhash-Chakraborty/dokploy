@@ -5,6 +5,7 @@ import { commonCronExpressions } from "~/components/dashboard/application/schedu
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -113,100 +114,102 @@ export const HostCrontab = ({ serverId }: { serverId: string }) => {
 				</div>
 			) : (
 				<div className="overflow-hidden rounded-lg bg-muted/40">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead className="w-44">Schedule</TableHead>
-								<TableHead>Command</TableHead>
-								<TableHead className="w-24">User</TableHead>
-								<TableHead className="w-48">Source</TableHead>
-								<TableHead className="w-12" />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rows.map((entry) => (
-								<TableRow key={entry.id}>
-									<TableCell className="align-top">
-										<div className="font-mono text-xs">{entry.schedule}</div>
-										{describe(entry.schedule) && (
-											<div className="text-xs text-muted-foreground">
-												{describe(entry.schedule)}
-											</div>
-										)}
-									</TableCell>
-									<TableCell className="max-w-0 align-top">
-										{entry.name && (
-											<div className="truncate text-sm font-medium">
-												{entry.name}
-											</div>
-										)}
-										<div
-											className="truncate font-mono text-xs text-muted-foreground"
-											title={entry.command}
-										>
-											{entry.command}
-										</div>
-									</TableCell>
-									<TableCell className="align-top text-sm">
-										{entry.user ?? "—"}
-									</TableCell>
-									<TableCell className="align-top">
-										<div className="flex flex-col gap-1">
-											{entry.managed ? (
-												<Badge variant="green" className="w-fit">
-													Dokploy
-												</Badge>
-											) : (
-												<span className="text-xs">
-													{SOURCE_LABEL[entry.source]}
-												</span>
-											)}
-											<span
-												className="truncate font-mono text-[11px] text-muted-foreground"
-												title={entry.origin}
-											>
-												{entry.origin}
-											</span>
-										</div>
-									</TableCell>
-									<TableCell className="align-top text-right">
-										{entry.managed && entry.managedId && (
-											<DialogAction
-												title="Remove this cron job?"
-												description={`It is removed from ${entry.origin} on this server.`}
-												type="destructive"
-												onClick={async () => {
-													try {
-														await remove.mutateAsync({
-															serverId,
-															managedId: entry.managedId as string,
-														});
-														toast.success("Cron job removed");
-														await refetch();
-													} catch (err) {
-														toast.error(
-															err instanceof Error
-																? err.message
-																: "Could not remove the cron job",
-														);
-													}
-												}}
-											>
-												<Button
-													variant="ghost"
-													size="icon-sm"
-													aria-label="Remove"
-													title="Remove"
-												>
-													<Trash2 className="text-destructive" />
-												</Button>
-											</DialogAction>
-										)}
-									</TableCell>
+					<ScrollList maxHeight="28rem" label="Crontab entries">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead className="w-44">Schedule</TableHead>
+									<TableHead>Command</TableHead>
+									<TableHead className="w-24">User</TableHead>
+									<TableHead className="w-48">Source</TableHead>
+									<TableHead className="w-12" />
 								</TableRow>
-							))}
-						</TableBody>
-					</Table>
+							</TableHeader>
+							<TableBody>
+								{rows.map((entry) => (
+									<TableRow key={entry.id}>
+										<TableCell className="align-top">
+											<div className="font-mono text-xs">{entry.schedule}</div>
+											{describe(entry.schedule) && (
+												<div className="text-xs text-muted-foreground">
+													{describe(entry.schedule)}
+												</div>
+											)}
+										</TableCell>
+										<TableCell className="max-w-0 align-top">
+											{entry.name && (
+												<div className="truncate text-sm font-medium">
+													{entry.name}
+												</div>
+											)}
+											<div
+												className="truncate font-mono text-xs text-muted-foreground"
+												title={entry.command}
+											>
+												{entry.command}
+											</div>
+										</TableCell>
+										<TableCell className="align-top text-sm">
+											{entry.user ?? "—"}
+										</TableCell>
+										<TableCell className="align-top">
+											<div className="flex flex-col gap-1">
+												{entry.managed ? (
+													<Badge variant="green" className="w-fit">
+														Dokploy
+													</Badge>
+												) : (
+													<span className="text-xs">
+														{SOURCE_LABEL[entry.source]}
+													</span>
+												)}
+												<span
+													className="truncate font-mono text-[11px] text-muted-foreground"
+													title={entry.origin}
+												>
+													{entry.origin}
+												</span>
+											</div>
+										</TableCell>
+										<TableCell className="align-top text-right">
+											{entry.managed && entry.managedId && (
+												<DialogAction
+													title="Remove this cron job?"
+													description={`It is removed from ${entry.origin} on this server.`}
+													type="destructive"
+													onClick={async () => {
+														try {
+															await remove.mutateAsync({
+																serverId,
+																managedId: entry.managedId as string,
+															});
+															toast.success("Cron job removed");
+															await refetch();
+														} catch (err) {
+															toast.error(
+																err instanceof Error
+																	? err.message
+																	: "Could not remove the cron job",
+															);
+														}
+													}}
+												>
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														aria-label="Remove"
+														title="Remove"
+													>
+														<Trash2 className="text-destructive" />
+													</Button>
+												</DialogAction>
+											)}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</ScrollList>
 				</div>
 			)}
 		</div>

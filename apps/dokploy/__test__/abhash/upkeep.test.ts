@@ -1,9 +1,12 @@
+import { execFileSync } from "node:child_process";
 import {
 	acmeCertificates,
 	BACKUP_STALE_HOURS,
 	backupStale,
 	capDaemonLogsScript,
 	containerLogInventoryScript,
+	containerLogListScript,
+	containerLogShrinkScript,
 	containerLogTrimPlan,
 	containerLogTrimScript,
 	DEFAULT_LOG_LIMITS,
@@ -14,8 +17,10 @@ import {
 	oldPlatformImages,
 	type PlatformImage,
 	parseContainerLogInventory,
+	parseContainerLogList,
 	parseDaemonCapState,
 	parseDockerRoot,
+	parseFreed,
 	parseMemoryUsage,
 	parseServiceInventory,
 	percentile,
@@ -493,5 +498,55 @@ describe("capping logs in daemon.json", () => {
 		expect(parseDaemonCapState("nojq")).toBe("nojq");
 		expect(parseDaemonCapState("permission denied")).toBe("failed");
 		expect(parseDaemonCapState("")).toBe("failed");
+	});
+});
+
+describe("container logs per container", () => {
+	const id = "a".repeat(64);
+
+	it("reads one line per container and skips anything else", () => {
+		expect(
+			parseContainerLogList(
+				`${id} 5242880 3\nnot-an-id 12 1\n${"b".repeat(64)} x 1\n`,
+			),
+		).toEqual([{ id, bytes: 5242880, files: 3 }]);
+	});
+
+	it("only touches valid container ids", () => {
+		const script = containerLogShrinkScript(
+			"/var/lib/docker",
+			[id, "../etc", "$(reboot)"],
+			0,
+		);
+		expect(script).toContain(`for id in ${id}; do`);
+		expect(script).not.toContain("reboot");
+		expect(script).not.toContain("../etc");
+		expect(containerLogShrinkScript("/var/lib/docker", ["bad"], 0)).toContain(
+			"for id in none; do",
+		);
+	});
+
+	it("keeps the newest bytes and appends back so Docker keeps its file", () => {
+		const script = containerLogShrinkScript(
+			"/var/lib/docker",
+			[id],
+			10 * 1024 * 1024,
+		);
+		expect(script).toContain("keep=10485760");
+		expect(script).toContain(': >"$f" && cat "$t" >>"$f"');
+	});
+
+	it("generates valid shell", () => {
+		for (const script of [
+			containerLogListScript("/var/lib/docker"),
+			containerLogShrinkScript("/var/lib/docker", [id], 0),
+		]) {
+			expect(() => execFileSync("sh", ["-n", "-c", script])).not.toThrow();
+		}
+	});
+
+	it("reads the freed bytes", () => {
+		expect(parseFreed("freed 2048\n")).toBe(2048);
+		expect(parseFreed("")).toBe(0);
 	});
 });

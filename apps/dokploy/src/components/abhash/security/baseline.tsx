@@ -16,9 +16,11 @@ import {
 	StatTile,
 	Tile,
 } from "~/components/shared/layout";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import {
 	Select,
 	SelectContent,
@@ -28,6 +30,7 @@ import {
 } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 
@@ -566,8 +569,20 @@ const OpenToInternet = () => {
 		onError: (error) => toast.error(error.message),
 	});
 	const hasMesh = !!mesh?.providers.some((p) => p.active);
+	const [query, setQuery] = useState("");
+	const [scopeFilter, setScopeFilter] = useState<"all" | "any" | "mesh">("all");
 
 	if (!ports) return <TileSkeleton span={7} lines={6} />;
+	const needle = query.trim().toLowerCase();
+	const shown = ports.filter(
+		(port) =>
+			(scopeFilter === "all" ||
+				(scopeFilter === "any") === (port.scope === "any")) &&
+			(!needle ||
+				`${port.port}/${port.protocol} ${port.name ?? ""} ${port.process ?? ""}`
+					.toLowerCase()
+					.includes(needle)),
+	);
 	return (
 		<Tile
 			span={7}
@@ -586,32 +601,71 @@ const OpenToInternet = () => {
 					]}
 				/>
 			) : (
-				<ul className="flex flex-col divide-y divide-border/60">
-					{ports.map((port) => (
-						<PortRow
-							key={`${port.target}-${port.protocol}-${port.port}-${port.kind}`}
-							port={port}
-							hasMesh={hasMesh}
-							busy={setPort.isPending || openDatabase.isPending}
-							onScope={(scope) =>
-								setPort.mutate({
-									target: port.target,
-									protocol: port.protocol,
-									port: port.port,
-									scope,
-								})
-							}
-							onCloseDatabase={() =>
-								port.database &&
-								openDatabase.mutate({
-									serverId: port.target,
-									appName: port.database,
-									open: false,
-								})
-							}
-						/>
-					))}
-				</ul>
+				<>
+					{ports.length > 8 && (
+						<div className="flex flex-wrap items-center gap-2 pb-3">
+							<Input
+								value={query}
+								onChange={(event) => setQuery(event.target.value)}
+								placeholder="Filter by port, server or process"
+								className="h-8 min-w-0 flex-1 basis-48"
+								aria-label="Filter open ports"
+							/>
+							<Tabs
+								value={scopeFilter}
+								onValueChange={(value) =>
+									setScopeFilter(value as typeof scopeFilter)
+								}
+							>
+								<TabsList className="h-8">
+									<TabsTrigger value="all" className="text-xs">
+										All {ports.length}
+									</TabsTrigger>
+									<TabsTrigger value="any" className="text-xs">
+										Anyone {ports.filter((port) => port.scope === "any").length}
+									</TabsTrigger>
+									<TabsTrigger value="mesh" className="text-xs">
+										Mesh only{" "}
+										{ports.filter((port) => port.scope !== "any").length}
+									</TabsTrigger>
+								</TabsList>
+							</Tabs>
+						</div>
+					)}
+					<ScrollList maxHeight="30rem" label="Open ports">
+						<ul className="flex flex-col divide-y divide-border/60">
+							{shown.length === 0 && (
+								<li className="py-6 text-center text-sm text-muted-foreground">
+									No open ports match “{query}”.
+								</li>
+							)}
+							{shown.map((port) => (
+								<PortRow
+									key={`${port.target}-${port.protocol}-${port.port}-${port.kind}`}
+									port={port}
+									hasMesh={hasMesh}
+									busy={setPort.isPending || openDatabase.isPending}
+									onScope={(scope) =>
+										setPort.mutate({
+											target: port.target,
+											protocol: port.protocol,
+											port: port.port,
+											scope,
+										})
+									}
+									onCloseDatabase={() =>
+										port.database &&
+										openDatabase.mutate({
+											serverId: port.target,
+											appName: port.database,
+											open: false,
+										})
+									}
+								/>
+							))}
+						</ul>
+					</ScrollList>
+				</>
 			)}
 		</Tile>
 	);

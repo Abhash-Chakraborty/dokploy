@@ -5,14 +5,18 @@ import { quoteForShell } from "../ssh/elevate";
 import {
 	capDaemonLogsScript,
 	containerLogInventoryScript,
+	containerLogListScript,
+	containerLogShrinkScript,
 	containerLogTrimPlan,
 	containerLogTrimScript,
 	DEFAULT_LOG_LIMITS,
 	oldPlatformImages,
 	type PlatformImage,
 	parseContainerLogInventory,
+	parseContainerLogList,
 	parseDaemonCapState,
 	parseDockerRoot,
+	parseFreed,
 } from "./logic";
 
 export type TidyPolicy = {
@@ -291,4 +295,64 @@ export const runTidy = async (serverId: string | null) => {
 	] as const) {
 		await runTidyStep(serverId, category).catch(() => undefined);
 	}
+};
+
+const CONTAINER_FORMAT =
+	'{{.ID}}|{{.Names}}|{{.State}}|{{.Label "com.docker.swarm.service.name"}}|{{.Label "com.docker.compose.project"}}';
+
+/** Every container's log size on a server, biggest first, with its name. */
+export const listContainerLogs = async (serverId: string | null) => {
+	const [sizes, names] = await Promise.all([
+		onHost(serverId, containerLogListScript(await dockerRoot(serverId))).then(
+			(result) => parseContainerLogList(result.stdout),
+		),
+		run(
+			serverId,
+			`docker ps -a --no-trunc --format ${quoteForShell(CONTAINER_FORMAT)}`,
+		)
+			.then((result) => result.stdout)
+			.catch(() => ""),
+	]);
+	const byId = new Map(
+		names
+			.split("\n")
+			.map((line) => line.trim().split("|"))
+			.filter((parts) => parts.length >= 3)
+			.map(([id, name, state, service, project]) => [
+				id,
+				{
+					name: name ?? "",
+					state: state ?? "",
+					group: service || project || "",
+				},
+			]),
+	);
+	return sizes
+		.map((row) => {
+			const meta = byId.get(row.id);
+			return {
+				...row,
+				name: meta?.name || row.id.slice(0, 12),
+				state: meta?.state || "removed",
+				group: meta?.group ?? "",
+			};
+		})
+		.sort((a, b) => b.bytes - a.bytes);
+};
+
+/** Trims (keepMb > 0) or empties (0) the logs of the given containers. */
+export const shrinkContainerLogs = async (
+	serverId: string | null,
+	containerIds: string[],
+	keepMb: number,
+) => {
+	const result = await onHost(
+		serverId,
+		containerLogShrinkScript(
+			await dockerRoot(serverId),
+			containerIds,
+			keepMb * 1024 * 1024,
+		),
+	);
+	return { freedBytes: parseFreed(result.stdout) };
 };

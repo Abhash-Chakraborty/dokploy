@@ -20,6 +20,7 @@ import {
 	Tile,
 } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -756,155 +757,164 @@ const QuantumReadiness = () => {
 			title="Quantum readiness"
 			description="Each layer and whether its encryption holds up against recorded traffic being broken later."
 		>
-			<ul className="flex flex-col gap-2">
-				{layers.map((layer) => (
-					<li
-						key={layer.id}
-						className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/60 px-3 py-2"
-					>
-						<div className="flex items-center justify-between gap-2">
-							<span className="flex items-center gap-2 text-sm font-medium">
-								<Atom className="size-3.5 text-muted-foreground" aria-hidden />
-								{layer.name}
-							</span>
-							<Badge variant={STATE[layer.state].variant}>
-								{STATE[layer.state].label}
-							</Badge>
-						</div>
-						<p className="text-[13px] text-muted-foreground">{layer.detail}</p>
-						{layer.id === "https" && (
-							<div className="flex flex-col gap-1.5 pt-1">
-								{!targets ? (
-									<Skeleton className="h-8 rounded-md" />
-								) : (
-									targets.map((t) => (
-										<div
-											key={t.id}
-											className="flex flex-wrap items-center gap-2 text-[13px]"
-										>
-											<span className="min-w-0 flex-1 truncate">
-												{t.name}
-												<span className="text-muted-foreground">
-													{" "}
-													·{" "}
-													{t.error ??
-														(t.traefikVersion
-															? `Traefik ${t.traefikVersion}`
-															: "Traefik version unknown")}
-												</span>
-											</span>
-											{t.on ? (
-												<DialogAction
-													title="Turn off post-quantum HTTPS?"
-													description={`Removes Dokploy's TLS option file on ${t.name}. Traefik falls back to its own defaults.`}
-													type="default"
-													onClick={() =>
-														setTls.mutate({ target: t.id, on: false })
-													}
-												>
-													<Button
-														variant="ghost"
-														size="sm"
-														disabled={setTls.isPending}
-													>
-														Turn off
-													</Button>
-												</DialogAction>
-											) : t.supported && !t.conflict ? (
-												<DialogAction
-													title="Turn on post-quantum HTTPS?"
-													description={`Writes a default TLS option on ${t.name}: hybrid X25519MLKEM768 first, then X25519 and P-256, and TLS 1.2 at least. Clients older than TLS 1.2 stop connecting.`}
-													type="default"
-													onClick={() =>
-														setTls.mutate({ target: t.id, on: true })
-													}
-												>
-													<Button
-														variant="outline"
-														size="sm"
-														disabled={setTls.isPending}
-													>
-														Turn on
-													</Button>
-												</DialogAction>
-											) : (
-												<span className="text-muted-foreground">
-													{t.conflict
-														? "Your own TLS options are set"
-														: t.error
-															? ""
-															: "Needs Traefik 3.5+"}
-												</span>
-											)}
-										</div>
-									))
-								)}
+			<ScrollList maxHeight="34rem" label="Encryption layers">
+				<ul className="flex flex-col gap-2">
+					{layers.map((layer) => (
+						<li
+							key={layer.id}
+							className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/60 px-3 py-2"
+						>
+							<div className="flex items-center justify-between gap-2">
+								<span className="flex items-center gap-2 text-sm font-medium">
+									<Atom
+										className="size-3.5 text-muted-foreground"
+										aria-hidden
+									/>
+									{layer.name}
+								</span>
+								<Badge variant={STATE[layer.state].variant}>
+									{STATE[layer.state].label}
+								</Badge>
 							</div>
-						)}
-						{layer.id === "mesh" && netbird && (
-							<div className="flex flex-col gap-1.5 pt-1">
-								{rosenpass?.map((s) => (
-									<div
-										key={s.serverId}
-										className="flex items-center justify-between gap-2 text-[13px]"
-									>
-										<span className="truncate">{s.name}</span>
-										<span className="text-muted-foreground">
-											{s.error
-												? "Couldn't read"
-												: s.rosenpass === null
-													? "Unknown"
-													: s.rosenpass
-														? "Rosenpass on"
-														: "Rosenpass off"}
-										</span>
-									</div>
-								))}
-								<div className="flex flex-wrap gap-2">
-									<Button
-										variant="ghost"
-										size="sm"
-										onClick={() =>
-											checkMesh
-												? void utils.securityCenter.rosenpass.invalidate()
-												: setCheckMesh(true)
-										}
-									>
-										{readingMesh && (
-											<Loader2 className="size-3.5 animate-spin" />
-										)}
-										Check servers
-									</Button>
-									<DialogAction
-										title={
-											netbird.settings.rosenpass
-												? "Turn on Rosenpass on joined servers?"
-												: "Turn off Rosenpass on joined servers?"
-										}
-										description="Each server's NetBird client reconnects, so the mesh drops for a few seconds on each one. Running containers keep running."
-										type="default"
-										onClick={() =>
-											applyRosenpass.mutate({
-												on: !!netbird.settings.rosenpass,
-											})
-										}
-									>
-										<Button
-											variant="outline"
-											size="sm"
-											isLoading={applyRosenpass.isPending}
-										>
-											{netbird.settings.rosenpass
-												? "Apply to joined servers"
-												: "Turn off on joined servers"}
-										</Button>
-									</DialogAction>
+							<p className="text-[13px] text-muted-foreground">
+								{layer.detail}
+							</p>
+							{layer.id === "https" && (
+								<div className="flex flex-col gap-1.5 pt-1">
+									{!targets ? (
+										<Skeleton className="h-8 rounded-md" />
+									) : (
+										<ScrollList maxHeight="13rem" label="Servers">
+											{targets.map((t) => (
+												<div
+													key={t.id}
+													className="flex flex-wrap items-center gap-2 text-[13px]"
+												>
+													<span className="min-w-0 flex-1 truncate">
+														{t.name}
+														<span className="text-muted-foreground">
+															{" "}
+															·{" "}
+															{t.error ??
+																(t.traefikVersion
+																	? `Traefik ${t.traefikVersion}`
+																	: "Traefik version unknown")}
+														</span>
+													</span>
+													{t.on ? (
+														<DialogAction
+															title="Turn off post-quantum HTTPS?"
+															description={`Removes Dokploy's TLS option file on ${t.name}. Traefik falls back to its own defaults.`}
+															type="default"
+															onClick={() =>
+																setTls.mutate({ target: t.id, on: false })
+															}
+														>
+															<Button
+																variant="ghost"
+																size="sm"
+																disabled={setTls.isPending}
+															>
+																Turn off
+															</Button>
+														</DialogAction>
+													) : t.supported && !t.conflict ? (
+														<DialogAction
+															title="Turn on post-quantum HTTPS?"
+															description={`Writes a default TLS option on ${t.name}: hybrid X25519MLKEM768 first, then X25519 and P-256, and TLS 1.2 at least. Clients older than TLS 1.2 stop connecting.`}
+															type="default"
+															onClick={() =>
+																setTls.mutate({ target: t.id, on: true })
+															}
+														>
+															<Button
+																variant="outline"
+																size="sm"
+																disabled={setTls.isPending}
+															>
+																Turn on
+															</Button>
+														</DialogAction>
+													) : (
+														<span className="text-muted-foreground">
+															{t.conflict
+																? "Your own TLS options are set"
+																: t.error
+																	? ""
+																	: "Needs Traefik 3.5+"}
+														</span>
+													)}
+												</div>
+											))}
+										</ScrollList>
+									)}
 								</div>
-							</div>
-						)}
-					</li>
-				))}
-			</ul>
+							)}
+							{layer.id === "mesh" && netbird && (
+								<div className="flex flex-col gap-1.5 pt-1">
+									{rosenpass?.map((s) => (
+										<div
+											key={s.serverId}
+											className="flex items-center justify-between gap-2 text-[13px]"
+										>
+											<span className="truncate">{s.name}</span>
+											<span className="text-muted-foreground">
+												{s.error
+													? "Couldn't read"
+													: s.rosenpass === null
+														? "Unknown"
+														: s.rosenpass
+															? "Rosenpass on"
+															: "Rosenpass off"}
+											</span>
+										</div>
+									))}
+									<div className="flex flex-wrap gap-2">
+										<Button
+											variant="ghost"
+											size="sm"
+											onClick={() =>
+												checkMesh
+													? void utils.securityCenter.rosenpass.invalidate()
+													: setCheckMesh(true)
+											}
+										>
+											{readingMesh && (
+												<Loader2 className="size-3.5 animate-spin" />
+											)}
+											Check servers
+										</Button>
+										<DialogAction
+											title={
+												netbird.settings.rosenpass
+													? "Turn on Rosenpass on joined servers?"
+													: "Turn off Rosenpass on joined servers?"
+											}
+											description="Each server's NetBird client reconnects, so the mesh drops for a few seconds on each one. Running containers keep running."
+											type="default"
+											onClick={() =>
+												applyRosenpass.mutate({
+													on: !!netbird.settings.rosenpass,
+												})
+											}
+										>
+											<Button
+												variant="outline"
+												size="sm"
+												isLoading={applyRosenpass.isPending}
+											>
+												{netbird.settings.rosenpass
+													? "Apply to joined servers"
+													: "Turn off on joined servers"}
+											</Button>
+										</DialogAction>
+									</div>
+								</div>
+							)}
+						</li>
+					))}
+				</ul>
+			</ScrollList>
 		</Tile>
 	);
 };

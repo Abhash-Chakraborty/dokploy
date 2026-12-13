@@ -391,7 +391,17 @@ export const netbird = (context: ProviderContext): MeshProvider => {
 		},
 
 		async listDevices(): Promise<MeshDevice[]> {
-			return (await peers()).map((row) => ({
+			// Peers carry the IdP's opaque user id; show the person instead.
+			const [rows, users] = await Promise.all([
+				peers(),
+				api<{ id: string; email?: string; name?: string }[]>("/users").catch(
+					() => [],
+				),
+			]);
+			const person = new Map(
+				users.map((user) => [user.id, user.email || user.name || user.id]),
+			);
+			return rows.map((row) => ({
 				id: row.id,
 				name: row.name,
 				ip: row.ip,
@@ -409,7 +419,9 @@ export const netbird = (context: ProviderContext): MeshProvider => {
 					row.login_expiration_enabled === undefined
 						? null
 						: !row.login_expiration_enabled,
-				user: row.user_id,
+				user: row.user_id
+					? (person.get(row.user_id) ?? row.user_id)
+					: undefined,
 			}));
 		},
 

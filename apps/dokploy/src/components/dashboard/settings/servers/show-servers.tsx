@@ -28,6 +28,7 @@ import {
 } from "~/components/abhash/fleet/fleet-actions";
 import { JobsOffBanner } from "~/components/abhash/jobs/jobs-off-banner";
 import { SharedCiBadge } from "~/components/abhash/security/runner-isolation";
+import { ContainerLogsSheet } from "~/components/abhash/upkeep/container-logs-sheet";
 import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import {
@@ -204,7 +205,7 @@ export const ShowServers = () => {
 	const logsOf = new Map(
 		(logSizes ?? []).map((row) => [row.serverId ?? "local", row]),
 	);
-	const logCell = (key: string) => {
+	const logCell = (key: string, name: string) => {
 		const entry = logsOf.get(key);
 		return (
 			<TableCell className="hidden text-right lg:table-cell">
@@ -215,17 +216,28 @@ export const ShowServers = () => {
 				) : !entry || entry.bytes === null ? (
 					<span className="text-muted-foreground">—</span>
 				) : (
-					<span className="flex flex-col items-end">
-						<span className="tabular-nums">{formatBytes(entry.bytes)}</span>
-						{entry.unlimited > 0 && (
-							<span
-								className="text-[11px] text-amber-500"
-								title="These services write logs without a size cap. They get the default limits on their next deploy."
-							>
-								{entry.unlimited} without limits
+					<ContainerLogsSheet
+						serverId={key === "local" ? null : key}
+						serverName={name}
+					>
+						<button
+							type="button"
+							className="ml-auto flex flex-col items-end rounded-md px-1.5 py-0.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"
+							title="See each container's logs and trim them"
+						>
+							<span className="tabular-nums underline decoration-dotted decoration-muted-foreground/60 underline-offset-4">
+								{formatBytes(entry.bytes)}
 							</span>
-						)}
-					</span>
+							{entry.unlimited > 0 && (
+								<span
+									className="text-[11px] text-amber-500"
+									title="These services write logs without a size cap. They get the default limits on their next deploy."
+								>
+									{entry.unlimited} without limits
+								</span>
+							)}
+						</button>
+					</ContainerLogsSheet>
 				)}
 			</TableCell>
 		);
@@ -875,7 +887,7 @@ export const ShowServers = () => {
 											</>,
 										)}
 										{liveCells(hostRow)}
-										{logCell("local")}
+										{logCell("local", "Dokploy host")}
 										<TableCell>
 											<div className="flex justify-end gap-0.5">
 												{accessButton("local", "Dokploy host")}
@@ -990,7 +1002,7 @@ export const ShowServers = () => {
 												/>,
 											)}
 											{liveCells(row)}
-											{logCell(server.serverId)}
+											{logCell(server.serverId, server.name)}
 											<TableCell>
 												<div className="flex justify-end gap-0.5">
 													{serverActions(server)}

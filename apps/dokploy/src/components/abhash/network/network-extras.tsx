@@ -19,6 +19,7 @@ import {
 	KeyValueList,
 	Tile,
 } from "~/components/shared/layout";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { ListSkeleton, TileSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -78,68 +79,70 @@ export const RoutesTile = ({ overview }: { overview: Overview }) => {
 					]}
 				/>
 			) : (
-				<ul className="flex flex-col">
-					{data.items.map((route) => (
-						<li
-							key={route.id}
-							className="t-route flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
-						>
-							<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-								{route.exitNode ? (
-									<Globe className="size-4" aria-hidden />
-								) : (
-									<Route className="size-4" aria-hidden />
-								)}
-							</span>
-							<div className="flex min-w-0 flex-1 flex-col">
-								<span className="flex items-center gap-2 text-sm font-medium">
-									<span className="truncate font-mono text-[13px]">
-										{route.network}
-									</span>
-									{route.exitNode && <Badge variant="blue">exit node</Badge>}
-									{route.pending && (
-										<Badge variant="yellow">waiting for approval</Badge>
+				<ScrollList maxHeight="32rem" label="Routes">
+					<ul className="flex flex-col">
+						{data.items.map((route) => (
+							<li
+								key={route.id}
+								className="t-route flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
+							>
+								<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+									{route.exitNode ? (
+										<Globe className="size-4" aria-hidden />
+									) : (
+										<Route className="size-4" aria-hidden />
 									)}
 								</span>
-								<span className="truncate text-xs text-muted-foreground">
-									{[
-										route.deviceName && `via ${route.deviceName}`,
-										route.description,
-									]
-										.filter(Boolean)
-										.join(" · ")}
-								</span>
-							</div>
-							{route.groups?.length ? (
-								<span className="hidden flex-wrap gap-1 sm:flex">
-									{route.groups.map((group) => (
-										<Chip key={group}>{group}</Chip>
-									))}
-								</span>
-							) : null}
-							{canToggle && !route.id.startsWith("network:") && (
-								<Switch
-									checked={route.enabled}
-									disabled={toggle.isPending}
-									aria-label={`${route.enabled ? "Turn off" : "Approve"} ${route.network}`}
-									onCheckedChange={(enabled) =>
-										toggle.mutate({
-											route: {
-												id: route.id,
-												network: route.network,
-												enabled: route.enabled,
-												deviceId: route.deviceId,
-												exitNode: route.exitNode,
-												pending: route.pending,
-											},
-											enabled,
-										})
-									}
-								/>
-							)}
-						</li>
-					))}
-				</ul>
+								<div className="flex min-w-0 flex-1 flex-col">
+									<span className="flex items-center gap-2 text-sm font-medium">
+										<span className="truncate font-mono text-[13px]">
+											{route.network}
+										</span>
+										{route.exitNode && <Badge variant="blue">exit node</Badge>}
+										{route.pending && (
+											<Badge variant="yellow">waiting for approval</Badge>
+										)}
+									</span>
+									<span className="truncate text-xs text-muted-foreground">
+										{[
+											route.deviceName && `via ${route.deviceName}`,
+											route.description,
+										]
+											.filter(Boolean)
+											.join(" · ")}
+									</span>
+								</div>
+								{route.groups?.length ? (
+									<span className="hidden flex-wrap gap-1 sm:flex">
+										{route.groups.map((group) => (
+											<Chip key={group}>{group}</Chip>
+										))}
+									</span>
+								) : null}
+								{canToggle && !route.id.startsWith("network:") && (
+									<Switch
+										checked={route.enabled}
+										disabled={toggle.isPending}
+										aria-label={`${route.enabled ? "Turn off" : "Approve"} ${route.network}`}
+										onCheckedChange={(enabled) =>
+											toggle.mutate({
+												route: {
+													id: route.id,
+													network: route.network,
+													enabled: route.enabled,
+													deviceId: route.deviceId,
+													exitNode: route.exitNode,
+													pending: route.pending,
+												},
+												enabled,
+											})
+										}
+									/>
+								)}
+							</li>
+						))}
+					</ul>
+				</ScrollList>
 			)}
 		</Tile>
 	);
@@ -189,34 +192,36 @@ export const DnsTiles = ({ overview }: { overview: Overview }) => {
 						description="Devices keep using their own resolvers."
 					/>
 				) : (
-					<ul className="flex flex-col">
-						{dns.nameservers.map((group) => (
-							<li
-								key={group.id}
-								className="flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
-							>
-								<div className="flex min-w-0 flex-1 flex-col gap-1">
-									<span className="flex items-center gap-2 text-sm font-medium">
-										{group.name}
-										{!group.enabled && <Badge variant="outline">off</Badge>}
+					<ScrollList maxHeight="32rem" label="Nameservers">
+						<ul className="flex flex-col">
+							{dns.nameservers.map((group) => (
+								<li
+									key={group.id}
+									className="flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
+								>
+									<div className="flex min-w-0 flex-1 flex-col gap-1">
+										<span className="flex items-center gap-2 text-sm font-medium">
+											{group.name}
+											{!group.enabled && <Badge variant="outline">off</Badge>}
+										</span>
+										<span className="flex flex-wrap gap-1">
+											{group.servers.map((entry) => (
+												<Chip key={entry}>{entry}</Chip>
+											))}
+										</span>
+									</div>
+									<span className="text-xs text-muted-foreground">
+										{group.domains.length
+											? group.domains.join(", ")
+											: "All domains"}
+										{group.groups?.length
+											? ` · for ${group.groups.join(", ")}`
+											: ""}
 									</span>
-									<span className="flex flex-wrap gap-1">
-										{group.servers.map((entry) => (
-											<Chip key={entry}>{entry}</Chip>
-										))}
-									</span>
-								</div>
-								<span className="text-xs text-muted-foreground">
-									{group.domains.length
-										? group.domains.join(", ")
-										: "All domains"}
-									{group.groups?.length
-										? ` · for ${group.groups.join(", ")}`
-										: ""}
-								</span>
-							</li>
-						))}
-					</ul>
+								</li>
+							))}
+						</ul>
+					</ScrollList>
 				)}
 			</Tile>
 			<Tile
@@ -431,61 +436,65 @@ export const KeysTile = ({ overview }: { overview: Overview }) => {
 					description="Dokploy makes a one-off key each time a server joins. Make one here for a laptop or a device Dokploy doesn't manage."
 				/>
 			) : (
-				<ul className="flex flex-col">
-					{data.items.map((key) => (
-						<li
-							key={key.id}
-							className="t-route group flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
-						>
-							<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-								<KeyRound className="size-4" aria-hidden />
-							</span>
-							<div className="flex min-w-0 flex-1 flex-col">
-								<span className="flex items-center gap-2 text-sm font-medium">
-									<span className="truncate">{key.name}</span>
-									<Badge variant={key.valid ? "green" : "outline"}>
-										{key.revoked
-											? "revoked"
-											: key.valid
-												? "valid"
-												: "spent or expired"}
-									</Badge>
-									<Badge variant="outline">
-										{key.reusable ? "reusable" : "one-off"}
-									</Badge>
+				<ScrollList maxHeight="32rem" label="Join keys">
+					<ul className="flex flex-col">
+						{data.items.map((key) => (
+							<li
+								key={key.id}
+								className="t-route group flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
+							>
+								<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+									<KeyRound className="size-4" aria-hidden />
 								</span>
-								<span className="truncate text-xs text-muted-foreground">
-									{[
-										key.expiresAt && `expires ${ago(key.expiresAt)}`,
-										key.usedTimes !== undefined && `used ${key.usedTimes}×`,
-									]
-										.filter(Boolean)
-										.join(" · ")}
+								<div className="flex min-w-0 flex-1 flex-col">
+									<span className="flex items-center gap-2 text-sm font-medium">
+										<span className="truncate">{key.name}</span>
+										<Badge variant={key.valid ? "green" : "outline"}>
+											{key.revoked
+												? "revoked"
+												: key.valid
+													? "valid"
+													: "spent or expired"}
+										</Badge>
+										<Badge variant="outline">
+											{key.reusable ? "reusable" : "one-off"}
+										</Badge>
+									</span>
+									<span className="truncate text-xs text-muted-foreground">
+										{[
+											key.expiresAt && `expires ${ago(key.expiresAt)}`,
+											key.usedTimes !== undefined && `used ${key.usedTimes}×`,
+										]
+											.filter(Boolean)
+											.join(" · ")}
+									</span>
+								</div>
+								<span className="flex flex-wrap gap-1">
+									{key.assigns.map((entry) => (
+										<Chip key={entry}>{entry}</Chip>
+									))}
 								</span>
-							</div>
-							<span className="flex flex-wrap gap-1">
-								{key.assigns.map((entry) => (
-									<Chip key={entry}>{entry}</Chip>
-								))}
-							</span>
-							{key.valid && (
-								<DialogAction
-									title={`Revoke ${key.name}?`}
-									description="No new device can join with it. Devices that already joined stay in the network."
-									onClick={() => revoke.mutate({ id: key.id, name: key.name })}
-								>
-									<Button
-										variant="danger"
-										size="icon-sm"
-										aria-label={`Revoke ${key.name}`}
+								{key.valid && (
+									<DialogAction
+										title={`Revoke ${key.name}?`}
+										description="No new device can join with it. Devices that already joined stay in the network."
+										onClick={() =>
+											revoke.mutate({ id: key.id, name: key.name })
+										}
 									>
-										<Trash2 className="size-4" />
-									</Button>
-								</DialogAction>
-							)}
-						</li>
-					))}
-				</ul>
+										<Button
+											variant="danger"
+											size="icon-sm"
+											aria-label={`Revoke ${key.name}`}
+										>
+											<Trash2 className="size-4" />
+										</Button>
+									</DialogAction>
+								)}
+							</li>
+						))}
+					</ul>
+				</ScrollList>
 			)}
 		</Tile>
 	);
@@ -679,34 +688,36 @@ export const PosturesTile = ({ overview }: { overview: Overview }) => {
 					}
 				/>
 			) : (
-				<ul className="flex flex-col">
-					{data.items.map((posture) => (
-						<li
-							key={posture.id}
-							className="flex flex-wrap items-start gap-3 border-b border-border/50 py-2.5 last:border-b-0"
-						>
-							<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-								<ShieldQuestion className="size-4" aria-hidden />
-							</span>
-							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span className="text-sm font-medium">{posture.name}</span>
-								{describeChecks(posture.checks).map((line) => (
-									<span
-										key={line}
-										className="truncate text-xs text-muted-foreground"
-									>
-										{line}
-									</span>
-								))}
-							</div>
-							<span className="text-xs text-muted-foreground">
-								{posture.usedBy?.length
-									? `Used by ${posture.usedBy.join(", ")}`
-									: "Not used yet"}
-							</span>
-						</li>
-					))}
-				</ul>
+				<ScrollList maxHeight="32rem" label="Device checks">
+					<ul className="flex flex-col">
+						{data.items.map((posture) => (
+							<li
+								key={posture.id}
+								className="flex flex-wrap items-start gap-3 border-b border-border/50 py-2.5 last:border-b-0"
+							>
+								<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+									<ShieldQuestion className="size-4" aria-hidden />
+								</span>
+								<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span className="text-sm font-medium">{posture.name}</span>
+									{describeChecks(posture.checks).map((line) => (
+										<span
+											key={line}
+											className="truncate text-xs text-muted-foreground"
+										>
+											{line}
+										</span>
+									))}
+								</div>
+								<span className="text-xs text-muted-foreground">
+									{posture.usedBy?.length
+										? `Used by ${posture.usedBy.join(", ")}`
+										: "Not used yet"}
+								</span>
+							</li>
+						))}
+					</ul>
+				</ScrollList>
 			)}
 		</Tile>
 	);

@@ -11,6 +11,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, Tile } from "~/components/shared/layout";
+import { ScrollList } from "~/components/shared/scroll-list";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -73,71 +74,75 @@ export const RulesTile = ({
 					description="Without rules no device can reach another. Add one in the Policy file tab."
 				/>
 			) : (
-				<ul className="flex flex-col">
-					{data.items.map((rule, index) => (
-						<li
-							key={`${rule.id}-${index}`}
-							className="t-route flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
-						>
-							{canToggle ? (
-								<Switch
-									checked={rule.enabled}
-									disabled={rule.managed || toggle.isPending}
-									aria-label={`${rule.enabled ? "Turn off" : "Turn on"} ${rule.name}`}
-									onCheckedChange={(enabled) =>
-										toggle.mutate({ id: rule.id, name: rule.name, enabled })
-									}
-								/>
-							) : (
-								<span
-									className={cn(
-										"size-2 shrink-0 rounded-full",
-										rule.action === "accept"
-											? "bg-status-running"
-											: "bg-status-failed",
-									)}
-									aria-hidden
-								/>
-							)}
-							<div className="flex min-w-0 flex-1 flex-col gap-1">
-								<span className="flex items-center gap-2 text-sm font-medium">
-									<span className="truncate">{rule.name}</span>
-									{rule.managed && <Badge variant="blue">Dokploy</Badge>}
-									{rule.action === "drop" && <Badge variant="red">drop</Badge>}
-									{!rule.enabled && <Badge variant="outline">off</Badge>}
-								</span>
-								<span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-									{rule.sources.map((entry) => (
-										<Chip key={`s-${entry}`}>{entry}</Chip>
+				<ScrollList maxHeight="32rem" label="Access rules">
+					<ul className="flex flex-col">
+						{data.items.map((rule, index) => (
+							<li
+								key={`${rule.id}-${index}`}
+								className="t-route flex flex-wrap items-center gap-3 border-b border-border/50 py-2.5 last:border-b-0"
+							>
+								{canToggle ? (
+									<Switch
+										checked={rule.enabled}
+										disabled={rule.managed || toggle.isPending}
+										aria-label={`${rule.enabled ? "Turn off" : "Turn on"} ${rule.name}`}
+										onCheckedChange={(enabled) =>
+											toggle.mutate({ id: rule.id, name: rule.name, enabled })
+										}
+									/>
+								) : (
+									<span
+										className={cn(
+											"size-2 shrink-0 rounded-full",
+											rule.action === "accept"
+												? "bg-status-running"
+												: "bg-status-failed",
+										)}
+										aria-hidden
+									/>
+								)}
+								<div className="flex min-w-0 flex-1 flex-col gap-1">
+									<span className="flex items-center gap-2 text-sm font-medium">
+										<span className="truncate">{rule.name}</span>
+										{rule.managed && <Badge variant="blue">Dokploy</Badge>}
+										{rule.action === "drop" && (
+											<Badge variant="red">drop</Badge>
+										)}
+										{!rule.enabled && <Badge variant="outline">off</Badge>}
+									</span>
+									<span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+										{rule.sources.map((entry) => (
+											<Chip key={`s-${entry}`}>{entry}</Chip>
+										))}
+										<ArrowRight className="size-3.5 shrink-0" aria-hidden />
+										{rule.destinations.map((entry) => (
+											<Chip key={`d-${entry}`}>{entry}</Chip>
+										))}
+									</span>
+								</div>
+								<span className="flex max-w-[40%] flex-wrap justify-end gap-1">
+									{rule.ports.map((port) => (
+										<Chip key={port} tone="muted">
+											{port}
+										</Chip>
 									))}
-									<ArrowRight className="size-3.5 shrink-0" aria-hidden />
-									{rule.destinations.map((entry) => (
-										<Chip key={`d-${entry}`}>{entry}</Chip>
-									))}
 								</span>
-							</div>
-							<span className="flex max-w-[40%] flex-wrap justify-end gap-1">
-								{rule.ports.map((port) => (
-									<Chip key={port} tone="muted">
-										{port}
-									</Chip>
-								))}
-							</span>
-							{rule.lines && (
-								<Button
-									variant="ghost"
-									size="sm"
-									onClick={() =>
-										onOpenLines(rule.lines as { from: number; to: number })
-									}
-								>
-									<FileCode2 className="size-4" />
-									Lines {rule.lines.from}–{rule.lines.to}
-								</Button>
-							)}
-						</li>
-					))}
-				</ul>
+								{rule.lines && (
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() =>
+											onOpenLines(rule.lines as { from: number; to: number })
+										}
+									>
+										<FileCode2 className="size-4" />
+										Lines {rule.lines.from}–{rule.lines.to}
+									</Button>
+								)}
+							</li>
+						))}
+					</ul>
+				</ScrollList>
 			)}
 		</Tile>
 	);
@@ -327,59 +332,61 @@ export const GroupsTile = ({ overview }: { overview: Overview }) => {
 					}
 				/>
 			) : (
-				<ul className="flex flex-col">
-					{data.items.map((group) => (
-						<li
-							key={group.id}
-							className="t-route group flex items-center gap-3 border-b border-border/50 py-2 last:border-b-0"
-						>
-							<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-								<Users className="size-4" aria-hidden />
-							</span>
-							<div className="flex min-w-0 flex-1 flex-col">
-								<span className="flex items-center gap-2 truncate text-sm font-medium">
-									{group.name}
-									{owned(group.name) && <Badge variant="blue">Dokploy</Badge>}
-									{group.readOnly && isNetbird && (
-										<Badge variant="outline">synced</Badge>
-									)}
+				<ScrollList maxHeight="32rem" label="Groups">
+					<ul className="flex flex-col">
+						{data.items.map((group) => (
+							<li
+								key={group.id}
+								className="t-route group flex items-center gap-3 border-b border-border/50 py-2 last:border-b-0"
+							>
+								<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+									<Users className="size-4" aria-hidden />
 								</span>
-								<span className="truncate text-xs text-muted-foreground">
-									{group.members.length === 0
-										? "No devices"
-										: group.members.map((member) => member.name).join(", ")}
-								</span>
-							</div>
-							{canEdit && !group.readOnly && !owned(group.name) && (
-								<div className="flex items-center gap-1 opacity-0 transition-opacity duration-100 group-focus-within:opacity-100 group-hover:opacity-100">
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										aria-label={`Edit ${group.name}`}
-										onClick={() => setEditing(group)}
-									>
-										<Pencil className="size-4" />
-									</Button>
-									<DialogAction
-										title={`Delete group ${group.name}?`}
-										description="Devices stay in the network; they only leave this group. Dokploy refuses if a rule still uses it."
-										onClick={() =>
-											remove.mutate({ id: group.id, name: group.name })
-										}
-									>
-										<Button
-											variant="danger"
-											size="icon-sm"
-											aria-label={`Delete ${group.name}`}
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
+								<div className="flex min-w-0 flex-1 flex-col">
+									<span className="flex items-center gap-2 truncate text-sm font-medium">
+										{group.name}
+										{owned(group.name) && <Badge variant="blue">Dokploy</Badge>}
+										{group.readOnly && isNetbird && (
+											<Badge variant="outline">synced</Badge>
+										)}
+									</span>
+									<span className="truncate text-xs text-muted-foreground">
+										{group.members.length === 0
+											? "No devices"
+											: group.members.map((member) => member.name).join(", ")}
+									</span>
 								</div>
-							)}
-						</li>
-					))}
-				</ul>
+								{canEdit && !group.readOnly && !owned(group.name) && (
+									<div className="flex items-center gap-1 opacity-0 transition-opacity duration-100 group-focus-within:opacity-100 group-hover:opacity-100">
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Edit ${group.name}`}
+											onClick={() => setEditing(group)}
+										>
+											<Pencil className="size-4" />
+										</Button>
+										<DialogAction
+											title={`Delete group ${group.name}?`}
+											description="Devices stay in the network; they only leave this group. Dokploy refuses if a rule still uses it."
+											onClick={() =>
+												remove.mutate({ id: group.id, name: group.name })
+											}
+										>
+											<Button
+												variant="danger"
+												size="icon-sm"
+												aria-label={`Delete ${group.name}`}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</DialogAction>
+									</div>
+								)}
+							</li>
+						))}
+					</ul>
+				</ScrollList>
 			)}
 		</Tile>
 	);
