@@ -8,6 +8,7 @@ import {
 	member,
 	organization,
 	organizationRole,
+	passkey,
 	projects,
 	server,
 	session,
@@ -34,6 +35,11 @@ import {
 } from "@dokploy/server/services/abhash/flags";
 import { notifyRoleChanged } from "@dokploy/server/services/abhash/notifications/security-events";
 import {
+	assertGrantChangeAllowed,
+	assertTeamChangeAllowed,
+	orgOwnerIds,
+} from "@dokploy/server/services/abhash/owner-guard";
+import {
 	BINDING_ROLES,
 	explainAccess,
 	previewAccessChange,
@@ -48,6 +54,13 @@ import {
 	reactivateUser,
 	suspendUser,
 } from "@dokploy/server/services/abhash/suspension";
+import {
+	hasSecondFactor,
+	isTwoFactorRequired,
+	needsTwoFactorSetup,
+	secondFactorsOf,
+	setTwoFactorRequired,
+} from "@dokploy/server/services/abhash/two-factor-gate";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -56,6 +69,7 @@ import {
 	adminProcedure,
 	createTRPCRouter,
 	protectedProcedure,
+	requireSensitiveVerification,
 	withPermission,
 } from "../../trpc";
 
@@ -245,6 +259,19 @@ const teamsRouter = createTRPCRouter({
 				),
 			});
 			if (!team) throw notFound("Team");
+			const current = await db.query.abhashTeamMember.findMany({
+				where: and(
+					eq(abhashTeamMember.teamId, team.id),
+					eq(abhashTeamMember.source, "manual"),
+				),
+				columns: { userId: true },
+			});
+			assertTeamChangeAllowed(
+				current.map((m) => m.userId),
+				input.userIds,
+				ctx.user.id,
+				await orgOwnerIds(orgId),
+			);
 			const members = input.userIds.length
 				? await db.query.member.findMany({
 						where: and(
@@ -374,6 +401,7 @@ const bindingsRouter = createTRPCRouter({
 				throw new TRPCError({ code: "BAD_REQUEST", message: "Pick a scope" });
 			}
 			await assertSubjectInOrg(orgId, input.subjectType, input.subjectId);
+			assertGrantChangeAllowed(input, ctx.user.id, await orgOwnerIds(orgId));
 			await assertBindingRole(orgId, input.role);
 			await assertScopeInOrg(orgId, input.scopeType, scopeId);
 			const [binding] = await db
@@ -403,17 +431,17 @@ const bindingsRouter = createTRPCRouter({
 	remove: adminProcedure
 		.input(z.object({ bindingId: z.string() }))
 		.mutation(async ({ ctx, input }) => {
+			const orgId = ctx.session.activeOrganizationId;
+			const where = and(
+				eq(abhashRoleBinding.id, input.bindingId),
+				eq(abhashRoleBinding.organizationId, orgId),
+			);
+			const existing = await db.query.abhashRoleBinding.findFirst({ where });
+			if (!existing) throw notFound("Grant");
+			assertGrantChangeAllowed(existing, ctx.user.id, await orgOwnerIds(orgId));
 			const [binding] = await db
 				.delete(abhashRoleBinding)
-				.where(
-					and(
-						eq(abhashRoleBinding.id, input.bindingId),
-						eq(
-							abhashRoleBinding.organizationId,
-							ctx.session.activeOrganizationId,
-						),
-					),
-				)
+				.where(where)
 				.returning();
 			if (!binding) throw notFound("Grant");
 			if (binding.source === "legacy" && binding.subjectType === "user") {
@@ -555,7 +583,7 @@ const emailPolicyRouter = createTRPCRouter({
 const membersRouter = createTRPCRouter({
 	list: withPermission("member", "read").query(async ({ ctx }) => {
 		const orgId = ctx.session.activeOrganizationId;
-		const [rows, teams, suspensions, metas] = await Promise.all([
+		const [rows, teams, suspensions, metas, passkeys] = await Promise.all([
 			db.query.member.findMany({
 				where: eq(member.organizationId, orgId),
 				with: {
@@ -584,10 +612,16 @@ const membersRouter = createTRPCRouter({
 				.where(eq(abhashTeam.organizationId, orgId)),
 			db.query.abhashUserSuspension.findMany(),
 			db.query.abhashMemberMeta.findMany(),
+			db
+				.selectDistinct({ userId: passkey.userId })
+				.from(passkey)
+				.innerJoin(member, eq(member.userId, passkey.userId))
+				.where(eq(member.organizationId, orgId)),
 		]);
 		const externals = new Map(
 			(await externalsIn(orgId)).map((e) => [e.memberId, e]),
 		);
+		const withPasskey = new Set(passkeys.map((p) => p.userId));
 		const suspended = new Map(suspensions.map((s) => [s.userId, s]));
 		const meta = new Map(metas.map((m) => [m.memberId, m]));
 		return rows.map((row) => ({
@@ -596,6 +630,7 @@ const membersRouter = createTRPCRouter({
 			role: row.role,
 			createdAt: row.createdAt,
 			user: { ...row.user, name: displayName(row.user) },
+			hasPasskey: withPasskey.has(row.userId),
 			teams: [
 				...new Map(
 					teams
@@ -879,6 +914,52 @@ const membersRouter = createTRPCRouter({
 		}),
 });
 
+const twoFactorRouter = createTRPCRouter({
+	/** The caller's own state; reachable while setup is still required. */
+	status: protectedProcedure.query(async ({ ctx }) => {
+		const [required, factors, mustSetUp] = await Promise.all([
+			isTwoFactorRequired(ctx.session.activeOrganizationId),
+			secondFactorsOf(ctx.user.id),
+			needsTwoFactorSetup({
+				user: ctx.user,
+				session: ctx.session,
+				apiKey: !!ctx.req?.headers?.["x-api-key"],
+			}),
+		]);
+		return {
+			required,
+			totp: factors.totp,
+			passkey: factors.passkey,
+			mustSetUp,
+		};
+	}),
+
+	setRequired: protectedProcedure
+		.use(requireSensitiveVerification)
+		.input(z.object({ enabled: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			ownerOnly(ctx.user.role);
+			if (
+				input.enabled &&
+				!hasSecondFactor(await secondFactorsOf(ctx.user.id))
+			) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Set up two-factor for your own account first",
+				});
+			}
+			const orgId = ctx.session.activeOrganizationId;
+			await setTwoFactorRequired(orgId, input.enabled, ctx.user.id);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "security",
+				resourceName: "require-two-factor",
+				metadata: { enabled: input.enabled },
+			});
+			return { enabled: input.enabled };
+		}),
+});
+
 /** Projects with their environments and services, for naming scopes. */
 const loadProjectTree = async (organizationId: string, projectId?: string) => {
 	const projectRows = await db.query.projects.findMany({
@@ -1067,6 +1148,12 @@ export const abhashAccessRouter = createTRPCRouter({
 				]),
 			);
 			const teamById = new Map(teams.map((t) => [t.id, t]));
+			const owners = await orgOwnerIds(orgId);
+			const fixedFor = (b: { subjectType: string; subjectId: string }) => {
+				if (b.subjectType !== "user") return null;
+				if (owners.has(b.subjectId)) return "owner" as const;
+				return b.subjectId === ctx.user.id ? ("self" as const) : null;
+			};
 			const grants = bindingRows
 				.filter(
 					(b) =>
@@ -1094,16 +1181,26 @@ export const abhashAccessRouter = createTRPCRouter({
 								: (names.get(`${b.scopeType}:${b.scopeId}`) ?? ""),
 						inherit: b.inherit,
 						source: b.source,
+						// Shown without a remove control; the bindings router refuses it too.
+						fixed: fixedFor(b),
 					};
 				})
 				.filter((g) => g.subjectName || g.subjectEmail);
+			// The owner reaches all of it, so one fixed row says enough.
+			const ownerShown = new Set<string>();
+			const visibleGrants = grants.filter((g) => {
+				if (g.fixed !== "owner") return true;
+				if (ownerShown.has(g.subjectId)) return false;
+				ownerShown.add(g.subjectId);
+				return true;
+			});
 			return {
 				engine,
 				project: { id: project.id, name: project.name },
 				admins: rows
 					.filter((r) => r.role === "owner" || r.role === "admin")
 					.map((r) => people.get(r.userId)!),
-				grants,
+				grants: visibleGrants,
 				// What the legacy engine reads while per-project access is off.
 				legacy: engine
 					? []
@@ -1187,4 +1284,5 @@ export const abhashAccessRouter = createTRPCRouter({
 	bindings: bindingsRouter,
 	members: membersRouter,
 	emailPolicy: emailPolicyRouter,
+	twoFactor: twoFactorRouter,
 });

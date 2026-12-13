@@ -43,6 +43,10 @@ import {
 import { assertAppNameAccess } from "@dokploy/server/services/abhash/app-access";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
 import { notifyApiKeyCreated } from "@dokploy/server/services/abhash/notifications/security-events";
+import {
+	assertMemberPermissionsEditable,
+	orgOwnerIds,
+} from "@dokploy/server/services/abhash/owner-guard";
 import { syncLegacyBindingsForUser } from "@dokploy/server/services/abhash/rbac";
 import { providerFetch } from "@dokploy/server/services/logs-and-metrics/provider-fetch";
 import {
@@ -698,6 +702,25 @@ export const userRouter = createTRPCRouter({
 						message: "You are not allowed to assign permissions",
 					});
 				}
+
+				const target = await db.query.member.findFirst({
+					where: and(
+						eq(member.userId, input.id),
+						eq(member.organizationId, ctx.session?.activeOrganizationId || ""),
+					),
+					columns: { userId: true, role: true },
+				});
+				if (!target) {
+					throw new TRPCError({
+						code: "NOT_FOUND",
+						message: "Member not found",
+					});
+				}
+				assertMemberPermissionsEditable(
+					target,
+					ctx.user.id,
+					await orgOwnerIds(ctx.session?.activeOrganizationId || ""),
+				);
 
 				const { id, accessedGitProviders, accessedServers, ...rest } = input;
 

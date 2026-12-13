@@ -178,6 +178,13 @@ upstream Dokploy. Highlights:
   `0174_add_auth_methods`.
 - **Login history** (IP + device) is shown read-only on the profile page,
   sourced from Better Auth sessions via `user.getLoginHistory`.
+- **Require two-factor authentication** (Members & access, owner only, kept
+  in `abhash_settings` as `auth.require2fa:<organizationId>`). It turns on
+  only when the owner has TOTP or a passkey. While it is on, a member with
+  neither gets FORBIDDEN from every tRPC call except the few the
+  `/two-factor-setup` page needs, and terminals and log sockets close; the
+  dashboard redirects there on the next request. Agents and API keys are
+  exempt (`services/abhash/two-factor-gate.ts`, the gate in `trpc.ts`).
 
 ### Scheduling
 - New schedules default the timezone picker to the browser's local timezone
@@ -211,6 +218,9 @@ All under Settings. Each capability is off until the owner turns it on.
   environments, applied on acceptance (`services/abhash/invite-grants.ts`,
   kept in `abhash_settings`). A project's People button lists and edits
   who can reach it.
+- Nobody can lock themselves or the owner out through these screens. The
+  owner's grants and team memberships are fixed, and so are your own; the
+  legacy permission editor refuses both too (`services/abhash/owner-guard.ts`).
 - The permission flags the UI reads follow role bindings only after the
   owner reviews who that changes and applies it (`rbac.v2.flags`; turning
   the engine on sets it too). Before R5 they always came from the legacy

@@ -29,6 +29,11 @@ import {
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
 import { maskEnvInRows } from "@dokploy/server/services/abhash/secrets/env-mask";
 import {
+	needsTwoFactorSetup,
+	TWO_FACTOR_SETUP_MESSAGE,
+	twoFactorGateAllows,
+} from "@dokploy/server/services/abhash/two-factor-gate";
+import {
 	checkPermission,
 	resolvePermissions,
 } from "@dokploy/server/services/permission";
@@ -259,6 +264,37 @@ const planProcedure = auditedProcedure.use(async ({ ctx, path, next }) => {
 	return next();
 });
 
+// One lookup per request: a page's batch runs many procedures for one session.
+const twoFactorChecks = new WeakMap<object, Promise<boolean>>();
+
+/**
+ * With "Require two-factor authentication" on, a member who has neither TOTP
+ * nor a passkey can only reach the setup page. Existing sessions are not
+ * signed out; their next call is refused and the dashboard redirects.
+ */
+const twoFactorGate = t.middleware(async ({ ctx, path, next }) => {
+	if (!ctx.user || !ctx.session) return next();
+	const key = ctx.session as object;
+	let pending = twoFactorChecks.get(key);
+	if (!pending) {
+		pending = needsTwoFactorSetup({
+			user: ctx.user,
+			session: ctx.session as { activeOrganizationId?: string | null },
+			apiKey: !!ctx.req?.headers?.["x-api-key"],
+		});
+		twoFactorChecks.set(key, pending);
+	}
+	if (!twoFactorGateAllows(path, await pending)) {
+		throw new TRPCError({
+			code: "FORBIDDEN",
+			message: TWO_FACTOR_SETUP_MESSAGE,
+		});
+	}
+	return next();
+});
+
+const gatedProcedure = planProcedure.use(twoFactorGate);
+
 /**
  * Public (unauthenticated) procedure
  *
@@ -360,7 +396,7 @@ const abhashSecretGuard = t.middleware(async ({ type, next }) => {
  *
  * @see https://trpc.io/docs/procedures
  */
-export const protectedProcedure = planProcedure
+export const protectedProcedure = gatedProcedure
 	.use(defaultMutationRateLimit)
 	.use(abhashActorGuard)
 	.use(({ ctx, next }) => {
@@ -378,7 +414,7 @@ export const protectedProcedure = planProcedure
 	})
 	.use(abhashSecretGuard);
 
-export const cliProcedure = planProcedure
+export const cliProcedure = gatedProcedure
 	.use(defaultMutationRateLimit)
 	.use(abhashActorGuard)
 	.use(({ ctx, next }) => {
@@ -399,7 +435,7 @@ export const cliProcedure = planProcedure
 		});
 	});
 
-export const adminProcedure = planProcedure
+export const adminProcedure = gatedProcedure
 	.use(defaultMutationRateLimit)
 	.use(abhashActorGuard)
 	.use(({ ctx, next }) => {
@@ -432,7 +468,7 @@ export const ownerProcedure = adminProcedure.use(({ ctx, next }) => {
  * Does NOT call the license server on every request; full validation (haveValidLicenseKey)
  * is used in the UI gate and when activating/validating keys.
  */
-export const enterpriseProcedure = planProcedure
+export const enterpriseProcedure = gatedProcedure
 	.use(defaultMutationRateLimit)
 	.use(async ({ ctx, next }) => {
 		if (
