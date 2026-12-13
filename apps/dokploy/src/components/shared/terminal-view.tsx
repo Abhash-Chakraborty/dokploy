@@ -322,7 +322,7 @@ export const TerminalView = ({
 								{serverName}
 							</span>
 						</div>
-						<div className="no-scrollbar ml-auto flex min-w-0 items-center gap-0.5 overflow-x-auto">
+						<div className="no-scrollbar ml-auto flex min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden">
 							{canElevate && (
 								<ToolButton
 									label={
@@ -545,7 +545,7 @@ export const TerminalHostPicker = ({
 	];
 	return (
 		<div
-			className="no-scrollbar -mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1"
+			className="no-scrollbar -mx-1 flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1"
 			role="tablist"
 		>
 			{hosts.map((host) => (

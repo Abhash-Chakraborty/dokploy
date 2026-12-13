@@ -187,7 +187,7 @@ export function SelectionBar({
 								aria-hidden
 								className="mx-1 hidden h-5 w-px bg-border sm:block"
 							/>
-							<div className="no-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto">
+							<div className="no-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden">
 								{children}
 							</div>
 						</>
