@@ -16,6 +16,7 @@ vi.mock("@dokploy/server/services/sensitive-action", () => ({
 vi.mock("@dokploy/server/db", () => ({
 	db: {
 		query: {
+			abhashMemberExternal: { findFirst: async () => undefined },
 			member: { findFirst: mocks.memberFindFirst },
 			user: { findFirst: mocks.userFindFirst },
 			invitation: { findFirst: mocks.invitationFindFirst },

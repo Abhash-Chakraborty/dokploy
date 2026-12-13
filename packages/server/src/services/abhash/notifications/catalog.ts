@@ -1,11 +1,5 @@
 export type NotifyEventGroup =
-	| "deploys"
-	| "backups"
-	| "servers"
-	| "security"
-	| "access"
-	| "ci"
-	| "vault";
+	"deploys" | "backups" | "servers" | "security" | "access" | "ci" | "vault";
 
 /**
  * project: the event belongs to one project and project limits apply.
@@ -247,6 +241,15 @@ export const NOTIFY_EVENTS = [
 		description: "A member created a new API key.",
 		scope: "org",
 		legacy: "none",
+	},
+	{
+		key: "external-access-ending",
+		label: "External member access ends soon",
+		group: "access",
+		description:
+			"An external member's end date is three days away, or has passed and they were suspended.",
+		scope: "org",
+		legacy: "all",
 	},
 	{
 		key: "ciFailure",

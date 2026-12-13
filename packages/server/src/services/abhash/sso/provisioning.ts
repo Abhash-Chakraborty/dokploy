@@ -12,8 +12,11 @@ import {
 	organizationRole,
 	ssoProvider,
 } from "../../../db/schema";
+import { invitationJoinError, joinError } from "../access-rules/email-policy";
+import { applyInviteExternal } from "../access-rules/invite-external";
 import { createAuditLog } from "../audit-log";
 import { isFlagEnabled } from "../flags";
+import { applyInviteGrants } from "../invite-grants";
 
 const deny = (message: string) => new APIError("FORBIDDEN", { message });
 
@@ -69,10 +72,14 @@ export const assertSsoSignUpAllowed = async (
 	if (!(await isFlagEnabled("sso.enabled"))) throw deny("SSO is not enabled");
 	const provider = providerId ? await loadProvider(providerId) : null;
 	if (!provider?.enabled) throw deny("This SSO provider is not enabled");
-	if (provider.jitEnabled) return;
-	if (!(await pendingInvitation(email, provider.organizationId))) {
+	const invite = await pendingInvitation(email, provider.organizationId);
+	if (!invite && !provider.jitEnabled) {
 		throw deny("You need an invitation to join this organization");
 	}
+	const blocked = invite
+		? await invitationJoinError(invite.id, email)
+		: await joinError(provider.organizationId, email);
+	if (blocked) throw deny(blocked);
 };
 
 /**
@@ -97,6 +104,10 @@ export const ensureSsoMembership = async (
 	if (!invite && !provider.jitEnabled) {
 		throw deny("You need an invitation to join this organization");
 	}
+	const blocked = invite
+		? await invitationJoinError(invite.id, user.email)
+		: await joinError(provider.organizationId, user.email);
+	if (blocked) throw deny(blocked);
 	const role = await safeRole(
 		invite?.role ?? provider.defaultRole,
 		provider.organizationId,
@@ -116,6 +127,14 @@ export const ensureSsoMembership = async (
 			.update(invitation)
 			.set({ status: "accepted" })
 			.where(eq(invitation.id, invite.id));
+		const accepted = {
+			invitationId: invite.id,
+			organizationId: provider.organizationId,
+			userId: user.id,
+			inviterId: invite.inviterId,
+		};
+		await applyInviteExternal({ ...accepted, memberId: created.id });
+		await applyInviteGrants(accepted);
 	}
 	await db
 		.insert(abhashMemberMeta)

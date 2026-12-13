@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // function would NOT intercept the intra-module call, so we mock one layer down.
 const mockDb = vi.hoisted(() => ({
 	query: {
+		abhashMemberExternal: { findFirst: async () => undefined },
 		gitProvider: {
 			findMany: vi.fn(),
 		},

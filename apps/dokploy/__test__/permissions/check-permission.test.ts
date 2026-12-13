@@ -31,6 +31,7 @@ let memberToReturn: ReturnType<typeof mockMemberData> =
 vi.mock("@dokploy/server/db", () => ({
 	db: {
 		query: {
+			abhashMemberExternal: { findFirst: async () => undefined },
 			member: {
 				findFirst: vi.fn(() => Promise.resolve(memberToReturn)),
 				findMany: vi.fn(() => Promise.resolve([])),

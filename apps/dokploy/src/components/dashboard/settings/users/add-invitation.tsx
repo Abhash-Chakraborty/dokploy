@@ -9,6 +9,12 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import {
+	defaultEndDate,
+	type ExternalFields,
+	ExternalFieldsForm,
+	toExternalInput,
+} from "~/components/abhash/access/external-dialog";
 import type { InviteResultInput } from "~/components/abhash/invites/invite-result";
 import { InviteResultDialog } from "~/components/abhash/invites/invite-result-dialog";
 import { AlertBlock } from "~/components/shared/alert-block";
@@ -137,6 +143,8 @@ export const AddInvitation = () => {
 		enabled: open && canGrant,
 	});
 	const [error, setError] = useState<string | null>(null);
+	const isAdmin = me?.role === "owner" || me?.role === "admin";
+	const [external, setExternal] = useState<ExternalFields | null>(null);
 	const [created, setCreated] = useState<{
 		invitation: InviteResultInput;
 		emailSent: boolean;
@@ -163,6 +171,7 @@ export const AddInvitation = () => {
 		if (!open) {
 			form.reset();
 			setError(null);
+			setExternal(null);
 		}
 	}, [open, form, form.reset]);
 
@@ -233,6 +242,7 @@ export const AddInvitation = () => {
 					email: data.email.toLowerCase(),
 					role: data.role,
 					access,
+					external: external ? toExternalInput(external) : undefined,
 				});
 
 				let emailSent = false;
@@ -525,6 +535,45 @@ export const AddInvitation = () => {
 										);
 									}}
 								/>
+							)}
+
+							{isAdmin && mode === "invitation" && (
+								<div className="flex flex-col gap-3 rounded-lg border border-border/70 p-3">
+									<div className="flex items-start gap-2">
+										<Checkbox
+											id="invite-external"
+											checked={!!external}
+											onCheckedChange={(on) =>
+												setExternal(
+													on === true
+														? {
+																expiresAt: defaultEndDate(),
+																sponsorUserId: me?.user.id ?? "",
+																note: "",
+															}
+														: null,
+												)
+											}
+										/>
+										<div className="flex flex-col gap-0.5">
+											<Label htmlFor="invite-external" className="font-normal">
+												External member
+											</Label>
+											<p className="text-xs text-muted-foreground">
+												Someone from outside the company. They only reach the
+												access you give them here, and are suspended after the
+												end date.
+											</p>
+										</div>
+									</div>
+									{external && (
+										<ExternalFieldsForm
+											value={external}
+											onChange={setExternal}
+											idPrefix="invite-external"
+										/>
+									)}
+								</div>
 							)}
 
 							{!isCloud &&
