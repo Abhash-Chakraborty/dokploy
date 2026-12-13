@@ -10,6 +10,8 @@ export const GITHUB_APP_PERMISSIONS = {
 	statuses: "write",
 	secrets: "write",
 	actions: "write",
+	// GitHub refuses changes under .github/workflows without it, even with contents: write.
+	workflows: "write",
 } as const;
 
 export const GITHUB_APP_EVENTS = ["pull_request", "push", "workflow_job"];
@@ -39,6 +41,12 @@ export const CI_GRANTS = [
 		access: "write",
 		label: "Commit statuses",
 		why: "Show deploy results on commits",
+	},
+	{
+		permission: "workflows",
+		access: "write",
+		label: "Workflows",
+		why: "Open the pull request that moves jobs to Dokploy runners",
 	},
 ] as const;
 
@@ -81,3 +89,73 @@ export const missingSecretPrGrants = (granted: {
 	SECRET_PR_GRANTS.filter(
 		(g) => rank(granted.permissions[g.permission]) < rank(g.access),
 	).map((g) => g.permission);
+
+/** What "Move to Dokploy runners" needs to open its pull request. */
+export const MOVE_GRANTS = [
+	{
+		permission: "contents",
+		access: "write",
+		label: "Contents",
+		why: "Push the branch that changes runs-on",
+	},
+	{
+		permission: "workflows",
+		access: "write",
+		label: "Workflows",
+		why: "Change files under .github/workflows",
+	},
+	{
+		permission: "pull_requests",
+		access: "write",
+		label: "Pull requests",
+		why: "Open the pull request for you to review",
+	},
+] as const;
+
+export const missingMoveGrants = (granted: {
+	permissions: Record<string, string>;
+}): string[] =>
+	MOVE_GRANTS.filter(
+		(g) => rank(granted.permissions[g.permission]) < rank(g.access),
+	).map((g) => g.permission);
+
+export type GithubAccountRef = { login: string; type: string };
+
+export type AppSettingsLinks = {
+	/** The app's own page, where an owner edits its permissions. */
+	permissions: string | null;
+	/** Where the installation's owner approves the new permissions. */
+	installation: string | null;
+};
+
+const settingsPath = (account: GithubAccountRef) =>
+	account.type === "Organization"
+		? `/organizations/${encodeURIComponent(account.login)}/settings`
+		: "/settings";
+
+/**
+ * Direct links for raising an app's permissions. GitHub has no API for it:
+ * the app's owner edits the permissions, then each installation approves.
+ */
+export const appSettingsLinks = (input: {
+	githubUrl: string | null;
+	/** The app's html_url, https://<host>/apps/<slug>. */
+	appUrl: string | null;
+	appOwner: GithubAccountRef | null;
+	installation: (GithubAccountRef & { id: string | null }) | null;
+}): AppSettingsLinks => {
+	const base = (input.githubUrl || "https://github.com").replace(/\/+$/, "");
+	const slug = input.appUrl
+		? /\/apps\/([^/?#]+)/.exec(input.appUrl)?.[1]
+		: undefined;
+	return {
+		permissions:
+			slug && input.appOwner
+				? `${base}${settingsPath(input.appOwner)}/apps/${slug}/permissions`
+				: null,
+		installation:
+			input.installation?.id && /^\d+$/.test(input.installation.id)
+				? `${base}${settingsPath(input.installation)}/installations/${input.installation.id}`
+				: null,
+	};
+};

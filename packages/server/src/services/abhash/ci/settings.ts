@@ -38,6 +38,10 @@ export const ciSettingsSchema = z.object({
 		.min(0)
 		.max(24 * 60)
 		.default(30),
+	/** Runtime for runners: Docker's default, gVisor (runsc) or Kata, where installed. */
+	isolation: z.enum(["docker", "gvisor", "kata"]).default("docker"),
+	/** Macs reached over SSH that take macOS jobs; they never take Linux jobs. */
+	macServers: z.array(z.string().min(1).max(64)).max(50).default([]),
 });
 
 export type CiSettings = z.infer<typeof ciSettingsSchema>;
