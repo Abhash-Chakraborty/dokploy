@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { ProjectCiSummary } from "~/components/abhash/ci/ci-service";
 import { ProjectWorkflowFinder } from "~/components/abhash/ci/ci-workflows";
 import { DeployGuardsSheet } from "~/components/abhash/deploys/deploy-guards";
+import { AddFromRepository } from "~/components/abhash/github/add-from-repository";
 import { AddAiAssistant } from "~/components/dashboard/project/add-ai-assistant";
 import { AddApplication } from "~/components/dashboard/project/add-application";
 import { AddCompose } from "~/components/dashboard/project/add-compose";
@@ -948,6 +949,10 @@ function EnvironmentPage() {
 											environmentId={environmentId}
 										/>
 										<AddTemplate environmentId={environmentId} />
+										<AddFromRepository
+											projectId={projectId}
+											environmentId={environmentId}
+										/>
 										<AddAiAssistant
 											projectName={projectData?.name}
 											environmentId={environmentId}

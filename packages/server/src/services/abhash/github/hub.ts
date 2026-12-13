@@ -6,7 +6,7 @@ import { applications, compose, github } from "../../../db/schema";
 import { deriveGithubApiUrl } from "../../../utils/providers/github";
 import type { Github } from "../../github";
 
-type Provider = Pick<
+export type Provider = Pick<
 	Github,
 	| "githubId"
 	| "githubAppId"
@@ -23,7 +23,7 @@ const appClient = (p: Provider) =>
 		baseUrl: deriveGithubApiUrl(p.githubUrl),
 	});
 
-const installationClient = (p: Provider) =>
+export const installationClient = (p: Provider): Octokit =>
 	new Octokit({
 		authStrategy: createAppAuth,
 		auth: {
