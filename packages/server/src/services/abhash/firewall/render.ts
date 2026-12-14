@@ -17,6 +17,32 @@ const PUBLISHED = " -m conntrack --ctstate DNAT";
 const BEGIN = "# BEGIN DOKPLOY FIREWALL";
 const END = "# END DOKPLOY FIREWALL";
 
+/** Docker's bridge interfaces: user networks (br-*) and the default one. */
+export const BRIDGE_INTERFACES = ["br-+", "docker0"] as const;
+/** Ends the comment of an accounting twin; see accountingTwins. */
+export const INTERNAL_SUFFIX = ":internal";
+
+/**
+ * A block rule's twin for traffic that came in on a Docker bridge, put just
+ * before it. It drops exactly what the block would, so the firewall behaves
+ * the same; its own packet counter is what the hourly internal check reads to
+ * spot containers on this server being blocked from each other. Rules for one
+ * interface already say where their traffic came from and get no twin.
+ */
+const accountingTwins = (line: string) =>
+	BRIDGE_INTERFACES.map((on) =>
+		line
+			.replace(`-A ${MANAGED_CHAIN} `, `-A ${MANAGED_CHAIN} -i ${on} `)
+			.replace(/"$/, `${INTERNAL_SUFFIX}"`),
+	);
+
+/** The twins carry no decision of their own, so they stay out of the hash. */
+export const withoutAccounting = (block: string) =>
+	block
+		.split("\n")
+		.filter((line) => !line.includes(`${INTERNAL_SUFFIX}"`))
+		.join("\n");
+
 const ufwAction = (action: CompiledRule["action"]) =>
 	action === "reject" ? "reject" : action;
 
@@ -112,9 +138,11 @@ export const renderDockerChain = (
 			// the packet came in on, as in Docker's own DOCKER-USER examples.
 			const on = rule.interface ? ` -i ${assertInterface(rule.interface)}` : "";
 			const from = source === "any" ? "" : ` -s ${source}`;
-			lines.push(
-				`-A ${MANAGED_CHAIN}${on}${from} -p ${rule.protocol} -m conntrack${target === "RETURN" ? "" : ` --ctstate NEW${PUBLISHED}`} --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
-			);
+			const line = `-A ${MANAGED_CHAIN}${on}${from} -p ${rule.protocol} -m conntrack${target === "RETURN" ? "" : ` --ctstate NEW${PUBLISHED}`} --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`;
+			if (target !== "RETURN" && !rule.interface) {
+				lines.push(...accountingTwins(line));
+			}
+			lines.push(line);
 		}
 		if (target === "RETURN" && !closed.has(`${rule.protocol}:${port}`)) {
 			closed.set(
@@ -123,7 +151,9 @@ export const renderDockerChain = (
 			);
 		}
 	}
-	lines.push(...closed.values());
+	for (const line of closed.values()) {
+		lines.push(...accountingTwins(line), line);
+	}
 	lines.push(`-A ${MANAGED_CHAIN} -j RETURN`);
 	lines.push(`-A DOCKER-USER -j ${MANAGED_CHAIN}`);
 	lines.push("COMMIT");
@@ -151,7 +181,9 @@ export const render = (rules: CompiledRule[]): RenderedFirewall => {
 		// The IPv6 block follows from the same rules, so it stays out of the
 		// hash and servers applied before it existed don't read as drifted.
 		hash: createHash("sha256")
-			.update(JSON.stringify({ ufw, dockerBlock }))
+			.update(
+				JSON.stringify({ ufw, dockerBlock: withoutAccounting(dockerBlock) }),
+			)
 			.digest("hex")
 			.slice(0, 16),
 	};
@@ -315,6 +347,34 @@ systemctl stop dokploy-firewall-rollback.timer 2>/dev/null || true
 systemctl stop dokploy-firewall-rollback.service 2>/dev/null || true
 echo CONFIRMED
 `;
+
+/**
+ * Puts back the rules from before the last apply, after it was confirmed
+ * but broke something. When ufw was on before, its saved files and a reload
+ * restore the old DOKPLOY-FW chain without touching Docker's own NAT rules,
+ * which a full iptables-restore of the older snapshot could lose for any
+ * container started since. Otherwise it falls back to the full restore.
+ */
+export const rollbackNowScript = (previousHash: string | null) => {
+	const hash =
+		previousHash && /^[a-f0-9]{8,64}$/.test(previousHash) ? previousHash : null;
+	return `set -eu
+DIR=${RULES_DIR}
+[ -f "$DIR/iptables.backup" ] || { echo "NO_BACKUP"; exit 1; }
+if [ "$(cat "$DIR/ufw.was" 2>/dev/null)" = active ] && [ -d "$DIR/ufw.backup" ] && command -v ufw >/dev/null 2>&1; then
+	rm -rf /etc/ufw && cp -a "$DIR/ufw.backup" /etc/ufw
+	ufw reload >/dev/null
+else
+${UFW_RESTORE("$DIR")
+	.split("\n")
+	.map((line) => `\t${line}`)
+	.join("\n")}
+fi
+${hash ? `echo "${hash}" > "$DIR/applied.hash"` : 'rm -f "$DIR/applied.hash"'}
+echo "dokploy firewall rolled back after a failed reachability check at $(date -Is)" >> "$DIR/rollback.log"
+echo ROLLED_BACK
+`;
+};
 
 /** What is actually in place, for the drift check. */
 export const inspectScript = () => `set -eu

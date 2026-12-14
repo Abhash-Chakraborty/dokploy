@@ -7,6 +7,7 @@ import {
 import {
 	applyScript,
 	render,
+	withoutAccounting,
 } from "@dokploy/server/services/abhash/firewall/render";
 import { describe, expect, it } from "vitest";
 import { SCENARIOS } from "./fixtures/single-network-scenarios";
@@ -19,7 +20,9 @@ import recorded from "./fixtures/single-network-v0.53.0.json";
  * of the output has to stay the same, except for one deliberate change since:
  * blocks in the Docker chain only match connections NATed to a published
  * port, so containers on one bridge network can reach each other on a
- * closed port.
+ * closed port. v0.54.11 adds, before each block, twins limited to Docker
+ * bridge interfaces whose only job is their packet counter; they stay out of
+ * the hash, so they are stripped before comparing.
  */
 const SINCE = (text: string) =>
 	text.replaceAll(
@@ -63,8 +66,12 @@ describe("one network: the same firewall as v0.53.0", () => {
 			expect(rules).toEqual(before.rules);
 			const rendered = render(rules);
 			expect(rendered.ufw).toEqual(before.ufw);
-			expect(rendered.dockerBlock).toBe(SINCE(before.dockerBlock));
-			expect(rendered.dockerBlock6).toBe(SINCE(before.dockerBlock6));
+			expect(withoutAccounting(rendered.dockerBlock)).toBe(
+				SINCE(before.dockerBlock),
+			);
+			expect(withoutAccounting(rendered.dockerBlock6)).toBe(
+				SINCE(before.dockerBlock6),
+			);
 			expect(rendered.hash).toBe(
 				createHash("sha256")
 					.update(
@@ -77,10 +84,12 @@ describe("one network: the same firewall as v0.53.0", () => {
 					.slice(0, 16),
 			);
 			expect(
-				applyScript(rendered, {
-					rollbackSeconds: 120,
-					defaultIncoming: "deny",
-				}),
+				withoutAccounting(
+					applyScript(rendered, {
+						rollbackSeconds: 120,
+						defaultIncoming: "deny",
+					}),
+				),
 			).toBe(SINCE(before.script).replaceAll(before.hash, rendered.hash));
 			expect(wouldLockOut(rules, scenario.context)).toBe(before.lockout);
 		});
