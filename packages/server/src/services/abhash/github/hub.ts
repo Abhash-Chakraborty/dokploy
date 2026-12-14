@@ -622,6 +622,9 @@ export type WorkflowRunInfo = {
 	actor: string | null;
 	headBranch: string | null;
 	headSha: string;
+	/** The workflow file, such as .github/workflows/ci.yml. */
+	path: string | null;
+	runNumber: number | null;
 };
 
 export const workflowRunInfo = async (
@@ -641,6 +644,8 @@ export const workflowRunInfo = async (
 		actor: data.triggering_actor?.login ?? data.actor?.login ?? null,
 		headBranch: data.head_branch ?? null,
 		headSha: data.head_sha,
+		path: data.path ?? null,
+		runNumber: data.run_number ?? null,
 	};
 };
 
@@ -697,6 +702,46 @@ export const rerunFailedJobs = async (
 		"POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
 		{ owner, repo, run_id: runId },
 	);
+};
+
+/** Cancels a workflow run; `force` also stops jobs that ignore always(). */
+export const cancelWorkflowRun = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	runId: number,
+	force = false,
+): Promise<void> => {
+	await installationClient(p).request(
+		force
+			? "POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel"
+			: "POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel",
+		{ owner, repo, run_id: runId },
+	);
+};
+
+/** One text file from a repository at a ref, or null when it isn't there. */
+export const readRepoFile = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	path: string,
+	ref: string,
+): Promise<string | null> => {
+	try {
+		const { data } = await installationClient(p).rest.repos.getContent({
+			owner,
+			repo,
+			path,
+			ref,
+		});
+		return !Array.isArray(data) && data.type === "file" && "content" in data
+			? Buffer.from(data.content, "base64").toString("utf8")
+			: null;
+	} catch (error) {
+		if ((error as { status?: number }).status === 404) return null;
+		throw error;
+	}
 };
 
 const ownerCache = new Map<

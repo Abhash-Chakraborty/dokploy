@@ -26,6 +26,7 @@ import {
 	isFlakySuccess,
 	type LinkableService,
 	runnerKindOf,
+	runnerSizeOf,
 	servicesForJob,
 } from "./diagnose";
 import { findCiJob, findCiJobByRunner } from "./jobs";
@@ -38,7 +39,7 @@ import {
 	removeCiLog,
 	writeCiLog,
 } from "./log-store";
-import { getCiInsightSettings, getCiRepo } from "./settings";
+import { getCiInsightSettings, getCiRepo, getCiSettings } from "./settings";
 
 const REPEAT_ALERT_AT = 3;
 const RETRY_DELAY_MS = 10_000;
@@ -214,7 +215,7 @@ export const recordWorkflowJob = async (
 	return id;
 };
 
-const providerFor = (githubId: string | null) =>
+export const providerFor = (githubId: string | null) =>
 	githubId
 		? db.query.github.findFirst({
 				where: eq(github.githubId, githubId),
@@ -482,6 +483,12 @@ export const processCiJob = async (id: string, finished: boolean) => {
 				conclusion: row.conclusion,
 				steps: row.steps,
 				log: log ?? "",
+				runnerKind: row.runnerKind,
+				runner: runnerSizeOf(
+					row.labels,
+					(await getCiSettings(row.organizationId).catch(() => null))
+						?.memoryGb ?? 4,
+				),
 			});
 		if (row.conclusion === "success" && row.headSha) {
 			const earlier = await db.query.abhashCiJob.findMany({

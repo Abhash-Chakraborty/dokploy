@@ -17,6 +17,12 @@ const maybeBool = (value: unknown) =>
 const maybeNumber = (value: unknown) =>
 	typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
+const runRef = {
+	type: "string",
+	description:
+		'The run: its name from list_ci_runs ("owner/repo#42" or "repo#42"), a GitHub run id, or a Dokploy CI job id.',
+} as const;
+
 const ciJobId = {
 	type: "string",
 	description: "Dokploy's CI job id, from list_ci_runs.",
@@ -437,7 +443,7 @@ export const CICD_TOOLS: McpTool[] = [
 	{
 		name: "list_ci_runs",
 		description:
-			"GitHub Actions jobs of connected repositories, newest first, on any runner: status, branch, commit, PR, duration, queue time and server. Filter by repo, branch, workflow, status or runner kind.",
+			"GitHub Actions jobs of connected repositories, newest first, on any runner: run name (label, e.g. baumatching#42), status, trigger, branch, commit, PR, step progress, failed step, stuck warnings, duration, queue time and server. Filter by repo, branch, workflow, status or runner kind.",
 		annotations: { readOnlyHint: true },
 		inputSchema: {
 			type: "object",
@@ -490,6 +496,51 @@ export const CICD_TOOLS: McpTool[] = [
 			untrusted(await caller.ciRuns.get({ id: text(args.id, "id") })),
 	},
 	{
+		name: "get_ci_run",
+		description:
+			"A workflow run with all its jobs, each job's steps (status, start, end), failure cards and the job graph (columns left to right, edges from `needs`).",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: { ref: runRef },
+			required: ["ref"],
+		},
+		run: async (caller, args) =>
+			untrusted(await caller.ciRuns.run({ ref: text(args.ref, "ref") })),
+	},
+	{
+		name: "why_ci_failed",
+		description:
+			"Why did this CI run fail? Per failed job: the failed step, exit code, recognised causes with a suggested fix, failing tests and counts, type/lint errors with file:line, the first error with about 20 lines of context, and the failing step's last 80 log lines. Give `ref`, or just `repo` for its latest failed run. format=markdown returns only text to paste.",
+		annotations: { readOnlyHint: true },
+		inputSchema: {
+			type: "object",
+			properties: {
+				ref: runRef,
+				...repoArg,
+				format: { type: "string", enum: ["json", "markdown"] },
+			},
+		},
+		run: async (caller, args) => {
+			let ref = maybeText(args.ref);
+			const repo = maybeText(args.repo);
+			if (!ref && repo) {
+				const { runs } = await caller.ciRuns.list({
+					repo,
+					status: "failed",
+					limit: 1,
+				});
+				ref = runs[0]?.id;
+				if (!ref) return `No failed CI runs recorded for ${repo}.`;
+			}
+			if (!ref) throw new Error("Give `ref` or `repo`");
+			const report = await caller.ciRuns.failure({ ref });
+			return maybeText(args.format) === "markdown"
+				? untrusted(report.markdown)
+				: untrusted(report);
+		},
+	},
+	{
 		name: "get_ci_job_logs",
 		description:
 			"A CI job's stored log (masked). mode: tail (default, last `lines`), failed-step (only the step that failed) or all. grep keeps matching lines.",
@@ -498,7 +549,14 @@ export const CICD_TOOLS: McpTool[] = [
 			type: "object",
 			properties: {
 				id: ciJobId,
-				mode: { type: "string", enum: ["tail", "failed-step", "all"] },
+				mode: {
+					type: "string",
+					enum: ["tail", "failed-step", "step", "all"],
+				},
+				step: {
+					type: "number",
+					description: "Step number for mode=step, from get_ci_run.",
+				},
 				lines: { type: "number", description: "Default 200." },
 				grep: { type: "string" },
 			},
@@ -508,11 +566,15 @@ export const CICD_TOOLS: McpTool[] = [
 			const mode = (maybeText(args.mode) ?? "tail") as
 				| "tail"
 				| "failed-step"
+				| "step"
 				| "all";
 			const log = await caller.ciRuns.logs({
 				id: text(args.id, "id"),
 				mode,
-				lines: maybeNumber(args.lines) ?? (mode === "all" ? undefined : 200),
+				step: maybeNumber(args.step),
+				lines:
+					maybeNumber(args.lines) ??
+					(mode === "all" || mode === "step" ? undefined : 200),
 				grep: maybeText(args.grep),
 			});
 			return untrusted({
@@ -571,6 +633,22 @@ export const CICD_TOOLS: McpTool[] = [
 		},
 		run: async (caller, args) =>
 			caller.ciRuns.explain({ id: text(args.id, "id") }),
+	},
+	{
+		name: "cancel_ci_run",
+		description:
+			"Stop a stuck or unwanted CI job: cancels its workflow run on GitHub (needs Actions: write), stops Dokploy's runner for its open jobs and marks them cancelled. force also uses GitHub's force-cancel and marks them cancelled even if GitHub refuses.",
+		annotations: { destructiveHint: true, idempotentHint: true },
+		inputSchema: {
+			type: "object",
+			properties: { id: ciJobId, force: { type: "boolean" } },
+			required: ["id"],
+		},
+		run: async (caller, args) =>
+			caller.ciRuns.cancel({
+				id: text(args.id, "id"),
+				force: maybeBool(args.force),
+			}),
 	},
 	{
 		name: "rerun_ci_failed_jobs",

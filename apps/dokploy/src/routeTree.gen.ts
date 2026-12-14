@@ -86,6 +86,7 @@ import { Route as DashboardSettingsUsersRouteImport } from './routes/dashboard/s
 import { Route as DashboardSettingsVaultRouteImport } from './routes/dashboard/settings/vault'
 import { Route as DashboardSettingsWhitelabelingRouteImport } from './routes/dashboard/settings/whitelabeling'
 import { Route as DashboardCiJobsJobIdRouteImport } from './routes/dashboard/ci/jobs.$jobId'
+import { Route as DashboardCiRunRunRefRouteImport } from './routes/dashboard/ci/run.$runRef'
 import { Route as DashboardSettingsDnsIndexRouteImport } from './routes/dashboard/settings/dns/index'
 import { Route as DashboardSettingsDnsDnsProviderIdIndexRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/index'
 import { Route as DashboardSettingsDnsDnsProviderIdZoneIdRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/$zoneId'
@@ -517,6 +518,11 @@ const DashboardCiJobsJobIdRoute = DashboardCiJobsJobIdRouteImport.update({
   path: '/ci/jobs/$jobId',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardCiRunRunRefRoute = DashboardCiRunRunRefRouteImport.update({
+  id: '/ci/run/$runRef',
+  path: '/ci/run/$runRef',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardSettingsDnsIndexRoute =
   DashboardSettingsDnsIndexRouteImport.update({
     id: '/settings/dns/',
@@ -684,6 +690,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/ci/': typeof DashboardCiIndexRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
   '/dashboard/ci/jobs/$jobId': typeof DashboardCiJobsJobIdRoute
+  '/dashboard/ci/run/$runRef': typeof DashboardCiRunRunRefRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -775,6 +782,7 @@ export interface FileRoutesByTo {
   '/dashboard/ci': typeof DashboardCiIndexRoute
   '/dashboard/sandboxes': typeof DashboardSandboxesIndexRoute
   '/dashboard/ci/jobs/$jobId': typeof DashboardCiJobsJobIdRoute
+  '/dashboard/ci/run/$runRef': typeof DashboardCiRunRunRefRoute
   '/dashboard/settings/dns': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -867,6 +875,7 @@ export interface FileRoutesById {
   '/dashboard/ci/': typeof DashboardCiIndexRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
   '/dashboard/ci/jobs/$jobId': typeof DashboardCiJobsJobIdRoute
+  '/dashboard/ci/run/$runRef': typeof DashboardCiRunRunRefRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -960,6 +969,7 @@ export interface FileRouteTypes {
     | '/dashboard/ci/'
     | '/dashboard/sandboxes/'
     | '/dashboard/ci/jobs/$jobId'
+    | '/dashboard/ci/run/$runRef'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
@@ -1051,6 +1061,7 @@ export interface FileRouteTypes {
     | '/dashboard/ci'
     | '/dashboard/sandboxes'
     | '/dashboard/ci/jobs/$jobId'
+    | '/dashboard/ci/run/$runRef'
     | '/dashboard/settings/dns'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId'
@@ -1142,6 +1153,7 @@ export interface FileRouteTypes {
     | '/dashboard/ci/'
     | '/dashboard/sandboxes/'
     | '/dashboard/ci/jobs/$jobId'
+    | '/dashboard/ci/run/$runRef'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
@@ -1710,6 +1722,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardCiJobsJobIdRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/ci/run/$runRef': {
+      id: '/dashboard/ci/run/$runRef'
+      path: '/ci/run/$runRef'
+      fullPath: '/dashboard/ci/run/$runRef'
+      preLoaderRoute: typeof DashboardCiRunRunRefRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings/dns/': {
       id: '/dashboard/settings/dns/'
       path: '/settings/dns'
@@ -1865,6 +1884,7 @@ interface DashboardRouteRouteChildren {
   DashboardCiIndexRoute: typeof DashboardCiIndexRoute
   DashboardSandboxesIndexRoute: typeof DashboardSandboxesIndexRoute
   DashboardCiJobsJobIdRoute: typeof DashboardCiJobsJobIdRoute
+  DashboardCiRunRunRefRoute: typeof DashboardCiRunRunRefRoute
   DashboardSettingsDnsIndexRoute: typeof DashboardSettingsDnsIndexRoute
   DashboardSettingsDnsDnsProviderIdZoneIdRoute: typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   DashboardSettingsDnsDnsProviderIdIndexRoute: typeof DashboardSettingsDnsDnsProviderIdIndexRoute
@@ -1947,6 +1967,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardCiIndexRoute: DashboardCiIndexRoute,
   DashboardSandboxesIndexRoute: DashboardSandboxesIndexRoute,
   DashboardCiJobsJobIdRoute: DashboardCiJobsJobIdRoute,
+  DashboardCiRunRunRefRoute: DashboardCiRunRunRefRoute,
   DashboardSettingsDnsIndexRoute: DashboardSettingsDnsIndexRoute,
   DashboardSettingsDnsDnsProviderIdZoneIdRoute:
     DashboardSettingsDnsDnsProviderIdZoneIdRoute,
@@ -1991,12 +2012,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

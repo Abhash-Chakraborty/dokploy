@@ -1,6 +1,7 @@
 export * from "./decide";
 export * from "./diagnose";
 export * from "./explain";
+export * from "./graph";
 export * from "./history";
 export * from "./isolation";
 export * from "./jobs";
@@ -10,6 +11,7 @@ export * from "./placement";
 export * from "./poll";
 export * from "./poller";
 export * from "./queries";
+export * from "./run";
 export * from "./runner";
 export * from "./sealed-box";
 export * from "./secrets-sync";

@@ -27,6 +27,9 @@ import {
 	summarizeRuns,
 } from "./diagnose";
 import { ciLinkableServices, readJobLogText } from "./history";
+import { type CiJob, listCiJobs } from "./jobs";
+import { splitLogBySteps } from "./log-parse";
+import { runLabel, runNumbers, stuckState } from "./run";
 
 export type CiRunFilters = {
 	repo?: string;
@@ -82,6 +85,7 @@ const filterWhere = (organizationId: string, f: CiRunFilters) => {
 const LIST_COLUMNS = {
 	id: true,
 	repo: true,
+	repoKey: true,
 	workflowName: true,
 	jobName: true,
 	runId: true,
@@ -103,7 +107,44 @@ const LIST_COLUMNS = {
 	queueSeconds: true,
 	durationSeconds: true,
 	flaky: true,
+	steps: true,
 } as const;
+
+type ListRow = { [K in keyof typeof LIST_COLUMNS]: CiJobRow[K] };
+
+/**
+ * What a list row shows beyond the job itself: the run's number, step
+ * progress, the failed step and whether it is stuck. Steps are dropped to
+ * keep the list light.
+ */
+const decorate = async (organizationId: string, rows: ListRow[]) => {
+	const numbers = await runNumbers(
+		organizationId,
+		rows.map((r) => r.repoKey),
+	);
+	const queue = rows.some((r) => r.status !== "completed")
+		? new Map((await listCiJobs(organizationId)).map((j) => [j.id, j]))
+		: new Map<string, CiJob>();
+	return rows.map(({ steps, repoKey, ...row }) => {
+		const number = numbers.get(repoKey)?.get(row.runId) ?? null;
+		const failed = failedStepOf(steps);
+		return {
+			...row,
+			number,
+			label: runLabel(row.repo, number),
+			progress: {
+				done: steps.filter((s) => s.status === "completed").length,
+				total: steps.length,
+				current: steps.find((s) => s.status === "in_progress")?.name ?? null,
+			},
+			failedStep:
+				row.conclusion && row.conclusion !== "success"
+					? (failed?.name ?? null)
+					: null,
+			stuck: stuckState(row, queue.get(String(row.jobId)) ?? null),
+		};
+	});
+};
 
 export const listCiRuns = async (
 	organizationId: string,
@@ -111,7 +152,7 @@ export const listCiRuns = async (
 	page: { limit: number; before?: string },
 ) => {
 	const before = page.before ? new Date(page.before) : null;
-	return db.query.abhashCiJob.findMany({
+	const rows = await db.query.abhashCiJob.findMany({
 		where: and(
 			filterWhere(organizationId, filters),
 			before ? lt(abhashCiJob.createdAt, before) : undefined,
@@ -120,6 +161,7 @@ export const listCiRuns = async (
 		orderBy: desc(abhashCiJob.createdAt),
 		limit: page.limit,
 	});
+	return decorate(organizationId, rows);
 };
 
 export type CiRunSummary = Awaited<ReturnType<typeof listCiRuns>>[number];
@@ -248,7 +290,9 @@ export const getCiRun = async (organizationId: string, id: string) => {
 const MAX_LINES = 100_000;
 
 export type CiLogQuery = {
-	mode: "all" | "tail" | "failed-step";
+	mode: "all" | "tail" | "failed-step" | "step";
+	/** The step's number, for mode "step". */
+	step?: number;
 	lines?: number;
 	grep?: string;
 };
@@ -269,9 +313,29 @@ export const ciRunLog = async (
 			lines: [] as { n: number; text: string }[],
 			total: 0,
 			truncated: false,
+			sections: [] as {
+				number: number;
+				name: string;
+				from: number;
+				to: number;
+			}[],
 		};
 	let parsed = parseLog(text).map((l, i) => ({ ...l, n: i + 1 }));
 	const total = parsed.length;
+	// Line numbers of each step's first and last line, so the viewer can
+	// fold the log by step.
+	const sections = splitLogBySteps(parsed, row.steps)
+		.filter((s) => s.start >= 0)
+		.map((s) => ({
+			number: s.number,
+			name: s.name,
+			from: s.start + 1,
+			to: s.end + 1,
+		}));
+	if (query.mode === "step") {
+		const section = sections.find((s) => s.number === query.step);
+		parsed = section ? parsed.slice(section.from - 1, section.to) : [];
+	}
 	if (query.mode === "failed-step") {
 		const step = failedStepOf(row.steps);
 		const section = step ? stepLines(parsed, step) : [];
@@ -291,6 +355,7 @@ export const ciRunLog = async (
 		lines: kept.map((l) => ({ n: l.n, text: l.text })),
 		total,
 		truncated: parsed.length > limit,
+		sections,
 	};
 };
 
@@ -425,16 +490,18 @@ const recentFor = async (
 ) =>
 	repoKeys.length === 0
 		? []
-		: db.query.abhashCiJob.findMany({
-				where: and(
-					eq(abhashCiJob.organizationId, organizationId),
-					inArray(abhashCiJob.repoKey, repoKeys),
-					branch ? eq(abhashCiJob.branch, branch) : undefined,
-				),
-				columns: LIST_COLUMNS,
-				orderBy: desc(abhashCiJob.createdAt),
-				limit,
-			});
+		: db.query.abhashCiJob
+				.findMany({
+					where: and(
+						eq(abhashCiJob.organizationId, organizationId),
+						inArray(abhashCiJob.repoKey, repoKeys),
+						branch ? eq(abhashCiJob.branch, branch) : undefined,
+					),
+					columns: LIST_COLUMNS,
+					orderBy: desc(abhashCiJob.createdAt),
+					limit,
+				})
+				.then((rows) => decorate(organizationId, rows));
 
 const passRate = (rows: { conclusion: string | null }[]) => {
 	const finished = rows.filter(

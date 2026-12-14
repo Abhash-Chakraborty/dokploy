@@ -213,6 +213,9 @@ describe("CI tools for agents", () => {
 			"compare_ci_job",
 			"explain_ci_failure",
 			"rerun_ci_failed_jobs",
+			"get_ci_run",
+			"why_ci_failed",
+			"cancel_ci_run",
 		])
 			expect(names).toContain(name);
 		const rerun = CICD_TOOLS.find((t) => t.name === "rerun_ci_failed_jobs");

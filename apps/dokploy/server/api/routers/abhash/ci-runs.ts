@@ -1,5 +1,7 @@
 import { db } from "@dokploy/server/db";
 import {
+	cancelCiRun,
+	ciFailureReport,
 	ciForProject,
 	ciForService,
 	ciInsightSettingsSchema,
@@ -13,9 +15,11 @@ import {
 	findCiRun,
 	getCiInsightSettings,
 	getCiRun,
+	getCiRunView,
 	listCiRuns,
 	saveCiInsightSettings,
 	searchCiLogs,
+	stopCiRunner,
 } from "@dokploy/server/services/abhash/ci";
 import { CI_GRANTS } from "@dokploy/server/services/abhash/github/app-grants";
 import {
@@ -43,6 +47,9 @@ const filters = z.object({
 });
 
 const idInput = z.object({ id: z.string().min(1) });
+
+/** A run as people and agents name it: "owner/repo#42", a GitHub run id or a job id. */
+const refInput = z.object({ ref: z.string().min(1).max(300) });
 
 const notFound = () =>
 	new TRPCError({ code: "NOT_FOUND", message: "CI job not found" });
@@ -96,7 +103,8 @@ export const abhashCiRunsRouter = createTRPCRouter({
 	logs: readable
 		.input(
 			idInput.extend({
-				mode: z.enum(["all", "tail", "failed-step"]).default("all"),
+				mode: z.enum(["all", "tail", "failed-step", "step"]).default("all"),
+				step: z.number().int().min(0).max(10_000).optional(),
 				lines: z.number().int().min(1).max(100_000).optional(),
 				grep: z.string().max(200).optional(),
 			}),
@@ -104,11 +112,50 @@ export const abhashCiRunsRouter = createTRPCRouter({
 		.query(async ({ ctx, input }) => {
 			const log = await ciRunLog(ctx.session.activeOrganizationId, input.id, {
 				mode: input.mode,
+				step: input.step,
 				lines: input.lines,
 				grep: input.grep,
 			});
 			if (!log) throw notFound();
 			return { notice: UNTRUSTED, ...log };
+		}),
+
+	/** A workflow run with its jobs, steps, failure cards and job graph. */
+	run: readable.input(refInput).query(async ({ ctx, input }) => {
+		const run = await getCiRunView(ctx.session.activeOrganizationId, input.ref);
+		if (!run)
+			throw new TRPCError({ code: "NOT_FOUND", message: "CI run not found" });
+		return { notice: UNTRUSTED, ...run };
+	}),
+
+	/** Why a run failed: per failed job the card, the failing step's tail and Markdown. */
+	failure: readable.input(refInput).query(async ({ ctx, input }) => {
+		const report = await ciFailureReport(
+			ctx.session.activeOrganizationId,
+			input.ref,
+		);
+		if (!report)
+			throw new TRPCError({ code: "NOT_FOUND", message: "CI run not found" });
+		return { notice: UNTRUSTED, ...report };
+	}),
+
+	/** Cancels the job's run on GitHub, stops Dokploy's runner and marks it cancelled. */
+	cancel: withPermission("deployment", "create")
+		.input(idInput.extend({ force: z.boolean().optional() }))
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const result = await cancelCiRun(organizationId, input.id, {
+				force: input.force,
+				stopRunner: (jobId) => stopCiRunner(organizationId, jobId),
+			});
+			if (!result) throw notFound();
+			await audit(ctx, {
+				action: "update",
+				resourceType: "deployment",
+				resourceName: `ci cancel ${input.id}`,
+				metadata: { ...result, force: !!input.force },
+			});
+			return result;
 		}),
 
 	/** A running Dokploy job's runner output, masked; polled by the job page. */
