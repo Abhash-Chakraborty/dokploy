@@ -92,11 +92,20 @@ export const phaseVaultConfigSchema = z.object({
 	apiUrl: z.string().url().default("https://api.phase.dev"),
 });
 
-export const onePasswordVaultConfigSchema = z.object({
-	providerType: z.literal("onepassword"),
-	connectUrl: z.string().url(),
-	token: z.string().min(1),
-});
+// A service account token is all 1Password needs; Connect is for teams that
+// already run a Connect server. Configs saved before service accounts were
+// supported have no authType and are Connect.
+export const onePasswordVaultConfigSchema = z
+	.object({
+		providerType: z.literal("onepassword"),
+		authType: z.enum(["service-account", "connect"]).default("connect"),
+		connectUrl: z.string().url().optional(),
+		token: z.string().min(1),
+	})
+	.refine((config) => config.authType !== "connect" || !!config.connectUrl, {
+		message: "Connect server URL is required",
+		path: ["connectUrl"],
+	});
 
 export const bitwardenVaultConfigSchema = z.object({
 	providerType: z.literal("bitwarden"),

@@ -153,6 +153,7 @@ describe("reference parsing", () => {
 describe("1Password Connect", () => {
 	const config = {
 		providerType: "onepassword" as const,
+		authType: "connect" as const,
 		connectUrl: "http://connect:8080/",
 		token: "connect-token",
 	};

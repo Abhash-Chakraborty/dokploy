@@ -9,6 +9,7 @@ import {
 import { isFlagEnabled } from "../flags";
 import { projectMayResolve } from "./access";
 import { decryptSecretValue, encryptSecretValue, rewrapKey } from "./crypto";
+import { emitVaultChange } from "./events";
 import {
 	addRotationKey,
 	currentKey,
@@ -87,7 +88,7 @@ export const createSecret = async (input: CreateSecretInput) => {
 		);
 	}
 	assertValue(input.value);
-	return db.transaction(async (tx) => {
+	const created = await db.transaction(async (tx) => {
 		const [secret] = await tx
 			.insert(abhashSecret)
 			.values({
@@ -110,15 +111,17 @@ export const createSecret = async (input: CreateSecretInput) => {
 		const version = await storeVersion(tx, secret, input.value, input.userId);
 		return { ...secret, currentVersion: version };
 	});
+	emitVaultChange({ organizationId: input.organizationId, kind: "secret" });
+	return created;
 };
 
-export const setSecretValue = (
+export const setSecretValue = async (
 	secret: SecretRow,
 	value: string,
 	userId: string | null,
 ) => {
 	assertValue(value);
-	return db.transaction(async (tx) => {
+	const version = await db.transaction(async (tx) => {
 		// Serialise concurrent writers on the version counter.
 		const [locked] = await tx
 			.select()
@@ -128,6 +131,8 @@ export const setSecretValue = (
 		if (!locked) throw new Error("Secret not found");
 		return storeVersion(tx, locked, value, userId);
 	});
+	emitVaultChange({ organizationId: secret.organizationId, kind: "secret" });
+	return version;
 };
 
 const readVersion = async (secretId: string, version: number) => {

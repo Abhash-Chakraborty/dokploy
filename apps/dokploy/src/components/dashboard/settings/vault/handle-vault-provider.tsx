@@ -8,10 +8,10 @@ import {
 	buildExtraConfig,
 	EXTRA_DEFAULTS,
 	EXTRA_PROVIDER_LABELS,
-	EXTRA_REQUIRED,
 	EXTRA_URL_FIELDS,
 	ExtraProviderFields,
 	type ExtraProviderType,
+	extraRequired,
 	extraResetValues,
 } from "~/components/abhash/vault/provider-fields";
 import { vaultProviderIcons } from "~/components/icons/vault-provider-icons";
@@ -85,6 +85,7 @@ const VaultProviderSchema = z
 			"bitwarden",
 			"vaultwarden",
 		]),
+		opAuthType: z.enum(["service-account", "connect"]),
 		opConnectUrl: z.string(),
 		opToken: z.string(),
 		bwsAccessToken: z.string(),
@@ -277,7 +278,7 @@ const VaultProviderSchema = z
 					});
 				}
 			}
-			for (const [field, message] of EXTRA_REQUIRED[data.providerType]) {
+			for (const [field, message] of extraRequired(data.providerType, data)) {
 				if (!data[field]) {
 					ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: [field] });
 				}

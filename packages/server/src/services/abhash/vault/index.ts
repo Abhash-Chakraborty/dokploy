@@ -2,6 +2,7 @@ import { loadCredentialEncryption } from "./credentials";
 
 export * from "./credentials";
 export * from "./crypto";
+export * from "./events";
 export * from "./keyring";
 export * from "./layers";
 export * from "./secrets";

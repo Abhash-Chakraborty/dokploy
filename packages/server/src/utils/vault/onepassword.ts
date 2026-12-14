@@ -1,5 +1,6 @@
 import type { onePasswordVaultConfigSchema } from "@dokploy/server/db/schema";
 import type { z } from "zod";
+import { onePasswordError, onePasswordSdk } from "./onepassword-sdk";
 import { type VaultClient, vaultFetch } from "./types";
 
 type OnePasswordConfig = z.infer<typeof onePasswordVaultConfigSchema>;
@@ -36,7 +37,7 @@ export const parseOnePasswordRef = (raw: string) => {
 };
 
 const baseUrl = (config: OnePasswordConfig) =>
-	config.connectUrl.replace(/\/+$/, "");
+	(config.connectUrl ?? "").replace(/\/+$/, "");
 
 const get = async <T>(config: OnePasswordConfig, path: string): Promise<T> => {
 	const response = await vaultFetch(`${baseUrl(config)}${path}`, {
@@ -108,7 +109,7 @@ export const pickOnePasswordField = (
 	return candidates[0]?.value;
 };
 
-export const onePasswordClient: VaultClient<OnePasswordConfig> = {
+const connectClient: VaultClient<OnePasswordConfig> = {
 	async getSecrets(config, refs) {
 		const vaults = new Map<string, string>();
 		const items = new Map<string, Item>();
@@ -157,4 +158,73 @@ export const onePasswordClient: VaultClient<OnePasswordConfig> = {
 		}
 		return names;
 	},
+};
+
+const sdkCall = async <T>(work: () => Promise<T>): Promise<T> => {
+	try {
+		return await work();
+	} catch (error) {
+		throw new Error(onePasswordError(error));
+	}
+};
+
+/** Service accounts go through the 1Password SDK; no Connect server needed. */
+const serviceAccountClient: VaultClient<OnePasswordConfig> = {
+	async getSecrets(config, refs) {
+		if (!refs.length) return {};
+		return sdkCall(async () => {
+			const op = await onePasswordSdk(config.token);
+			const withScheme = refs.map((ref) =>
+				ref.startsWith("op://") ? ref : `op://${ref}`,
+			);
+			const resolved = await op.secrets.resolveAll(withScheme);
+			const result: Record<string, string> = {};
+			refs.forEach((ref, index) => {
+				const answer =
+					resolved.individualResponses[withScheme[index] as string];
+				if (answer?.content) result[ref] = answer.content.secret;
+			});
+			return result;
+		});
+	},
+
+	async testConnection(config) {
+		await sdkCall(async () => {
+			const op = await onePasswordSdk(config.token);
+			await op.vaults.list();
+		});
+	},
+
+	async listSecretNames(config) {
+		const MAX_ITEMS = 50;
+		return sdkCall(async () => {
+			const op = await onePasswordSdk(config.token);
+			const names: string[] = [];
+			let fetched = 0;
+			for (const vault of await op.vaults.list({ decryptDetails: true })) {
+				for (const summary of await op.items.list(vault.id)) {
+					if (fetched >= MAX_ITEMS) return names;
+					fetched++;
+					const item = await op.items
+						.get(vault.id, summary.id)
+						.catch(() => null);
+					for (const field of item?.fields ?? []) {
+						if (!field.title || !field.value) continue;
+						names.push(`${vault.title}/${item?.title}/${field.title}`);
+					}
+				}
+			}
+			return names;
+		});
+	},
+};
+
+const pick = (config: OnePasswordConfig) =>
+	config.authType === "service-account" ? serviceAccountClient : connectClient;
+
+export const onePasswordClient: VaultClient<OnePasswordConfig> = {
+	getSecrets: (config, refs) => pick(config).getSecrets(config, refs),
+	testConnection: (config) => pick(config).testConnection(config),
+	listSecretNames: async (config) =>
+		(await pick(config).listSecretNames?.(config)) ?? [],
 };
