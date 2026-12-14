@@ -82,6 +82,8 @@ vi.mock("@dokploy/server/services/abhash/upkeep/tidy", () => ({
 	runTidy: async () => {},
 	runTidyStep: async () => {},
 	tidyPreview: async () => ({}),
+	getTidyPolicy: async () => ({ enabled: true, containerLogMaxMb: 150 }),
+	tidyStepOn: () => true,
 }));
 
 vi.mock("@dokploy/server/utils/docker/disk-usage-cache", () => ({
@@ -134,14 +136,15 @@ const {
 	const { imagesScript } = await import(
 		"@dokploy/server/services/abhash/cleanup/pressure"
 	);
-	const { getPlatformDefaults } = await import(
-		"@dokploy/server/services/abhash/platform-defaults"
+	// Servers clean untagged images by default, so that is the images command.
+	const { DANGLING_IMAGES_SCRIPT } = await import(
+		"@dokploy/server/services/abhash/cleanup/steps"
 	);
-	const defaults = await getPlatformDefaults();
+	void imagesScript;
 	return {
 		...runs,
 		cancelInProcess,
-		imagesScriptFor: imagesScript(defaults.cleanup),
+		imagesScriptFor: DANGLING_IMAGES_SCRIPT,
 	};
 })();
 

@@ -145,8 +145,13 @@ export const abhashUpkeepRouter = createTRPCRouter({
 			target.extend({
 				enabled: z.boolean(),
 				journalSizeMb: z.number().int().min(16).max(65_536),
+				// 0 keeps old entries, within the size.
+				journalDays: z.number().int().min(0).max(3650).optional(),
 				// 0 turns the container log trim off.
 				containerLogMaxMb: z.number().int().min(0).max(10_240).optional(),
+				platformImages: z.boolean().optional(),
+				journal: z.boolean().optional(),
+				packages: z.boolean().optional(),
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
@@ -159,7 +164,11 @@ export const abhashUpkeepRouter = createTRPCRouter({
 				{
 					enabled: input.enabled,
 					journalSizeMb: input.journalSizeMb,
+					journalDays: input.journalDays ?? current.journalDays,
 					containerLogMaxMb,
+					platformImages: input.platformImages ?? current.platformImages,
+					journal: input.journal ?? current.journal,
+					packages: input.packages ?? current.packages,
 				},
 				ctx.user.id,
 			);

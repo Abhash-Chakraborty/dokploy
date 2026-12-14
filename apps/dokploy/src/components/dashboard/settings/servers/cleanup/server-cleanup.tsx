@@ -1,5 +1,6 @@
 import { formatDistanceToNow } from "date-fns";
 import {
+	Archive,
 	Boxes,
 	CheckCircle2,
 	CircleDashed,
@@ -36,6 +37,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "~/components/ui/dialog";
+import { Input } from "~/components/ui/input";
 import { Progress } from "~/components/ui/progress";
 import {
 	Select,
@@ -60,7 +62,8 @@ type Category =
 	| "platformImages"
 	| "containerLogs"
 	| "journal"
-	| "packages";
+	| "packages"
+	| "volumes";
 
 const CATEGORY: Record<Category, { label: string; icon: LucideIcon }> = {
 	buildCache: { label: "Build cache", icon: HardDrive },
@@ -73,6 +76,7 @@ const CATEGORY: Record<Category, { label: string; icon: LucideIcon }> = {
 	containerLogs: { label: "Container logs", icon: Logs },
 	journal: { label: "System journal", icon: ScrollText },
 	packages: { label: "Package caches", icon: Package },
+	volumes: { label: "Unused anonymous volumes", icon: Archive },
 };
 
 const TRIGGER: Record<string, string> = {
@@ -84,6 +88,19 @@ const TRIGGER: Record<string, string> = {
 const THRESHOLDS = [70, 75, 80, 85, 90, 95];
 
 const JOURNAL_SIZES = [100, 250, 500, 1000, 2000];
+
+const JOURNAL_DAYS = [0, 7, 14, 30, 90];
+
+const IMAGE_AGES = [24, 72, 168, 336, 720];
+
+const CACHE_AGES = [24, 72, 168, 336, 720];
+
+const CACHE_CAPS = [0, 5, 10, 20, 50, 100];
+
+const hoursLabel = (hours: number) =>
+	hours % 24 === 0
+		? `${hours / 24} day${hours === 24 ? "" : "s"}`
+		: `${hours} h`;
 
 const LOG_CAPS = [0, 20, 50, 100, 200, 500, 1000];
 
@@ -177,12 +194,16 @@ const PreviewRow = ({
 	bytes,
 	note,
 	muted,
+	remove,
+	keep,
 }: {
 	category: Category;
 	count: number;
 	bytes: number;
 	note?: ReactNode;
 	muted?: boolean;
+	remove?: string[];
+	keep?: string[];
 }) => {
 	const { label, icon: Icon } = CATEGORY[category];
 	return (
@@ -208,8 +229,255 @@ const PreviewRow = ({
 					</span>
 				</div>
 				{note && <span className="text-xs text-muted-foreground">{note}</span>}
+				{!muted && !!remove?.length && (
+					<NameList label="Removes" names={remove} />
+				)}
+				{!!keep?.length && <NameList label="Keeps" names={keep} />}
 			</div>
 		</li>
+	);
+};
+
+const NameList = ({ label, names }: { label: string; names: string[] }) => (
+	<details className="text-xs text-muted-foreground">
+		<summary className="cursor-pointer select-none">
+			{label} {names.length}
+		</summary>
+		<ul className="mt-1 flex flex-wrap gap-1">
+			{names.map((name) => (
+				<li key={name}>
+					<code className="rounded bg-muted px-1.5 py-0.5 font-mono">
+						{name}
+					</code>
+				</li>
+			))}
+		</ul>
+	</details>
+);
+
+type Steps = RouterOutputs["cleanup"]["preview"]["steps"];
+
+const SettingRow = ({
+	title,
+	hint,
+	muted,
+	children,
+}: {
+	title: string;
+	hint: ReactNode;
+	muted?: boolean;
+	children: ReactNode;
+}) => (
+	<div
+		className={cn(
+			"flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-3 transition-opacity duration-150",
+			muted && "opacity-60",
+		)}
+	>
+		<span className="flex flex-col gap-0.5">
+			<span className="text-sm font-medium">{title}</span>
+			<span className="text-xs text-muted-foreground">{hint}</span>
+		</span>
+		<div className="flex shrink-0 items-center gap-2">{children}</div>
+	</div>
+);
+
+const ChoiceSelect = ({
+	label,
+	value,
+	options,
+	format,
+	disabled,
+	onChange,
+}: {
+	label: string;
+	value: number;
+	options: number[];
+	format: (value: number) => string;
+	disabled?: boolean;
+	onChange: (value: number) => void;
+}) => (
+	<Select
+		value={String(value)}
+		disabled={disabled}
+		onValueChange={(next) => onChange(Number(next))}
+	>
+		<SelectTrigger className="w-28" aria-label={label}>
+			<SelectValue />
+		</SelectTrigger>
+		<SelectContent>
+			{[...new Set([...options, value])]
+				.sort((a, b) => a - b)
+				.map((option) => (
+					<SelectItem key={option} value={String(option)}>
+						{format(option)}
+					</SelectItem>
+				))}
+		</SelectContent>
+	</Select>
+);
+
+const CleanupSteps = ({
+	serverId,
+	steps,
+}: {
+	serverId: string | null;
+	steps: Steps;
+}) => {
+	const utils = api.useUtils();
+	const [patterns, setPatterns] = useState(steps.protect.join(", "));
+	useEffect(() => setPatterns(steps.protect.join(", ")), [steps.protect]);
+	const save = api.cleanup.setSteps.useMutation({
+		onSuccess: async () => {
+			toast.success("Saved");
+			await utils.cleanup.preview.invalidate({ serverId });
+		},
+		onError: (error) => toast.error(error.message),
+	});
+	const update = (next: Partial<Steps>) =>
+		save.mutate({ serverId, ...steps, ...next });
+	const parsed = patterns
+		.split(/[\s,]+/)
+		.map((p) => p.trim())
+		.filter(Boolean);
+	const patternsChanged = parsed.join(",") !== steps.protect.join(",");
+	return (
+		<Tile
+			span={7}
+			title="Cleanup steps"
+			description="What the nightly cleanup, the one on disk pressure and Clean now may remove on this server. Docker refuses to remove an image or volume a container uses, stopped ones included."
+		>
+			<SettingRow
+				title="Stopped containers"
+				hint={
+					steps.containers
+						? "Removed one by one. Protected names, the dokploy.keep=true label and Traefik stay."
+						: "Off. Stopped containers stay, for example rollback copies."
+				}
+			>
+				<Switch
+					checked={steps.containers}
+					aria-label="Remove stopped containers"
+					disabled={save.isPending}
+					onCheckedChange={(containers) => update({ containers })}
+				/>
+			</SettingRow>
+			<div className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3">
+				<span className="flex flex-col gap-0.5">
+					<span className="text-sm font-medium">Protected containers</span>
+					<span className="text-xs text-muted-foreground">
+						Names never removed, with * and ? as wildcards. Also any container
+						labelled dokploy.keep=true.
+					</span>
+				</span>
+				<div className="flex gap-2">
+					<Input
+						value={patterns}
+						aria-label="Protected container names"
+						placeholder="rollback-keep-*, *-prev-*"
+						onChange={(event) => setPatterns(event.target.value)}
+					/>
+					<Button
+						size="sm"
+						variant="secondary"
+						disabled={!patternsChanged}
+						isLoading={save.isPending}
+						onClick={() => update({ protect: parsed })}
+					>
+						Save
+					</Button>
+				</div>
+			</div>
+			<SettingRow
+				title="Images"
+				hint={
+					steps.images === "off"
+						? "Off. Every image stays."
+						: steps.images === "dangling"
+							? "Untagged layers only. Tagged images stay."
+							: `Untagged, and tagged ones no container or service uses after ${hoursLabel(steps.imageAgeHours)}.`
+				}
+			>
+				{steps.images === "unused" && (
+					<ChoiceSelect
+						label="Unused image age"
+						value={steps.imageAgeHours}
+						options={IMAGE_AGES}
+						format={hoursLabel}
+						disabled={save.isPending}
+						onChange={(imageAgeHours) => update({ imageAgeHours })}
+					/>
+				)}
+				<Select
+					value={steps.images}
+					disabled={save.isPending}
+					onValueChange={(images) =>
+						update({ images: images as Steps["images"] })
+					}
+				>
+					<SelectTrigger className="w-32" aria-label="Images">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value="off">Off</SelectItem>
+						<SelectItem value="dangling">Untagged only</SelectItem>
+						<SelectItem value="unused">Unused</SelectItem>
+					</SelectContent>
+				</Select>
+			</SettingRow>
+			<SettingRow
+				title="Build cache"
+				hint={
+					steps.buildCache
+						? `Nightly: older than ${hoursLabel(steps.buildCacheAgeHours)}, then down to ${steps.buildCacheGb === 0 ? "nothing" : `${steps.buildCacheGb} GB`}. On disk pressure and Clean now it all goes.`
+						: "Off. Builds stay fast, the disk fills."
+				}
+			>
+				<Switch
+					checked={steps.buildCache}
+					aria-label="Trim build cache"
+					disabled={save.isPending}
+					onCheckedChange={(buildCache) => update({ buildCache })}
+				/>
+			</SettingRow>
+			{steps.buildCache && (
+				<SettingRow title="Build cache limits" hint="Age, then size cap.">
+					<ChoiceSelect
+						label="Build cache age"
+						value={steps.buildCacheAgeHours}
+						options={CACHE_AGES}
+						format={hoursLabel}
+						disabled={save.isPending}
+						onChange={(buildCacheAgeHours) => update({ buildCacheAgeHours })}
+					/>
+					<ChoiceSelect
+						label="Build cache size cap"
+						value={steps.buildCacheGb}
+						options={CACHE_CAPS}
+						format={(gb) => (gb === 0 ? "None kept" : `${gb} GB`)}
+						disabled={save.isPending}
+						onChange={(buildCacheGb) => update({ buildCacheGb })}
+					/>
+				</SettingRow>
+			)}
+			<SettingRow
+				title="Unused anonymous volumes"
+				hint="Volumes Docker named itself that no container uses. Named volumes are never removed here; see Orphan volumes."
+			>
+				<Switch
+					checked={steps.volumes}
+					aria-label="Remove unused anonymous volumes"
+					disabled={save.isPending}
+					onCheckedChange={(volumes) => update({ volumes })}
+				/>
+			</SettingRow>
+			{steps.volumes && (
+				<AlertBlock type="warning">
+					Data in a removed volume is gone for good. A stopped container still
+					holds its volumes, but a container someone removed by hand does not.
+				</AlertBlock>
+			)}
+		</Tile>
 	);
 };
 
@@ -394,7 +662,11 @@ const TidySettings = ({
 			serverId,
 			enabled: next.enabled ?? policy.enabled,
 			journalSizeMb: next.journalSizeMb ?? policy.journalSizeMb,
+			journalDays: next.journalDays ?? policy.journalDays,
 			containerLogMaxMb: next.containerLogMaxMb ?? policy.containerLogMaxMb,
+			platformImages: next.platformImages ?? policy.platformImages,
+			journal: next.journal ?? policy.journal,
+			packages: next.packages ?? policy.packages,
 		});
 	return (
 		<Tile
@@ -418,6 +690,58 @@ const TidySettings = ({
 					onCheckedChange={(enabled) => update({ enabled })}
 				/>
 			</div>
+			<SettingRow
+				title="Old Dokploy and Traefik images"
+				hint="The running and previous versions stay for rollback."
+				muted={!policy.enabled}
+			>
+				<Switch
+					checked={policy.platformImages}
+					aria-label="Remove old Dokploy and Traefik images"
+					disabled={save.isPending}
+					onCheckedChange={(platformImages) => update({ platformImages })}
+				/>
+			</SettingRow>
+			<SettingRow
+				title="Package caches"
+				hint="apt, apk or dnf downloads. Installed packages stay."
+				muted={!policy.enabled}
+			>
+				<Switch
+					checked={policy.packages}
+					aria-label="Clear package caches"
+					disabled={save.isPending}
+					onCheckedChange={(packages) => update({ packages })}
+				/>
+			</SettingRow>
+			<SettingRow
+				title="System journal"
+				hint={
+					policy.journal
+						? policy.journalDays > 0
+							? `Entries older than ${policy.journalDays} days go, and the rest is kept under the size below.`
+							: "Kept under the size below."
+						: "Off. The journal is left alone."
+				}
+				muted={!policy.enabled}
+			>
+				{policy.journal && (
+					<ChoiceSelect
+						label="Journal age"
+						value={policy.journalDays}
+						options={JOURNAL_DAYS}
+						format={(days) => (days === 0 ? "Any age" : `${days} days`)}
+						disabled={save.isPending}
+						onChange={(journalDays) => update({ journalDays })}
+					/>
+				)}
+				<Switch
+					checked={policy.journal}
+					aria-label="Trim the system journal"
+					disabled={save.isPending}
+					onCheckedChange={(journal) => update({ journal })}
+				/>
+			</SettingRow>
 			<div
 				className={cn(
 					"flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-3 transition-opacity duration-150",
@@ -826,10 +1150,9 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 	const last = runs[0];
 	const disk = preview.data?.disk?.percent;
 	const threshold = policy?.threshold ?? 85;
-	const tidyOn = preview.data?.tidy.policy.enabled ?? false;
 	const total = (preview.data?.items ?? [])
 		.filter((item) => !item.onlyWhenFull || (disk ?? 0) >= threshold)
-		.filter((item) => !item.tidy || tidyOn)
+		.filter((item) => !item.off)
 		.reduce((sum, item) => sum + item.bytes, 0);
 	const value = (node: ReactNode, loading: boolean) =>
 		loading ? <Skeleton className="my-1.5 h-5 w-16" /> : node;
@@ -901,7 +1224,12 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 							<DialogAction
 								type="default"
 								title="Clean this server now?"
-								description={`Removes build cache, unused images older than a day, finished CI containers and old deployment logs.${tidyOn ? " System tidy also trims container logs and the journal, clears package caches and removes old Dokploy and Traefik images." : ""} CI caches go too, oldest first, while the disk is over ${threshold}%. No other volumes are touched and nothing running is stopped.`}
+								description={`Removes ${
+									(preview.data?.items ?? [])
+										.filter((item) => !item.off && !item.onlyWhenFull)
+										.map((item) => CATEGORY[item.category].label.toLowerCase())
+										.join(", ") || "nothing"
+								}. CI caches go too, oldest first, while the disk is over ${threshold}%. Protected containers stay and nothing running is stopped.`}
 								onClick={() => run.mutate({ serverId })}
 								disabled={active}
 							>
@@ -932,19 +1260,27 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 									category={item.category}
 									count={item.count}
 									bytes={item.bytes}
-									muted={item.tidy && !preview.data?.tidy.policy.enabled}
+									muted={!!item.off}
+									remove={item.remove}
+									keep={item.keep}
 									note={
-										item.tidy
-											? preview.data?.tidy.policy.enabled
+										item.off
+											? `${TIDY_NOTE[item.category] ? `${TIDY_NOTE[item.category]} ` : ""}${item.off}.`
+											: item.tidy
 												? TIDY_NOTE[item.category]
-												: `${TIDY_NOTE[item.category]} Off: turn on system tidy to include it.`
-											: item.onlyWhenFull
-												? `Only while the disk is over ${threshold}%, least recently used first. Caches a running job holds stay.`
-												: item.category === "images"
-													? "Untagged, or older than a day, and not used by any container, running or stopped."
-													: item.category === "logs"
-														? "Log files no kept deployment points at."
-														: undefined
+												: item.onlyWhenFull
+													? `Only while the disk is over ${threshold}%, least recently used first. Caches a running job holds stay.`
+													: item.category === "images"
+														? preview.data?.steps.images === "dangling"
+															? "Untagged layers no container uses."
+															: "Untagged, or older than a day, and not used by any container, running or stopped."
+														: item.category === "logs"
+															? "Log files no kept deployment points at."
+															: item.category === "containers"
+																? "Stopped containers that aren't protected."
+																: item.category === "volumes"
+																	? "Anonymous volumes no container uses. Named volumes stay."
+																	: undefined
 									}
 								/>
 							))}
@@ -960,13 +1296,19 @@ const CleanupBody = ({ serverId }: { serverId: string | null }) => {
 			)}
 
 			{preview.data ? (
+				<CleanupSteps serverId={serverId} steps={preview.data.steps} />
+			) : (
+				<TileSkeleton span={7} lines={5} />
+			)}
+
+			{preview.data ? (
 				<TidySettings serverId={serverId} tidy={preview.data.tidy} />
 			) : (
 				<TileSkeleton span={5} lines={4} />
 			)}
 
 			<Tile
-				span={7}
+				span={12}
 				title="Recent cleanups"
 				description="Every run, scheduled, on disk pressure or by hand, with what it freed."
 			>

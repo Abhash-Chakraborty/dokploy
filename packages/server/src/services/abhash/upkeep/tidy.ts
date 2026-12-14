@@ -22,14 +22,24 @@ import {
 export type TidyPolicy = {
 	enabled: boolean;
 	journalSizeMb: number;
+	/** Journal entries older than this go too. 0 keeps them, within the size. */
+	journalDays: number;
 	/** Per container; bigger logs get trimmed. 0 leaves them alone. */
 	containerLogMaxMb: number;
+	/** Each tidy step can be left out on its own while tidying is on. */
+	platformImages: boolean;
+	journal: boolean;
+	packages: boolean;
 };
 
 export const DEFAULT_TIDY: TidyPolicy = {
 	enabled: false,
 	journalSizeMb: 500,
+	journalDays: 30,
 	containerLogMaxMb: DEFAULT_LOG_LIMITS.maxSizeMb * DEFAULT_LOG_LIMITS.maxFiles,
+	platformImages: true,
+	journal: true,
+	packages: true,
 };
 
 const tidyKey = (serverId: string | null) =>
@@ -123,8 +133,11 @@ done
 echo "\${j:-0} $p"
 `;
 
-export const journalScript = (sizeMb: number) =>
-	`command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=${Math.max(16, Math.round(sizeMb))}M >/dev/null 2>&1; true`;
+export const journalScript = (sizeMb: number, days = 0) => {
+	const age =
+		days > 0 ? ` --vacuum-time=${Math.max(1, Math.round(days))}d` : "";
+	return `command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=${Math.max(16, Math.round(sizeMb))}M${age} >/dev/null 2>&1; true`;
+};
 
 export const PACKAGES_SCRIPT = `
 if command -v apt-get >/dev/null 2>&1; then apt-get clean >/dev/null 2>&1
@@ -245,20 +258,26 @@ export const tidyPreview = async (
 };
 
 export type TidyCategory =
-	| "platformImages"
-	| "containerLogs"
-	| "journal"
-	| "packages";
+	"platformImages" | "containerLogs" | "journal" | "packages";
 
-/** One tidy step. Does nothing unless tidying is on for the server. */
+/** Whether one tidy step is part of the server's cleanups while tidying is on. */
+export const tidyStepOn = (policy: TidyPolicy, category: TidyCategory) =>
+	category === "containerLogs"
+		? policy.containerLogMaxMb > 0
+		: policy[category] !== false;
+
+/** One tidy step. Does nothing unless tidying, and that step, is on for the server. */
 export const runTidyStep = async (
 	serverId: string | null,
 	category: TidyCategory,
 ) => {
 	const policy = await getTidyPolicy(serverId);
-	if (!policy.enabled) return;
+	if (!policy.enabled || !tidyStepOn(policy, category)) return;
 	if (category === "journal") {
-		await onHost(serverId, journalScript(policy.journalSizeMb));
+		await onHost(
+			serverId,
+			journalScript(policy.journalSizeMb, policy.journalDays),
+		);
 	} else if (category === "packages") {
 		await onHost(serverId, PACKAGES_SCRIPT);
 	} else if (category === "containerLogs") {

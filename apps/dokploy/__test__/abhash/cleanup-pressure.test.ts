@@ -132,9 +132,10 @@ describe("pressureDue", () => {
 });
 
 describe("runCleanupSteps", () => {
-	it("runs build cache, images, CI, logs, then the system tidy steps", () => {
+	it("runs build cache, containers, images, CI, logs, tidy, then volumes", () => {
 		expect(CLEANUP_ORDER).toEqual([
 			"buildCache",
+			"containers",
 			"images",
 			"platformImages",
 			"ciContainers",
@@ -143,6 +144,31 @@ describe("runCleanupSteps", () => {
 			"containerLogs",
 			"journal",
 			"packages",
+			"volumes",
+		]);
+	});
+
+	it("leaves out the steps a server turned off, and says why", async () => {
+		const server = fakeServer(90, { buildCache: 3, containers: 1, images: 4 });
+		const skipped: string[] = [];
+		await runCleanupSteps({
+			trigger: "manual",
+			threshold: 85,
+			...server,
+			order: ["buildCache", "containers", "images", "volumes"],
+			skip: (category) =>
+				category === "containers" || category === "volumes"
+					? "Off on this server"
+					: undefined,
+			onEvent: (event) => {
+				if (event.type === "skipped")
+					skipped.push(`${event.category}: ${event.reason}`);
+			},
+		});
+		expect(server.ran).toEqual(["buildCache", "images"]);
+		expect(skipped).toEqual([
+			"containers: Off on this server",
+			"volumes: Off on this server",
 		]);
 	});
 
@@ -153,10 +179,15 @@ describe("runCleanupSteps", () => {
 			threshold: 85,
 			...server,
 		});
-		expect(server.ran).toEqual(["buildCache", "images"]);
+		// Without a skip rule every step is eligible; the server's steps decide in runCleanup.
+		expect(server.ran).toEqual(["buildCache", "containers", "images"]);
 		expect(outcome.before.percent).toBe(90);
 		expect(outcome.after.percent).toBe(83);
-		expect(outcome.freed).toEqual({ buildCache: 3 * GB, images: 4 * GB });
+		expect(outcome.freed).toEqual({
+			buildCache: 3 * GB,
+			containers: 0,
+			images: 4 * GB,
+		});
 	});
 
 	it("only removes CI caches while the disk is over the threshold", async () => {
@@ -164,6 +195,7 @@ describe("runCleanupSteps", () => {
 		await runCleanupSteps({ trigger: "manual", threshold: 85, ...server });
 		expect(server.ran).toEqual([
 			"buildCache",
+			"containers",
 			"images",
 			"platformImages",
 			"ciContainers",
@@ -171,12 +203,14 @@ describe("runCleanupSteps", () => {
 			"containerLogs",
 			"journal",
 			"packages",
+			"volumes",
 		]);
 
 		const full = fakeServer(95, { buildCache: 1, images: 1, ciContainers: 1 });
 		await runCleanupSteps({ trigger: "pressure", threshold: 85, ...full });
 		expect(full.ran).toEqual([
 			"buildCache",
+			"containers",
 			"images",
 			"platformImages",
 			"ciContainers",
@@ -185,6 +219,7 @@ describe("runCleanupSteps", () => {
 			"containerLogs",
 			"journal",
 			"packages",
+			"volumes",
 		]);
 	});
 

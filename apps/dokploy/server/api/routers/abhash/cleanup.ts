@@ -12,6 +12,11 @@ import {
 	startCleanup,
 } from "@dokploy/server/services/abhash/cleanup/runs";
 import {
+	getCleanupSteps,
+	isValidProtectPattern,
+	setCleanupSteps,
+} from "@dokploy/server/services/abhash/cleanup/steps";
+import {
 	assertServerAccess,
 	findServerById,
 	getAccessibleServerIds,
@@ -140,6 +145,69 @@ export const abhashCleanupRouter = createTRPCRouter({
 				},
 			});
 			return policy;
+		}),
+
+	/** Which Docker leftovers this server's cleanups may remove. */
+	steps: adminProcedure.input(target).query(async ({ ctx, input }) => {
+		await assertServerAccess(ctx.session, input.serverId);
+		return getCleanupSteps(input.serverId);
+	}),
+
+	setSteps: adminProcedure
+		.input(
+			target.extend({
+				containers: z.boolean(),
+				images: z.enum(["off", "dangling", "unused"]),
+				imageAgeHours: z
+					.number()
+					.int()
+					.min(1)
+					.max(24 * 365),
+				buildCache: z.boolean(),
+				buildCacheAgeHours: z
+					.number()
+					.int()
+					.min(1)
+					.max(24 * 365),
+				buildCacheGb: z.number().int().min(0).max(10_000),
+				volumes: z.boolean(),
+				protect: z
+					.array(
+						z.string().trim().refine(isValidProtectPattern, {
+							message:
+								'Patterns may only use letters, digits, ".", "_", "-", "*" and "?"',
+						}),
+					)
+					.max(50),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			await assertServerAccess(ctx.session, input.serverId);
+			const { serverId, ...steps } = input;
+			const name = serverId
+				? (await findServerById(serverId)).name
+				: "Dokploy host";
+			const saved = await setCleanupSteps(
+				serverId,
+				{ ...steps, protect: [...new Set(steps.protect)] },
+				ctx.user.id,
+			).catch(asBadRequest);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "server",
+				resourceId: serverId ?? undefined,
+				resourceName: name,
+				metadata: {
+					cleanupSteps: {
+						containers: saved.containers,
+						images: saved.images,
+						buildCache: saved.buildCache,
+						volumes: saved.volumes,
+						protect: saved.protect.length,
+					},
+				},
+			});
+			return saved;
 		}),
 
 	orphanVolumes: adminProcedure.input(target).query(async ({ ctx, input }) => {
