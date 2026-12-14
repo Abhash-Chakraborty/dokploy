@@ -7,6 +7,7 @@ import {
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { BlueGreenProgress } from "~/components/abhash/blue-green/blue-green-progress";
+import { CiDeployCard } from "~/components/abhash/ci/ci-deploy";
 import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
@@ -406,6 +407,10 @@ function Service() {
 									{permissions?.deployment.read && (
 										<TabsContent value="deployments" className="w-full pt-2.5">
 											<div className="flex flex-col gap-4">
+												<CiDeployCard
+													serviceType="application"
+													serviceId={applicationId}
+												/>
 												<RolloutStatus applicationId={applicationId} />
 												<ShowDeployments
 													id={applicationId}

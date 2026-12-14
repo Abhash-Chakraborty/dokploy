@@ -4,6 +4,7 @@ import {
 	getPressure,
 	holdReason,
 } from "@dokploy/server/services/abhash/builds/placement";
+import { registerCiDeployQueue } from "@dokploy/server/services/abhash/ci/deploy-on-ci";
 import {
 	execAsync,
 	execAsyncRemote,
@@ -116,6 +117,30 @@ registerApprovalHandler(DEPLOY_APPROVAL_OPERATION, async (input) => {
 		...(input as unknown as DeploymentJob),
 		pass: "approved",
 	});
+});
+
+// "Deploy when CI passes" runs inside the CI poller in @dokploy/server and
+// queues its deploys here, like a push would.
+registerCiDeployQueue(async (job) => {
+	const base = {
+		titleLog: job.title,
+		descriptionLog: job.description,
+		type: "deploy" as const,
+		server: !!job.serverId,
+		serverId: job.serverId ?? undefined,
+		requestedBy: { kind: "automatic" as const, source: job.source },
+	};
+	return myQueue.add(
+		"deployments",
+		job.serviceType === "compose"
+			? { ...base, applicationType: "compose", composeId: job.serviceId }
+			: {
+					...base,
+					applicationType: "application",
+					applicationId: job.serviceId,
+				},
+		{ removeOnComplete: true, removeOnFail: true },
+	);
 });
 
 /** Start processing jobs. Called once on server startup (self-hosted). */

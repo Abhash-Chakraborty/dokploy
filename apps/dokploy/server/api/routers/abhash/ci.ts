@@ -1,6 +1,6 @@
 import { haveGithubRequirements } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
-import { server } from "@dokploy/server/db/schema";
+import { github, server } from "@dokploy/server/db/schema";
 import {
 	ciCacheReports,
 	ciDebugState,
@@ -29,6 +29,13 @@ import {
 	updateCiRepo,
 } from "@dokploy/server/services/abhash/ci";
 import {
+	ciDeployRuleSchema,
+	findCiDeployRule,
+	findCiDeployService,
+	getCiDeployRules,
+	updateCiDeployRule,
+} from "@dokploy/server/services/abhash/ci/deploy-on-ci";
+import {
 	appSettingsLinks,
 	MOVE_GRANTS,
 	missingCiGrants,
@@ -37,6 +44,7 @@ import {
 import {
 	appOwner,
 	installationAccount,
+	installationClient,
 	installationGrants,
 } from "@dokploy/server/services/abhash/github/hub";
 import { execAsyncRemote } from "@dokploy/server/utils/process/execAsync";
@@ -47,6 +55,25 @@ import { audit } from "@/server/api/utils/audit";
 import { adminProcedure, createTRPCRouter } from "../../trpc";
 
 const repoInput = z.object({ repo: ciRepoSettingsSchema.shape.repo });
+
+const serviceRef = z.object({
+	serviceType: z.enum(["application", "compose"]),
+	serviceId: z.string().min(1).max(64),
+});
+
+/** The service, if it belongs to this organization. */
+const ownService = async (
+	organizationId: string,
+	ref: z.infer<typeof serviceRef>,
+) => {
+	const service = await findCiDeployService(ref.serviceType, ref.serviceId);
+	if (!service || service.organizationId !== organizationId)
+		throw new TRPCError({
+			code: "NOT_FOUND",
+			message: "That service isn't in this organization.",
+		});
+	return service;
+};
 
 const providersOf = async (organizationId: string) => {
 	const rows = await db.query.github.findMany({ with: { gitProvider: true } });
@@ -455,4 +482,131 @@ export const abhashCiRouter = createTRPCRouter({
 			}),
 		);
 	}),
+	/** The "deploy when CI passes" rule of a service, with the workflows it can follow. */
+	deployRule: adminProcedure.input(serviceRef).query(async ({ ctx, input }) => {
+		const service = await ownService(ctx.session.activeOrganizationId, input);
+		const rule = await findCiDeployRule(
+			ctx.session.activeOrganizationId,
+			input.serviceType,
+			input.serviceId,
+		);
+		let workflows: { name: string; file: string }[] = [];
+		if (
+			service.sourceType === "github" &&
+			service.githubId &&
+			service.owner &&
+			service.repository
+		) {
+			const provider = await db.query.github.findFirst({
+				where: eq(github.githubId, service.githubId),
+				with: { gitProvider: true },
+			});
+			if (provider)
+				workflows = await installationClient(provider)
+					.request("GET /repos/{owner}/{repo}/actions/workflows", {
+						owner: service.owner,
+						repo: service.repository,
+						per_page: 100,
+					})
+					.then(
+						({ data }) =>
+							(
+								data as {
+									workflows?: { name: string; path: string; state: string }[];
+								}
+							).workflows
+								?.filter((w) => w.state === "active")
+								.map((w) => ({
+									name: w.name,
+									file: w.path.split("/").pop() ?? w.path,
+								})) ?? [],
+					)
+					.catch(() => []);
+		}
+		return {
+			rule,
+			github:
+				service.sourceType === "github" && service.repository
+					? {
+							repo: `${service.owner}/${service.repository}`,
+							branch: service.branch,
+						}
+					: null,
+			workflows,
+		};
+	}),
+
+	/** Turns "deploy when CI passes" on or changes it; agents use this too. */
+	saveDeployRule: adminProcedure
+		.input(
+			serviceRef.extend({
+				enabled: z.boolean().default(true),
+				workflow: ciDeployRuleSchema.shape.workflow,
+				branch: ciDeployRuleSchema.shape.branch,
+				envVar: ciDeployRuleSchema.shape.envVar,
+				shaLength: ciDeployRuleSchema.shape.shaLength,
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const service = await ownService(organizationId, input);
+			if (service.sourceType !== "github" || !service.repository)
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message:
+						"Only services built from a GitHub repository can follow CI.",
+				});
+			const saved = await updateCiDeployRule(
+				organizationId,
+				input.serviceType,
+				input.serviceId,
+				(current) => {
+					const changed =
+						!current ||
+						current.workflow !== input.workflow ||
+						current.branch !== input.branch;
+					return ciDeployRuleSchema.parse({
+						...(current ?? {}),
+						...input,
+						// A new workflow or branch starts from its newest green run.
+						...(changed ? { lastRunId: null, lastRunAt: null } : {}),
+						lastError: null,
+					});
+				},
+				ctx.user.id,
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: input.serviceType,
+				resourceId: input.serviceId,
+				resourceName: `${service.name}: deploy when ${input.workflow} passes on ${input.branch}`,
+			});
+			return saved;
+		}),
+
+	removeDeployRule: adminProcedure
+		.input(serviceRef)
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const service = await ownService(organizationId, input);
+			await updateCiDeployRule(
+				organizationId,
+				input.serviceType,
+				input.serviceId,
+				() => null,
+				ctx.user.id,
+			);
+			await audit(ctx, {
+				action: "update",
+				resourceType: input.serviceType,
+				resourceId: input.serviceId,
+				resourceName: `${service.name}: stopped deploying from CI`,
+			});
+			return true;
+		}),
+
+	/** Every "deploy when CI passes" rule of the organization. */
+	deployRules: adminProcedure.query(({ ctx }) =>
+		getCiDeployRules(ctx.session.activeOrganizationId),
+	),
 });
