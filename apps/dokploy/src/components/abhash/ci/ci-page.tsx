@@ -117,6 +117,7 @@ const NoRunsYet = () => (
 
 const RunsTab = () => {
 	const refreshMs = useRefreshInterval("listsSeconds");
+	const liveMs = useRefreshInterval("liveStatusSeconds");
 	const [search, setSearch] = useState("");
 	const q = useDebounced(search);
 	const [repo, setRepo] = useState(ALL);
@@ -140,7 +141,14 @@ const RunsTab = () => {
 	});
 	const { data, isPending } = api.ciRuns.list.useQuery(
 		{ ...filters, limit },
-		{ refetchInterval: refreshMs, placeholderData: (prev) => prev },
+		{
+			// Poll faster while something runs, so steps and status keep up.
+			refetchInterval: (query) =>
+				query.state.data?.runs.some((r) => r.status !== "completed")
+					? Math.min(liveMs || 5000, 5000)
+					: refreshMs,
+			placeholderData: (prev) => prev,
+		},
 	);
 	const clear = () => {
 		setSearch("");

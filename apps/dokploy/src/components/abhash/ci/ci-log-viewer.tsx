@@ -72,9 +72,19 @@ const highlight = (html: string, term: string) => {
 		.join("");
 };
 
+// Lines that read like an error, in the build's own words.
+const ERROR_TEXT =
+	/\berror\b|\bERR!|\bFAIL(?:ED)?\b|\(fail\)|✖|✗|\bpanic:|\bfatal:|ECONNREFUSED|Traceback \(most recent|\bP\d{4}:/i;
+const NOT_ERROR = /\b0 (?:errors?|failed|fail)\b|^\s*(?:\(pass\)|✓)/i;
+
+export const isErrorLine = (text: string) =>
+	text.startsWith("##[error]") ||
+	(ERROR_TEXT.test(text) && !NOT_ERROR.test(text));
+
 const lineTone = (text: string) => {
 	if (text.startsWith("##[error]"))
 		return "bg-status-failed/10 text-status-failed";
+	if (isErrorLine(text)) return "bg-status-failed/5 text-status-failed";
 	if (text.startsWith("##[warning]")) return "bg-status-restarting/10";
 	if (text.startsWith("##[command]")) return "text-sky-600 dark:text-sky-400";
 	return "";
@@ -91,6 +101,8 @@ export const CiLogViewer = ({
 	truncated,
 	fileName,
 	focusLine,
+	compact = false,
+	follow = false,
 }: {
 	lines: LogLine[] | undefined;
 	isLoading: boolean;
@@ -99,6 +111,10 @@ export const CiLogViewer = ({
 	truncated?: boolean;
 	fileName: string;
 	focusLine?: number | null;
+	/** Inside a step: shorter, with the toolbar only for long output. */
+	compact?: boolean;
+	/** Keep the newest line in view, for a live log. */
+	follow?: boolean;
 }) => {
 	const all = lines ?? [];
 	const groups = useMemo(() => findGroups(all), [all]);
@@ -197,9 +213,16 @@ export const CiLogViewer = ({
 		reveal(matches[next] as number);
 	};
 
-	const firstError = all.findIndex((l) =>
-		plain(l.text).startsWith("##[error]"),
-	);
+	const firstError = (() => {
+		const marked = all.findIndex((l) => plain(l.text).startsWith("##[error]"));
+		const said = all.findIndex((l) => isErrorLine(plain(l.text)));
+		return said >= 0 && (marked < 0 || said < marked) ? said : marked;
+	})();
+
+	useEffect(() => {
+		if (follow && rows.length > 0)
+			virtualizer.scrollToIndex(rows.length - 1, { align: "end" });
+	}, [follow, rows.length, virtualizer]);
 
 	const copyLink = (n: number) => {
 		const url = new URL(window.location.href);
@@ -240,27 +263,36 @@ export const CiLogViewer = ({
 			<EmptyState
 				icon={FileText}
 				title={
-					state === "pending"
-						? "The log arrives when the job ends"
-						: state === "expired"
-							? "This log was deleted"
-							: state === "failed"
-								? "Couldn't copy the log from GitHub"
-								: "No log for this job"
+					state === "empty"
+						? "This step printed nothing"
+						: state === "pending"
+							? "The log arrives when the job ends"
+							: state === "expired"
+								? "This log was deleted"
+								: state === "failed"
+									? "Couldn't copy the log from GitHub"
+									: "No log for this job"
 				}
 				description={
-					state === "pending" || state === "none"
-						? "GitHub only serves a job's log once it has finished. Dokploy copies it, masks secrets, and keeps it here."
-						: state === "expired"
-							? "Logs are kept for the number of days set in the Runners tab. Steps and the failure card stay."
-							: (error ?? "GitHub didn't return a log for this job.")
+					state === "empty"
+						? "GitHub's log has no lines for it."
+						: state === "pending" || state === "none"
+							? "GitHub only serves a job's log once it has finished. Dokploy copies it, masks secrets, and keeps it here."
+							: state === "expired"
+								? "Logs are kept for the number of days set in the Runners tab. Steps and the failure card stay."
+								: (error ?? "GitHub didn't return a log for this job.")
 				}
 			/>
 		);
 
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="flex flex-wrap items-center gap-2">
+			<div
+				className={cn(
+					"flex flex-wrap items-center gap-2",
+					compact && all.length < 40 && "hidden",
+				)}
+			>
 				<div className="relative w-full sm:w-64">
 					<Input
 						value={term}
@@ -330,7 +362,12 @@ export const CiLogViewer = ({
 			)}
 			<div
 				ref={scrollRef}
-				className="max-h-[min(70vh,720px)] min-h-24 overflow-auto rounded-lg border border-border/60 bg-muted/20 font-mono text-xs leading-5"
+				className={cn(
+					"min-h-12 overflow-auto rounded-lg border border-border/60 bg-muted/20 font-mono text-xs leading-5",
+					compact
+						? "max-h-[min(55vh,480px)]"
+						: "max-h-[min(70vh,720px)] min-h-24",
+				)}
 				style={{ height: virtualizer.getTotalSize() + 2 }}
 			>
 				<div

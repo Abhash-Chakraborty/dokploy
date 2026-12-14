@@ -6,9 +6,9 @@ import {
 	CircleSlash,
 	CircleX,
 	GitBranch,
-	GitPullRequest,
 	Loader2,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
 import type { RouterOutputs } from "~/utils/api";
@@ -16,11 +16,7 @@ import type { RouterOutputs } from "~/utils/api";
 export type CiRun = RouterOutputs["ciRuns"]["list"]["runs"][number];
 
 export type CiOutcome =
-	| "passed"
-	| "failed"
-	| "running"
-	| "queued"
-	| "cancelled";
+	"passed" | "failed" | "running" | "queued" | "cancelled";
 
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 
@@ -117,7 +113,7 @@ export const RUNNER_LABEL: Record<string, string> = {
 
 export const RUNS_ON_DOKPLOY = "runs-on: [self-hosted, dokploy]";
 
-/** One job as a dense row: status, what ran, where, how long. */
+/** One job as a dense row: status, what ran, how far it got, how long. */
 export const CiRunRow = ({
 	run,
 	compact = false,
@@ -127,22 +123,51 @@ export const CiRunRow = ({
 }) => {
 	const outcome = outcomeOf(run);
 	const commitUrl = run.headSha && `${repoUrl(run)}/commit/${run.headSha}`;
+	const trigger = triggerLabel(run);
+	const { done, total, current } = run.progress;
 	return (
 		<li className="group/row relative flex min-w-0 items-center gap-3 px-1 py-2.5 transition-colors duration-100 hover:bg-muted/30">
 			<CiStatusIcon outcome={outcome} />
 			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 				<Link
-					to="/dashboard/ci/jobs/$jobId"
-					params={{ jobId: run.id }}
-					className="truncate text-sm after:absolute after:inset-0 focus-visible:outline-none"
+					to="/dashboard/ci/run/$runRef"
+					params={{ runRef: runRefOf(run) }}
+					search={{ job: run.id }}
+					className="flex min-w-0 items-baseline gap-2 text-sm after:absolute after:inset-0 focus-visible:outline-none"
 				>
-					{!compact && <span className="font-medium">{run.repo}</span>}
-					<span className={cn(!compact && "text-muted-foreground")}>
-						{!compact && " · "}
-						{[run.workflowName, run.jobName].filter(Boolean).join(" / ")}
+					<span className="truncate">
+						{!compact && <span className="font-medium">{run.repo}</span>}
+						<span className={cn(!compact && "text-muted-foreground")}>
+							{!compact && " · "}
+							{[run.workflowName, run.jobName].filter(Boolean).join(" / ")}
+						</span>
+					</span>
+					<span className="shrink-0 font-mono text-xs text-muted-foreground">
+						#{run.number ?? "?"}
 					</span>
 				</Link>
 				<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
+					{outcome === "failed" && run.failedStep && (
+						<span className="truncate font-medium text-status-failed">
+							Failed at {run.failedStep}
+						</span>
+					)}
+					{outcome === "running" && total > 0 && (
+						<span className="truncate text-foreground">
+							Step {Math.min(done + 1, total)}/{total}
+							{current && ` · ${current}`}
+						</span>
+					)}
+					{run.stuck && (
+						<Badge
+							variant="orange"
+							className="h-5 px-1.5 text-[11px]"
+							title={run.stuck.reason}
+						>
+							Stuck
+						</Badge>
+					)}
+					{trigger && <span>{trigger}</span>}
 					{run.branch && (
 						<span className="inline-flex min-w-0 items-center gap-1">
 							<GitBranch className="size-3 shrink-0" aria-hidden />
@@ -159,17 +184,9 @@ export const CiRunRow = ({
 							{shortSha(run.headSha)}
 						</a>
 					)}
-					{run.prNumber && (
-						<a
-							href={`${repoUrl(run)}/pull/${run.prNumber}`}
-							target="_blank"
-							rel="noreferrer"
-							className="relative z-10 inline-flex items-center gap-1 hover:text-foreground hover:underline"
-						>
-							<GitPullRequest className="size-3" aria-hidden />#{run.prNumber}
-						</a>
+					{!compact && run.actor && (
+						<span className="truncate">{run.actor}</span>
 					)}
-					{run.actor && <span className="truncate">{run.actor}</span>}
 					{run.flaky && (
 						<Badge variant="orange" className="h-5 px-1.5 text-[11px]">
 							Flaky
@@ -177,10 +194,26 @@ export const CiRunRow = ({
 					)}
 				</span>
 			</div>
-			<div className="hidden shrink-0 flex-col items-end gap-0.5 text-[13px] tabular-nums sm:flex">
-				<span>{formatSeconds(run.durationSeconds)}</span>
-				<span className="text-muted-foreground">
-					queued {formatSeconds(run.queueSeconds)}
+			<div className="hidden shrink-0 flex-col items-end gap-0.5 text-[13px] sm:flex">
+				{outcome === "queued" ? (
+					<span className={cn(run.stuck && "text-status-restarting")}>
+						queued <Elapsed from={run.createdAt} />
+					</span>
+				) : (
+					<Elapsed
+						from={run.startedAt}
+						to={run.completedAt}
+						seconds={run.durationSeconds}
+					/>
+				)}
+				<span className="text-muted-foreground tabular-nums">
+					{outcome === "queued"
+						? total > 0
+							? `${total} steps`
+							: ""
+						: total > 0
+							? `${done}/${total} steps`
+							: `queued ${formatSeconds(run.queueSeconds)}`}
 				</span>
 			</div>
 			{!compact && (
@@ -202,4 +235,96 @@ export const CiRunRow = ({
 			)}
 		</li>
 	);
+};
+
+/** The current time, ticking every second while `active`. */
+export const useNow = (active: boolean) => {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		if (!active) return;
+		setNow(Date.now());
+		const timer = window.setInterval(() => setNow(Date.now()), 1000);
+		return () => window.clearInterval(timer);
+	}, [active]);
+	return now;
+};
+
+const toMs = (value: Date | string | null | undefined) =>
+	value ? new Date(value).getTime() : null;
+
+/** Seconds between two times; a missing end means "until now". */
+export const spanSeconds = (
+	from: Date | string | null | undefined,
+	to: Date | string | null | undefined,
+	now: number,
+) => {
+	const start = toMs(from);
+	if (start === null) return null;
+	return Math.max(0, Math.round(((toMs(to) ?? now) - start) / 1000));
+};
+
+/** A duration that keeps counting while the thing it measures runs. */
+export const Elapsed = ({
+	from,
+	to,
+	seconds,
+	className,
+}: {
+	from: Date | string | null | undefined;
+	to?: Date | string | null;
+	/** Shown when finished, if known. */
+	seconds?: number | null;
+	className?: string;
+}) => {
+	const live = !!from && !to;
+	const now = useNow(live);
+	const value = live
+		? spanSeconds(from, null, now)
+		: (seconds ?? spanSeconds(from, to, now));
+	return (
+		<span className={cn("tabular-nums", className)}>
+			{formatSeconds(value)}
+		</span>
+	);
+};
+
+/** How a run started, in a few words. */
+export const triggerLabel = (run: {
+	event: string | null;
+	prNumber: number | null;
+}) => {
+	if (run.prNumber) return `PR #${run.prNumber}`;
+	switch (run.event) {
+		case null:
+			return null;
+		case "push":
+			return "push";
+		case "workflow_dispatch":
+			return "manual";
+		case "schedule":
+			return "schedule";
+		default:
+			return run.event.replaceAll("_", " ");
+	}
+};
+
+/** A step's status as the icon its job would get. */
+export const stepOutcome = (step: {
+	status: string;
+	conclusion: string | null;
+}): CiOutcome | "skipped" => {
+	if (step.conclusion === "skipped") return "skipped";
+	if (step.status === "in_progress") return "running";
+	if (step.status !== "completed") return "queued";
+	return outcomeOf(step);
+};
+
+/** Where the run can be opened: by GitHub run id, with the attempt when not the first. */
+export const runRefOf = (run: {
+	runId: number;
+	runAttempt?: number;
+	attempt?: number;
+}) => {
+	const attempt = run.runAttempt ?? run.attempt ?? 1;
+	return attempt > 1 ? `${run.runId}-${attempt}` : String(run.runId);
 };

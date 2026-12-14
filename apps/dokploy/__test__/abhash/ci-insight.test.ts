@@ -91,7 +91,7 @@ describe("CI failure diagnosis", () => {
 				"##[error]The job running on runner dokploy-9-1 has exceeded the maximum execution time of 30 minutes.",
 				"##[error]The operation was canceled.",
 			],
-			"Timed out or cancelled",
+			"Timed out",
 		],
 		[
 			"network",
@@ -153,7 +153,7 @@ describe("CI failure diagnosis", () => {
 				"src/app.ts(12,5): error TS2322: Type 'string' is not assignable to type 'number'.",
 				"##[error]Process completed with exit code 2.",
 			],
-			"Type or lint errors",
+			"Type errors",
 		],
 		[
 			"runner-lost",

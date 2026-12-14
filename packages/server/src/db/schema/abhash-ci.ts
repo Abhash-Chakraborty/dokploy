@@ -35,7 +35,26 @@ export type CiFailureCategory =
 	| "types-lint"
 	| "tests"
 	| "runner-lost"
+	| "service"
+	| "database"
+	| "cancelled"
 	| "unknown";
+
+/** One recognised reason a job failed, with what to do about it. */
+export type CiCause = {
+	id: string;
+	title: string;
+	detail: string | null;
+	fix: string;
+	evidence: string[];
+};
+
+/** A file and line a type checker or linter complained about. */
+export type CiProblem = {
+	file: string;
+	line: number | null;
+	message: string;
+};
 
 export type CiFailure = {
 	category: CiFailureCategory;
@@ -46,6 +65,19 @@ export type CiFailure = {
 	tests: string[];
 	annotations: string[];
 	tail: string[];
+	/** Cards written before the step-aware summary lack the fields below. */
+	version?: number;
+	exitCode?: number | null;
+	/** The failed step's command, from its `Run` line. */
+	command?: string | null;
+	/** Line number, in the stored log, of the first error in the failed step. */
+	errorLine?: number | null;
+	/** About 20 lines around that error, without colours. */
+	context?: { n: number; text: string }[];
+	causes?: CiCause[];
+	testCounts?: { passed: number | null; failed: number } | null;
+	problems?: CiProblem[];
+	fix?: string | null;
 };
 
 export type CiExplanation = {

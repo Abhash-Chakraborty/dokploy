@@ -1027,6 +1027,24 @@ export const releaseKeptJob = async (
 	return true;
 };
 
+/** Stops and removes Dokploy's runner for a job and drops it from the queue. */
+export const stopCiRunner = async (
+	organizationId: string,
+	jobId: string,
+): Promise<boolean> => {
+	const job = await findCiJob(jobId);
+	if (!job || job.organizationId !== organizationId) return false;
+	await teardown(job);
+	await patchCiJob(job.id, {
+		status: "cancelled",
+		reason: "Stopped from the CI page",
+		keptUntil: null,
+		finishedAt: new Date().toISOString(),
+	});
+	void pumpCiQueue(organizationId);
+	return true;
+};
+
 /**
  * The tail of a running job's runner output and the step log it hasn't
  * uploaded yet, masked like stored logs. Null once the runner is gone.

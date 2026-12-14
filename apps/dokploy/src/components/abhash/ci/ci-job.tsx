@@ -1,8 +1,10 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import {
 	ArrowLeft,
+	Ban,
 	Boxes,
+	ClipboardCopy,
 	ExternalLink,
 	FileWarning,
 	GitBranch,
@@ -14,6 +16,7 @@ import {
 	RotateCcw,
 	SearchX,
 	SquareTerminal,
+	TriangleAlert,
 } from "lucide-react";
 import {
 	lazy,
@@ -24,15 +27,20 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import { CiRunGraph } from "~/components/abhash/ci/ci-graph";
 import { CiLogViewer } from "~/components/abhash/ci/ci-log-viewer";
+import { CiJobSteps, type StepFocus } from "~/components/abhash/ci/ci-steps";
 import {
 	CiStatusIcon,
+	Elapsed,
 	formatSeconds,
 	OUTCOME,
 	outcomeOf,
 	RUNNER_LABEL,
 	repoUrl,
+	runRefOf,
 	shortSha,
+	triggerLabel,
 } from "~/components/abhash/ci/ci-ui";
 import {
 	Stat,
@@ -71,94 +79,8 @@ const DockerTerminal = lazy(() =>
 	),
 );
 
-type Job = RouterOutputs["ciRuns"]["get"];
-type Step = Job["steps"][number];
-
-const stepSeconds = (s: Step) =>
-	s.startedAt && s.completedAt
-		? Math.max(0, (Date.parse(s.completedAt) - Date.parse(s.startedAt)) / 1000)
-		: null;
-
-const STEP_TONE: Record<string, string> = {
-	success: "bg-status-running/70",
-	failure: "bg-status-failed",
-	timed_out: "bg-status-failed",
-	cancelled: "bg-status-stopped",
-	skipped: "bg-muted-foreground/20",
-};
-
-const StepTimeline = ({ job }: { job: Job }) => {
-	const timed = job.steps.filter((s) => s.startedAt);
-	const start = Math.min(...timed.map((s) => Date.parse(s.startedAt ?? "")));
-	const end = Math.max(
-		...timed.map((s) => Date.parse(s.completedAt ?? s.startedAt ?? "")),
-	);
-	const span = Math.max(1, end - start);
-	return (
-		<Tile
-			span={12}
-			title="Steps"
-			description="Each bar starts and ends where the step did, so the slow step stands out."
-		>
-			{job.steps.length === 0 ? (
-				<p className="text-[13px] text-muted-foreground">
-					Steps appear once the job starts.
-				</p>
-			) : (
-				<ol className="flex flex-col gap-1">
-					{job.steps.map((step) => {
-						const seconds = stepSeconds(step);
-						const left = step.startedAt
-							? ((Date.parse(step.startedAt) - start) / span) * 100
-							: 0;
-						const width =
-							seconds !== null
-								? Math.max(0.6, ((seconds * 1000) / span) * 100)
-								: 0;
-						const failed =
-							step.conclusion === "failure" || step.conclusion === "timed_out";
-						return (
-							<li
-								key={step.number}
-								className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_4.5rem] items-center gap-3 text-[13px]"
-							>
-								<span
-									className={cn(
-										"truncate",
-										failed && "font-medium text-status-failed",
-										step.conclusion === "skipped" && "text-muted-foreground",
-									)}
-									title={step.name}
-								>
-									{step.name}
-								</span>
-								<span className="relative h-2.5 rounded-full bg-muted/60">
-									{seconds !== null && (
-										<span
-											className={cn(
-												"absolute inset-y-0 rounded-full transition-[width] duration-300",
-												STEP_TONE[step.conclusion ?? ""] ??
-													"animate-pulse bg-status-deploying",
-											)}
-											style={{ left: `${left}%`, width: `${width}%` }}
-										/>
-									)}
-								</span>
-								<span className="text-right text-muted-foreground tabular-nums">
-									{seconds === null
-										? step.status === "in_progress"
-											? "running"
-											: "—"
-										: formatSeconds(Math.round(seconds))}
-								</span>
-							</li>
-						);
-					})}
-				</ol>
-			)}
-		</Tile>
-	);
-};
+type Run = RouterOutputs["ciRuns"]["run"];
+type Job = Run["jobs"][number];
 
 const Lines = ({
 	lines,
@@ -176,112 +98,6 @@ const Lines = ({
 		{lines.join("\n")}
 	</pre>
 );
-
-const FailureCard = ({ job }: { job: Job }) => {
-	const utils = api.useUtils();
-	const explain = api.ciRuns.explain.useMutation({
-		onSuccess: () => utils.ciRuns.get.invalidate({ id: job.id }),
-		onError: (error) => toast.error(error.message),
-	});
-	const failure = job.failure;
-	if (!failure) return null;
-	return (
-		<Tile
-			span={12}
-			className="border-status-failed/40"
-			title={
-				<span className="flex items-center gap-2">
-					<FileWarning className="size-4 text-status-failed" />
-					{failure.title}
-					{failure.failedStep && (
-						<span className="font-normal text-muted-foreground">
-							in “{failure.failedStep}”
-						</span>
-					)}
-				</span>
-			}
-			description={failure.hint}
-			actions={
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={explain.isPending}
-					onClick={() => explain.mutate({ id: job.id })}
-					data-agent-id="ci:explain"
-				>
-					{explain.isPending && <Loader2 className="size-4 animate-spin" />}
-					{job.explanation ? "Explain again" : "Explain with AI"}
-				</Button>
-			}
-		>
-			{job.explanation && (
-				<div className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-muted/30 p-3 text-sm">
-					<p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-						<span className="size-1.5 rounded-full bg-teal-500" aria-hidden />
-						AI explanation from {job.explanation.model},{" "}
-						{formatDistanceToNow(new Date(job.explanation.at), {
-							addSuffix: true,
-						})}
-					</p>
-					<p className="font-medium">{job.explanation.summary}</p>
-					<p className="text-muted-foreground">{job.explanation.cause}</p>
-					{job.explanation.fix.length > 0 && (
-						<ol className="ml-4 list-decimal text-[13px]">
-							{job.explanation.fix.map((f) => (
-								<li key={f}>{f}</li>
-							))}
-						</ol>
-					)}
-				</div>
-			)}
-			{failure.evidence.length > 0 && (
-				<div className="flex flex-col gap-1">
-					<span className="text-[13px] font-medium">Why Dokploy thinks so</span>
-					<Lines lines={failure.evidence} className="max-h-40" />
-				</div>
-			)}
-			{failure.tests.length > 0 && (
-				<div className="flex flex-col gap-1">
-					<span className="text-[13px] font-medium">
-						Failing tests ({failure.tests.length})
-					</span>
-					<ul className="flex flex-col gap-0.5 font-mono text-xs">
-						{failure.tests.map((t) => (
-							<li key={t} className="truncate text-status-failed" title={t}>
-								{t}
-							</li>
-						))}
-					</ul>
-				</div>
-			)}
-			{failure.annotations.length > 0 && (
-				<div className="flex flex-col gap-1">
-					<span className="text-[13px] font-medium">
-						Errors GitHub reported
-					</span>
-					<ul className="flex flex-col gap-1 text-[13px]">
-						{failure.annotations.map((a) => (
-							<li
-								key={a}
-								className="rounded-md bg-status-failed/10 px-2 py-1 text-status-failed"
-							>
-								{a}
-							</li>
-						))}
-					</ul>
-				</div>
-			)}
-			{failure.tail.length > 0 && (
-				<details className="group/tail">
-					<summary className="cursor-pointer text-[13px] font-medium">
-						Last {failure.tail.length} lines of the failed step
-					</summary>
-					<Lines lines={failure.tail} className="mt-2" />
-				</details>
-			)}
-		</Tile>
-	);
-};
 
 const CompareTile = ({ job }: { job: Job }) => {
 	const [open, setOpen] = useState(false);
@@ -565,35 +381,362 @@ const Meta = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
 	</span>
 );
 
+const CancelRun = ({
+	job,
+	force = false,
+	onDone,
+}: {
+	job: Job;
+	force?: boolean;
+	onDone: () => void;
+}) => {
+	const cancel = api.ciRuns.cancel.useMutation({
+		onSuccess: (result) => {
+			toast.success(
+				result.github === "refused"
+					? result.marked > 0
+						? "Stopped here. GitHub refused to cancel; approve Actions: write for the app"
+						: "GitHub refused to cancel. Approve Actions: write for the app, or force stop"
+					: "Run cancelled",
+			);
+			onDone();
+		},
+		onError: (error) => toast.error(error.message),
+	});
+	const label = force ? "Force stop" : "Cancel run";
+	return (
+		<AlertDialog>
+			<AlertDialogTrigger asChild>
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={cancel.isPending}
+					data-agent-id={force ? "ci:force-stop" : "ci:cancel"}
+				>
+					{cancel.isPending ? (
+						<Loader2 className="size-4 animate-spin" />
+					) : (
+						<Ban className="size-4" />
+					)}
+					{label}
+				</Button>
+			</AlertDialogTrigger>
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle>{label}?</AlertDialogTitle>
+					<AlertDialogDescription>
+						GitHub cancels run #{job.runId} in {job.repo}, Dokploy removes the
+						runners it started for it, and its open jobs are marked cancelled.
+						{force &&
+							" Force stop also marks them cancelled when GitHub doesn't answer."}
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel>Keep it</AlertDialogCancel>
+					<Button
+						variant="destructive"
+						onClick={() => cancel.mutate({ id: job.id, force })}
+					>
+						{label}
+					</Button>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
+	);
+};
+
+const CopyForAi = ({ runRef }: { runRef: string }) => {
+	const utils = api.useUtils();
+	const [busy, setBusy] = useState(false);
+	return (
+		<Button
+			variant="outline"
+			size="sm"
+			disabled={busy}
+			data-agent-id="ci:copy-failure"
+			onClick={async () => {
+				setBusy(true);
+				try {
+					const report = await utils.ciRuns.failure.fetch({ ref: runRef });
+					await navigator.clipboard.writeText(report.markdown);
+					toast.success("Failure summary copied as Markdown");
+				} catch (error) {
+					toast.error(
+						error instanceof Error ? error.message : "Couldn't copy it",
+					);
+				} finally {
+					setBusy(false);
+				}
+			}}
+		>
+			<ClipboardCopy className="size-4" />
+			Copy for AI
+		</Button>
+	);
+};
+
+/** What broke, why, and what to do, above everything else on a failed run. */
+const FailureSummary = ({
+	job,
+	runRef,
+	onShow,
+}: {
+	job: Job;
+	runRef: string;
+	onShow: (focus: StepFocus) => void;
+}) => {
+	const utils = api.useUtils();
+	const explain = api.ciRuns.explain.useMutation({
+		onSuccess: () => utils.ciRuns.run.invalidate(),
+		onError: (error) => toast.error(error.message),
+	});
+	const failure = job.failure;
+	if (!failure) return null;
+	const [top, ...more] = failure.causes ?? [];
+	const step = job.steps.find((s) => s.name === failure.failedStep);
+	const context = failure.context ?? [];
+	const tests = failure.tests;
+	return (
+		<Tile
+			span={12}
+			className="border-status-failed/40"
+			title={
+				<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+					<FileWarning className="size-4 text-status-failed" />
+					{failure.title}
+					{failure.failedStep && (
+						<span className="font-normal text-muted-foreground">
+							in “{failure.failedStep}”
+						</span>
+					)}
+					{failure.exitCode !== null && failure.exitCode !== undefined && (
+						<Badge
+							variant="outline"
+							className="h-5 px-1.5 font-mono text-[11px]"
+						>
+							exit {failure.exitCode}
+						</Badge>
+					)}
+				</span>
+			}
+			description={top?.detail ?? undefined}
+			actions={
+				<>
+					<CopyForAi runRef={runRef} />
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={explain.isPending}
+						onClick={() => explain.mutate({ id: job.id })}
+						data-agent-id="ci:explain"
+					>
+						{explain.isPending && <Loader2 className="size-4 animate-spin" />}
+						{job.explanation ? "Explain again" : "Explain with AI"}
+					</Button>
+				</>
+			}
+		>
+			<div className="flex flex-col gap-3 text-[13px]">
+				{more.length > 0 && (
+					<ul className="flex flex-col gap-1">
+						{more.map((c) => (
+							<li key={c.id} className="text-muted-foreground">
+								<span className="font-medium text-foreground">{c.title}</span>
+								{c.detail && `. ${c.detail}`}
+							</li>
+						))}
+					</ul>
+				)}
+				{tests.length > 0 && (
+					<div className="flex flex-col gap-1">
+						<span className="font-medium">
+							Failing tests
+							{failure.testCounts && (
+								<span className="ml-2 font-normal text-muted-foreground">
+									{failure.testCounts.passed !== null &&
+										`${failure.testCounts.passed} pass, `}
+									{failure.testCounts.failed} fail
+								</span>
+							)}
+						</span>
+						<ul className="flex flex-col gap-0.5 font-mono text-xs">
+							{tests.slice(0, 6).map((t) => (
+								<li key={t} className="truncate text-status-failed" title={t}>
+									{t}
+								</li>
+							))}
+							{tests.length > 6 && (
+								<li className="text-muted-foreground">
+									and {tests.length - 6} more
+								</li>
+							)}
+						</ul>
+					</div>
+				)}
+				{failure.problems && failure.problems.length > 0 && (
+					<ul className="flex flex-col gap-0.5 font-mono text-xs">
+						{failure.problems.slice(0, 8).map((p) => (
+							<li
+								key={`${p.file}:${p.line}:${p.message}`}
+								className="truncate"
+								title={p.message}
+							>
+								<span className="text-foreground">
+									{p.file}
+									{p.line ? `:${p.line}` : ""}
+								</span>{" "}
+								<span className="text-muted-foreground">{p.message}</span>
+							</li>
+						))}
+					</ul>
+				)}
+				<p className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-sm">
+					<span className="font-medium">Fix: </span>
+					{failure.fix ?? failure.hint}
+				</p>
+				{context.length > 0 && (
+					<div className="flex flex-col gap-1">
+						<div className="flex items-center justify-between gap-2">
+							<span className="font-medium">
+								First error
+								<span className="ml-2 font-normal text-muted-foreground">
+									line {failure.errorLine}
+								</span>
+							</span>
+							{step && (
+								<Button
+									variant="ghost"
+									size="sm"
+									onClick={() =>
+										onShow({
+											step: step.number,
+											line: failure.errorLine ?? null,
+											at: Date.now(),
+										})
+									}
+								>
+									Show in log
+								</Button>
+							)}
+						</div>
+						<pre className="max-h-72 overflow-auto rounded-lg border border-border/60 bg-muted/20 py-2 font-mono text-xs leading-5">
+							{context.map((l) => (
+								<div
+									key={l.n}
+									className={cn(
+										"flex px-2",
+										l.n === failure.errorLine &&
+											"bg-status-failed/10 text-status-failed",
+									)}
+								>
+									<span className="w-12 shrink-0 pr-3 text-right text-muted-foreground/70 tabular-nums select-none">
+										{l.n}
+									</span>
+									<span className="whitespace-pre-wrap break-all">
+										{l.text}
+									</span>
+								</div>
+							))}
+						</pre>
+					</div>
+				)}
+				{context.length === 0 && failure.tail.length > 0 && (
+					<details>
+						<summary className="cursor-pointer font-medium">
+							Last {failure.tail.length} lines of the failed step
+						</summary>
+						<Lines lines={failure.tail} className="mt-2" />
+					</details>
+				)}
+				{job.explanation && (
+					<div className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-muted/30 p-3 text-sm">
+						<p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+							<span className="size-1.5 rounded-full bg-teal-500" aria-hidden />
+							AI explanation from {job.explanation.model},{" "}
+							{formatDistanceToNow(new Date(job.explanation.at), {
+								addSuffix: true,
+							})}
+						</p>
+						<p className="font-medium">{job.explanation.summary}</p>
+						<p className="text-muted-foreground">{job.explanation.cause}</p>
+						{job.explanation.fix.length > 0 && (
+							<ol className="ml-4 list-decimal text-[13px]">
+								{job.explanation.fix.map((f) => (
+									<li key={f}>{f}</li>
+								))}
+							</ol>
+						)}
+					</div>
+				)}
+			</div>
+		</Tile>
+	);
+};
+
 const lineFromHash = () => {
 	if (typeof window === "undefined") return null;
 	const match = /^#L(\d+)$/.exec(window.location.hash);
 	return match ? Number(match[1]) : null;
 };
 
-export const CiJobPage = ({ jobId }: { jobId: string }) => {
+/** The old job address: opens the job's run with that job selected. */
+export const CiJobPage = ({ jobId }: { jobId: string }) => (
+	<CiRunPage runRef={jobId} jobId={jobId} />
+);
+
+export const CiRunPage = ({
+	runRef,
+	jobId,
+}: {
+	runRef: string;
+	jobId?: string;
+}) => {
+	const navigate = useNavigate();
+	const utils = api.useUtils();
 	const refreshMs = useRefreshInterval("liveStatusSeconds");
 	const {
-		data: job,
+		data: run,
 		isPending,
 		error,
-	} = api.ciRuns.get.useQuery(
-		{ id: jobId },
+	} = api.ciRuns.run.useQuery(
+		{ ref: runRef },
 		{
-			refetchInterval: (query) =>
-				query.state.data?.status === "completed" &&
-				query.state.data.logState !== "pending"
-					? false
-					: refreshMs,
+			refetchInterval: (query) => {
+				const jobs = query.state.data?.jobs ?? [];
+				const settled =
+					jobs.length > 0 &&
+					jobs.every(
+						(j) => j.status === "completed" && j.logState !== "pending",
+					);
+				return settled ? false : Math.min(refreshMs || 5000, 5000);
+			},
 		},
 	);
+	const [picked, setPicked] = useState<string | null>(jobId ?? null);
+	const job =
+		run?.jobs.find((j) => j.id === picked) ??
+		run?.jobs.find((j) => j.id === run.selectedId) ??
+		run?.jobs[0];
+	const select = (id: string) => {
+		setPicked(id);
+		if (run)
+			void navigate({
+				to: "/dashboard/ci/run/$runRef",
+				params: { runRef: runRefOf(run) },
+				search: { job: id },
+				replace: true,
+			});
+	};
+
 	const done = job?.status === "completed";
 	const { data: log, isPending: logPending } = api.ciRuns.logs.useQuery(
-		{ id: jobId, mode: "all" },
-		{ enabled: done && job?.logState === "stored" },
+		{ id: job?.id ?? "", mode: "all" },
+		{ enabled: !!job && done && job.logState === "stored" },
 	);
-	const [focusLine, setFocusLine] = useState<number | null>(null);
-	useEffect(() => setFocusLine(lineFromHash()), []);
+	const { data: detail } = api.ciRuns.get.useQuery(
+		{ id: job?.id ?? "" },
+		{ enabled: !!job, staleTime: 60_000 },
+	);
 	const watchLive = !!job && !done && job.runnerKind === "dokploy";
 	const { data: live } = api.ciRuns.liveLog.useQuery(
 		{ jobId: String(job?.jobId ?? "0") },
@@ -606,6 +749,18 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 				: undefined,
 		[watchLive, live],
 	);
+	const [focus, setFocus] = useState<StepFocus | null>(null);
+	const [fullLog, setFullLog] = useState(false);
+	const [hashLine, setHashLine] = useState<number | null>(null);
+	useEffect(() => setHashLine(lineFromHash()), []);
+	useEffect(() => {
+		if (!hashLine || !log?.sections) return;
+		const section = log.sections.find(
+			(s) => hashLine >= s.from && hashLine <= s.to,
+		);
+		if (section)
+			setFocus({ step: section.number, line: hashLine, at: Date.now() });
+	}, [hashLine, log?.sections]);
 
 	const back = (
 		<Button variant="ghost" size="sm" asChild className="-ml-2 self-start">
@@ -622,13 +777,13 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 				{back}
 				<EmptyState
 					icon={SearchX}
-					title="This CI job isn't here"
+					title="This CI run isn't here"
 					description={error.message}
 				/>
 			</PageContainer>
 		);
 
-	if (isPending || !job)
+	if (isPending || !run || !job)
 		return (
 			<PageContainer>
 				{back}
@@ -641,11 +796,18 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 			</PageContainer>
 		);
 
-	const outcome = outcomeOf(job);
-	const base = repoUrl(job);
-	const failedSteps = job.steps.filter(
-		(s) => s.conclusion === "failure" || s.conclusion === "timed_out",
-	).length;
+	const base = repoUrl({ repo: run.repo, htmlUrl: job.htmlUrl });
+	const outcome = run.outcome;
+	const jobOutcome = outcomeOf(job);
+	const trigger = triggerLabel(run);
+	const open = run.jobs.filter((j) => j.status !== "completed");
+	const stuck = run.jobs.filter((j) => j.stuck);
+	const failedJob = job.failure
+		? job
+		: run.jobs.find((j) => j.failure && outcomeOf(j) === "failed");
+	const passed = run.jobs.filter((j) => j.conclusion === "success").length;
+	const stepsDone = job.steps.filter((s) => s.status === "completed").length;
+	const refresh = () => void utils.ciRuns.run.invalidate();
 
 	return (
 		<PageContainer>
@@ -654,12 +816,9 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 				<div className="flex min-w-0 flex-col gap-1.5">
 					<h1 className="flex min-w-0 items-center gap-2 text-2xl leading-8 font-semibold tracking-tight">
 						<CiStatusIcon outcome={outcome} className="size-6" />
-						<span className="truncate">
-							{job.jobName ?? "Job"}
-							<span className="font-normal text-muted-foreground">
-								{" "}
-								· {job.workflowName}
-							</span>
+						<span className="truncate">{run.workflowName ?? "Workflow"}</span>
+						<span className="shrink-0 font-mono text-base font-normal text-muted-foreground">
+							#{run.number ?? "?"}
 						</span>
 					</h1>
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
@@ -674,98 +833,251 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 						>
 							{OUTCOME[outcome].label}
 						</Badge>
-						{job.flaky && <Badge variant="orange">Flaky</Badge>}
-						{job.runAttempt > 1 && <span>Attempt {job.runAttempt}</span>}
-						<span className="font-medium text-foreground">{job.repo}</span>
-						{job.branch && (
+						<span className="font-medium text-foreground">{run.repo}</span>
+						{trigger && <span>{trigger}</span>}
+						{run.branch && (
 							<Meta icon={<GitBranch className="size-3.5" />}>
-								{job.branch}
+								{run.branch}
 							</Meta>
 						)}
-						{job.headSha && (
+						{run.headSha && (
 							<Meta icon={<GitCommitHorizontal className="size-3.5" />}>
 								<a
-									href={`${base}/commit/${job.headSha}`}
+									href={`${base}/commit/${run.headSha}`}
 									target="_blank"
 									rel="noreferrer"
 									className="font-mono hover:text-foreground hover:underline"
 								>
-									{shortSha(job.headSha)}
+									{shortSha(run.headSha)}
 								</a>
 							</Meta>
 						)}
-						{job.prNumber && (
+						{run.prNumber && (
 							<Meta icon={<GitPullRequest className="size-3.5" />}>
 								<a
-									href={`${base}/pull/${job.prNumber}`}
+									href={`${base}/pull/${run.prNumber}`}
 									target="_blank"
 									rel="noreferrer"
 									className="hover:text-foreground hover:underline"
 								>
-									#{job.prNumber}
+									#{run.prNumber}
 								</a>
 							</Meta>
 						)}
-						{job.actor && <span>by {job.actor}</span>}
-						{job.event && <span>on {job.event.replaceAll("_", " ")}</span>}
+						{run.actor && <span>by {run.actor}</span>}
+						{run.attempts.length > 1 && (
+							<span className="inline-flex items-center gap-1">
+								Attempt
+								{run.attempts.map((a) => (
+									<Link
+										key={a}
+										to="/dashboard/ci/run/$runRef"
+										params={{
+											runRef: runRefOf({ runId: run.runId, attempt: a }),
+										}}
+										className={cn(
+											"rounded px-1 tabular-nums hover:text-foreground",
+											a === run.attempt &&
+												"bg-muted font-medium text-foreground",
+										)}
+									>
+										{a}
+									</Link>
+								))}
+							</span>
+						)}
 						<span>
-							{formatDistanceToNow(new Date(job.createdAt), {
+							{formatDistanceToNow(new Date(run.createdAt), {
 								addSuffix: true,
 							})}
 						</span>
 					</div>
 				</div>
 				<div className="flex shrink-0 flex-wrap items-center gap-2">
+					{open.length > 0 && (
+						<CancelRun job={open[0] as Job} onDone={refresh} />
+					)}
 					{outcome === "failed" && <Rerun job={job} />}
-					{job.htmlUrl && (
+					{run.htmlUrl && (
 						<Button variant="outline" size="sm" asChild>
-							<a href={job.htmlUrl} target="_blank" rel="noreferrer">
+							<a href={run.htmlUrl} target="_blank" rel="noreferrer">
 								<ExternalLink className="size-4" />
-								Open on GitHub
+								GitHub
 							</a>
 						</Button>
 					)}
 				</div>
 			</div>
 			<StatStrip>
-				<Stat label="Duration" value={formatSeconds(job.durationSeconds)} />
+				<Stat
+					label="Duration"
+					value={
+						run.startedAt ? (
+							<Elapsed
+								from={run.startedAt}
+								to={run.completedAt}
+								seconds={run.durationSeconds}
+							/>
+						) : (
+							"—"
+						)
+					}
+					caption={
+						run.completedAt
+							? `Finished ${formatDistanceToNow(new Date(run.completedAt), { addSuffix: true })}`
+							: run.startedAt
+								? "Still running"
+								: "Not started"
+					}
+				/>
 				<Stat
 					label="Queue time"
-					value={formatSeconds(job.queueSeconds)}
-					caption="Queued until a runner started it"
+					value={
+						job.startedAt ? (
+							formatSeconds(job.queueSeconds)
+						) : (
+							<Elapsed from={job.createdAt} />
+						)
+					}
+					caption="Until a runner started the job"
+				/>
+				<Stat
+					label="Jobs"
+					value={`${passed}/${run.jobs.length}`}
+					caption="passed"
 				/>
 				<Stat
 					label="Runner"
 					value={RUNNER_LABEL[job.runnerKind ?? "github"] ?? "Runner"}
 					caption={job.serverName ?? job.runnerName ?? undefined}
 				/>
-				<Stat
-					label="Steps"
-					value={job.steps.length}
-					caption={
-						failedSteps > 0
-							? `${failedSteps} failed`
-							: done
-								? "All finished"
-								: "Still running"
-					}
-				/>
 			</StatStrip>
 			<Bento>
-				<FailureCard job={job} />
-				{done && outcome === "failed" && job.runnerKind === "dokploy" && (
+				{stuck.map((j) => (
+					<Tile
+						key={j.id}
+						span={12}
+						className="border-status-restarting/50"
+						title={
+							<span className="flex items-center gap-2">
+								<TriangleAlert className="size-4 text-status-restarting" />
+								{j.jobName ?? "Job"} looks stuck
+							</span>
+						}
+						description={`${j.stuck?.reason}. Waiting since ${formatDistanceToNow(new Date(j.stuck?.since ?? j.createdAt), { addSuffix: false })}.`}
+						actions={<CancelRun job={j} force onDone={refresh} />}
+					/>
+				))}
+				{failedJob && (
+					<FailureSummary
+						job={failedJob}
+						runRef={runRef}
+						onShow={(f) => {
+							select(failedJob.id);
+							setFullLog(false);
+							setFocus(f);
+						}}
+					/>
+				)}
+				{done && jobOutcome === "failed" && job.runnerKind === "dokploy" && (
 					<DebugTile job={job} />
 				)}
-				<StepTimeline job={job} />
+				{run.graph && run.jobs.length > 1 && (
+					<Tile
+						span={12}
+						title="Jobs"
+						description={
+							run.graph.source === "needs"
+								? "Left to right in the order the workflow's needs run them."
+								: "Ordered by when each job started."
+						}
+					>
+						<CiRunGraph
+							columns={run.graph.columns}
+							edges={run.graph.edges}
+							jobs={run.jobs}
+							selected={job.id}
+							onSelect={select}
+						/>
+					</Tile>
+				)}
+				<Tile
+					span={12}
+					title={
+						<span className="flex items-center gap-2">
+							<CiStatusIcon outcome={jobOutcome} />
+							{job.jobName ?? "Job"}
+							{liveLines && (
+								<span className="relative flex size-2" title="Live">
+									<span className="absolute inline-flex size-full animate-ping rounded-full bg-status-deploying opacity-60 motion-reduce:animate-none" />
+									<span className="relative inline-flex size-2 rounded-full bg-status-deploying" />
+								</span>
+							)}
+						</span>
+					}
+					description={
+						<span className="tabular-nums">
+							{job.steps.length > 0 &&
+								`${stepsDone}/${job.steps.length} steps · `}
+							{job.startedAt ? (
+								<Elapsed
+									from={job.startedAt}
+									to={job.completedAt}
+									seconds={job.durationSeconds}
+								/>
+							) : (
+								"waiting for a runner"
+							)}
+						</span>
+					}
+					actions={
+						done && job.logState === "stored" ? (
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() => setFullLog((v) => !v)}
+								data-agent-id="ci:toggle-full-log"
+							>
+								{fullLog ? "By step" : "Full log"}
+							</Button>
+						) : undefined
+					}
+				>
+					{fullLog ? (
+						<CiLogViewer
+							lines={log?.lines}
+							isLoading={logPending}
+							state={job.logState}
+							error={job.logError}
+							truncated={log?.truncated}
+							fileName={`${run.repo.replace("/", "-")}-${job.jobId}.log`}
+							focusLine={job.failure?.errorLine ?? null}
+						/>
+					) : (
+						<CiJobSteps
+							steps={job.steps}
+							sections={log?.sections ?? []}
+							lines={log?.lines}
+							liveLines={liveLines}
+							isLoading={done && job.logState === "stored" && logPending}
+							logState={done ? job.logState : "pending"}
+							logError={job.logError}
+							errorLine={job.failure?.errorLine}
+							failedStep={job.failure?.failedStep}
+							focus={focus}
+							fileName={`${run.repo.replace("/", "-")}-${job.jobId}.log`}
+						/>
+					)}
+				</Tile>
 				{done && job.conclusion !== "success" && <CompareTile job={job} />}
-				{job.services.length > 0 && (
+				{detail && detail.services.length > 0 && (
 					<Tile
 						span={12}
 						title="Deployed as"
 						description="Services built from this repository and branch."
 					>
 						<ul className="flex flex-wrap gap-2">
-							{job.services.map((s) => (
+							{detail.services.map((s) => (
 								<li key={s.id}>
 									<Button variant="outline" size="sm" asChild>
 										{s.type === "application" ? (
@@ -799,37 +1111,6 @@ export const CiJobPage = ({ jobId }: { jobId: string }) => {
 						</ul>
 					</Tile>
 				)}
-				<Tile
-					span={12}
-					title={
-						liveLines ? (
-							<span className="flex items-center gap-2">
-								<span className="relative flex size-2">
-									<span className="absolute inline-flex size-full animate-ping rounded-full bg-status-deploying opacity-60 motion-reduce:animate-none" />
-									<span className="relative inline-flex size-2 rounded-full bg-status-deploying" />
-								</span>
-								Live log
-							</span>
-						) : (
-							"Log"
-						)
-					}
-					description={
-						liveLines
-							? "Straight from the runner while the job runs, masked like the stored log. GitHub's full log replaces it when the job ends."
-							: "Copied from GitHub when the job ended. Secrets from Vault, tokens and keys are masked."
-					}
-				>
-					<CiLogViewer
-						lines={liveLines ?? log?.lines}
-						isLoading={done && job.logState === "stored" && logPending}
-						state={liveLines ? "stored" : done ? job.logState : "pending"}
-						error={job.logError}
-						truncated={log?.truncated}
-						fileName={`${job.repo.replace("/", "-")}-${job.jobId}.log`}
-						focusLine={focusLine}
-					/>
-				</Tile>
 			</Bento>
 		</PageContainer>
 	);
