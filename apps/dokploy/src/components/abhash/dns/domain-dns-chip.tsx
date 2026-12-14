@@ -17,6 +17,11 @@ import { type HostDnsStatus, recordWhere, StateBadge } from "./host-dns-status";
 const detail = (status: HostDnsStatus) => {
 	const zone = status.zone;
 	if (!zone) return "";
+	const unreachable = status.record?.privateAddresses ?? [];
+	if (unreachable.length > 0) {
+		return `${status.host} points at ${unreachable.join(", ")}, a private address that the internet can't reach.${status.targetMessage ? ` ${status.targetMessage}` : ` Point it at ${status.target}.`}`;
+	}
+	if (status.targetMessage) return status.targetMessage;
 	switch (status.record?.state) {
 		case "matches":
 			return `${status.host} points at ${status.target} in ${zone.zoneName}.`;

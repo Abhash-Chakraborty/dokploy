@@ -39,7 +39,6 @@ interface ColumnsProps {
 	handleToggleEnable: (domainId: string) => Promise<void>;
 	isDeleting: boolean;
 	isToggling: boolean;
-	serverIp?: string;
 	canCreateDomain: boolean;
 	canDeleteDomain: boolean;
 }
@@ -53,7 +52,6 @@ export const createColumns = ({
 	handleToggleEnable,
 	isDeleting,
 	isToggling,
-	serverIp,
 	canCreateDomain,
 	canDeleteDomain,
 }: ColumnsProps): ColumnDef<Domain>[] => [
@@ -314,7 +312,8 @@ export const createColumns = ({
 								https: domain.https,
 								path: domain.path || undefined,
 							}}
-							serverIp={serverIp}
+							id={id}
+							type={type}
 						/>
 					)}
 					{canCreateDomain && (

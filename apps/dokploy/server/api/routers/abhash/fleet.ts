@@ -14,6 +14,11 @@ import {
 	removeHostCron,
 } from "@dokploy/server/services/abhash/cron";
 import {
+	detectServerPublicAddress,
+	serverPublicAddress,
+	setServerPublicAddress,
+} from "@dokploy/server/services/abhash/dns/server-address";
+import {
 	getEdgeServerIds,
 	setEdgeForwarding,
 } from "@dokploy/server/services/abhash/edge";
@@ -333,6 +338,55 @@ export const abhashFleetRouter = createTRPCRouter({
 				metadata: values,
 			});
 			return true;
+		}),
+
+	/** Where public DNS for this server should point, and where that came from. */
+	publicAddress: adminProcedure
+		.input(z.object({ serverId: z.string() }))
+		.query(async ({ ctx, input }) => {
+			await ownServer(ctx.session.activeOrganizationId, input.serverId);
+			return serverPublicAddress(input.serverId, { detectIfUnknown: false });
+		}),
+
+	/** Empty values hand the addresses back to detection. */
+	setPublicAddress: adminProcedure
+		.input(
+			z.object({
+				serverId: z.string(),
+				ipv4: z.string().trim().max(15).nullable(),
+				ipv6: z.string().trim().max(45).nullable(),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const target = await ownServer(organizationId, input.serverId);
+			await setServerPublicAddress(input.serverId, organizationId, input);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "server",
+				resourceId: input.serverId,
+				resourceName: target.name,
+				metadata: { publicIpv4: input.ipv4, publicIpv6: input.ipv6 },
+			});
+			return serverPublicAddress(input.serverId, { detectIfUnknown: false });
+		}),
+
+	/** Asks the server for its public addresses now. */
+	detectPublicAddress: adminProcedure
+		.input(z.object({ serverId: z.string() }))
+		.mutation(async ({ ctx, input }) => {
+			await ownServer(ctx.session.activeOrganizationId, input.serverId);
+			try {
+				await detectServerPublicAddress(input.serverId);
+			} catch (error) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: `Couldn't ask the server: ${
+						error instanceof Error ? error.message : String(error)
+					}`,
+				});
+			}
+			return serverPublicAddress(input.serverId, { detectIfUnknown: false });
 		}),
 
 	/** Servers whose domains the main server's Traefik also routes. */
