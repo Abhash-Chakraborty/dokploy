@@ -13,6 +13,7 @@ export type ApiRun = {
 	status?: string | null;
 	head_branch?: string | null;
 	head_sha?: string | null;
+	updated_at?: string | null;
 	head_repository?: { full_name?: string | null } | null;
 	repository?: { full_name?: string | null; fork?: boolean } | null;
 	actor?: { login?: string | null } | null;
@@ -201,3 +202,93 @@ export const pauseUntil = (headers: Headers, now: number): number | null => {
 /** Where the run's code came from; null when GitHub didn't say (counts as a fork). */
 export const runHeadRepository = (run: ApiRun | null): string | null =>
 	run?.head_repository?.full_name ?? null;
+
+/** A job Dokploy still counts as unfinished, to check against GitHub. */
+export type ReconcileCandidate = {
+	jobId: number;
+	repo: string;
+	githubId: string;
+};
+
+const UNFINISHED: CiJobStatus[] = ["queued", ...ACTIVE_STATUSES];
+const RECONCILE_MIN_AGE_MS = 2 * 60_000;
+const RECONCILE_EVERY_MS = 60_000;
+/** A runner the sweep found gone is checked for this long for GitHub's result. */
+const GONE_WINDOW_MS = 3 * 24 * 60 * 60_000;
+
+/**
+ * Jobs to ask GitHub about: every runner record that is still queued,
+ * starting, waiting or running, or that the sweep ended with a guess, and
+ * every history row GitHub never reported finished, including superseded
+ * attempts the run listing no longer shows. Each is checked at most once a
+ * minute and only after it is a couple of minutes old, least recently
+ * checked first.
+ */
+export const reconcileCandidates = (input: {
+	jobs: Pick<
+		CiJob,
+		"id" | "repo" | "githubId" | "status" | "reason" | "queuedAt" | "finishedAt"
+	>[];
+	history: {
+		jobId: number;
+		repo: string;
+		githubId: string | null;
+		status: string;
+		createdAt: Date;
+	}[];
+	lastChecked: Map<number, number>;
+	now: number;
+	limit?: number;
+}): ReconcileCandidate[] => {
+	const { now, lastChecked } = input;
+	const out = new Map<number, ReconcileCandidate & { since: number }>();
+	const add = (
+		jobId: number,
+		repo: string,
+		githubId: string | null,
+		since: number,
+	) => {
+		if (!githubId || !Number.isSafeInteger(jobId) || jobId <= 0) return;
+		if (now - since < RECONCILE_MIN_AGE_MS) return;
+		if (now - (lastChecked.get(jobId) ?? 0) < RECONCILE_EVERY_MS) return;
+		if (!out.has(jobId)) out.set(jobId, { jobId, repo, githubId, since });
+	};
+	for (const j of input.jobs) {
+		const gone =
+			j.status === "error" &&
+			j.reason === RUNNER_GONE_REASON &&
+			now - Date.parse(j.finishedAt ?? j.queuedAt) < GONE_WINDOW_MS;
+		if (UNFINISHED.includes(j.status) || gone)
+			add(Number(j.id), j.repo, j.githubId, Date.parse(j.queuedAt));
+	}
+	for (const h of input.history)
+		if (h.status !== "completed")
+			add(h.jobId, h.repo, h.githubId, h.createdAt.getTime());
+	return [...out.values()]
+		.sort(
+			(a, b) =>
+				(lastChecked.get(a.jobId) ?? 0) - (lastChecked.get(b.jobId) ?? 0) ||
+				a.since - b.since,
+		)
+		.slice(0, input.limit ?? 20)
+		.map(({ since: _since, ...c }) => c);
+};
+
+/**
+ * Whether to list a run's jobs on this pass. A queued run or one that
+ * changed since the last look is listed at once; the others at most every
+ * `everyMs`, which keeps a fast poll from spending requests on runs that
+ * are only working through their steps.
+ */
+export const shouldListRunJobs = (input: {
+	run: Pick<ApiRun, "status" | "updated_at"> | null;
+	last: { at: number; updatedAt: string | null } | undefined;
+	now: number;
+	everyMs?: number;
+}): boolean => {
+	const { run, last, now } = input;
+	if (!last) return true;
+	if (run?.status === "queued") return true;
+	if (run && (run.updated_at ?? null) !== last.updatedAt) return true;
+	return now - last.at >= (input.everyMs ?? 15_000);
+};

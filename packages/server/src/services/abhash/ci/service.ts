@@ -31,10 +31,12 @@ import {
 	pickCiTarget,
 	RUNNER_GONE_REASON,
 	repoLimitReason,
+	startVerdict,
 	sweepVerdict,
 	warmPoolDelta,
 } from "./placement";
 import {
+	type CiCacheReport,
 	cachePruneScript,
 	cacheVolumeName,
 	ciNames,
@@ -44,9 +46,13 @@ import {
 	keepForDebugScript,
 	launchRunnerScript,
 	listCiContainersScript,
+	listCiLeftoversScript,
 	liveLogScript,
+	parseCacheReport,
 	parseCiContainers,
+	parseCiLeftovers,
 	parseCiSlots,
+	pullImagesScript,
 	teardownScript,
 	warmSlotId,
 	warmSlotScript,
@@ -81,6 +87,21 @@ const isKept = (job: Pick<CiJob, "keptUntil">, now = Date.now()) =>
 
 const runOn = (target: string, script: string) =>
 	target === HOST_TARGET ? execAsync(script) : execAsyncRemote(target, script);
+
+/** A launch that hangs (a daemon that never answers) fails instead of blocking the queue. */
+const LAUNCH_LIMIT_MS = 5 * 60_000;
+const launchWithin = (target: string, script: string) => {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([
+		runOn(target, script),
+		new Promise<never>((_, reject) => {
+			timer = setTimeout(
+				() => reject(new Error("Starting the runner took over 5 minutes")),
+				LAUNCH_LIMIT_MS,
+			);
+		}),
+	]).finally(() => clearTimeout(timer));
+};
 
 const describe = (error: unknown) => {
 	const stderr = (error as { stderr?: string })?.stderr?.trim();
@@ -243,6 +264,8 @@ const launch = async (
 			: null;
 	await patchCiJob(job.id, {
 		status: "starting",
+		// Overwritten once the runner runs; until then it dates the launch.
+		launchedAt: new Date().toISOString(),
 		target: placement.target,
 		targetName: placement.name,
 		runnerName,
@@ -261,7 +284,7 @@ const launch = async (
 			labels: [...new Set([...RUNNER_LABELS, ...size.labels])],
 		});
 		const { cleanup } = await getPlatformDefaults();
-		await runOn(
+		await launchWithin(
 			placement.target,
 			mac
 				? macLaunchScript({ jobId: job.id, jitConfig })
@@ -274,6 +297,8 @@ const launch = async (
 						runnerImage: settings.runnerImage,
 						dockerImage: settings.dockerImage,
 						cacheVolume,
+						stickyVolume:
+							settings.cache && !repoSettings.noCache ? volume : null,
 						policy: cleanup,
 						warmSlot,
 						actionsCache: settings.actionsCache
@@ -305,6 +330,7 @@ const launch = async (
 					: {
 							status: "queued",
 							reason: `Retrying: ${reason}`,
+							launchedAt: null,
 							target: null,
 							targetName: null,
 							runnerName: null,
@@ -409,10 +435,13 @@ const pumpOnce = async (organizationId: string) => {
 			});
 			continue;
 		}
-		if (Date.now() - Date.parse(job.queuedAt) > QUEUE_LIMIT_MS) {
+		if (
+			Date.now() - Date.parse(job.queuedAt) >
+			Math.min(QUEUE_LIMIT_MS, settings.queueTimeoutMinutes * 60_000)
+		) {
 			await patchCiJob(job.id, {
 				status: "expired",
-				reason: "No server had room for a day",
+				reason: `No runner started within ${settings.queueTimeoutMinutes} minutes`,
 				finishedAt: new Date().toISOString(),
 			});
 			continue;
@@ -632,6 +661,20 @@ export const handleWorkflowJob = async (
 						reason: "The job finished before this runner picked it up",
 						finishedAt: now,
 					});
+				} else if (isActive(asked.status) || runnerGone(asked)) {
+					// GitHub finished the job without naming our runner (cancelled
+					// before it was assigned, a superseded attempt): our record
+					// takes GitHub's result and the containers go.
+					await teardown(asked);
+					await patchCiJob(asked.id, (j) =>
+						isActive(j.status) || runnerGone(j)
+							? {
+									status: decision.status,
+									reason: null,
+									finishedAt: now,
+								}
+							: null,
+					);
 				}
 			}
 			void pumpCiQueue(organizationId);
@@ -679,8 +722,7 @@ export const sweepCiJobs = async (): Promise<void> => {
 
 	const byTarget = new Map<string, CiJob[]>();
 	for (const job of jobs) {
-		if (!job.target || (job.status !== "waiting" && job.status !== "running"))
-			continue;
+		if (!job.target || !isActive(job.status)) continue;
 		byTarget.set(job.target, [...(byTarget.get(job.target) ?? []), job]);
 	}
 
@@ -690,6 +732,43 @@ export const sweepCiJobs = async (): Promise<void> => {
 			.catch(() => null);
 		for (const job of list) {
 			const settings = await settingsFor(job.organizationId);
+			const mac = jobSize(job, settings).platform === "macos";
+			const roles = present && !mac ? present.get(slotOf(job)) : undefined;
+			// A runner that never got its job running gets a fresh one once.
+			const start = startVerdict({
+				job,
+				now,
+				startMinutes: settings.startTimeoutMinutes,
+				daemonPresent:
+					present && !mac && job.status === "waiting" && roles?.has("runner")
+						? roles.has("docker") || !usesDaemon(job, settings)
+						: null,
+			});
+			if (start) {
+				await teardown(job);
+				await patchCiJob(job.id, (j) =>
+					j.status !== job.status
+						? null
+						: start.action === "retry"
+							? {
+									status: "queued",
+									reason: start.reason,
+									target: null,
+									targetName: null,
+									runnerName: null,
+									cacheVolume: null,
+									slot: null,
+									launchedAt: null,
+								}
+							: {
+									status: start.status,
+									reason: start.reason,
+									finishedAt: new Date().toISOString(),
+								},
+				);
+				continue;
+			}
+			if (job.status === "starting") continue;
 			const timeout =
 				(await getCiRepo(job.organizationId, job.repo)).timeoutMinutes ??
 				settings.timeoutMinutes;
@@ -698,10 +777,7 @@ export const sweepCiJobs = async (): Promise<void> => {
 				now,
 				timeoutMinutes: timeout,
 				// A Mac runs the runner natively, so Docker can't see it.
-				runnerPresent:
-					present && jobSize(job, settings).platform !== "macos"
-						? !!present.get(slotOf(job))?.has("runner")
-						: null,
+				runnerPresent: present && !mac ? !!roles?.has("runner") : null,
 			});
 			if (!stop) continue;
 			await teardown(job);
@@ -719,39 +795,71 @@ export const sweepCiJobs = async (): Promise<void> => {
 		await patchCiJob(job.id, { keptUntil: null });
 	}
 
+	await removeOrphans().catch((error) =>
+		console.error(`[ci] orphan cleanup failed: ${describe(error)}`),
+	);
+
 	// Every organization with jobs gets a pass, which also refills warm runners.
 	const orgs = new Set(jobs.map((j) => j.organizationId));
 	for (const organizationId of orgs) await pumpCiQueue(organizationId);
 };
 
-/**
- * Removes CI containers no active job owns (a crash mid-launch, a restart)
- * and prunes per-repository caches on every server CI may use.
- */
-export const maintainCiServers = async (): Promise<void> => {
-	const jobs = await listCiJobs();
-	const { cleanup, helperImage } = await getPlatformDefaults();
+/** Whether a job's runner has its own Docker daemon next to it. */
+const usesDaemon = (job: CiJob, settings: CiSettings) =>
+	settings.isolation === "docker" &&
+	jobSize(job, settings).platform !== "macos";
+
+/** Servers and Macs CI may use, and which organizations keep warm runners. */
+const ciFleet = async (jobs: CiJob[]) => {
 	const targets = new Set<string>();
 	const macs = new Set<string>();
 	const wantsWarm = new Set<string>();
+	const settingsByOrg = new Map<string, CiSettings>();
 	for (const organizationId of new Set(jobs.map((j) => j.organizationId))) {
 		const settings = await getCiSettings(organizationId);
+		settingsByOrg.set(organizationId, settings);
 		for (const id of settings.servers) targets.add(id);
 		for (const id of settings.macServers) macs.add(id);
 		if (settings.enabled && settings.warmRunners > 0)
 			wantsWarm.add(organizationId);
 	}
+	return { targets, macs, wantsWarm, settingsByOrg };
+};
+
+const shared2 = globalThis as unknown as {
+	__abhashCiLeftovers?: Map<string, Set<string>>;
+	__abhashCiCacheReport?: Map<string, CiServerStorage>;
+};
+shared2.__abhashCiLeftovers ??= new Map();
+shared2.__abhashCiCacheReport ??= new Map();
+const leftoverSeen = shared2.__abhashCiLeftovers;
+const cacheReports = shared2.__abhashCiCacheReport;
+
+export type CiServerStorage = {
+	at: string;
+	caches: CiCacheReport[];
+};
+
+/** What the last cache prune found on each server, for the settings page. */
+export const ciCacheReports = (): Map<string, CiServerStorage> => cacheReports;
+
+/**
+ * Removes CI containers no job owns (a crash mid-launch, a restart, a job
+ * GitHub finished without telling us), and networks and work volumes left
+ * without any container. A leftover goes only when two sweeps in a row saw
+ * it, so a runner being started right now is never taken apart.
+ */
+const removeOrphans = async () => {
+	const jobs = await listCiJobs();
+	const { targets, wantsWarm } = await ciFleet(jobs);
 	const owned = takenSlots(jobs);
-	for (const target of macs) {
-		if (targets.has(target)) continue;
-		await runOn(target, macSweepScript()).catch((error) =>
-			console.error(`[ci] maintenance on ${target} failed: ${describe(error)}`),
-		);
-	}
+	// Jobs being started hold their slot before any container exists.
+	for (const j of jobs) if (j.status === "starting") owned.add(slotOf(j));
 	for (const target of targets) {
 		try {
 			const { stdout } = await runOn(target, listCiContainersScript());
-			for (const [id, slot] of parseCiSlots(stdout)) {
+			const slots = parseCiSlots(stdout);
+			for (const [id, slot] of slots) {
 				// An idle warm runner belongs to the pool, not to a job.
 				const pooled =
 					slot.warm &&
@@ -762,7 +870,57 @@ export const maintainCiServers = async (): Promise<void> => {
 				if (!owned.has(id) && !pooled)
 					await runOn(target, teardownScript(id)).catch(() => {});
 			}
-			await runOn(target, cachePruneScript({ policy: cleanup, helperImage }));
+			const { stdout: rest } = await runOn(target, listCiLeftoversScript());
+			const leftovers = [...parseCiLeftovers(rest)].filter(
+				(id) => !owned.has(id) && !slots.has(id),
+			);
+			const before = leftoverSeen.get(target) ?? new Set<string>();
+			for (const id of leftovers)
+				if (before.has(id))
+					await runOn(target, teardownScript(id)).catch(() => {});
+			leftoverSeen.set(
+				target,
+				new Set(leftovers.filter((id) => !before.has(id))),
+			);
+		} catch (error) {
+			console.error(`[ci] cleanup on ${target} failed: ${describe(error)}`);
+		}
+	}
+};
+
+/**
+ * Prunes per-repository caches on every server CI may use, and pulls the
+ * runner and Docker images, so a new `latest` is in place before a job
+ * needs it instead of a job pulling it (or updating its runner) first.
+ */
+export const maintainCiServers = async (): Promise<void> => {
+	const jobs = await listCiJobs();
+	const { cleanup, helperImage } = await getPlatformDefaults();
+	const { targets, macs, settingsByOrg } = await ciFleet(jobs);
+	for (const target of macs) {
+		if (targets.has(target)) continue;
+		await runOn(target, macSweepScript()).catch((error) =>
+			console.error(`[ci] maintenance on ${target} failed: ${describe(error)}`),
+		);
+	}
+	const images = new Set<string>();
+	for (const s of settingsByOrg.values())
+		if (s.enabled) {
+			images.add(s.runnerImage);
+			images.add(s.dockerImage);
+		}
+	for (const target of targets) {
+		try {
+			const { stdout } = await runOn(
+				target,
+				cachePruneScript({ policy: cleanup, helperImage }),
+			);
+			cacheReports.set(target, {
+				at: new Date().toISOString(),
+				caches: parseCacheReport(stdout),
+			});
+			if (images.size > 0)
+				await runOn(target, pullImagesScript([...images])).catch(() => {});
 		} catch (error) {
 			console.error(`[ci] maintenance on ${target} failed: ${describe(error)}`);
 		}
@@ -809,6 +967,7 @@ const keepForDebug = async (
 				cpus: size.cpus,
 				memoryGb: size.memoryGb,
 				minutes: settings.keepFailedMinutes,
+				dockerImage: settings.dockerImage,
 			}),
 		);
 		return new Date(

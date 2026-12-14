@@ -533,7 +533,14 @@ export const ShowSystemHealth = ({ serverId }: { serverId?: string }) => {
 													</div>
 												</TableCell>
 												<TableCell>
-													{row.reachable ? (
+													{row.noDocker ? (
+														<span title="macOS build host for the GitHub runner, no Docker by design">
+															<VerdictBadge
+																verdict="unknown"
+																labels={{ unknown: "macOS · no Docker" }}
+															/>
+														</span>
+													) : row.reachable ? (
 														<VerdictBadge
 															verdict="pass"
 															labels={{ pass: "Reachable" }}
