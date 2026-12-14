@@ -236,6 +236,18 @@ const RunnerSettings = () => {
 						/>
 					}
 				/>
+				<SettingRow
+					htmlFor="ci-poll"
+					label="Poll GitHub for jobs"
+					description={pollDescription(data.poll, draft.pollGithub)}
+					control={
+						<Switch
+							id="ci-poll"
+							checked={draft.pollGithub}
+							onCheckedChange={(pollGithub) => set({ pollGithub })}
+						/>
+					}
+				/>
 			</div>
 
 			<div className="flex flex-col gap-2">
@@ -445,6 +457,19 @@ const RunnerSettings = () => {
 			</FormGrid>
 		</Tile>
 	);
+};
+
+const pollDescription = (
+	poll: { at: string; error: string | null } | null,
+	on: boolean,
+) => {
+	const base =
+		"Every 15 seconds, ask GitHub for queued jobs of the repositories set up for CI. For a Dokploy that GitHub's webhooks can't reach.";
+	if (!on || !poll) return base;
+	const when = formatDistanceToNow(new Date(poll.at), { addSuffix: true });
+	return poll.error
+		? `${base} Last poll ${when}: ${poll.error}`
+		: `${base} Last poll ${when}.`;
 };
 
 const hasRuntime = (runtimes: string[], isolation: Settings["isolation"]) =>

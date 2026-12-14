@@ -3,6 +3,7 @@ import { db } from "@dokploy/server/db";
 import { server } from "@dokploy/server/db/schema";
 import {
 	ciDebugState,
+	ciPollStatus,
 	ciRepoSettingsSchema,
 	ciSecretMappingSchema,
 	ciSettingsSchema,
@@ -72,6 +73,7 @@ export const abhashCiRouter = createTRPCRouter({
 		});
 		return {
 			settings,
+			poll: ciPollStatus(organizationId),
 			servers: servers
 				.filter((s) => !settings.macServers.includes(s.id))
 				.map((s) => ({
