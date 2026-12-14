@@ -29,6 +29,7 @@ import { macLaunchScript, macSweepScript } from "./mac-runner";
 import {
 	type CiCandidate,
 	pickCiTarget,
+	RUNNER_GONE_REASON,
 	repoLimitReason,
 	sweepVerdict,
 	warmPoolDelta,
@@ -590,8 +591,10 @@ export const handleWorkflowJob = async (
 				? await findCiJobByRunner(decision.runnerName)
 				: null;
 			// Reported twice (webhook and poller, or a redelivery): the first
-			// report already stopped the runner or kept it for debugging.
-			if (ran && isActive(ran.status)) {
+			// report already stopped the runner or kept it for debugging. A
+			// runner the sweep found gone still takes GitHub's result: with
+			// polling, the result can land after the sweep.
+			if (ran && (isActive(ran.status) || runnerGone(ran))) {
 				const keptUntil =
 					decision.status === "failed" &&
 					isActive(ran.status) &&
@@ -636,6 +639,10 @@ export const handleWorkflowJob = async (
 		}
 	}
 };
+
+/** The sweep marked the job failed because its runner exited first. */
+const runnerGone = (job: Pick<CiJob, "status" | "reason">) =>
+	job.status === "error" && job.reason === RUNNER_GONE_REASON;
 
 const forkFromHead = (
 	headRepository: string | null,

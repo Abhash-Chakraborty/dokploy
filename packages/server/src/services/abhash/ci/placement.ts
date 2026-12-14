@@ -101,6 +101,10 @@ export const warmPoolDelta = (input: {
 const IDLE_LIMIT_MS = 15 * 60_000;
 const MISSING_GRACE_MS = 2 * 60_000;
 
+/** The sweep guessed this; a later result from GitHub replaces it. */
+export const RUNNER_GONE_REASON =
+	"The runner stopped before GitHub reported a result";
+
 /** Whether the sweep stops an active runner, and how the job ends. */
 export const sweepVerdict = (input: {
 	job: {
@@ -131,7 +135,7 @@ export const sweepVerdict = (input: {
 	if (runnerPresent === false && since(job.launchedAt) > MISSING_GRACE_MS)
 		return {
 			status: "error",
-			reason: "The runner stopped before GitHub reported a result",
+			reason: RUNNER_GONE_REASON,
 		};
 	return null;
 };

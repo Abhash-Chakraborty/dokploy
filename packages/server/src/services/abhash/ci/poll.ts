@@ -5,6 +5,7 @@ import {
 	wantsDokployRunner,
 } from "./decide";
 import type { CiJob } from "./jobs";
+import { RUNNER_GONE_REASON } from "./placement";
 
 /** The parts of a workflow run (REST "List workflow runs") the poller reads. */
 export type ApiRun = {
@@ -52,7 +53,8 @@ export type PollAction =
 	/** Queued here, but a runner that isn't Dokploy's took it on GitHub. */
 	| { job: ApiJob; action: "taken" };
 
-type Known = Pick<CiJob, "id" | "status" | "runnerName">;
+type Known = Pick<CiJob, "id" | "status" | "runnerName"> &
+	Partial<Pick<CiJob, "reason">>;
 
 const isActive = (status: CiJobStatus) => ACTIVE_STATUSES.includes(status);
 
@@ -89,7 +91,11 @@ export const selectPollActions = (
 				break;
 			case "completed":
 				if (
-					(ran && isActive(ran.status)) ||
+					(ran &&
+						(isActive(ran.status) ||
+							// The runner exits when its job ends, so the sweep can
+							// see it gone before the next poll brings the result.
+							(ran.status === "error" && ran.reason === RUNNER_GONE_REASON))) ||
 					asked?.status === "queued" ||
 					asked?.status === "waiting"
 				)

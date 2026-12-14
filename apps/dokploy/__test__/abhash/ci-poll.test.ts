@@ -2,6 +2,7 @@ import {
 	type CiJobStatus,
 	decideWorkflowJob,
 } from "@dokploy/server/services/abhash/ci/decide";
+import { RUNNER_GONE_REASON } from "@dokploy/server/services/abhash/ci/placement";
 import {
 	type ApiJob,
 	type ApiRun,
@@ -113,6 +114,28 @@ describe("poll job selection", () => {
 			{ job: elsewhere, action: "completed" },
 		]);
 	});
+});
+
+it("reports completion after the sweep found the runner gone first", () => {
+	const done = job({
+		status: "completed",
+		conclusion: "failure",
+		runner_name: "dokploy-1-1",
+	});
+	const gone = {
+		...known("1", "error", "dokploy-1-1"),
+		reason: RUNNER_GONE_REASON,
+	};
+	expect(selectPollActions([done], [gone])).toEqual([
+		{ job: done, action: "completed" },
+	]);
+	// A launch error is final.
+	expect(
+		selectPollActions(
+			[done],
+			[{ ...gone, reason: "Couldn't reach the server" }],
+		),
+	).toEqual([]);
 });
 
 describe("poll payload", () => {
