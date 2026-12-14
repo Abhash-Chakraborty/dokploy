@@ -333,3 +333,19 @@ export const enqueueCiDeploy = (job: CiDeployJob) => {
 	if (!enqueue) throw new Error("The deployment queue isn't running");
 	return enqueue(job);
 };
+
+/**
+ * The title and description a git deploy ends with. A deploy normally
+ * takes the commit message as its title; a CI deploy keeps its own title,
+ * so the deployments list shows which run deployed it.
+ */
+export const deployedCommitLabel = (
+	titleLog: string,
+	commit: { message: string; hash: string },
+): { title: string; description: string } =>
+	titleLog.startsWith("CI ")
+		? {
+				title: titleLog,
+				description: `Commit: ${commit.hash} ${commit.message}`.trim(),
+			}
+		: { title: commit.message, description: `Commit: ${commit.hash}` };

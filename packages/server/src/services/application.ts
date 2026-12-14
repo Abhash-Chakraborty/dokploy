@@ -42,6 +42,7 @@ import {
 	buildServerFor,
 	HOST_TARGET,
 } from "./abhash/builds/placement";
+import { deployedCommitLabel } from "./abhash/ci/deploy-on-ci";
 import {
 	currentImageId,
 	removeSupersededImage,
@@ -342,10 +343,10 @@ export const deployApplication = async ({
 				serverId: serverId,
 			});
 			if (commitInfo) {
-				await updateDeployment(deployment.deploymentId, {
-					title: commitInfo.message,
-					description: `Commit: ${commitInfo.hash}`,
-				});
+				await updateDeployment(
+					deployment.deploymentId,
+					deployedCommitLabel(titleLog, commitInfo),
+				);
 			}
 		}
 	}

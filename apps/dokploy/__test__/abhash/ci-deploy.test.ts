@@ -1,6 +1,7 @@
 import {
 	ciDeployRuleSchema,
 	type DeployRun,
+	deployedCommitLabel,
 	deployTitle,
 	pickRunToDeploy,
 	runMatchesWorkflow,
@@ -115,5 +116,22 @@ describe("deploy when CI passes", () => {
 			ciDeployRuleSchema.safeParse({ ...rule, branch: "main; rm -rf /" })
 				.success,
 		).toBe(false);
+	});
+});
+
+describe("deploy titles", () => {
+	it("keeps a CI deploy's title and puts the commit in the description", () => {
+		expect(
+			deployedCommitLabel("CI release.yml f5e6df37c29f", {
+				message: "ci: build on the bigger runner",
+				hash: "f5e6df3",
+			}),
+		).toEqual({
+			title: "CI release.yml f5e6df37c29f",
+			description: "Commit: f5e6df3 ci: build on the bigger runner",
+		});
+		expect(
+			deployedCommitLabel("Manual deployment", { message: "fix", hash: "abc" }),
+		).toEqual({ title: "fix", description: "Commit: abc" });
 	});
 });

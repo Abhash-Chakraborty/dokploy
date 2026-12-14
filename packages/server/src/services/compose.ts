@@ -40,6 +40,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { KEEP_DOCKER_ENV } from "../utils/process/docker-env";
+import { deployedCommitLabel } from "./abhash/ci/deploy-on-ci";
 import { renameBeforeFirstDeploy } from "./abhash/compose-rename";
 import { startDeployStatus } from "./abhash/github/commit-status";
 import { restoreMaskedValues } from "./abhash/secrets/env-mask";
@@ -398,10 +399,10 @@ export const deployCompose = async ({
 				type: "compose",
 			});
 			if (commitInfo) {
-				await updateDeployment(deployment.deploymentId, {
-					title: commitInfo.message,
-					description: `Commit: ${commitInfo.hash}`,
-				});
+				await updateDeployment(
+					deployment.deploymentId,
+					deployedCommitLabel(titleLog, commitInfo),
+				);
 			}
 		}
 	}
