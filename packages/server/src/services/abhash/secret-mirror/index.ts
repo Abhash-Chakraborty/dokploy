@@ -5,14 +5,17 @@ import {
 	abhashSecretMirrorItem,
 	type VaultProviderConfig,
 } from "../../../db/schema";
+import { findDestinationById } from "../../destination";
 import { findVaultProviderById } from "../../vault-provider";
 import { sendFactsNotification } from "../notify";
 import { onVaultChange } from "../vault/events";
 import { buildMirrorItems, itemDigest, type MirrorItem } from "./items";
 import { onePasswordWriter } from "./onepassword";
+import { ageCopyWriter } from "./r2-age";
 import type { MirrorWriter } from "./types";
 
 export * from "./items";
+export * from "./r2-age";
 export * from "./types";
 
 const WRITERS: Partial<
@@ -118,6 +121,38 @@ export const planMirrorSync = <K extends KnownItem>(
 	return { write, unchanged, remove: [...left.values()] };
 };
 
+type MirrorSink = { writer: MirrorWriter<unknown>; config: unknown };
+
+/** The writer and its settings for a copy, by where the copy goes. */
+export const resolveMirrorSink = async (mirror: {
+	vaultProviderId: string | null;
+	destinationId: string | null;
+	ageRecipient: string | null;
+}): Promise<MirrorSink> => {
+	if (mirror.destinationId) {
+		if (!mirror.ageRecipient) {
+			throw new Error("This copy has no encryption key");
+		}
+		return {
+			writer: ageCopyWriter as MirrorWriter<unknown>,
+			config: {
+				destination: await findDestinationById(mirror.destinationId),
+				recipient: mirror.ageRecipient,
+			},
+		};
+	}
+	if (!mirror.vaultProviderId) throw new Error("This copy has no target");
+	const provider = await findVaultProviderById(mirror.vaultProviderId);
+	const writer = mirrorWriterFor(provider.providerType);
+	if (!writer) {
+		throw new Error(`${provider.providerType} can't keep a copy yet`);
+	}
+	return {
+		writer: writer as MirrorWriter<unknown>,
+		config: provider.config as VaultProviderConfig,
+	};
+};
+
 const message = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
@@ -155,12 +190,7 @@ const syncOnce = async (mirrorId: string): Promise<MirrorSyncResult | null> => {
 	};
 	const errors: string[] = [];
 	try {
-		const provider = await findVaultProviderById(mirror.vaultProviderId);
-		const writer = mirrorWriterFor(provider.providerType);
-		if (!writer) {
-			throw new Error(`${provider.providerType} can't keep a copy yet`);
-		}
-		const config = provider.config as VaultProviderConfig;
+		const { writer, config } = await resolveMirrorSink(mirror);
 		const wanted = await buildMirrorItems(mirror);
 		const plan = planMirrorSync(
 			wanted,

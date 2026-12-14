@@ -97,3 +97,44 @@ Edit secrets in Dokploy: changes made in 1Password are overwritten.
 
 The recovery item has the restore steps in its notes. Only the organization
 owner can turn the copy on, change it or stop it.
+
+## Keeping an encrypted copy in the backup bucket
+
+Without a password manager that Dokploy can write to, the same copy can go
+to the bucket the backups already use, encrypted with
+[age](https://age-encryption.org). Vault, Settings, Recovery copy:
+
+1. Pick the backup destination.
+2. Click "New key". Dokploy shows the private key (`AGE-SECRET-KEY-1…`)
+   once and keeps only the public key. Store the private key in your
+   password manager, tick "I saved it", and start copying. If you already
+   have an age key, paste its public key (`age1…`) instead.
+
+Dokploy writes one file per item to `dokploy-recovery/` in that bucket, on
+every change, with the same retries and notification as the 1Password copy.
+Deleted secrets have their file removed. Anyone with the bucket keys sees
+only ciphertext; the private key is never on the server.
+
+### Restoring from it
+
+On any machine with [age](https://github.com/FiloSottile/age) installed and
+the private key saved as `key.txt`:
+
+```sh
+rclone copy :s3:<bucket>/dokploy-recovery ./recovery   # or download them from the bucket's web console
+age -d -i key.txt recovery/recovery.json.age > recovery.json
+```
+
+`recovery.json` has the restore steps in `notes` and the values in `fields`:
+
+| Field | Where it goes on the new server |
+|---|---|
+| `auth_secret` | the Docker secret `dokploy_auth_secret` |
+| `encryption_key` | `ENCRYPTION_KEY`, the same way, if present |
+| `database_keys` | `/etc/dokploy/encryption.key`, root, mode 400 |
+| `vault_keyring` | `/etc/dokploy/abhash/vault-keyring.json`, root, mode 400 |
+
+The `destination-<id>.json.age` files hold each backup destination's
+endpoint, bucket and keys, including its backup encryption key. Decrypt them
+the same way, add the destination to the new Dokploy, and restore the
+Dokploy backup from it.

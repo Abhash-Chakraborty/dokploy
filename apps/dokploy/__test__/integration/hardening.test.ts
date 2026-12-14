@@ -2,8 +2,10 @@ import { db } from "@dokploy/server/db";
 import {
 	abhashApproval,
 	abhashFirewallRule,
+	abhashSecretMirror,
 	abhashServerGroup,
 	abhashServerMeta,
+	destinations,
 	environments,
 	organization,
 	postgres,
@@ -440,5 +442,60 @@ describe("an encrypted JSON credential", () => {
 			where: eq(vaultProvider.vaultProviderId, row?.vaultProviderId as string),
 		});
 		expect(back?.config).toEqual(config);
+	});
+});
+
+describe("a secret copy", () => {
+	it("goes to exactly one place: a provider or a bucket", async () => {
+		const [provider] = await db
+			.insert(vaultProvider)
+			.values({
+				name: `op-copy-${suffix}`,
+				providerType: "hashicorp",
+				config: { address: "https://vault.test", token: "s.x" },
+				organizationId: mine,
+			} as never)
+			.returning();
+		const [bucket] = await db
+			.insert(destinations)
+			.values({
+				name: `r2-copy-${suffix}`,
+				accessKey: "a",
+				secretAccessKey: "b",
+				bucket: "bucket",
+				region: "auto",
+				endpoint: "https://r2.test",
+				organizationId: mine,
+			} as never)
+			.returning();
+		const base = { organizationId: mine, target: "t" };
+
+		await expect(db.insert(abhashSecretMirror).values(base)).rejects.toThrow();
+		await expect(
+			db.insert(abhashSecretMirror).values({
+				...base,
+				vaultProviderId: provider?.vaultProviderId,
+				destinationId: bucket?.destinationId,
+			}),
+		).rejects.toThrow();
+
+		const [copy] = await db
+			.insert(abhashSecretMirror)
+			.values({
+				...base,
+				destinationId: bucket?.destinationId,
+				ageRecipient: "age1test",
+			})
+			.returning();
+		expect(copy?.vaultProviderId).toBeNull();
+
+		// Deleting the destination takes its copy with it.
+		await db
+			.delete(destinations)
+			.where(eq(destinations.destinationId, bucket?.destinationId as string));
+		const left = await db.query.abhashSecretMirror.findFirst({
+			where: eq(abhashSecretMirror.id, copy?.id as string),
+		});
+		expect(left).toBeUndefined();
 	});
 });
