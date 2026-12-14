@@ -42,6 +42,8 @@ export const ciSettingsSchema = z.object({
 	isolation: z.enum(["docker", "gvisor", "kata"]).default("docker"),
 	/** Macs reached over SSH that take macOS jobs; they never take Linux jobs. */
 	macServers: z.array(z.string().min(1).max(64)).max(50).default([]),
+	/** Ask GitHub for queued jobs, for a Dokploy that GitHub's webhooks can't reach. */
+	pollGithub: z.boolean().default(true),
 });
 
 export type CiSettings = z.infer<typeof ciSettingsSchema>;

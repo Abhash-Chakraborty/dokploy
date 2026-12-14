@@ -7,6 +7,8 @@ export * from "./jobs";
 export * from "./log-store";
 export * from "./mac-runner";
 export * from "./placement";
+export * from "./poll";
+export * from "./poller";
 export * from "./queries";
 export * from "./runner";
 export * from "./sealed-box";

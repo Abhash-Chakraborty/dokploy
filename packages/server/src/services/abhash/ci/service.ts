@@ -469,10 +469,15 @@ const pumpOnce = async (organizationId: string) => {
 
 export type WebhookResult = { status: number; message: string };
 
-/** Handles a `workflow_job` webhook for an installation. */
+/**
+ * Handles a `workflow_job` webhook for an installation. The poller feeds
+ * jobs it found through the API in here too, with the run's head repository
+ * it already has, so it doesn't ask GitHub for it a second time.
+ */
 export const handleWorkflowJob = async (
 	githubId: string,
 	payload: WorkflowJobPayload,
+	known?: { headRepository: string | null },
 ): Promise<WebhookResult> => {
 	const workflowJob = payload.workflow_job;
 	const repo = payload.repository?.full_name;
@@ -495,7 +500,9 @@ export const handleWorkflowJob = async (
 		!repoSettings.allowForks &&
 		wantsDokployRunner(workflowJob.labels)
 	) {
-		fromFork = await runFromFork(provider, repo, workflowJob.run_id);
+		fromFork = known
+			? forkFromHead(known.headRepository, repo)
+			: await runFromFork(provider, repo, workflowJob.run_id);
 	}
 	const blocked =
 		payload.action === "queued" &&
@@ -562,21 +569,29 @@ export const handleWorkflowJob = async (
 				? await findCiJobByRunner(decision.runnerName)
 				: null;
 			if (!job) return { status: 200, message: "Not one of our runners" };
-			await patchCiJob(job.id, {
-				status: "running",
-				startedAt: now,
-				workflow: workflowJob.workflow_name ?? job.workflow,
-				name: workflowJob.name ?? job.name,
-				branch: workflowJob.head_branch ?? job.branch,
-				url: workflowJob.html_url ?? job.url,
-			});
+			// The poller and the webhook can both report the start, and a late
+			// report must not move a finished job back to running.
+			await patchCiJob(job.id, (j) =>
+				j.status === "starting" || j.status === "waiting"
+					? {
+							status: "running",
+							startedAt: now,
+							workflow: workflowJob.workflow_name ?? j.workflow,
+							name: workflowJob.name ?? j.name,
+							branch: workflowJob.head_branch ?? j.branch,
+							url: workflowJob.html_url ?? j.url,
+						}
+					: null,
+			);
 			return { status: 200, message: "Running" };
 		}
 		case "finished": {
 			const ran = decision.runnerName
 				? await findCiJobByRunner(decision.runnerName)
 				: null;
-			if (ran) {
+			// Reported twice (webhook and poller, or a redelivery): the first
+			// report already stopped the runner or kept it for debugging.
+			if (ran && isActive(ran.status)) {
 				const keptUntil =
 					decision.status === "failed" &&
 					isActive(ran.status) &&
@@ -622,6 +637,12 @@ export const handleWorkflowJob = async (
 	}
 };
 
+const forkFromHead = (
+	headRepository: string | null,
+	repo: string,
+): boolean | null =>
+	headRepository ? headRepository.toLowerCase() !== repo.toLowerCase() : null;
+
 const runFromFork = async (
 	provider: ProviderRow,
 	repo: string,
@@ -630,8 +651,7 @@ const runFromFork = async (
 	const { owner, name } = splitRepo(repo);
 	try {
 		const origin = await workflowRunOrigin(provider, owner, name, runId);
-		if (!origin.headRepository) return null;
-		return origin.headRepository.toLowerCase() !== repo.toLowerCase();
+		return forkFromHead(origin.headRepository, repo);
 	} catch {
 		return null;
 	}
@@ -909,4 +929,8 @@ export const startCiRunners = (): void => {
 	void loop();
 	shared.__abhashCiTimer = setInterval(() => void loop(), 60_000);
 	shared.__abhashCiTimer.unref?.();
+	// Imported lazily: the poller imports this module for the webhook path.
+	void import("./poller")
+		.then(({ startCiPoller }) => startCiPoller())
+		.catch((error) => console.error("[ci] poller failed to start", error));
 };
