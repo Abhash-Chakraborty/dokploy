@@ -9,10 +9,12 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 
 /** Provider types this fork adds to upstream's provider form. */
 export const EXTRA_PROVIDER_LABELS = {
-	onepassword: "1Password Connect",
+	onepassword: "1Password",
 	bitwarden: "Bitwarden Secrets Manager",
 	vaultwarden: "Vaultwarden",
 } as const;
@@ -20,6 +22,7 @@ export const EXTRA_PROVIDER_LABELS = {
 export type ExtraProviderType = keyof typeof EXTRA_PROVIDER_LABELS;
 
 export const EXTRA_DEFAULTS = {
+	opAuthType: "service-account" as "service-account" | "connect",
 	opConnectUrl: "",
 	opToken: "",
 	bwsAccessToken: "",
@@ -48,10 +51,7 @@ export const EXTRA_REQUIRED: Record<
 	ExtraProviderType,
 	[keyof ExtraFields, string][]
 > = {
-	onepassword: [
-		["opConnectUrl", "Connect server URL is required"],
-		["opToken", "Access token is required"],
-	],
+	onepassword: [["opToken", "Token is required"]],
 	bitwarden: [
 		["bwsAccessToken", "Access token is required"],
 		["bwsIdentityUrl", "Identity URL is required"],
@@ -66,17 +66,36 @@ export const EXTRA_REQUIRED: Record<
 	],
 };
 
+/** The required fields, some of which depend on choices made in the form. */
+export const extraRequired = (
+	providerType: ExtraProviderType,
+	data: ExtraFields,
+): [keyof ExtraFields, string][] =>
+	providerType === "onepassword" && data.opAuthType === "connect"
+		? [
+				...EXTRA_REQUIRED.onepassword,
+				["opConnectUrl", "Connect server URL is required"],
+			]
+		: EXTRA_REQUIRED[providerType];
+
 export const buildExtraConfig = (
 	providerType: ExtraProviderType,
 	data: ExtraFields,
 ) => {
 	switch (providerType) {
 		case "onepassword":
-			return {
-				providerType,
-				connectUrl: data.opConnectUrl,
-				token: data.opToken,
-			};
+			return data.opAuthType === "connect"
+				? {
+						providerType,
+						authType: "connect" as const,
+						connectUrl: data.opConnectUrl,
+						token: data.opToken,
+					}
+				: {
+						providerType,
+						authType: "service-account" as const,
+						token: data.opToken,
+					};
 		case "bitwarden":
 			return {
 				providerType,
@@ -98,7 +117,12 @@ export const buildExtraConfig = (
 };
 
 type StoredConfig =
-	| { providerType: "onepassword"; connectUrl: string; token: string }
+	| {
+			providerType: "onepassword";
+			authType?: "service-account" | "connect";
+			connectUrl?: string;
+			token: string;
+	  }
 	| {
 			providerType: "bitwarden";
 			accessToken: string;
@@ -119,8 +143,16 @@ type StoredConfig =
 export const extraResetValues = (
 	config: StoredConfig,
 ): Partial<ExtraFields> => {
-	if (config.providerType === "onepassword" && "connectUrl" in config) {
-		return { opConnectUrl: config.connectUrl, opToken: config.token };
+	if (config.providerType === "onepassword" && "token" in config) {
+		const authType =
+			"authType" in config && config.authType === "service-account"
+				? "service-account"
+				: "connect";
+		return {
+			opAuthType: authType,
+			opConnectUrl: ("connectUrl" in config && config.connectUrl) || "",
+			opToken: config.token,
+		};
 	}
 	if (config.providerType === "bitwarden" && "accessToken" in config) {
 		return {
@@ -187,20 +219,85 @@ export const ExtraProviderFields = ({
 	providerType: string;
 }) => {
 	if (providerType === "onepassword") {
+		const connect = form.watch("opAuthType") === "connect";
 		return (
 			<>
-				<AlertBlock type="info">
-					Dokploy talks to a 1Password Connect server over its REST API. A
-					service account token on its own needs the 1Password CLI or SDK, which
-					Dokploy does not ship, so run Connect and use its access token.
-				</AlertBlock>
+				<FormField
+					control={form.control}
+					name="opAuthType"
+					render={({ field }) => (
+						<FormItem>
+							<FormLabel>Sign in with</FormLabel>
+							<FormControl>
+								<RadioGroup
+									value={field.value}
+									onValueChange={field.onChange}
+									className="grid gap-2 sm:grid-cols-2"
+								>
+									{(
+										[
+											[
+												"service-account",
+												"Service account token",
+												"Just the token. Recommended.",
+											],
+											[
+												"connect",
+												"Connect server",
+												"If you already run 1Password Connect.",
+											],
+										] as const
+									).map(([value, title, hint]) => (
+										<Label
+											key={value}
+											className="flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal has-[[data-state=checked]]:border-primary"
+										>
+											<RadioGroupItem value={value} className="mt-0.5" />
+											<span className="grid gap-0.5">
+												<span className="font-medium">{title}</span>
+												<span className="text-muted-foreground text-xs">
+													{hint}
+												</span>
+											</span>
+										</Label>
+									))}
+								</RadioGroup>
+							</FormControl>
+						</FormItem>
+					)}
+				/>
+				{connect && (
+					<Text
+						form={form}
+						name="opConnectUrl"
+						label="Connect server URL"
+						placeholder="http://op-connect:8080"
+					/>
+				)}
 				<Text
 					form={form}
-					name="opConnectUrl"
-					label="Connect server URL"
-					placeholder="http://op-connect:8080"
+					name="opToken"
+					label={connect ? "Access token" : "Service account token"}
+					placeholder={connect ? undefined : "ops_..."}
+					secret
+					description={
+						connect ? undefined : (
+							<>
+								In 1Password: Developer → Service Accounts → New. Give it access
+								to the vaults Dokploy should use (read, plus write if Dokploy
+								keeps a copy there).{" "}
+								<a
+									className="underline"
+									href="https://www.1password.dev/service-accounts/get-started/"
+									target="_blank"
+									rel="noreferrer"
+								>
+									How to create one
+								</a>
+							</>
+						)
+					}
 				/>
-				<Text form={form} name="opToken" label="Access token" secret />
 				<FormDescription>
 					Reference format: <code>{"${{vault.<name>.vault/item/field}}"}</code>,
 					or <code>vault/item/section/field</code>. An <code>op://</code> prefix

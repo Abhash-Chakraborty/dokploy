@@ -18,6 +18,7 @@ export * from "./abhash-notification-rules";
 export * from "./abhash-previews";
 export * from "./abhash-rbac";
 export * from "./abhash-scale";
+export * from "./abhash-secret-mirror";
 export * from "./abhash-sso";
 export * from "./abhash-upkeep";
 export * from "./abhash-vault";

@@ -3,6 +3,7 @@ import {
 	type apiCreateDestination,
 	destinations,
 } from "@dokploy/server/db/schema";
+import { emitVaultChange } from "@dokploy/server/services/abhash/vault/events";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
@@ -29,6 +30,7 @@ export const createDestination = async (
 		});
 	}
 
+	emitVaultChange({ organizationId, kind: "destination" });
 	return newDestination;
 };
 
@@ -73,6 +75,7 @@ export const removeDestinationById = async (
 		)
 		.returning();
 
+	emitVaultChange({ organizationId, kind: "destination" });
 	return result[0];
 };
 
@@ -93,5 +96,11 @@ export const updateDestinationById = async (
 		)
 		.returning();
 
+	if (result[0]) {
+		emitVaultChange({
+			organizationId: result[0].organizationId,
+			kind: "destination",
+		});
+	}
 	return result[0];
 };

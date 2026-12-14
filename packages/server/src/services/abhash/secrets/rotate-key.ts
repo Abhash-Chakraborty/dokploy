@@ -12,6 +12,7 @@ import {
 	isEncrypted,
 } from "../../../lib/encryption";
 import { CREDENTIAL_COLUMNS } from "../vault/credentials";
+import { emitVaultChange } from "../vault/events";
 import { hasKeyring } from "../vault/keyring";
 import { rotateMasterKey } from "../vault/secrets";
 
@@ -90,6 +91,7 @@ const writeKeyring = (keys: Buffer[]) => {
 		mode: 0o600,
 	});
 	fs.renameSync(tmp, file);
+	emitVaultChange({ organizationId: null, kind: "keyring" });
 };
 
 const readKeyringFile = (): Buffer[] => {

@@ -283,6 +283,15 @@ export const NOTIFY_EVENTS = [
 		scope: "org",
 		legacy: "all",
 	},
+	{
+		key: "vault-copy-failing",
+		label: "Secret provider copy failing",
+		group: "vault",
+		description:
+			"Dokploy could not write secrets or recovery keys to a secret provider such as 1Password, or it works again.",
+		scope: "org",
+		legacy: "all",
+	},
 ] as const satisfies readonly NotifyEventDefinition[];
 
 export type NotifyEventKey = (typeof NOTIFY_EVENTS)[number]["key"];

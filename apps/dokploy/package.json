@@ -1,6 +1,6 @@
 {
 	"name": "dokploy",
-	"version": "v0.54.12",
+	"version": "v0.55.0",
 	"private": true,
 	"license": "Apache-2.0",
 	"type": "module",
@@ -44,6 +44,7 @@
 		"reset-onboarding": "tsx -r dotenv/config scripts/reset-onboarding.ts"
 	},
 	"dependencies": {
+		"@1password/sdk": "0.6.0",
 		"@ai-sdk/anthropic": "^3.0.44",
 		"@ai-sdk/azure": "^3.0.30",
 		"@ai-sdk/cohere": "^3.0.21",

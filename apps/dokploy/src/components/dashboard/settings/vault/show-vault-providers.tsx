@@ -1,5 +1,9 @@
 import { Trash2, Vault } from "lucide-react";
 import { toast } from "sonner";
+import {
+	ProviderCopyBadge,
+	ProviderCopyButton,
+} from "~/components/abhash/vault/provider-copy";
 import { vaultProviderIcons } from "~/components/icons/vault-provider-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
@@ -18,7 +22,7 @@ const providerLabels: Record<string, string> = {
 	azure: "Azure Key Vault",
 	scaleway: "Scaleway Secret Manager",
 	phase: "Phase",
-	onepassword: "1Password Connect",
+	onepassword: "1Password",
 	bitwarden: "Bitwarden Secrets Manager",
 	vaultwarden: "Vaultwarden",
 };
@@ -32,6 +36,13 @@ export const ShowVaultProviders = ({
 		api.vaultProvider.remove.useMutation();
 	const { data, isPending, refetch } = api.vaultProvider.all.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: me } = api.user.get.useQuery();
+	const isAdmin = me?.role === "owner" || me?.role === "admin";
+	const copies = api.secretMirror.list.useQuery(undefined, {
+		enabled: isAdmin,
+	});
+	const copyFor = (id: string) =>
+		copies.data?.find((copy) => copy.vaultProviderId === id);
 
 	return (
 		<div className="flex w-full flex-col gap-4">
@@ -84,6 +95,9 @@ export const ShowVaultProviders = ({
 														: "projects"}
 												</Badge>
 											)}
+											<ProviderCopyBadge
+												copy={copyFor(provider.vaultProviderId)}
+											/>
 										</span>
 										<span className="truncate text-[13px] text-muted-foreground">
 											{providerLabels[provider.providerType] ??
@@ -97,6 +111,13 @@ export const ShowVaultProviders = ({
 								</div>
 
 								<div className="flex shrink-0 items-center gap-1">
+									{isAdmin && provider.providerType === "onepassword" && (
+										<ProviderCopyButton
+											vaultProviderId={provider.vaultProviderId}
+											providerName={provider.name}
+											onChange={() => copies.refetch()}
+										/>
+									)}
 									{permissions?.vaultProvider.update && (
 										<HandleVaultProvider
 											vaultProviderId={provider.vaultProviderId}

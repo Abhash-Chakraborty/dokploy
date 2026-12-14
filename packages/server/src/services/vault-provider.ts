@@ -47,7 +47,11 @@ export const mergeVaultProviderConfig = (
 	existing: VaultProviderConfig,
 ): VaultProviderConfig => {
 	const merged: Record<string, unknown> = { ...incoming };
-	const previous = existing as Record<string, unknown>;
+	const previous: Record<string, unknown> = { ...existing };
+	// 1Password configs saved before service accounts have no authType.
+	if (existing.providerType === "onepassword" && !previous.authType) {
+		previous.authType = "connect";
+	}
 	const sensitive = SENSITIVE_FIELDS[incoming.providerType];
 	let restored = false;
 	for (const field of sensitive) {

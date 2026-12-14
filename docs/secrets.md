@@ -68,3 +68,32 @@ backup settings first if you keep them.
 Nothing is unbreakable. Someone with root on the server can read the key file
 and the database. The layers are there so that one leak (a database dump, an
 API key, a screen share) isn't everything.
+
+## Keeping a copy in 1Password
+
+If the Dokploy server is lost, its backups restore everything except the keys
+that decrypt them: the vault keyring, the database keys and the auth secret
+live only on the server. Settings, Vault, Secrets providers can keep a copy of
+them in 1Password, so a restore never depends on the server that died.
+
+1. In 1Password, create a vault for it (for example "Server Recovery") that
+   only admins can open, and a service account with read and write access to
+   that vault only (Developer, Service Accounts).
+2. Add a 1Password provider in Dokploy with "Service account token" and paste
+   the token. No Connect server is needed.
+3. On the provider, choose "Keep a copy here", pick the vault, and choose what
+   to copy: the recovery keys, every vault secret, or both.
+
+Dokploy writes the copy the moment something changes: a secret is created,
+edited, restored or deleted, a key is rotated, or backup storage changes.
+There is no timer. If 1Password can't be reached, Dokploy tries again after
+30 seconds, then waits twice as long each time up to an hour, and keeps
+trying after a restart. After three failed tries the "Secret provider copy
+failing" notification goes out once, and again when it works.
+
+Each secret becomes a secure note titled with its name and scope, tagged
+`Dokploy/<project>`. Deleted secrets are archived in 1Password, not deleted.
+Edit secrets in Dokploy: changes made in 1Password are overwritten.
+
+The recovery item has the restore steps in its notes. Only the organization
+owner can turn the copy on, change it or stop it.

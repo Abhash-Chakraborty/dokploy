@@ -25,6 +25,7 @@ import {
 	convertCredentials,
 	createKeyring,
 	createSecret,
+	emitVaultChange,
 	explainVariables,
 	exportRecoveryKit,
 	findSecretReferences,
@@ -817,6 +818,10 @@ export const abhashVaultRouter = createTRPCRouter({
 					updatedAt: new Date(),
 				})
 				.where(eq(abhashSecret.id, secret.id));
+			emitVaultChange({
+				organizationId: secret.organizationId,
+				kind: "secret",
+			});
 			await audit(ctx, {
 				action: "update",
 				resourceType: "secret",
@@ -963,6 +968,10 @@ export const abhashVaultRouter = createTRPCRouter({
 				});
 			}
 			await db.delete(abhashSecret).where(eq(abhashSecret.id, secret.id));
+			emitVaultChange({
+				organizationId: secret.organizationId,
+				kind: "secret",
+			});
 			await audit(ctx, {
 				action: "delete",
 				resourceType: "secret",

@@ -8,6 +8,7 @@ import {
 	type RecoveryKit,
 	sealRecoveryKit,
 } from "./crypto";
+import { emitVaultChange } from "./events";
 
 type KeyringFile = {
 	version: 1;
@@ -58,6 +59,7 @@ const writeKeyring = (keyring: KeyringFile) => {
 	fs.writeFileSync(tmp, JSON.stringify(keyring), { mode: 0o400 });
 	fs.renameSync(tmp, file);
 	shared.__abhashKeyring = null;
+	emitVaultChange({ organizationId: null, kind: "keyring" });
 };
 
 export const hasKeyring = () => readKeyring() !== null;

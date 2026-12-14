@@ -355,6 +355,12 @@ const main = async () => {
 		await initAbhashVault().catch((e) =>
 			console.error("[abhash-vault] startup failed", e),
 		);
+		const { initSecretMirror } = await import(
+			"@dokploy/server/services/abhash/secret-mirror"
+		);
+		await initSecretMirror().catch((e) =>
+			console.error("[secret-mirror] startup failed", e),
+		);
 		await initAbhashJobs().catch((e) =>
 			console.error("[abhash-jobs] startup failed", e),
 		);
