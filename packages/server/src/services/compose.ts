@@ -40,6 +40,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { KEEP_DOCKER_ENV } from "../utils/process/docker-env";
+import { renameBeforeFirstDeploy } from "./abhash/compose-rename";
 import { startDeployStatus } from "./abhash/github/commit-status";
 import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { getDokployUrl } from "./admin";
@@ -226,10 +227,35 @@ export const updateCompose = async (
 	const rest = await restoreMaskedValues(fields, () =>
 		db.query.compose.findFirst({ where: eq(compose.composeId, composeId) }),
 	);
+	let renamed: string | null = null;
+	if (appName !== undefined) {
+		const current = await db.query.compose.findFirst({
+			where: eq(compose.composeId, composeId),
+			columns: { appName: true, composeStatus: true },
+			with: { deployments: { columns: { deploymentId: true }, limit: 1 } },
+		});
+		if (current) {
+			renamed = renameBeforeFirstDeploy(
+				{
+					appName: current.appName,
+					composeStatus: current.composeStatus,
+					deployments: current.deployments.length,
+				},
+				appName,
+			);
+			if (renamed && !(await validUniqueServerAppName(renamed))) {
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: "Service with this 'AppName' already exists",
+				});
+			}
+		}
+	}
 	const composeResult = await db
 		.update(compose)
 		.set({
 			...rest,
+			...(renamed ? { appName: renamed } : {}),
 		})
 		.where(eq(compose.composeId, composeId))
 		.returning();
