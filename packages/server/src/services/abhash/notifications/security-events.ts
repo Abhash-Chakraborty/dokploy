@@ -131,3 +131,21 @@ export const notifyTwoFactorDisabled = async (
 		}).catch(() => 0);
 	}
 };
+
+/** An apply rolled back by its reachability check, or internal traffic being blocked. */
+export const notifyFirewallCheckFailed = async (
+	organizationId: string,
+	serverId: string,
+	message: string,
+) => {
+	const name = await serverName(serverId);
+	return sendFactsNotification(organizationId, {
+		title: `Firewall broke traffic on ${name}`,
+		event: "firewall-drift",
+		facts: [
+			{ name: "Server", value: name },
+			{ name: "Found", value: message.slice(0, 900) },
+			...(await link("/dashboard/settings/firewall")),
+		],
+	});
+};

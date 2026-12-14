@@ -8,6 +8,7 @@ import {
 import { enqueueJobForActor } from "@dokploy/server/services/abhash/agents";
 import {
 	checkDrift,
+	checkReachability,
 	ensureFirewallRow,
 	planFirewall,
 } from "@dokploy/server/services/abhash/firewall";
@@ -150,14 +151,27 @@ export const abhashFirewallRouter = createTRPCRouter({
 		}),
 
 	applyNow: adminProcedure
-		.input(z.object({ serverIds: z.array(z.string()).min(1) }))
+		.input(
+			z.object({
+				serverIds: z.array(z.string()).min(1),
+				/**
+				 * Keep the new rules even if the reachability check finds that
+				 * they broke something. Without it, such an apply rolls back.
+				 */
+				force: z.boolean().optional(),
+			}),
+		)
 		.mutation(async ({ ctx, input }) => {
 			const organizationId = ctx.session.activeOrganizationId;
 			for (const id of input.serverIds) await ownServer(organizationId, id);
 			try {
 				const queued = await enqueueJobForActor(
 					"firewall.apply",
-					{ organizationId, serverIds: input.serverIds },
+					{
+						organizationId,
+						serverIds: input.serverIds,
+						...(input.force ? { force: true } : {}),
+					},
 					{
 						actor: ctx.actor ?? {
 							type: "user",
@@ -174,6 +188,7 @@ export const abhashFirewallRouter = createTRPCRouter({
 					metadata: {
 						servers: input.serverIds.length,
 						approval: !!queued.approval,
+						force: !!input.force,
 					},
 				});
 				return {
@@ -192,6 +207,23 @@ export const abhashFirewallRouter = createTRPCRouter({
 			await ownServer(organizationId, input.serverId);
 			try {
 				return await checkDrift(input.serverId, organizationId);
+			} catch (error) {
+				throw asTrpc(error);
+			}
+		}),
+
+	/**
+	 * Reachability on its own, changing nothing: containers reaching each
+	 * other inside their networks, published ports from Dokploy, the bridge
+	 * drop counters, and whether the live rules match the plan.
+	 */
+	reachability: adminProcedure
+		.input(z.object({ serverId: z.string() }))
+		.mutation(async ({ ctx, input }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			await ownServer(organizationId, input.serverId);
+			try {
+				return await checkReachability(input.serverId, organizationId);
 			} catch (error) {
 				throw asTrpc(error);
 			}

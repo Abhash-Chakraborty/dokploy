@@ -1,6 +1,6 @@
 {
 	"name": "dokploy",
-	"version": "v0.54.10",
+	"version": "v0.54.11",
 	"private": true,
 	"license": "Apache-2.0",
 	"type": "module",

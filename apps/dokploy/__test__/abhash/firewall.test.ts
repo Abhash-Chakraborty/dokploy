@@ -244,10 +244,11 @@ describe("a published port with several allowed sources", () => {
 			origin: "auto:db",
 		}),
 	]).split("\n");
-	const drop = chain.findIndex((line) => line.includes("default-deny"));
+	// The bridge accounting twins come first and carry the same comment.
+	const drop = chain.findIndex((line) => line.includes('default-deny"'));
 
 	it("closes the port once, after every source has been let through", () => {
-		expect(chain.filter((line) => line.includes("default-deny"))).toHaveLength(
+		expect(chain.filter((line) => line.includes('default-deny"'))).toHaveLength(
 			1,
 		);
 		expect(drop).toBeGreaterThan(

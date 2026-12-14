@@ -3,6 +3,7 @@ import {
 	customType,
 	index,
 	integer,
+	jsonb,
 	pgTable,
 	text,
 	timestamp,
@@ -16,6 +17,30 @@ export type FirewallMode = "off" | "audit" | "enforce";
 export type RuleAction = "allow" | "deny" | "limit" | "reject";
 export type RuleChain = "input" | "docker";
 export type RuleProtocol = "tcp" | "udp";
+
+type FirewallCheckFinding = {
+	kind: string;
+	message: string;
+	container: string;
+	port: number;
+	network?: string;
+	address?: string;
+};
+
+/** Stored shape of a reachability check; see firewall/reachability-logic. */
+export type FirewallCheckRecord = {
+	outcome:
+		| "passed"
+		| "rolled-back"
+		| "applied-anyway"
+		| "not-checked"
+		| "audit";
+	checkedAt: string;
+	regressions: FirewallCheckFinding[];
+	warnings: FirewallCheckFinding[];
+	probes: { internal: number; published: number };
+	notes: string[];
+};
 
 /**
  * Where traffic may come from. `mesh` and `control` resolve at compile time
@@ -120,5 +145,12 @@ export const abhashServerFirewall = pgTable("abhash_server_firewall", {
 	appliedAt: timestamp("applied_at"),
 	driftedAt: timestamp("drifted_at"),
 	lastError: text("last_error"),
+	/** The reachability check around the last apply, or the last check on its own. */
+	lastCheck: jsonb("last_check").$type<FirewallCheckRecord>(),
+	/** Set while containers on the server are being blocked from each other. */
+	internalBlockedAt: timestamp("internal_blocked_at"),
+	internalBlocked: text("internal_blocked"),
+	/** Bridge accounting rule counters at the last hourly check. */
+	internalCounters: jsonb("internal_counters").$type<Record<string, number>>(),
 	updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

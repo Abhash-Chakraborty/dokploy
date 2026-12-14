@@ -13,6 +13,7 @@ import { inRanges, rangeFromIp } from "../mesh/ranges";
 import { meshOrgSettings, orgNetworks, serverNetworks } from "../mesh/service";
 import {
 	notifyFirewallApplied,
+	notifyFirewallCheckFailed,
 	notifyFirewallDrift,
 } from "../notifications/security-events";
 import { connectCandidates } from "../ssh/address";
@@ -27,12 +28,28 @@ import {
 	pathOrigins,
 	wouldLockOut,
 } from "./compile";
+import { probeAddresses, takeSnapshot } from "./reachability";
+import {
+	auditSnapshot,
+	confirmedRegressions,
+	countersScript,
+	decideApply,
+	describeRegressions,
+	diffSnapshots,
+	expectedState,
+	type Finding,
+	internalDropDelta,
+	parseCounters,
+	type ReachabilityReport,
+	type Snapshot,
+} from "./reachability-logic";
 import {
 	applyScript,
 	confirmScript,
 	inspectScript,
 	type RenderedFirewall,
 	render,
+	rollbackNowScript,
 } from "./render";
 
 export const ROLLBACK_SECONDS = 120;
@@ -195,6 +212,7 @@ export const applyFirewall = async (
 	serverId: string,
 	organizationId: string,
 	log: (line: string) => Promise<void> | void,
+	options: { force?: boolean } = {},
 ) => {
 	const settings = await ensureFirewallRow(serverId, organizationId);
 	if (settings?.mode !== "enforce") {
@@ -204,6 +222,31 @@ export const applyFirewall = async (
 	}
 	const plan = await planFirewall(serverId, organizationId);
 	if (plan.lockout) throw new Error(plan.lockout);
+
+	// What answers before the change, so the check after it can tell what the
+	// new rules broke. A server that can't be snapshotted is still applied,
+	// and the record says it was not checked.
+	const { publicIp, proberIp } = await probeAddresses(serverId);
+	const previousHash = await execPooled(
+		serverId,
+		asRoot(inspectScript(), "DOKPLOY_INSPECT"),
+		{ timeoutMs: 30_000 },
+	)
+		.then((result) => /^HASH=([a-f0-9]+)$/m.exec(result.stdout)?.[1] ?? null)
+		.catch(() => null);
+	let before: Snapshot | null = null;
+	const notes: string[] = [];
+	try {
+		before = (await takeSnapshot(serverId, publicIp)).snapshot;
+		notes.push(...before.notes);
+		await log(
+			`Reachability before: ${before.internal.filter((entry) => entry.ok).length}/${before.internal.length} container ports reachable inside their networks, ${before.published.filter((entry) => entry.state === "open").length}/${before.published.length} published ports answer`,
+		);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		notes.push(`Not checked: ${message}`);
+		await log(`WARN could not take the reachability snapshot: ${message}`);
+	}
 
 	await log(`Applying ${plan.rules.length} rules (hash ${plan.rendered.hash})`);
 	await log(
@@ -256,23 +299,277 @@ export const applyFirewall = async (
 		);
 	}
 
+	await log("Confirmed; the rollback is cancelled");
+
+	const check = await checkAfterApply({
+		serverId,
+		publicIp,
+		proberIp,
+		before,
+		rules: plan.rules,
+		force: options.force ?? false,
+		notes,
+		log,
+	});
+	if (check.outcome === "rolled-back") {
+		const reason = `Rolled back: the new rules broke ${describeRegressions(check.regressions)}`;
+		await log(`ERROR ${reason}`);
+		const rolledBack = await execPooled(
+			serverId,
+			asRoot(rollbackNowScript(previousHash), "DOKPLOY_ROLLBACK"),
+			{ timeoutMs: 60_000 },
+		).catch((error: unknown) => ({
+			exitCode: 1,
+			stdout: "",
+			stderr: error instanceof Error ? error.message : String(error),
+		}));
+		const restored = rolledBack.stdout.includes("ROLLED_BACK");
+		const message = restored
+			? `${reason}. The previous rules are back in place; apply anyway to keep the new ones.`
+			: `${reason}. Putting the previous rules back failed too (${(rolledBack.stderr || rolledBack.stdout).slice(0, 200)}); check the server.`;
+		await db
+			.update(abhashServerFirewall)
+			.set({
+				lastError: message.slice(0, 2000),
+				lastCheck: check,
+				updatedAt: new Date(),
+			})
+			.where(eq(abhashServerFirewall.serverId, serverId));
+		await notifyFirewallCheckFailed(organizationId, serverId, message).catch(
+			() => 0,
+		);
+		if (restored && before) {
+			// Say whether the rollback brought it back, for the job log.
+			const again = await takeSnapshot(serverId, publicIp).catch(() => null);
+			if (again) {
+				const still = diffSnapshots(
+					before,
+					again.snapshot,
+					plan.rules,
+					proberIp,
+				).regressions;
+				await log(
+					still.length
+						? `After the rollback still broken: ${describeRegressions(still)}`
+						: "After the rollback everything that answered before answers again",
+				);
+			}
+		}
+		throw new Error(message);
+	}
+
 	await db
 		.update(abhashServerFirewall)
 		.set({
 			appliedHash: plan.rendered.hash,
 			appliedAt: new Date(),
 			driftedAt: null,
-			lastError: null,
+			lastError:
+				check.outcome === "applied-anyway"
+					? `Applied anyway although it broke ${describeRegressions(check.regressions)}`.slice(
+							0,
+							2000,
+						)
+					: null,
+			lastCheck: check,
 			updatedAt: new Date(),
 		})
 		.where(eq(abhashServerFirewall.serverId, serverId));
-	await log("Confirmed; the rollback is cancelled");
 	await notifyFirewallApplied(
 		organizationId,
 		serverId,
 		plan.rules.length,
 	).catch(() => 0);
-	return { hash: plan.rendered.hash, rules: plan.rules.length };
+	return {
+		hash: plan.rendered.hash,
+		rules: plan.rules.length,
+		check: check.outcome,
+		regressions: check.regressions.map((finding) => finding.message),
+		warnings: check.warnings.map((finding) => finding.message),
+	};
+};
+
+/**
+ * The snapshot after an apply, compared with the one before. A regression
+ * is only believed if a second snapshot shows it too.
+ */
+const checkAfterApply = async (input: {
+	serverId: string;
+	publicIp: string | null;
+	proberIp: string | null;
+	before: Snapshot | null;
+	rules: CompiledRule[];
+	force: boolean;
+	notes: string[];
+	log: (line: string) => Promise<void> | void;
+}): Promise<ReachabilityReport> => {
+	const { serverId, publicIp, proberIp, before, rules, force, notes, log } =
+		input;
+	const report = (
+		outcome: ReachabilityReport["outcome"],
+		regressions: Finding[] = [],
+		warnings: Finding[] = [],
+	): ReachabilityReport => ({
+		outcome,
+		checkedAt: new Date().toISOString(),
+		regressions,
+		warnings,
+		probes: {
+			internal: before?.internal.length ?? 0,
+			published: before?.published.length ?? 0,
+		},
+		notes,
+	});
+	if (!before) return report("not-checked");
+	try {
+		const after = (await takeSnapshot(serverId, publicIp)).snapshot;
+		let { regressions, warnings } = diffSnapshots(
+			before,
+			after,
+			rules,
+			proberIp,
+		);
+		if (regressions.length) {
+			await log(
+				`Possible breakage, checking again: ${describeRegressions(regressions)}`,
+			);
+			const again = (await takeSnapshot(serverId, publicIp)).snapshot;
+			regressions = confirmedRegressions(
+				regressions,
+				diffSnapshots(before, again, rules, proberIp).regressions,
+			);
+		}
+		for (const warning of warnings) await log(`WARN ${warning.message}`);
+		const outcome = decideApply(regressions, force);
+		if (outcome === "passed") {
+			await log(
+				"Reachability after: everything that answered before still does",
+			);
+		} else if (outcome === "applied-anyway") {
+			await log(
+				`WARN applied anyway as asked, although it broke ${describeRegressions(regressions)}`,
+			);
+		}
+		return report(outcome, regressions, warnings);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		await log(`WARN could not check reachability after the apply: ${message}`);
+		return report("not-checked");
+	}
+};
+
+/**
+ * The reachability check on its own, without changing anything: what the
+ * server answers now, against what the rules Dokploy would apply say.
+ */
+export const checkReachability = async (
+	serverId: string,
+	organizationId: string,
+) => {
+	const settings = await ensureFirewallRow(serverId, organizationId);
+	const plan = await planFirewall(serverId, organizationId);
+	const { publicIp, proberIp } = await probeAddresses(serverId);
+	const [{ snapshot, inventory }, live, counters] = await Promise.all([
+		takeSnapshot(serverId, publicIp),
+		execPooled(serverId, asRoot(inspectScript(), "DOKPLOY_INSPECT"), {
+			timeoutMs: 30_000,
+		}).then((result) => result.stdout),
+		readInternalCounters(serverId),
+	]);
+	const findings = auditSnapshot(snapshot, inventory, plan.rules, proberIp);
+	const liveHash = /^HASH=(\S+)$/m.exec(live)?.[1] ?? "none";
+	const record: ReachabilityReport = {
+		outcome: "audit",
+		checkedAt: new Date().toISOString(),
+		regressions: [],
+		warnings: findings,
+		probes: {
+			internal: snapshot.internal.length,
+			published: snapshot.published.length,
+		},
+		notes: snapshot.notes,
+	};
+	await db
+		.update(abhashServerFirewall)
+		.set({ lastCheck: record, updatedAt: new Date() })
+		.where(eq(abhashServerFirewall.serverId, serverId));
+	return {
+		mode: settings?.mode ?? "off",
+		liveHash,
+		plannedHash: plan.rendered.hash,
+		// Applying again would put exactly these rules back.
+		inSync: liveHash === plan.rendered.hash,
+		findings: findings.map((finding) => finding.message),
+		internal: {
+			reachable: snapshot.internal.filter((entry) => entry.ok).length,
+			probed: snapshot.internal.length,
+			failed: snapshot.internal
+				.filter((entry) => !entry.ok)
+				.map((entry) => `${entry.container}:${entry.port} on ${entry.network}`),
+		},
+		published: snapshot.published.map(
+			(entry) =>
+				`${entry.scope} ${entry.address}:${entry.port} ${entry.state} (${entry.owners.join(", ")}), rules say ${expectedState(plan.rules, entry, proberIp)}`,
+		),
+		counters,
+		notes: snapshot.notes,
+	};
+};
+
+const readInternalCounters = async (serverId: string) => {
+	const result = await execPooled(
+		serverId,
+		asRoot(countersScript(), "DOKPLOY_FWCOUNTERS"),
+		{ timeoutMs: 30_000 },
+	);
+	return parseCounters(result.stdout);
+};
+
+/**
+ * Hourly: whether DOKPLOY-FW dropped connections that came from a Docker
+ * bridge on the server since the last look. Containers reaching each other
+ * never pass a published port, so a rising counter means the firewall is
+ * cutting traffic between them, the failure v0.54.9 fixed.
+ */
+export const checkInternalTraffic = async (
+	serverId: string,
+	organizationId: string,
+) => {
+	const settings = await ensureFirewallRow(serverId, organizationId);
+	if (settings?.mode !== "enforce") {
+		return { checked: false as const };
+	}
+	const { counters, installed } = await readInternalCounters(serverId);
+	if (!installed) {
+		return { checked: false as const, reason: "no accounting rules yet" };
+	}
+	const blocked = internalDropDelta(settings.internalCounters, counters);
+	const message = blocked.length
+		? `DOKPLOY-FW blocked traffic from containers on this server: ${blocked
+				.map((entry) => `${entry.drops} to port ${entry.port}`)
+				.join(", ")}`
+		: null;
+	await db
+		.update(abhashServerFirewall)
+		.set({
+			internalCounters: Object.fromEntries(
+				counters.map((counter) => [counter.key, counter.packets]),
+			),
+			internalBlockedAt: message
+				? (settings.internalBlockedAt ?? new Date())
+				: null,
+			internalBlocked: message,
+			updatedAt: new Date(),
+		})
+		.where(eq(abhashServerFirewall.serverId, serverId));
+	// The first hourly run only learns the counters it compares against.
+	const firstLook = !settings.internalCounters;
+	if (message && !settings.internalBlockedAt && !firstLook) {
+		await notifyFirewallCheckFailed(organizationId, serverId, message).catch(
+			() => 0,
+		);
+	}
+	return { checked: true as const, blocked, message };
 };
 
 export const checkDrift = async (serverId: string, organizationId: string) => {
@@ -358,8 +655,11 @@ export const firewallApplyJob = defineJob({
 	input: z.object({
 		organizationId: z.string(),
 		serverIds: z.array(z.string()).min(1).max(100),
+		/** Keep the new rules even when the reachability check finds breakage. */
+		force: z.boolean().optional(),
 	}),
-	title: (input) => `Apply the firewall to ${input.serverIds.length} server(s)`,
+	title: (input) =>
+		`Apply the firewall to ${input.serverIds.length} server(s)${input.force ? " (apply anyway)" : ""}`,
 	destructive: true,
 	timeoutMs: 30 * 60_000,
 	// One lock per server, taken as each is reached: a job-level lock can
@@ -370,9 +670,14 @@ export const firewallApplyJob = defineJob({
 		for (const serverId of input.serverIds) {
 			try {
 				const result = await withServerLock(serverId, signal, () =>
-					applyFirewall(serverId, input.organizationId, log),
+					applyFirewall(serverId, input.organizationId, log, {
+						force: input.force,
+					}),
 				);
-				results[serverId] = `applied ${result.hash}`;
+				results[serverId] =
+					result.check === "applied-anyway"
+						? `applied anyway ${result.hash}; broke: ${result.regressions.join("; ")}`
+						: `applied ${result.hash} (reachability ${result.check})`;
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
 				results[serverId] = `failed: ${message}`;
@@ -391,18 +696,27 @@ export const firewallDriftJob = defineJob({
 	type: "firewall.check-drift",
 	queue: "abhash-infra",
 	input: z.object({ organizationId: z.string().optional() }),
-	title: () => "Check the firewalls for drift",
+	title: () => "Check the firewalls for drift and blocked internal traffic",
 	timeoutMs: 10 * 60_000,
 	// Hourly, and almost always finds nothing. A run that did find drift
 	// keeps its history so the evidence survives.
-	ephemeral: (result) =>
-		((result as { drifted?: string[] } | null)?.drifted?.length ?? 0) === 0,
+	ephemeral: (result) => {
+		const found = result as {
+			drifted?: string[];
+			internalBlocked?: string[];
+		} | null;
+		return (
+			(found?.drifted?.length ?? 0) === 0 &&
+			(found?.internalBlocked?.length ?? 0) === 0
+		);
+	},
 	run: async ({ input, log }) => {
 		const all = await db.query.abhashServerFirewall.findMany();
 		const rows = input.organizationId
 			? all.filter((row) => row.organizationId === input.organizationId)
 			: all;
 		const drifted: string[] = [];
+		const internalBlocked: string[] = [];
 		for (const row of rows) {
 			if (row.mode === "off") continue;
 			const result = await checkDrift(row.serverId, row.organizationId).catch(
@@ -412,7 +726,17 @@ export const firewallDriftJob = defineJob({
 				drifted.push(row.serverId);
 				await log(`${row.serverId}: drifted from what Dokploy applied`);
 			}
+			// Same hour, same connection: is DOKPLOY-FW cutting traffic between
+			// containers on this server?
+			const internal = await checkInternalTraffic(
+				row.serverId,
+				row.organizationId,
+			).catch(() => ({ checked: false as const }));
+			if ("message" in internal && internal.message) {
+				internalBlocked.push(row.serverId);
+				await log(`${row.serverId}: ${internal.message}`);
+			}
 		}
-		return { checked: rows.length, drifted };
+		return { checked: rows.length, drifted, internalBlocked };
 	},
 });

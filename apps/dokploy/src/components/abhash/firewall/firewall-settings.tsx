@@ -55,6 +55,44 @@ const MODE_HELP: Record<Mode, string> = {
 	enforce: "Dokploy applies the rules, with an automatic rollback.",
 };
 
+const CHECK_LABEL: Record<string, string> = {
+	passed: "Reachability check passed",
+	"rolled-back": "Rolled back by the reachability check",
+	"applied-anyway": "Applied anyway despite the reachability check",
+	"not-checked": "Reachability not checked",
+	audit: "Reachability checked",
+};
+
+/** The last reachability check: what broke, or what looks wrong. */
+const LastCheck = ({ server }: { server: ServerRow }) => {
+	const check = server.firewall?.lastCheck;
+	if (!check) return null;
+	const findings = [...check.regressions, ...check.warnings];
+	const bad =
+		check.outcome === "rolled-back" || check.outcome === "applied-anyway";
+	return (
+		<div className="space-y-1 text-[13px]">
+			<p className={bad ? "text-destructive" : "text-muted-foreground"}>
+				{CHECK_LABEL[check.outcome] ?? check.outcome} ·{" "}
+				{new Date(check.checkedAt).toLocaleString()} · {check.probes.internal}{" "}
+				internal, {check.probes.published} published probes
+			</p>
+			{findings.length > 0 && (
+				<ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+					{findings.slice(0, 4).map((finding) => (
+						<li
+							key={`${finding.kind}-${finding.container}-${finding.port}-${finding.network ?? finding.address ?? ""}`}
+						>
+							{finding.message}
+						</li>
+					))}
+					{findings.length > 4 && <li>and {findings.length - 4} more</li>}
+				</ul>
+			)}
+		</div>
+	);
+};
+
 const Plan = ({ server }: { server: ServerRow }) => {
 	const [open, setOpen] = useState(false);
 	const { data } = api.firewall.plan.useQuery(
@@ -338,15 +376,29 @@ export const FirewallSettings = () => {
 	const setMode = api.firewall.setMode.useMutation();
 	const apply = api.firewall.applyNow.useMutation();
 	const drift = api.firewall.drift.useMutation();
+	const reachability = api.firewall.reachability.useMutation();
 	const removeRule = api.firewall.removeRule.useMutation();
 	const servers = data?.servers ?? [];
 	const rules = data?.rules ?? [];
 	const hasServers = servers.length > 0;
-	const counts = { off: 0, audit: 0, enforce: 0, drifted: 0 };
+	const counts = { off: 0, audit: 0, enforce: 0, drifted: 0, blocked: 0 };
 	for (const server of servers) {
 		counts[(server.firewall?.mode ?? "off") as Mode] += 1;
 		if (server.firewall?.driftedAt) counts.drifted += 1;
+		if (server.firewall?.internalBlockedAt) counts.blocked += 1;
 	}
+	const applyServer = async (serverId: string, force = false) => {
+		await apply
+			.mutateAsync({ serverIds: [serverId], force })
+			.then((result) =>
+				toast.success(
+					result.approvalId
+						? "Waiting for approval"
+						: "Applying — follow it in Activity",
+				),
+			)
+			.catch(fail);
+	};
 
 	return (
 		<PageContainer>
@@ -405,7 +457,11 @@ export const FirewallSettings = () => {
 					<StatTile
 						label="Drifted"
 						value={counts.drifted}
-						hint="No longer match what was applied"
+						hint={
+							counts.blocked
+								? `${counts.blocked} blocking traffic between containers`
+								: "No longer match what was applied"
+						}
 					/>
 					<StatTile
 						label="Your rules"
@@ -428,6 +484,11 @@ export const FirewallSettings = () => {
 										<span className="truncate">{server.name}</span>
 										{server.firewall?.driftedAt && (
 											<Badge variant="orange">drifted</Badge>
+										)}
+										{server.firewall?.internalBlockedAt && (
+											<Badge variant="destructive">
+												internal traffic blocked
+											</Badge>
 										)}
 									</span>
 								}
@@ -467,6 +528,7 @@ export const FirewallSettings = () => {
 										<Button
 											variant="ghost"
 											size="sm"
+											disabled={reachability.isPending}
 											onClick={async () => {
 												await drift
 													.mutateAsync({ serverId: server.serverId })
@@ -476,6 +538,18 @@ export const FirewallSettings = () => {
 																? "This server no longer matches what Dokploy applied"
 																: "Matches what Dokploy applied",
 														);
+														const reach = await reachability.mutateAsync({
+															serverId: server.serverId,
+														});
+														if (reach.findings.length) {
+															toast.warning(
+																reach.findings.slice(0, 2).join("; "),
+															);
+														} else {
+															toast.success(
+																`Reachability: ${reach.internal.reachable}/${reach.internal.probed} container ports reachable, ${reach.published.length} published ports as expected`,
+															);
+														}
 														await utils.firewall.list.invalidate();
 													})
 													.catch(fail);
@@ -483,22 +557,32 @@ export const FirewallSettings = () => {
 										>
 											Check
 										</Button>
+										{server.firewall?.lastCheck?.outcome === "rolled-back" && (
+											<DialogAction
+												title="Apply anyway?"
+												description="The last apply was rolled back because the new rules broke traffic that worked before. Applying anyway keeps the new rules even if the check fails again."
+												type="destructive"
+												onClick={() => applyServer(server.serverId, true)}
+											>
+												<Button
+													variant="outline"
+													size="sm"
+													className="ml-auto"
+													disabled={mode !== "enforce"}
+												>
+													Apply anyway
+												</Button>
+											</DialogAction>
+										)}
 										<Button
 											size="sm"
-											className="ml-auto"
+											className={
+												server.firewall?.lastCheck?.outcome === "rolled-back"
+													? undefined
+													: "ml-auto"
+											}
 											disabled={mode !== "enforce"}
-											onClick={async () => {
-												await apply
-													.mutateAsync({ serverIds: [server.serverId] })
-													.then((result) =>
-														toast.success(
-															result.approvalId
-																? "Waiting for approval"
-																: "Applying — follow it in Activity",
-														),
-													)
-													.catch(fail);
-											}}
+											onClick={() => applyServer(server.serverId)}
 										>
 											Apply
 										</Button>
@@ -511,10 +595,16 @@ export const FirewallSettings = () => {
 										: "Not applied yet"}
 								</p>
 								{server.firewall?.lastError && (
-									<p className="line-clamp-2 text-[13px] text-destructive">
+									<p className="line-clamp-3 text-[13px] text-destructive">
 										{server.firewall.lastError}
 									</p>
 								)}
+								{server.firewall?.internalBlocked && (
+									<p className="text-[13px] text-destructive">
+										{server.firewall.internalBlocked}
+									</p>
+								)}
+								<LastCheck server={server} />
 							</Tile>
 						);
 					})}
