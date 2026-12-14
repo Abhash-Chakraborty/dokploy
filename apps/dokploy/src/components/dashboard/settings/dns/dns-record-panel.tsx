@@ -139,18 +139,10 @@ export const DnsRecordPanel = ({
 		: createRecord;
 
 	const { data: provider } = api.dnsProvider.one.useQuery({ dnsProviderId });
-	const { data: servers } = api.server.all.useQuery();
-	const { data: panelPublicIp } = api.server.publicIp.useQuery();
-	const { data: panelStoredIp } = api.settings.getIp.useQuery();
-
-	const panelIp = panelPublicIp || panelStoredIp;
-	const ipSuggestions = [
-		...(panelIp ? [{ ip: panelIp, label: "This Dokploy server" }] : []),
-		...(servers ?? []).map((server) => ({
-			ip: server.ipAddress,
-			label: server.name,
-		})),
-	].filter(
+	// Public addresses only: a server joined over a mesh is registered with
+	// a private IP, and a public record pointing there is unreachable.
+	const { data: publicTargets } = api.dnsSetup.publicTargets.useQuery();
+	const ipSuggestions = (publicTargets ?? []).filter(
 		(suggestion, index, all) =>
 			!!suggestion.ip && all.findIndex((s) => s.ip === suggestion.ip) === index,
 	);
@@ -172,6 +164,11 @@ export const DnsRecordPanel = ({
 
 	const type = form.watch("type");
 	const proxied = form.watch("proxied");
+	const familySuggestions = ipSuggestions.filter((suggestion) =>
+		type === "AAAA"
+			? suggestion.ip.includes(":")
+			: !suggestion.ip.includes(":"),
+	);
 	const canProxy =
 		provider?.providerType === "cloudflare" && PROXIABLE_TYPES.includes(type);
 	const supportsMultipleValues = provider?.providerType === "route53";
@@ -265,34 +262,35 @@ export const DnsRecordPanel = ({
 							</FormItem>
 						)}
 					/>
-					{type === "A" && ipSuggestions.length > 0 && (
-						<FormItem>
-							<FormLabel>Fill from server (optional)</FormLabel>
-							<Select
-								onValueChange={(ip) =>
-									form.setValue("content", ip, { shouldValidate: true })
-								}
-							>
-								<FormControl>
-									<SelectTrigger>
-										<SelectValue placeholder="Select a server" />
-									</SelectTrigger>
-								</FormControl>
-								<SelectContent>
-									{ipSuggestions.map((suggestion) => (
-										<SelectItem key={suggestion.ip} value={suggestion.ip}>
-											<div className="flex flex-row items-center gap-2">
-												<span>{suggestion.label}</span>
-												<span className="text-xs text-muted-foreground">
-													{suggestion.ip}
-												</span>
-											</div>
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</FormItem>
-					)}
+					{(type === "A" || type === "AAAA") &&
+						familySuggestions.length > 0 && (
+							<FormItem>
+								<FormLabel>Fill from server (optional)</FormLabel>
+								<Select
+									onValueChange={(ip) =>
+										form.setValue("content", ip, { shouldValidate: true })
+									}
+								>
+									<FormControl>
+										<SelectTrigger>
+											<SelectValue placeholder="Select a server" />
+										</SelectTrigger>
+									</FormControl>
+									<SelectContent>
+										{familySuggestions.map((suggestion) => (
+											<SelectItem key={suggestion.ip} value={suggestion.ip}>
+												<div className="flex flex-row items-center gap-2">
+													<span>{suggestion.label}</span>
+													<span className="text-xs text-muted-foreground">
+														{suggestion.ip}
+													</span>
+												</div>
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</FormItem>
+						)}
 					<FormField
 						control={form.control}
 						name="content"

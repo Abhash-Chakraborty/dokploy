@@ -3,11 +3,19 @@ import {
 	findPreviewDeploymentById,
 	findServerInOrganization,
 } from "@dokploy/server";
+import { db } from "@dokploy/server/db";
+import { server } from "@dokploy/server/db/schema";
 import {
 	checkCloudflareToken,
 	connectCloudflare,
 } from "@dokploy/server/services/abhash/dns/cloudflare-connect";
 import { getHostDnsStatus } from "@dokploy/server/services/abhash/dns/host-status";
+import {
+	dnsTargetFor,
+	localPublicTarget,
+	serverPublicAddress,
+	unknownTargetMessage,
+} from "@dokploy/server/services/abhash/dns/server-address";
 import {
 	ensureDomainDnsRecord,
 	serviceServerId,
@@ -18,6 +26,8 @@ import {
 	hasPermission,
 	type PermissionCtx,
 } from "@dokploy/server/services/permission";
+import { TRPCError } from "@trpc/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
 	createTRPCRouter,
@@ -96,6 +106,64 @@ export const abhashDnsRouter = createTRPCRouter({
 			);
 			return status && { ...status, access };
 		}),
+
+	/**
+	 * Where a service's public DNS should point. Never a private or mesh
+	 * address: when no public one is known, `message` says how to set it.
+	 */
+	serviceTarget: protectedProcedure
+		.input(
+			z.object({
+				applicationId: z.string().optional(),
+				composeId: z.string().optional(),
+			}),
+		)
+		.query(async ({ ctx, input }) => {
+			const serviceId = input.applicationId || input.composeId;
+			if (!serviceId) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "An application or compose service is required",
+				});
+			}
+			await checkServicePermissionAndAccess(ctx, serviceId, {
+				domain: ["read"],
+			});
+			const target = await dnsTargetFor(
+				await serviceServerId(input),
+				ctx.session.activeOrganizationId,
+			);
+			return {
+				...target,
+				message: target.ipv4 ? null : unknownTargetMessage(target),
+			};
+		}),
+
+	/** Public addresses to offer when someone types a record by hand. */
+	publicTargets: withPermission("dnsProvider", "read").query(
+		async ({ ctx }) => {
+			const organizationId = ctx.session.activeOrganizationId;
+			const servers = await db.query.server.findMany({
+				where: eq(server.organizationId, organizationId),
+				columns: { serverId: true, name: true },
+			});
+			const main = await localPublicTarget(organizationId);
+			const rows = await Promise.all(
+				servers.map(async (row) => ({
+					label: row.name,
+					target: await serverPublicAddress(row.serverId, {
+						detectIfUnknown: false,
+					}).catch(() => null),
+				})),
+			);
+			return [{ label: "This Dokploy server", target: main }, ...rows].flatMap(
+				({ label, target }) =>
+					[target?.ipv4, target?.ipv6]
+						.filter((ip): ip is string => !!ip)
+						.map((ip) => ({ ip, label })),
+			);
+		},
+	),
 
 	domainStatus: protectedProcedure
 		.input(z.object({ domainId: z.string().min(1) }))

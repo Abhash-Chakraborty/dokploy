@@ -238,6 +238,24 @@ export const HostDnsStatusRow = ({
 			? cloudflareDnsUrl(null, status.nameservers.zone)
 			: null);
 
+	// Before anything that offers a value to copy: without a public address
+	// there is nothing a public record may point at.
+	if (status.targetIssue) {
+		return shell(
+			<>
+				<div className="flex flex-wrap items-center gap-2">
+					{record && <StateBadge status={status} />}
+					<span className="text-[13px] text-muted-foreground">
+						{status.targetMessage}
+						{!status.viaMain &&
+							" Or route this server's domains through the main server."}
+					</span>
+				</div>
+				<PrivateRecordNote status={status} />
+			</>,
+		);
+	}
+
 	if (!zone) {
 		const ns = status.nameservers;
 		return shell(
@@ -266,16 +284,6 @@ export const HostDnsStatusRow = ({
 				</div>
 				<ManualRecord status={status} dashboardUrl={dashboardUrl} />
 			</>,
-		);
-	}
-
-	if (status.targetIssue) {
-		return shell(
-			<span className="text-[13px] text-muted-foreground">
-				{status.targetIssue === "mesh"
-					? `${status.target} only works inside the mesh, so no public record can point at it. Route this server's domains through the main server.`
-					: "This server has no IP address yet, so there's nothing to point a record at. Set it in the server's settings."}
-			</span>,
 		);
 	}
 
@@ -347,6 +355,7 @@ export const HostDnsStatusRow = ({
 						, not {status.target}.
 					</span>
 				</div>
+				<PrivateRecordNote status={status} />
 				{access.update ? (
 					<div className="flex items-start gap-2">
 						<Checkbox
@@ -412,7 +421,23 @@ export const HostDnsStatusRow = ({
 	);
 };
 
+/** Says so when a record holds an address only a private network can reach. */
+export const PrivateRecordNote = ({ status }: { status: HostDnsStatus }) => {
+	const addresses = status.record?.privateAddresses ?? [];
+	if (addresses.length === 0) return null;
+	return (
+		<span className="text-[13px] text-red-600 dark:text-red-400">
+			{addresses.join(", ")} {addresses.length === 1 ? "is a" : "are"} private{" "}
+			{addresses.length === 1 ? "address" : "addresses"} that the internet can't
+			reach, so visitors can't open {status.host}.
+		</span>
+	);
+};
+
 export const StateBadge = ({ status }: { status: HostDnsStatus }) => {
+	if ((status.record?.privateAddresses.length ?? 0) > 0) {
+		return <Badge variant="red">Private address</Badge>;
+	}
 	switch (status.record?.state) {
 		case "matches":
 			return (

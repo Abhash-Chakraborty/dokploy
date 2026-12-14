@@ -87,6 +87,15 @@ export const abhashServerMeta = pgTable(
 		hostKeyMismatch: boolean("host_key_mismatch").notNull().default(false),
 		/** Set while Dokploy reaches the server through a failover path. */
 		connectPath: jsonb("connect_path").$type<ConnectPathState>(),
+		/**
+		 * Where public DNS should point. The registered address may be a mesh
+		 * one; these come from the server itself or from a person.
+		 */
+		publicIpv4: text("public_ipv4"),
+		publicIpv6: text("public_ipv6"),
+		/** "manual" when a person set the addresses; detection leaves those alone. */
+		publicIpSource: text("public_ip_source").$type<"detected" | "manual">(),
+		publicIpCheckedAt: timestamp("public_ip_checked_at"),
 		health: text("health").$type<ServerHealth>().notNull().default("unknown"),
 		healthMessage: text("health_message"),
 		facts: jsonb("facts").$type<ServerFacts>(),

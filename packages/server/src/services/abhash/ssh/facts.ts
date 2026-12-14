@@ -7,6 +7,7 @@ import {
 	type ServerHealth,
 	server,
 } from "../../../db/schema";
+import { refreshPublicAddressIfStale } from "../dns/server-address";
 import { defineJob } from "../jobs/registry";
 import { notifyServerOffline } from "../notifications/security-events";
 import { emitEvent } from "../webhooks";
@@ -100,6 +101,9 @@ export const collectFacts = async (
 				updatedAt: new Date(),
 			})
 			.where(eq(abhashServerMeta.serverId, serverId));
+		// Once a day: public DNS hints need the public address, which a
+		// server joined over a mesh isn't registered with.
+		await refreshPublicAddressIfStale(serverId);
 		return { health, facts };
 	} catch (error) {
 		const message =

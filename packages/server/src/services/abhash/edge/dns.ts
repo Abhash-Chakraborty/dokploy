@@ -1,13 +1,10 @@
 import { eq } from "drizzle-orm";
 import { db } from "../../../db";
-import { applications, compose, server } from "../../../db/schema";
+import { applications, compose } from "../../../db/schema";
 import { type DnsRecord, type DnsZone, getDnsClient } from "../../../utils/dns";
 import { findDnsProvidersByOrganizationId } from "../../dns-provider";
-import { getWebServerSettings } from "../../web-server-settings";
+import { dnsTargetFor, unknownTargetMessage } from "../dns/server-address";
 import { classifyHostRecords, normalizeHost } from "../dns/shared";
-import { meshRangesFor } from "../mesh/service";
-import { isMeshAddress } from "./config";
-import { isEdgeForwarded } from "./index";
 
 export type Provider = Awaited<
 	ReturnType<typeof findDnsProvidersByOrganizationId>
@@ -93,22 +90,6 @@ export const findZoneForHost = async (
 	return found;
 };
 
-/**
- * Edge-forwarded and local services are reached through the main server;
- * every other one through its own server.
- */
-export const dnsTargetFor = async (serverId: string | null | undefined) => {
-	if (!serverId || (await isEdgeForwarded(serverId))) {
-		const settings = await getWebServerSettings();
-		return settings?.serverIp || "";
-	}
-	const row = await db.query.server.findFirst({
-		where: eq(server.serverId, serverId),
-		columns: { ipAddress: true },
-	});
-	return row?.ipAddress ?? "";
-};
-
 export const serviceServerId = async (target: {
 	applicationId?: string | null;
 	composeId?: string | null;
@@ -166,20 +147,17 @@ export const ensureDomainDnsRecord = async (
 			};
 		}
 		const zoneName = normalize(found.zone.name);
-		const ip = await dnsTargetFor(await serviceServerId(domain));
+		// Never the registered address as such: on a mesh it is private, and
+		// a public record pointing there leaves the site unreachable.
+		const target = await dnsTargetFor(
+			await serviceServerId(domain),
+			organizationId,
+		);
+		const ip = target.ipv4;
 		if (!ip) {
 			return {
 				ok: false,
-				warning:
-					"The DNS record was not created: the server has no IP address set",
-			};
-		}
-		if (
-			isMeshAddress(ip, await meshRangesFor(organizationId).catch(() => []))
-		) {
-			return {
-				ok: false,
-				warning: `The DNS record was not created: ${ip} only works inside the mesh. Route this server's domains through the main server instead.`,
+				warning: `The DNS record was not created. ${unknownTargetMessage(target)}`,
 			};
 		}
 		const { provider, zone } = found;

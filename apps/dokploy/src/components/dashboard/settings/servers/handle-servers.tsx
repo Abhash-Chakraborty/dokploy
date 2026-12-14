@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { PublicAddressField } from "~/components/abhash/dns/public-address-field";
 import { EdgeForwardingSwitch } from "~/components/abhash/edge/edge-forwarding-switch";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
@@ -365,6 +366,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 						)}
 					/>
 				</form>
+				{serverId && <PublicAddressField serverId={serverId} />}
 				{serverId && <EdgeForwardingSwitch serverId={serverId} />}
 
 				<DialogFooter>

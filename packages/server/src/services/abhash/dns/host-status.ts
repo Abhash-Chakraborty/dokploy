@@ -1,7 +1,8 @@
 import { Resolver } from "node:dns/promises";
-import { isMeshAddress } from "../edge/config";
-import { dnsTargetFor, findZoneForHost, recordsOf } from "../edge/dns";
+import { findZoneForHost, recordsOf } from "../edge/dns";
 import { meshRangesFor } from "../mesh/service";
+import { isPrivateAddress } from "./public-address";
+import { dnsTargetFor, unknownTargetMessage } from "./server-address";
 import {
 	classifyHostRecords,
 	cloudflareDnsUrl,
@@ -77,12 +78,28 @@ export type HostDnsRecord = {
 	proxied: boolean | null;
 	current: { type: string; content: string; proxied: boolean | null }[];
 	wildcard: { name: string; content: string } | null;
+	/**
+	 * Addresses in the host's records that the internet can't reach, such as
+	 * a mesh IP. Read from the provider's API, so a proxied record still
+	 * shows its origin here, not Cloudflare's addresses.
+	 */
+	privateAddresses: string[];
 };
 
 export type HostDnsStatus = {
 	host: string;
+	/** The server's public IPv4, or "" when it isn't known. */
 	target: string;
-	targetIssue: "no-ip" | "mesh" | null;
+	/** The server's public IPv6, when it has one. */
+	targetIpv6: string | null;
+	/** Set when no public IPv4 is known; never filled in with a private one. */
+	targetIssue: "no-public-ip" | null;
+	/** Why, in words, when `targetIssue` is set. */
+	targetMessage: string | null;
+	/** The server's registered address when it is a private or mesh one. */
+	privateAddress: string | null;
+	/** The main Dokploy server takes this host's traffic. */
+	viaMain: boolean;
 	zone: HostDnsZone | null;
 	record: HostDnsRecord | null;
 	recordError: string | null;
@@ -116,7 +133,8 @@ export const getHostDnsStatus = async (
 	const name = normalizeHost(host);
 	if (!canLookupHost(name)) return null;
 
-	const target = await dnsTargetFor(serverId);
+	const dnsTarget = await dnsTargetFor(serverId, organizationId);
+	const target = dnsTarget.ipv4 ?? "";
 	const meshRanges = await meshRangesFor(organizationId).catch(() => []);
 	const found = await findZoneForHost(organizationId, name);
 	const zoneName = found ? normalizeHost(found.zone.name) : null;
@@ -143,6 +161,16 @@ export const getHostDnsStatus = async (
 					name: normalizeHost(report.wildcard.name),
 					content: report.wildcard.content,
 				},
+				privateAddresses: [
+					...report.current,
+					...(report.wildcard ? [report.wildcard] : []),
+				]
+					.filter(
+						(r) =>
+							(r.type === "A" || r.type === "AAAA") &&
+							isPrivateAddress(r.content, meshRanges),
+					)
+					.map((r) => r.content.trim()),
 			};
 		} catch (error) {
 			recordError =
@@ -156,11 +184,11 @@ export const getHostDnsStatus = async (
 	return {
 		host: name,
 		target,
-		targetIssue: !target
-			? "no-ip"
-			: isMeshAddress(target, meshRanges)
-				? "mesh"
-				: null,
+		targetIpv6: dnsTarget.ipv6,
+		targetIssue: target ? null : "no-public-ip",
+		targetMessage: target ? null : unknownTargetMessage(dnsTarget),
+		privateAddress: dnsTarget.privateAddress,
+		viaMain: dnsTarget.viaMain,
 		zone: found && {
 			dnsProviderId: found.provider.dnsProviderId,
 			providerName: found.provider.name,

@@ -1,3 +1,4 @@
+import { isPublicAddress } from "@dokploy/server/services/abhash/dns/public-address";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -133,6 +134,12 @@ export const UpdateServerIp = ({ children }: Props) => {
 											</TooltipProvider>
 										</div>
 									</FormControl>
+									{field.value?.trim() && !isPublicAddress(field.value) && (
+										<p className="text-[0.8rem] text-muted-foreground">
+											This is not a public address. Public DNS hints won't use
+											it; they use the address Dokploy detects for itself.
+										</p>
+									)}
 									<pre>
 										<FormMessage />
 									</pre>

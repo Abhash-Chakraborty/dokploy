@@ -130,7 +130,6 @@ export const ShowDomains = ({ id, type }: Props) => {
 	const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 	const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
 	const [rowSelection, setRowSelection] = useState({});
-	const { data: ip } = api.settings.getIp.useQuery();
 	const viaMain = useEdgeForwarded(application?.serverId);
 
 	const {
@@ -238,9 +237,6 @@ export const ShowDomains = ({ id, type }: Props) => {
 		handleToggleEnable,
 		isDeleting: isRemoving,
 		isToggling,
-		serverIp: viaMain
-			? ip?.toString()
-			: application?.server?.ipAddress?.toString() || ip?.toString(),
 		canCreateDomain,
 		canDeleteDomain,
 	});
@@ -480,10 +476,8 @@ export const ShowDomains = ({ id, type }: Props) => {
 																https: item.https,
 																path: item.path || undefined,
 															}}
-															serverIp={
-																application?.server?.ipAddress?.toString() ||
-																ip?.toString()
-															}
+															id={id}
+															type={type}
 														/>
 													)}
 													{canCreateDomain && (
