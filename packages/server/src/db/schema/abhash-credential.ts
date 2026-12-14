@@ -53,9 +53,12 @@ export const credentialJson = <T>() =>
 			// The ciphertext goes into a jsonb column, so it has to be a JSON
 			// string: handed over bare, Postgres rejects "enc:v1:…" as invalid
 			// JSON. This is the same shape the backfill writes.
+			// Plain values are serialised too, as drizzle's own jsonb does: the
+			// driver can't send a bare object, which broke saving a provider
+			// whenever credential encryption was off.
 			return credentialEncryptionOn()
 				? JSON.stringify(encryptValue(JSON.stringify(value)))
-				: (value as unknown);
+				: JSON.stringify(value);
 		},
 		fromDriver(value) {
 			if (typeof value !== "string") return value as T;

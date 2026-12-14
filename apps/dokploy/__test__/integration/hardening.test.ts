@@ -423,4 +423,22 @@ describe("an encrypted JSON credential", () => {
 		});
 		expect(back?.config).toEqual(config);
 	});
+
+	it("is saved as plain JSON when encryption is off", async () => {
+		setCredentialEncryption(false);
+		const config = { address: "https://vault.test", token: "s.plain" };
+		const [row] = await db
+			.insert(vaultProvider)
+			.values({
+				name: `hc-plain-${suffix}`,
+				providerType: "hashicorp",
+				config,
+				organizationId: mine,
+			} as never)
+			.returning();
+		const back = await db.query.vaultProvider.findFirst({
+			where: eq(vaultProvider.vaultProviderId, row?.vaultProviderId as string),
+		});
+		expect(back?.config).toEqual(config);
+	});
 });
