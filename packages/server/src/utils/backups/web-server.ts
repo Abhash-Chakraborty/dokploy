@@ -1,12 +1,13 @@
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { IS_CLOUD, paths } from "@dokploy/server/constants";
 import {
 	ENCRYPTION_KEY_BACKUP_FILE,
 	exportEncryptionKeys,
 } from "@dokploy/server/lib/encryption";
+import { keyringPath } from "@dokploy/server/services/abhash/vault/keyring";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import {
 	createDeploymentBackup,
@@ -127,9 +128,17 @@ export const runWebServerBackup = async (backup: BackupSchedule) => {
 				writeStream.write("Cleaned up temporary database dump\n");
 			}
 
+			// The vault keyring decrypts every vault secret in the database dump,
+			// so it is the same kind of key as the encryption key: it only goes
+			// into the archive when the backup may carry keys. A restore without
+			// it leaves the keyring already on the server in place.
+			const keyringExclude = backup.includeEncryptionKey
+				? ""
+				: ` --exclude=${quote([`/${relative(BASE_PATH, keyringPath())}`])}`;
+
 			// Only .git: code/ can hold compose ./ bind mounts and drop uploads.
 			await execAsync(
-				`rsync -a --ignore-errors --no-specials --no-devices --exclude='volume-backups/' --exclude='${ENCRYPTION_KEY_BACKUP_FILE}' --exclude='applications/*/code/.git/' --exclude='compose/*/code/.git/' ${BASE_PATH}/ ${tempDir}/filesystem/`,
+				`rsync -a --ignore-errors --no-specials --no-devices --exclude='volume-backups/' --exclude='${ENCRYPTION_KEY_BACKUP_FILE}'${keyringExclude} --exclude='applications/*/code/.git/' --exclude='compose/*/code/.git/' ${BASE_PATH}/ ${tempDir}/filesystem/`,
 			);
 
 			writeStream.write("Copied filesystem to temp directory\n");

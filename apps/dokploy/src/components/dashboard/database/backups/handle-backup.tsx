@@ -730,10 +730,10 @@ export const HandleBackup = ({
 											<div className="space-y-0.5">
 												<FormLabel>Include encryption key</FormLabel>
 												<FormDescription>
-													Stores the encryption key inside the backup so
-													environment variables can be restored on a new server.
-													Anyone with access to the backup file can decrypt
-													them.
+													Stores the encryption key and the vault keyring inside
+													the backup so environment variables and vault secrets
+													can be restored on a new server. Anyone with access to
+													the backup file can decrypt them.
 												</FormDescription>
 											</div>
 											<FormControl>
