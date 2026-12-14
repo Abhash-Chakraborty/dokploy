@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
+import { CiDeployCard } from "~/components/abhash/ci/ci-deploy";
 import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
@@ -435,6 +436,10 @@ function Service() {
 									{permissions?.deployment.read && (
 										<TabsContent value="deployments" className="w-full pt-2.5">
 											<div className="flex flex-col gap-4">
+												<CiDeployCard
+													serviceType="compose"
+													serviceId={composeId}
+												/>
 												<ShowDeployments
 													id={composeId}
 													type="compose"

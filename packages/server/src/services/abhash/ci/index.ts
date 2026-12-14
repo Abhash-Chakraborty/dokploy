@@ -1,4 +1,5 @@
 export * from "./decide";
+export * from "./deploy-on-ci";
 export * from "./diagnose";
 export * from "./explain";
 export * from "./history";

@@ -5,6 +5,22 @@ import { db } from "../../../db";
 import { abhashCiJob, abhashSettings, github } from "../../../db/schema";
 import { deriveGithubApiUrl } from "../../../utils/providers/github";
 import { ACTIVE_STATUSES } from "./decide";
+import {
+	type CiDeployRule,
+	type CiDeployService,
+	type DeployRun,
+	deployTitle,
+	enqueueCiDeploy,
+	findCiDeployService,
+	getCiDeployRules,
+	latestDeploymentTitled,
+	organizationsWithCiDeploy,
+	pickRunToDeploy,
+	serviceUrl,
+	setEnvValue,
+	updateCiDeployRule,
+	writeServiceEnv,
+} from "./deploy-on-ci";
 import { type CiJob, listCiJobs, patchCiJob } from "./jobs";
 import {
 	type ApiJob,
@@ -400,6 +416,206 @@ const organizationsWithCi = async (): Promise<string[]> => {
 	return rows.map((r) => r.key.slice("ci.settings:".length));
 };
 
+const DEPLOY_CHECK_MS = 15_000;
+const DEPLOY_WATCH_MS = 60 * 60_000;
+/** When each rule last asked GitHub, by organization and service. */
+const deployChecked = new Map<string, number>();
+/** GitHub connections whose App may not write deployments, until when. */
+const noDeployGrant = new Map<string, number>();
+
+/**
+ * Posts a GitHub deployment for the commit and follows Dokploy's deploy to
+ * its end. Skipped quietly when the App lacks the deployments permission.
+ */
+const reportGithubDeployment = async (input: {
+	provider: Provider;
+	owner: string;
+	repo: string;
+	sha: string;
+	title: string;
+	service: CiDeployService;
+	since: number;
+}) => {
+	const { provider, owner, repo, sha } = input;
+	if ((noDeployGrant.get(provider.githubId) ?? 0) > Date.now()) return;
+	const client = clientFor(provider);
+	let deploymentId: number;
+	try {
+		const created = await client.request(
+			"POST /repos/{owner}/{repo}/deployments",
+			{
+				owner,
+				repo,
+				ref: sha,
+				environment: "production",
+				auto_merge: false,
+				required_contexts: [],
+				description: input.title,
+				production_environment: true,
+			},
+		);
+		deploymentId = (created.data as { id: number }).id;
+	} catch (error) {
+		const status = (error as { status?: number }).status;
+		if (status === 403 || status === 404)
+			noDeployGrant.set(provider.githubId, Date.now() + 60 * 60_000);
+		return;
+	}
+	const url = await serviceUrl(input.service).catch(() => null);
+	const post = (state: "in_progress" | "success" | "failure") =>
+		client
+			.request(
+				"POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses",
+				{
+					owner,
+					repo,
+					deployment_id: deploymentId,
+					state,
+					description: input.title,
+					...(url ? { environment_url: url } : {}),
+					auto_inactive: state === "success",
+				},
+			)
+			.catch(() => null);
+	await post("in_progress");
+	const until = Date.now() + DEPLOY_WATCH_MS;
+	while (Date.now() < until) {
+		await new Promise((resolve) => setTimeout(resolve, 10_000));
+		const row = await latestDeploymentTitled(input.service, input.title).catch(
+			() => null,
+		);
+		if (!row || Date.parse(row.createdAt) < input.since - 60_000) continue;
+		if (row.status === "done") return void (await post("success"));
+		if (row.status === "error" || row.status === "cancelled")
+			return void (await post("failure"));
+	}
+};
+
+/** Deploys one service if its workflow succeeded for a newer commit. */
+const checkDeployRule = async (organizationId: string, rule: CiDeployRule) => {
+	const service = await findCiDeployService(rule.serviceType, rule.serviceId);
+	const fail = (message: string) =>
+		updateCiDeployRule(organizationId, rule.serviceType, rule.serviceId, (r) =>
+			r && r.lastError !== message ? { ...r, lastError: message } : r,
+		);
+	if (!service || service.organizationId !== organizationId)
+		return fail("The service is gone");
+	if (
+		service.sourceType !== "github" ||
+		!service.githubId ||
+		!service.owner ||
+		!service.repository
+	)
+		return fail("The service isn't built from a GitHub repository");
+	if ((paused.get(service.githubId) ?? 0) > Date.now()) return;
+	const provider = await providerById(service.githubId);
+	if (!provider) return fail("The GitHub connection is gone");
+	const data = await get<{ workflow_runs?: DeployRun[] }>(
+		provider.githubId,
+		clientFor(provider),
+		"GET /repos/{owner}/{repo}/actions/runs",
+		{
+			owner: service.owner,
+			repo: service.repository,
+			branch: rule.branch,
+			status: "success",
+			per_page: 30,
+		},
+	);
+	const run = pickRunToDeploy(rule, data.workflow_runs ?? []);
+	if (!run?.head_sha) return;
+	const sha = run.head_sha;
+	const tag = sha.slice(0, rule.shaLength);
+	const title = deployTitle(rule.workflow, sha);
+	// Claim the run before anything else, so it deploys exactly once even
+	// if this pass and the next overlap or Dokploy restarts mid-deploy.
+	let claimed = false;
+	await updateCiDeployRule(
+		organizationId,
+		rule.serviceType,
+		rule.serviceId,
+		(current) => {
+			if (!current?.enabled || current.lastRunId === run.id) return current;
+			if (
+				current.lastRunAt &&
+				Date.parse(run.created_at ?? "") <= Date.parse(current.lastRunAt)
+			)
+				return current;
+			claimed = true;
+			return {
+				...current,
+				lastRunId: run.id,
+				lastRunAt: run.created_at ?? new Date().toISOString(),
+				lastSha: sha,
+				lastError: null,
+			};
+		},
+	);
+	if (!claimed) return;
+	const since = Date.now();
+	try {
+		if (rule.envVar) {
+			const fresh = await findCiDeployService(rule.serviceType, rule.serviceId);
+			await writeServiceEnv(
+				service,
+				setEnvValue(fresh?.env ?? service.env, rule.envVar, tag),
+			);
+		}
+		const outcome = await enqueueCiDeploy({
+			serviceType: rule.serviceType,
+			serviceId: rule.serviceId,
+			serverId: service.serverId,
+			title,
+			description: `${run.name ?? rule.workflow} passed on ${rule.branch}${run.html_url ? `: ${run.html_url}` : ""}`,
+			source: `CI ${rule.workflow}`,
+		});
+		await updateCiDeployRule(
+			organizationId,
+			rule.serviceType,
+			rule.serviceId,
+			(r) =>
+				r
+					? {
+							...r,
+							lastDeployedAt: new Date().toISOString(),
+							lastError:
+								outcome.status === "queued"
+									? null
+									: `Deploy ${outcome.status === "held" ? "held by a freeze window" : "waits for approval"}`,
+						}
+					: r,
+		);
+		void reportGithubDeployment({
+			provider,
+			owner: service.owner,
+			repo: service.repository,
+			sha,
+			title,
+			service,
+			since,
+		}).catch(() => {});
+	} catch (error) {
+		await fail(`Deploying ${tag} failed: ${describe(error)}`);
+	}
+};
+
+/** Every "deploy when CI passes" rule, each checked every 15 s. */
+const pollCiDeploys = async () => {
+	for (const organizationId of await organizationsWithCiDeploy()) {
+		for (const rule of await getCiDeployRules(organizationId)) {
+			if (!rule.enabled) continue;
+			const key = `${organizationId} ${rule.serviceType} ${rule.serviceId}`;
+			if (Date.now() - (deployChecked.get(key) ?? 0) < DEPLOY_CHECK_MS)
+				continue;
+			deployChecked.set(key, Date.now());
+			await checkDeployRule(organizationId, rule).catch((error) => {
+				if (error instanceof Paused) return;
+				console.error(`[ci] deploy rule for ${key} failed: ${describe(error)}`);
+			});
+		}
+	}
+};
+
 /** One pass over every organization that runs CI and asked for polling. */
 export const pollCiJobs = async (): Promise<void> => {
 	const jobs = await listCiJobs();
@@ -460,6 +676,9 @@ export const pollCiJobs = async (): Promise<void> => {
 			repos: repos.length,
 		});
 	}
+	await pollCiDeploys().catch((error) =>
+		console.error(`[ci] deploy rules failed: ${describe(error)}`),
+	);
 	const now = Date.now();
 	for (const [key, entry] of etags)
 		if (now - entry.at > ETAG_TTL_MS) etags.delete(key);
