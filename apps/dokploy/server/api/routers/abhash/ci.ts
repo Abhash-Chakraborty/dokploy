@@ -2,7 +2,9 @@ import { haveGithubRequirements } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { server } from "@dokploy/server/db/schema";
 import {
+	ciCacheReports,
 	ciDebugState,
+	ciLogUsage,
 	ciPollStatus,
 	ciRepoSettingsSchema,
 	ciSecretMappingSchema,
@@ -10,6 +12,7 @@ import {
 	ciTargets,
 	clearActionsCache,
 	clearRepoCache,
+	getCiInsightSettings,
 	getCiRepos,
 	getCiSettings,
 	listCiJobs,
@@ -71,9 +74,27 @@ export const abhashCiRouter = createTRPCRouter({
 			),
 			columns: { serverId: true, name: true },
 		});
+		const insight = await getCiInsightSettings(organizationId);
+		const reports = ciCacheReports();
 		return {
 			settings,
 			poll: ciPollStatus(organizationId),
+			// What CI keeps on disk: job logs here, caches on each server.
+			storage: {
+				logs: {
+					...(await ciLogUsage(organizationId)),
+					days: insight.logDays,
+					maxGb: insight.logMaxGb,
+				},
+				caches: settings.servers.map((id) => {
+					const report = reports.get(id);
+					return {
+						serverId: id,
+						at: report?.at ?? null,
+						caches: report?.caches ?? [],
+					};
+				}),
+			},
 			servers: servers
 				.filter((s) => !settings.macServers.includes(s.id))
 				.map((s) => ({

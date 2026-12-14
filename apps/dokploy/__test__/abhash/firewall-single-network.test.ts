@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	buildRules,
 	resolveRuleSource,
@@ -15,8 +16,16 @@ import recorded from "./fixtures/single-network-v0.53.0.json";
  * single-network-v0.53.0.json was written by v0.53.0 (a03deade0) from the
  * same scenarios, before any of the per-network interface work. Servers in
  * these organizations are checked for drift against the hash, so every byte
- * of the output has to stay the same.
+ * of the output has to stay the same, except for one deliberate change since:
+ * blocks in the Docker chain only match connections NATed to a published
+ * port, so containers on one bridge network can reach each other on a
+ * closed port.
  */
+const SINCE = (text: string) =>
+	text.replaceAll(
+		"--ctstate NEW --ctorigdstport",
+		"--ctstate NEW -m conntrack --ctstate DNAT --ctorigdstport",
+	);
 type Recorded = {
 	rules: unknown[];
 	ufw: string[];
@@ -54,15 +63,25 @@ describe("one network: the same firewall as v0.53.0", () => {
 			expect(rules).toEqual(before.rules);
 			const rendered = render(rules);
 			expect(rendered.ufw).toEqual(before.ufw);
-			expect(rendered.dockerBlock).toBe(before.dockerBlock);
-			expect(rendered.dockerBlock6).toBe(before.dockerBlock6);
-			expect(rendered.hash).toBe(before.hash);
+			expect(rendered.dockerBlock).toBe(SINCE(before.dockerBlock));
+			expect(rendered.dockerBlock6).toBe(SINCE(before.dockerBlock6));
+			expect(rendered.hash).toBe(
+				createHash("sha256")
+					.update(
+						JSON.stringify({
+							ufw: before.ufw,
+							dockerBlock: SINCE(before.dockerBlock),
+						}),
+					)
+					.digest("hex")
+					.slice(0, 16),
+			);
 			expect(
 				applyScript(rendered, {
 					rollbackSeconds: 120,
 					defaultIncoming: "deny",
 				}),
-			).toBe(before.script);
+			).toBe(SINCE(before.script).replaceAll(before.hash, rendered.hash));
 			expect(wouldLockOut(rules, scenario.context)).toBe(before.lockout);
 		});
 	}

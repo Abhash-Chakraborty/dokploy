@@ -5,6 +5,15 @@ import { assertSource } from "./cidr";
 import type { CompiledRule } from "./compile";
 
 export const MANAGED_CHAIN = "DOKPLOY-FW";
+
+/**
+ * Blocks only apply to connections Docker NATed to a published port. Without
+ * this, a closed port also cut container-to-container traffic on the same
+ * port inside a bridge network (FORWARD sees that too), for example a CI
+ * runner reaching the Actions cache server on :3000. Docker DNATs every
+ * published port, so traffic from outside is still matched.
+ */
+const PUBLISHED = " -m conntrack --ctstate DNAT";
 const BEGIN = "# BEGIN DOKPLOY FIREWALL";
 const END = "# END DOKPLOY FIREWALL";
 
@@ -104,13 +113,13 @@ export const renderDockerChain = (
 			const on = rule.interface ? ` -i ${assertInterface(rule.interface)}` : "";
 			const from = source === "any" ? "" : ` -s ${source}`;
 			lines.push(
-				`-A ${MANAGED_CHAIN}${on}${from} -p ${rule.protocol} -m conntrack${target === "RETURN" ? "" : " --ctstate NEW"} --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
+				`-A ${MANAGED_CHAIN}${on}${from} -p ${rule.protocol} -m conntrack${target === "RETURN" ? "" : ` --ctstate NEW${PUBLISHED}`} --ctorigdstport ${port} -j ${target} -m comment --comment "dokploy:${assertOrigin(rule.origin)}"`,
 			);
 		}
 		if (target === "RETURN" && !closed.has(`${rule.protocol}:${port}`)) {
 			closed.set(
 				`${rule.protocol}:${port}`,
-				`-A ${MANAGED_CHAIN} -p ${rule.protocol} -m conntrack --ctstate NEW --ctorigdstport ${port} -j DROP -m comment --comment "dokploy:${assertOrigin(rule.origin)}:default-deny"`,
+				`-A ${MANAGED_CHAIN} -p ${rule.protocol} -m conntrack --ctstate NEW${PUBLISHED} --ctorigdstport ${port} -j DROP -m comment --comment "dokploy:${assertOrigin(rule.origin)}:default-deny"`,
 			);
 		}
 	}

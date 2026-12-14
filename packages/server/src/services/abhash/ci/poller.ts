@@ -1,8 +1,8 @@
 import { createAppAuth } from "@octokit/auth-app";
-import { eq, like } from "drizzle-orm";
+import { and, asc, eq, like, ne } from "drizzle-orm";
 import { Octokit } from "octokit";
 import { db } from "../../../db";
-import { abhashSettings, github } from "../../../db/schema";
+import { abhashCiJob, abhashSettings, github } from "../../../db/schema";
 import { deriveGithubApiUrl } from "../../../utils/providers/github";
 import { ACTIVE_STATUSES } from "./decide";
 import { type CiJob, listCiJobs, patchCiJob } from "./jobs";
@@ -12,9 +12,11 @@ import {
 	jobPayload,
 	pauseUntil,
 	pollBackoff,
+	reconcileCandidates,
 	runHeadRepository,
 	runsToCheck,
 	selectPollActions,
+	shouldListRunJobs,
 } from "./poll";
 import { handleWorkflowJob } from "./service";
 import { getCiRepos, getCiSettings, repoKey } from "./settings";
@@ -22,7 +24,9 @@ import { getCiRepos, getCiSettings, repoKey } from "./settings";
 // GitHub REST docs, "Best practices for using the REST API": poll on a fixed
 // schedule, send If-None-Match (a 304 doesn't count against the rate limit),
 // and stop until retry-after / x-ratelimit-reset when told to.
-const POLL_MS = 15_000;
+// Every 4 s: with If-None-Match an unchanged listing costs nothing against
+// the rate limit, and a job is seen seconds after GitHub queues it.
+const POLL_MS = 4_000;
 const ETAG_TTL_MS = 60 * 60_000;
 const DEFAULT_BRANCH_TTL_MS = 60 * 60_000;
 
@@ -147,6 +151,10 @@ const paused = new Map<string, number>();
 const defaultBranches = new Map<string, { at: number; value: string | null }>();
 /** Runs where a Dokploy runner was seen working, by runner name. */
 const runnerRuns = new Map<string, { repo: string; runId: number }>();
+/** When each run's jobs were last listed, and the run's updated_at then. */
+const runListed = new Map<string, { at: number; updatedAt: string | null }>();
+/** When each unfinished job was last checked against GitHub. */
+const lastChecked = new Map<number, number>();
 
 const describe = (error: unknown) => {
 	const message = error instanceof Error ? error.message : String(error);
@@ -213,6 +221,20 @@ const pollRepo = async (provider: Provider, repo: string) => {
 
 	const jobs: ApiJob[] = [];
 	for (const runId of runIds) {
+		const listedKey = `${githubId} ${runId}`;
+		const run = runs.get(runId) ?? null;
+		if (
+			!shouldListRunJobs({
+				run,
+				last: runListed.get(listedKey),
+				now: Date.now(),
+			})
+		)
+			continue;
+		runListed.set(listedKey, {
+			at: Date.now(),
+			updatedAt: run?.updated_at ?? null,
+		});
 		const data = await get<{ jobs?: ApiJob[] }>(
 			githubId,
 			client,
@@ -260,6 +282,107 @@ const pollRepo = async (provider: Provider, repo: string) => {
 	}
 };
 
+/**
+ * Checks every job Dokploy still counts as unfinished against GitHub's own
+ * record of it, and feeds a finished one to the webhook path, which ends
+ * the runner record with GitHub's conclusion, removes its containers and
+ * completes the history row. This catches what the run listing can't show:
+ * superseded attempts, jobs cancelled by a concurrency group, results of
+ * runners that already exited, and webhooks that never arrived.
+ */
+const reconcileOrganization = async (organizationId: string) => {
+	const jobs = await listCiJobs(organizationId);
+	const history = await db.query.abhashCiJob.findMany({
+		where: and(
+			eq(abhashCiJob.organizationId, organizationId),
+			ne(abhashCiJob.status, "completed"),
+		),
+		columns: {
+			jobId: true,
+			repo: true,
+			githubId: true,
+			status: true,
+			createdAt: true,
+		},
+		orderBy: asc(abhashCiJob.createdAt),
+		limit: 200,
+	});
+	const now = Date.now();
+	const candidates = reconcileCandidates({ jobs, history, lastChecked, now });
+	for (const c of candidates) {
+		lastChecked.set(c.jobId, now);
+		if ((paused.get(c.githubId) ?? 0) > Date.now()) continue;
+		const provider = await providerById(c.githubId);
+		if (!provider) continue;
+		const [owner = "", name = ""] = c.repo.split("/");
+		let job: ApiJob | null;
+		try {
+			job = await get<ApiJob>(
+				c.githubId,
+				clientFor(provider),
+				"GET /repos/{owner}/{repo}/actions/jobs/{job_id}",
+				{ owner, repo: name, job_id: c.jobId },
+			);
+		} catch (error) {
+			if (error instanceof Paused) {
+				paused.set(c.githubId, error.until);
+				return;
+			}
+			if ((error as { status?: number }).status !== 404) continue;
+			job = null;
+		}
+		const ours = jobs.find((j) => j.id === String(c.jobId));
+		const row = history.find((h) => h.jobId === c.jobId);
+		if (!job) {
+			// The run was deleted: nothing will ever finish this job.
+			job = {
+				id: c.jobId,
+				run_id: ours?.runId ?? 0,
+				status: "completed",
+				conclusion: "cancelled",
+				labels: ours?.labels ?? [],
+				runner_name: ours?.runnerName ?? null,
+				name: ours?.name ?? null,
+				workflow_name: ours?.workflow ?? null,
+				completed_at: new Date().toISOString(),
+			};
+			if (!row && !ours) continue;
+		}
+		if (job.status === "completed") {
+			const branch = await defaultBranch(
+				c.githubId,
+				clientFor(provider),
+				owner,
+				name,
+			).catch(() => null);
+			await handleWorkflowJob(
+				c.githubId,
+				jobPayload("completed", job, null, {
+					fullName: c.repo,
+					defaultBranch: branch,
+				}),
+				{ headRepository: null },
+			);
+			lastChecked.delete(c.jobId);
+		} else if (
+			job.status === "in_progress" &&
+			ours?.status === "queued" &&
+			job.runner_name &&
+			!jobs.some((j) => j.runnerName === job?.runner_name)
+		) {
+			await patchCiJob(ours.id, (j) =>
+				j.status === "queued"
+					? {
+							status: "skipped",
+							reason: "Another runner took this job",
+							finishedAt: new Date().toISOString(),
+						}
+					: null,
+			);
+		}
+	}
+};
+
 /** The GitHub connection a repository's jobs come through. */
 const githubIdFor = (
 	row: { repo: string; githubId: string | null },
@@ -282,6 +405,10 @@ export const pollCiJobs = async (): Promise<void> => {
 	const jobs = await listCiJobs();
 	for (const organizationId of await organizationsWithCi()) {
 		const settings = await getCiSettings(organizationId);
+		if (settings.enabled)
+			await reconcileOrganization(organizationId).catch((e) =>
+				console.error(`[ci] reconciling with GitHub failed: ${describe(e)}`),
+			);
 		if (!settings.enabled || !settings.pollGithub) {
 			statusByOrg.delete(organizationId);
 			continue;
@@ -336,9 +463,13 @@ export const pollCiJobs = async (): Promise<void> => {
 	const now = Date.now();
 	for (const [key, entry] of etags)
 		if (now - entry.at > ETAG_TTL_MS) etags.delete(key);
+	for (const [key, entry] of runListed)
+		if (now - entry.at > ETAG_TTL_MS) runListed.delete(key);
+	for (const [id, at] of lastChecked)
+		if (now - at > ETAG_TTL_MS) lastChecked.delete(id);
 };
 
-/** Polls every 15 s; a pass never overlaps the one before it. */
+/** Polls every few seconds; a pass never overlaps the one before it. */
 export const startCiPoller = (): void => {
 	if (shared.__abhashCiPoller) return;
 	shared.__abhashCiPoller = true;

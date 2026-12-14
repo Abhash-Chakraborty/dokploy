@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, lt, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import {
 	abhashCiJob,
@@ -539,7 +539,22 @@ export const cleanupCiLogs = async (now = new Date()) => {
 		.from(abhashCiJob)
 		.where(eq(abhashCiJob.logState, "stored"));
 	for (const { organizationId } of orgs) {
-		const { logDays } = await getCiInsightSettings(organizationId);
+		const { logDays, logMaxGb } = await getCiInsightSettings(organizationId);
+		const stored = await db.query.abhashCiJob.findMany({
+			where: and(
+				eq(abhashCiJob.organizationId, organizationId),
+				eq(abhashCiJob.logState, "stored"),
+			),
+			columns: { id: true, logPath: true, logSize: true },
+			orderBy: desc(abhashCiJob.completedAt),
+		});
+		for (const row of logsOverCap(stored, logMaxGb * 1024 ** 3)) {
+			if (row.logPath) await removeCiLog(row.logPath).catch(() => {});
+			await db
+				.update(abhashCiJob)
+				.set({ logState: "expired", logPath: null })
+				.where(eq(abhashCiJob.id, row.id));
+		}
 		const cutoff = new Date(now.getTime() - logDays * 86_400_000);
 		const old = await db.query.abhashCiJob.findMany({
 			where: and(
@@ -564,3 +579,37 @@ export const readJobLogText = (row: Pick<CiJobRow, "logState" | "logPath">) =>
 	row.logState === "stored" && row.logPath
 		? readCiLog(row.logPath)
 		: Promise.resolve(null);
+
+/** Stored logs of an organization: how many and how big. */
+export const ciLogUsage = async (organizationId: string) => {
+	const [row] = await db
+		.select({
+			files: sql<number>`count(*)::int`,
+			bytes: sql<number>`coalesce(sum(${abhashCiJob.logSize}), 0)::bigint`,
+		})
+		.from(abhashCiJob)
+		.where(
+			and(
+				eq(abhashCiJob.organizationId, organizationId),
+				eq(abhashCiJob.logState, "stored"),
+			),
+		);
+	return { files: Number(row?.files ?? 0), bytes: Number(row?.bytes ?? 0) };
+};
+
+/**
+ * Which stored logs to drop, oldest first, so the rest fit in `maxBytes`.
+ * Rows come newest first.
+ */
+export const logsOverCap = <T extends { logSize: number | null }>(
+	newestFirst: T[],
+	maxBytes: number,
+): T[] => {
+	let total = 0;
+	const drop: T[] = [];
+	for (const row of newestFirst) {
+		total += row.logSize ?? 0;
+		if (total > maxBytes) drop.push(row);
+	}
+	return drop;
+};

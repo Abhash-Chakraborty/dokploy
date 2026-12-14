@@ -44,6 +44,15 @@ export const ciSettingsSchema = z.object({
 	macServers: z.array(z.string().min(1).max(64)).max(50).default([]),
 	/** Ask GitHub for queued jobs, for a Dokploy that GitHub's webhooks can't reach. */
 	pollGithub: z.boolean().default(true),
+	/** A runner that hasn't started its job by then gets one retry, then fails. */
+	startTimeoutMinutes: z.number().int().min(2).max(60).default(5),
+	/** A job no server took within this time ends as expired. */
+	queueTimeoutMinutes: z
+		.number()
+		.int()
+		.min(5)
+		.max(24 * 60)
+		.default(120),
 });
 
 export type CiSettings = z.infer<typeof ciSettingsSchema>;
@@ -162,6 +171,8 @@ export const updateCiRepo = (
 
 export const ciInsightSettingsSchema = z.object({
 	logDays: z.number().int().min(1).max(365).default(30),
+	/** Stored job logs above this size lose their oldest first. */
+	logMaxGb: z.number().min(0.1).max(500).default(5),
 	explainAutomatically: z.boolean().default(false),
 });
 

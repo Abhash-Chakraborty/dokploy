@@ -29,6 +29,26 @@ const ACTIONS_CACHE_VOLUME = "dokploy-ci-actions-cache-data";
 const ACTIONS_CACHE_ALIAS = "actions-cache";
 export const ACTIONS_CACHE_URL = `http://${ACTIONS_CACHE_ALIAS}:3000/`;
 
+/**
+ * A pull-through cache of Docker Hub for the jobs' Docker daemons, so a
+ * daemon that starts without the repository's cache (a second job of the
+ * same repository, a warm runner) still pulls service images over the
+ * local network. Docker only sends Docker Hub pulls to a mirror, and falls
+ * back to Docker Hub when the mirror doesn't answer.
+ */
+export const REGISTRY_MIRROR_IMAGE = "registry:2.8.3";
+export const REGISTRY_MIRROR_CONTAINER = "dokploy-ci-registry-mirror";
+const REGISTRY_MIRROR_VOLUME = "dokploy-ci-registry-mirror-data";
+const REGISTRY_MIRROR_ALIAS = "registry-mirror";
+export const REGISTRY_MIRROR_URL = `http://${REGISTRY_MIRROR_ALIAS}:5000`;
+
+/**
+ * Arguments for a job's Docker daemon. An explicit --tls=false skips the
+ * 15 s pause dockerd adds when it listens on TCP without TLS; the daemon is
+ * only reachable on the job's own network.
+ */
+export const DIND_ARGS = `--tls=false --registry-mirror=${REGISTRY_MIRROR_URL}`;
+
 const assertSlot = (id: string) => {
 	if (!/^w?\d{1,20}$/.test(id)) throw new Error(`Bad CI job id: ${id}`);
 };
@@ -88,6 +108,11 @@ export type RunnerSpec = {
 	 * as the Docker data root; both kinds mount its sticky volumes.
 	 */
 	cacheVolume: string | null;
+	/**
+	 * Base name of the package and tool cache volumes; defaults to the
+	 * cache volume. Null leaves them out.
+	 */
+	stickyVolume?: string | null;
 	policy: CleanupPolicy;
 	/** A warm runner's id whose network and Docker daemon the job takes. */
 	warmSlot?: string | null;
@@ -140,6 +165,9 @@ const STICKY_ENV = [
 	`npm_config_store_dir=${HOME_CACHE}/pnpm-store`,
 	`YARN_CACHE_FOLDER=${HOME_CACHE}/yarn`,
 	`GOMODCACHE=${HOME_CACHE}/go-mod`,
+	`BUN_INSTALL_CACHE_DIR=${HOME_CACHE}/bun`,
+	`PIP_CACHE_DIR=${HOME_CACHE}/pip`,
+	`UV_CACHE_DIR=${HOME_CACHE}/uv`,
 ];
 
 const createNetwork = (n: ReturnType<typeof ciNames>, flags: string) =>
@@ -183,6 +211,39 @@ export const ensureActionsCacheScript = (maxGb: number): string => {
 	].join("\n");
 };
 
+/** Starts the Docker Hub mirror unless it already runs with this image. */
+export const ensureRegistryMirrorScript = (): string => {
+	const want = createHash("sha256")
+		.update(REGISTRY_MIRROR_IMAGE)
+		.digest("hex")
+		.slice(0, 12);
+	const run = [
+		`docker run -d --name ${REGISTRY_MIRROR_CONTAINER} --restart unless-stopped`,
+		`--label ${CI_SERVICE_LABEL}=registry-mirror --label ${CI_LABEL}.config=${want}`,
+		"--cpus 1 --memory 512m",
+		"-e REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io",
+		"-e REGISTRY_LOG_LEVEL=warn",
+		`-v ${REGISTRY_MIRROR_VOLUME}:/var/lib/registry`,
+		quoteForShell(REGISTRY_MIRROR_IMAGE),
+		">/dev/null",
+	].join(" ");
+	return [
+		`have=$(docker inspect -f '{{index .Config.Labels "${CI_LABEL}.config"}} {{.State.Running}}' ${REGISTRY_MIRROR_CONTAINER} 2>/dev/null || true)`,
+		`if [ "$have" != "${want} true" ]; then`,
+		`  docker rm -f ${REGISTRY_MIRROR_CONTAINER} >/dev/null 2>&1 || true`,
+		`  docker volume create --label ${CI_SERVICE_LABEL}=registry-mirror ${REGISTRY_MIRROR_VOLUME} >/dev/null`,
+		`  ${run}`,
+		"fi",
+	].join("\n");
+};
+
+/** Starts the mirror if needed and joins it to a job's network; never fails a launch. */
+const connectRegistryMirror = (network: string) =>
+	[
+		`( ${ensureRegistryMirrorScript().replaceAll("\n", "\n  ")}\n) >/dev/null 2>&1 || true`,
+		`docker network connect --alias ${REGISTRY_MIRROR_ALIAS} ${network} ${REGISTRY_MIRROR_CONTAINER} >/dev/null 2>&1 || true`,
+	].join("\n");
+
 /** Connects the cache server to a job's network; sets $cache_ok on success. */
 const connectActionsCache = (network: string) =>
 	[
@@ -193,7 +254,8 @@ const connectActionsCache = (network: string) =>
 /**
  * Starts a warm runner: the network, work volume and Docker daemon a job
  * needs, so a job only waits for its runner process. It holds no repository
- * cache, since it doesn't know which repository comes next.
+ * cache, since it doesn't know which repository comes next; the Docker Hub
+ * mirror keeps its image pulls local.
  */
 export const warmSlotScript = (spec: {
 	slot: string;
@@ -209,6 +271,7 @@ export const warmSlotScript = (spec: {
 		"set -e",
 		createNetwork(n, `${labels(id, "network")} ${warm}`),
 		`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${spec.slot} ${n.work} >/dev/null`,
+		connectRegistryMirror(n.network),
 		[
 			`docker run -d --rm --name ${n.docker}`,
 			`--network ${n.network} --network-alias docker`,
@@ -219,12 +282,27 @@ export const warmSlotScript = (spec: {
 			"-e DOCKER_TLS_CERTDIR=",
 			`-v ${n.work}:${WORK_DIR}`,
 			quoteForShell(spec.dockerImage),
+			DIND_ARGS,
 			">/dev/null",
 		].join(" "),
 		waitForDocker(n),
 		`docker exec ${n.docker} chown ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR}`,
 	].join("\n");
 };
+
+/**
+ * Trims a repository cache inside its daemon: build cache by age and size,
+ * and dangling images. Tagged images stay; `image prune --all --filter
+ * until=` goes by when an image was built, not when it was last used, so it
+ * dropped service images like postgres on every job. The whole volume goes
+ * when it outgrows its cap (cachePruneScript).
+ */
+export const cacheTrimScript = (policy: CleanupPolicy): string =>
+	[
+		`touch /var/lib/docker/${LAST_USED}`,
+		buildCachePrune(policy).trim(),
+		"docker image prune --force >/dev/null 2>&1 || true",
+	].join("\n");
 
 /**
  * Starts a one-shot runner next to its own Docker daemon. The runner reaches
@@ -245,19 +323,25 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 		: "";
 	const id = { id: slot, repo: spec.repo };
 	const jit = quoteForShell(`ACTIONS_RUNNER_JITCONFIG=${spec.jitConfig}`);
-	const trim = [
-		`touch /var/lib/docker/${LAST_USED}`,
-		buildCachePrune(spec.policy).trim(),
-		`docker image prune --all --force --filter until=${Math.max(1, Math.floor(spec.policy.buildCacheAgeHours))}h >/dev/null 2>&1 || true`,
-	].join("\n");
 	const patch = `[ -n "$ACTIONS_RESULTS_URL" ] && { sed -i ${quoteForShell(RESULTS_URL_PATCH)} bin/Runner.Worker.dll 2>/dev/null || true; }`;
 	const runnerCommand = `${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
-	const sticky = spec.cacheVolume ? stickyVolumes(spec.cacheVolume) : null;
+	// Package and tool caches take concurrent jobs, so they don't depend on
+	// whether this job got the repository's Docker cache.
+	const stickyBase =
+		spec.stickyVolume === undefined ? spec.cacheVolume : spec.stickyVolume;
+	const sticky = stickyBase ? stickyVolumes(stickyBase) : null;
 	const repoLabel = `--label ${quoteForShell(`${CI_LABEL}.repo=${spec.repo}`)}`;
 	const cacheVolume = dind ? spec.cacheVolume : null;
 	const daemon = [
+		connectRegistryMirror(n.network),
 		cacheVolume
-			? `docker volume create --label ${CI_CACHE_LABEL}=1 ${repoLabel} ${cacheVolume} >/dev/null`
+			? [
+					`docker volume create --label ${CI_CACHE_LABEL}=1 ${repoLabel} ${cacheVolume} >/dev/null`,
+					// One data root takes one daemon. Anything still holding it (a
+					// kept job, a leftover) makes this job start without it
+					// instead of hanging on the boltdb lock.
+					`data_root=; [ -z "$(docker ps -q --filter volume=${cacheVolume})" ] && data_root="-v ${cacheVolume}:/var/lib/docker"`,
+				].join("\n")
 			: "",
 		[
 			`docker run -d --rm --name ${n.docker}`,
@@ -268,17 +352,15 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 			cap,
 			"-e DOCKER_TLS_CERTDIR=",
 			`-v ${n.work}:${WORK_DIR}`,
-			cacheVolume ? `-v ${cacheVolume}:/var/lib/docker` : "",
+			cacheVolume ? "$data_root" : "",
 			quoteForShell(spec.dockerImage),
+			DIND_ARGS,
 			">/dev/null",
 		]
 			.filter(Boolean)
 			.join(" "),
 		waitForDocker(n),
 		`docker exec ${n.docker} chown ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR}`,
-		cacheVolume
-			? `docker exec ${n.docker} sh -c ${quoteForShell(trim)} >/dev/null 2>&1 || true`
-			: "",
 	];
 	// Without a daemon nothing else sets the work volume's owner.
 	const noDaemon = [
@@ -336,6 +418,10 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 		]
 			.filter(Boolean)
 			.join(" "),
+		// The trim runs after the runner started, so the job doesn't wait on it.
+		cacheVolume
+			? `[ -n "$data_root" ] && docker exec -d ${n.docker} sh -c ${quoteForShell(cacheTrimScript(spec.policy))} >/dev/null 2>&1 || true`
+			: "",
 	]
 		.filter(Boolean)
 		.join("\n");
@@ -353,10 +439,19 @@ export const keepForDebugScript = (spec: {
 	cpus: number;
 	memoryGb: number;
 	minutes: number;
+	/** Restarts the job's daemon from this image without the shared cache. */
+	dockerImage?: string;
 }): string => {
 	const n = ciNames(spec.slot);
 	return [
 		`docker rm -f ${n.debug} >/dev/null 2>&1 || true`,
+		spec.dockerImage
+			? releaseCacheScript(spec.slot, {
+					dockerImage: spec.dockerImage,
+					cpus: spec.cpus,
+					memoryGb: spec.memoryGb,
+				})
+			: "",
 		[
 			`docker run -d --rm --name ${n.debug}`,
 			`--network ${n.network}`,
@@ -370,8 +465,60 @@ export const keepForDebugScript = (spec: {
 			String(Math.max(60, Math.round(spec.minutes * 60) + 120)),
 			">/dev/null",
 		].join(" "),
+	]
+		.filter(Boolean)
+		.join("\n");
+};
+
+/**
+ * A kept job must not hold the repository's Docker cache: a daemon locks its
+ * data root, and the next job's daemon would hang on "waiting for response
+ * from boltdb open". When the job's daemon has the cache mounted, it stops
+ * cleanly and a fresh daemon without the cache takes its place, so the kept
+ * shell still has Docker and the workspace, and the cache is free at once.
+ */
+export const releaseCacheScript = (
+	slot: string,
+	spec: { dockerImage: string; cpus: number; memoryGb: number },
+): string => {
+	const n = ciNames(slot);
+	return [
+		`if docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/docker"}}{{.Type}}{{end}}{{end}}' ${n.docker} 2>/dev/null | grep -q volume; then`,
+		`  docker stop -t 20 ${n.docker} >/dev/null 2>&1 || true`,
+		`  i=0; while docker inspect ${n.docker} >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 30 ] && { docker rm -f ${n.docker} >/dev/null 2>&1 || true; }; [ "$i" -ge 40 ] && break; sleep 0.5; done`,
+		[
+			`  docker run -d --rm --name ${n.docker}`,
+			`--network ${n.network} --network-alias docker`,
+			"--privileged",
+			labels({ id: slot }, "docker"),
+			limits(spec),
+			"-e DOCKER_TLS_CERTDIR=",
+			`-v ${n.work}:${WORK_DIR}`,
+			quoteForShell(spec.dockerImage),
+			DIND_ARGS,
+			">/dev/null 2>&1 || true",
+		].join(" "),
+		"fi",
 	].join("\n");
 };
+
+/**
+ * Job ids of CI networks and work volumes on a server, one per line, so
+ * leftovers without any container can be found.
+ */
+export const listCiLeftoversScript = (): string =>
+	[
+		`docker network ls --filter label=${CI_LABEL}=1 --format '{{.Label "${CI_JOB_LABEL}"}}' 2>/dev/null || true`,
+		`docker volume ls --filter label=${CI_JOB_LABEL} --format '{{.Label "${CI_JOB_LABEL}"}}' 2>/dev/null || true`,
+	].join("\n");
+
+export const parseCiLeftovers = (stdout: string): Set<string> =>
+	new Set(
+		stdout
+			.split("\n")
+			.map((l) => l.trim())
+			.filter((l) => /^w?\d{1,20}$/.test(l)),
+	);
 
 /** The runner's own output and the step log pages it hasn't uploaded yet. */
 export const liveLogScript = (slot: string): string => {
@@ -462,13 +609,25 @@ export const cachePruneScript = (input: {
 	return `
 now=$(date +%s); removed=0
 for v in $(docker volume ls -q --filter label=${CI_CACHE_LABEL}=1); do
-  [ -n "$(docker ps -aq --filter volume="$v")" ] && continue
+  [ -n "$(docker ps -aq --filter volume="$v")" ] && { echo "cache $v busy"; continue; }
   set -- $(docker run --rm -v "$v":/c:ro --entrypoint sh ${quoteForShell(input.helperImage)} -c ${quoteForShell(probe)} 2>/dev/null | tr '\\n' ' ')
   used=\${1:-0}; kb=\${2:-0}
-  [ -n "$(docker ps -aq --filter volume="$v-tools")$(docker ps -aq --filter volume="$v-home")" ] && continue
+  if [ -n "$(docker ps -aq --filter volume="$v-tools")$(docker ps -aq --filter volume="$v-home")" ]; then echo "cache $v $kb busy"; continue; fi
+  sticky=0
+  for p in tools home; do
+    docker volume inspect "$v-$p" >/dev/null 2>&1 || continue
+    k=$(docker run --rm -v "$v-$p":/c:ro --entrypoint du ${quoteForShell(input.helperImage)} -sk /c 2>/dev/null | cut -f1)
+    sticky=$((sticky + \${k:-0}))
+  done
   if [ $((now - used)) -gt ${ageSeconds} ] || [ "$kb" -gt ${maxKb} ]; then
     docker volume rm "$v" >/dev/null 2>&1 && removed=$((removed + 1))
     docker volume rm "$v-tools" "$v-home" >/dev/null 2>&1 || true
+    echo "cache $v $((kb + sticky)) removed"
+  elif [ "$sticky" -gt ${maxKb} ]; then
+    docker volume rm "$v-tools" "$v-home" >/dev/null 2>&1 || true
+    echo "cache $v $kb trimmed"
+  else
+    echo "cache $v $((kb + sticky)) kept"
   fi
 done
 echo "Removed $removed CI caches"
@@ -498,3 +657,32 @@ export const clearActionsCacheScript = (): string =>
 /** Bytes the Actions cache holds on a server, or nothing when it isn't there. */
 export const actionsCacheUsageScript = (helperImage: string): string =>
 	`docker volume inspect ${ACTIONS_CACHE_VOLUME} >/dev/null 2>&1 && docker run --rm -v ${ACTIONS_CACHE_VOLUME}:/c:ro --entrypoint du ${quoteForShell(helperImage)} -sk /c 2>/dev/null | cut -f1 || true`;
+
+export type CiCacheReport = {
+	volume: string;
+	/** Data root plus package and tool caches; null while a job uses it. */
+	kb: number | null;
+	state: "kept" | "removed" | "trimmed" | "busy";
+};
+
+/** The lines cachePruneScript prints about each repository cache. */
+export const parseCacheReport = (stdout: string): CiCacheReport[] =>
+	stdout.split("\n").flatMap((line) => {
+		const m = line
+			.trim()
+			.match(/^cache (\S+) (?:(\d+) )?(kept|removed|trimmed|busy)$/);
+		if (!m?.[1] || !m[3]) return [];
+		return [
+			{
+				volume: m[1],
+				kb: m[2] ? Number(m[2]) : null,
+				state: m[3] as CiCacheReport["state"],
+			},
+		];
+	});
+
+/** Pulls images ahead of jobs; a failed pull leaves the old image in place. */
+export const pullImagesScript = (images: string[]): string =>
+	images
+		.map((i) => `docker pull -q ${quoteForShell(i)} >/dev/null 2>&1 || true`)
+		.join("\n");

@@ -179,7 +179,7 @@ describe("several networks: rules match the interface too", () => {
 		);
 		// Everyone else is still dropped, on any interface.
 		expect(rendered.dockerBlock).toContain(
-			'-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW --ctorigdstport 5432 -j DROP -m comment --comment "dokploy:auto:database:shop-db:default-deny"',
+			'-A DOKPLOY-FW -p tcp -m conntrack --ctstate NEW -m conntrack --ctstate DNAT --ctorigdstport 5432 -j DROP -m comment --comment "dokploy:auto:database:shop-db:default-deny"',
 		);
 		// IPv4 ranges stay out of the IPv6 chain, which keeps the port closed.
 		expect(rendered.dockerBlock6).not.toContain("-i wt0");

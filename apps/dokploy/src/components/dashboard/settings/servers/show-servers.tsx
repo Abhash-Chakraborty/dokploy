@@ -398,7 +398,9 @@ export const ShowServers = () => {
 				</span>
 			</TableCell>,
 			<TableCell key="swarm" className="hidden text-xs lg:table-cell">
-				{row.swarmState === "active" ? (
+				{row.noDocker ? (
+					<span className="text-muted-foreground">—</span>
+				) : row.swarmState === "active" ? (
 					<span className="text-muted-foreground">
 						{row.swarmRole ?? "active"}
 					</span>
@@ -452,6 +454,23 @@ export const ShowServers = () => {
 		];
 	};
 
+	// Macs run the GitHub runner natively and have no Docker by design, so
+	// they get a neutral status and a runner summary instead of an error.
+	const macSummary = (row: FleetRow) =>
+		[
+			row.osVersion ? `macOS ${row.osVersion}` : "macOS",
+			row.noDocker ? "no Docker" : null,
+			!row.macRunner
+				? null
+				: !row.macRunner.installed
+					? "runner not installed"
+					: row.macRunner.jobs > 0
+						? `${row.macRunner.jobs} job${row.macRunner.jobs === 1 ? "" : "s"} running`
+						: "runner ready",
+		]
+			.filter(Boolean)
+			.join(" · ");
+
 	const nameCell = (
 		name: string,
 		row: FleetRow | undefined,
@@ -468,11 +487,21 @@ export const ShowServers = () => {
 						"size-2 shrink-0 rounded-full",
 						!row
 							? "bg-muted-foreground/40"
-							: row.reachable
-								? "bg-status-running"
-								: "bg-status-failed",
+							: row.noDocker
+								? "bg-muted-foreground/60"
+								: row.reachable
+									? "bg-status-running"
+									: "bg-status-failed",
 					)}
-					title={!row ? "Probing" : row.reachable ? "Reachable" : row.error}
+					title={
+						!row
+							? "Probing"
+							: row.noDocker
+								? "macOS build host, no Docker by design"
+								: row.reachable
+									? "Reachable"
+									: row.error
+					}
 				/>
 				<div className="flex min-w-0 flex-col">
 					<span className="flex min-w-0 items-center gap-2">
@@ -488,7 +517,14 @@ export const ShowServers = () => {
 						)}
 						title={row && !row.reachable ? row.error : undefined}
 					>
-						{row && !row.reachable ? row.error : detail}
+						{row && !row.reachable ? (
+							row.error
+						) : (
+							<>
+								{detail}
+								{row?.os === "macos" ? ` · ${macSummary(row)}` : null}
+							</>
+						)}
 					</span>
 					{extra}
 				</div>
@@ -500,7 +536,7 @@ export const ShowServers = () => {
 		row?.cpuCores === undefined
 			? null
 			: [
-					`${row.cpuCores} vCPU`,
+					row.os === "macos" ? `${row.cpuCores} cores` : `${row.cpuCores} vCPU`,
 					row.memoryTotalMb ? formatMb(row.memoryTotalMb) : null,
 					row.diskTotalMb ? `${formatMb(row.diskTotalMb)} disk` : null,
 				]

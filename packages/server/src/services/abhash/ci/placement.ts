@@ -11,9 +11,7 @@ export type CiCandidate = {
 };
 
 export type CiPlacement =
-	| { target: string; name: string }
-	| { wait: string }
-	| { refuse: string };
+	{ target: string; name: string } | { wait: string } | { refuse: string };
 
 /**
  * The least busy allowed server with a free CI slot, why the job waits, or
@@ -138,4 +136,51 @@ export const sweepVerdict = (input: {
 			reason: RUNNER_GONE_REASON,
 		};
 	return null;
+};
+
+export const START_RETRY_REASON = "Retrying: the runner didn't start a job";
+
+/**
+ * A runner that never got its job running: launched (waiting) past the
+ * start limit, its Docker daemon gone, or stuck mid-launch. The first time
+ * it gets a fresh runner, after that the job ends with the reason.
+ */
+export const startVerdict = (input: {
+	job: {
+		status: CiJobStatus;
+		launchedAt: string | null;
+		queuedAt: string;
+		attempts: number;
+	};
+	now: number;
+	startMinutes: number;
+	/** Whether the job's Docker daemon is there; null when not known or not used. */
+	daemonPresent: boolean | null;
+	maxStarts?: number;
+}):
+	| { action: "retry"; reason: string }
+	| { action: "fail"; status: CiJobStatus; reason: string }
+	| null => {
+	const { job, now, startMinutes, daemonPresent } = input;
+	const since = (iso: string | null) => (iso ? now - Date.parse(iso) : 0);
+	let why: string | null = null;
+	if (job.status === "waiting") {
+		if (daemonPresent === false && since(job.launchedAt) > MISSING_GRACE_MS)
+			why = "its Docker daemon stopped";
+		else if (since(job.launchedAt) > startMinutes * 60_000)
+			why = `no job reached it within ${startMinutes} minutes`;
+	} else if (
+		job.status === "starting" &&
+		since(job.launchedAt ?? job.queuedAt) > (startMinutes + 5) * 60_000
+	) {
+		why = "starting it took too long";
+	}
+	if (!why) return null;
+	if (job.attempts < (input.maxStarts ?? 2))
+		return { action: "retry", reason: `${START_RETRY_REASON}: ${why}` };
+	return {
+		action: "fail",
+		status: "error",
+		reason: `The runner never started the job after ${job.attempts} tries: ${why}`,
+	};
 };
