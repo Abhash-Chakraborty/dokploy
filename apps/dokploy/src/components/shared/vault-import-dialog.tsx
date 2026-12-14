@@ -1,5 +1,6 @@
 import { DownloadIcon, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { vaultProviderIcons } from "~/components/icons/vault-provider-icons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -230,14 +231,21 @@ export const VaultImportDialog = ({
 								<SelectValue placeholder="Select a provider" />
 							</SelectTrigger>
 							<SelectContent>
-								{providers.map((provider) => (
-									<SelectItem
-										key={provider.vaultProviderId}
-										value={provider.vaultProviderId}
-									>
-										{provider.name} ({provider.providerType})
-									</SelectItem>
-								))}
+								{providers.map((provider) => {
+									const ProviderIcon =
+										vaultProviderIcons[provider.providerType];
+									return (
+										<SelectItem
+											key={provider.vaultProviderId}
+											value={provider.vaultProviderId}
+										>
+											<div className="flex flex-row items-center gap-2">
+												<ProviderIcon className="size-4 shrink-0" />
+												{provider.name} ({provider.providerType})
+											</div>
+										</SelectItem>
+									);
+								})}
 							</SelectContent>
 						</Select>
 					</div>
