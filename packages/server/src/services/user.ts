@@ -467,6 +467,9 @@ export const createOrganizationUserWithCredentials = async ({
 		}
 
 		await tx.insert(account).values({
+			// Better Auth only signs in with a credential account whose accountId
+			// is the user's id; a random one reads as "Invalid email or password".
+			accountId: createdUser.id,
 			userId: createdUser.id,
 			providerId: "credential",
 			password: bcrypt.hashSync(password, 10),

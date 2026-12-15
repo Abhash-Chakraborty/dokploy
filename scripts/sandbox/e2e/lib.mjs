@@ -2,11 +2,14 @@
 //   scripts/sandbox/sandbox.sh exec -- node scripts/sandbox/e2e/<script>.mjs
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 
 const appRequire = createRequire(
 	new URL("../../../apps/dokploy/package.json", import.meta.url),
 );
-const { default: postgres } = await import(appRequire.resolve("postgres"));
+const { default: postgres } = await import(
+	pathToFileURL(appRequire.resolve("postgres")).href
+);
 
 export const base = process.env.BETTER_AUTH_URL;
 const dbUrl = process.env.SANDBOX_DATABASE_URL;
