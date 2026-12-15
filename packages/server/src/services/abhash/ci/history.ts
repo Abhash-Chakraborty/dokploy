@@ -375,6 +375,39 @@ export { linkableServices as ciLinkableServices };
 export const ciJobLink = async (id: string) =>
 	`${await getDokployUrl()}/dashboard/ci/jobs/${id}`;
 
+/**
+ * Dokploy gave up starting a runner, but GitHub still has the job queued and
+ * will only cancel it hours later, with no failure to report. Say so now.
+ */
+export const alertRunnerNeverStarted = async (
+	job: {
+		id: string;
+		organizationId: string;
+		repo: string;
+		workflow?: string | null;
+		name?: string | null;
+		branch?: string | null;
+	},
+	reason: string,
+) => {
+	const services = servicesForJob(
+		await linkableServices(job.organizationId),
+		job.repo,
+		job.branch ?? null,
+	);
+	await sendCiAlert({
+		kind: "failed",
+		organizationId: job.organizationId,
+		projectIds: [...new Set(services.map((s) => s.projectId))],
+		repo: job.repo,
+		workflow: job.workflow ?? "workflow",
+		job: job.name ?? "job",
+		branch: job.branch ?? "unknown",
+		cause: `No runner could be started, so the job stays queued on GitHub until it is cancelled: ${reason}`,
+		link: await ciJobLink(job.id),
+	});
+};
+
 const alertFor = async (row: CiJobRow) => {
 	if (!row.conclusion || !FAILED_CONCLUSIONS.has(row.conclusion)) return;
 	const services = servicesForJob(

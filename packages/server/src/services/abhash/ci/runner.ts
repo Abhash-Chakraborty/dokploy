@@ -116,6 +116,12 @@ export type RunnerSpec = {
 	policy: CleanupPolicy;
 	/** A warm runner's id whose network and Docker daemon the job takes. */
 	warmSlot?: string | null;
+	/**
+	 * Where a cold launch puts its runner when the job's own id is taken: a
+	 * runner started for this job may run another job there (GitHub hands a
+	 * runner any queued job with matching labels).
+	 */
+	slot?: string | null;
 	/** Point the runner at the Actions cache server; null leaves GitHub's cache. */
 	actionsCache?: { maxGb: number } | null;
 	/** A container runtime such as runsc for the runner and its Docker daemon. */
@@ -314,8 +320,9 @@ export const cacheTrimScript = (policy: CleanupPolicy): string =>
  */
 export const launchRunnerScript = (spec: RunnerSpec): string => {
 	const dind = spec.dind ?? true;
-	const slot = (dind ? spec.warmSlot : null) ?? spec.jobId;
+	const slot = (dind ? spec.warmSlot : null) ?? spec.slot ?? spec.jobId;
 	assertSlot(spec.jobId);
+	assertSlot(slot);
 	const n = ciNames(slot);
 	const cap = limits(spec);
 	const runtime = spec.runtime
