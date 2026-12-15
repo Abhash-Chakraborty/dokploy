@@ -3,7 +3,11 @@ import { db } from "../../../db";
 import { github, server } from "../../../db/schema";
 import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
 import { getHostRoles, getPressure, HOST_TARGET } from "../builds/placement";
-import { generateJitConfig, workflowRunOrigin } from "../github/hub";
+import {
+	generateJitConfig,
+	runnerBusy,
+	workflowRunOrigin,
+} from "../github/hub";
 import { getPlatformDefaults } from "../platform-defaults";
 import { workflowBlocked } from "../security/service";
 import {
@@ -17,24 +21,29 @@ import {
 import { cleanupCiLogs, recordWorkflowJob, repoSecretValues } from "./history";
 import { pickRuntime } from "./isolation";
 import {
+	attributeRunner,
 	type CiJob,
 	findCiJob,
 	findCiJobByRunner,
 	insertCiJob,
 	listCiJobs,
 	patchCiJob,
+	patchCiJobByRunner,
 } from "./jobs";
 import { maskLiveLog } from "./log-store";
 import { macLaunchScript, macSweepScript } from "./mac-runner";
 import {
 	type CiCandidate,
+	FINISHED_FIRST_REASON,
 	pickCiTarget,
 	RUNNER_GONE_REASON,
 	repoLimitReason,
 	startVerdict,
 	sweepVerdict,
+	TAKEN_REASON,
 	warmPoolDelta,
 } from "./placement";
+import { shouldRequeue } from "./poll";
 import {
 	type CiCacheReport,
 	cachePruneScript,
@@ -310,18 +319,24 @@ const launch = async (
 					}),
 		);
 		const launchedAt = new Date().toISOString();
-		await patchCiJob(job.id, (j) =>
+		// By runner, not job id: the runner may already run another job and
+		// its record may have moved there.
+		await patchCiJobByRunner(runnerName, (j) =>
 			j.status === "starting"
 				? { status: "waiting", launchedAt, reason: choice.note }
 				: { launchedAt },
 		);
 	} catch (error) {
+		const holder = await findCiJobByRunner(runnerName);
+		// A launch can time out after the runner came up and took a job;
+		// that job keeps its runner.
+		if (holder && holder.status !== "starting") return;
 		await teardown({ id: job.id, slot: warmSlot, target: placement.target });
 		const reason = describe(error);
-		await patchCiJob(job.id, (j) =>
+		await patchCiJobByRunner(runnerName, (j) =>
 			j.status !== "starting"
 				? null
-				: attempt >= MAX_ATTEMPTS
+				: j.attempts >= MAX_ATTEMPTS
 					? {
 							status: "error",
 							reason,
@@ -507,7 +522,15 @@ export type WebhookResult = { status: number; message: string };
 export const handleWorkflowJob = async (
 	githubId: string,
 	payload: WorkflowJobPayload,
-	known?: { headRepository: string | null },
+	known?: {
+		headRepository: string | null;
+		/**
+		 * The poller saw the job still queued on GitHub after Dokploy closed
+		 * its record. Webhooks never set it: a late redelivery must not
+		 * reopen a finished job.
+		 */
+		requeue?: boolean;
+	},
 ): Promise<WebhookResult> => {
 	const workflowJob = payload.workflow_job;
 	const repo = payload.repository?.full_name;
@@ -588,13 +611,38 @@ export const handleWorkflowJob = async (
 				status: "queued",
 				reason: null,
 			});
+			const reopened =
+				!added && known?.requeue
+					? await patchCiJob(jobId, (j) =>
+							shouldRequeue(j, Date.now())
+								? {
+										status: "queued",
+										reason: REQUEUED_REASON,
+										target: null,
+										targetName: null,
+										runnerName: null,
+										cacheVolume: null,
+										slot: null,
+										keptUntil: null,
+										launchedAt: null,
+										startedAt: null,
+										finishedAt: null,
+									}
+								: null,
+						)
+					: null;
 			void pumpCiQueue(organizationId);
 			return {
 				status: 200,
-				message: added ? "Queued for a Dokploy runner" : "Already queued",
+				message: added
+					? "Queued for a Dokploy runner"
+					: reopened
+						? "Queued again: GitHub still had it queued"
+						: "Already queued",
 			};
 		}
 		case "started": {
+			if (decision.runnerName) await moveRunnerTo(decision.runnerName, base);
 			const job = decision.runnerName
 				? await findCiJobByRunner(decision.runnerName)
 				: null;
@@ -616,6 +664,9 @@ export const handleWorkflowJob = async (
 			return { status: 200, message: "Running" };
 		}
 		case "finished": {
+			// A start we never heard about: the result belongs to the job the
+			// runner ran, not to the job it was started for.
+			if (decision.runnerName) await moveRunnerTo(decision.runnerName, base);
 			const ran = decision.runnerName
 				? await findCiJobByRunner(decision.runnerName)
 				: null;
@@ -650,7 +701,7 @@ export const handleWorkflowJob = async (
 						reason:
 							decision.status === "cancelled"
 								? "Cancelled before a runner started"
-								: "Another runner took this job",
+								: TAKEN_REASON,
 						finishedAt: now,
 					});
 				} else if (asked.status === "waiting") {
@@ -658,7 +709,7 @@ export const handleWorkflowJob = async (
 					await teardown(asked);
 					await patchCiJob(asked.id, {
 						status: "cancelled",
-						reason: "The job finished before this runner picked it up",
+						reason: FINISHED_FIRST_REASON,
 						finishedAt: now,
 					});
 				} else if (isActive(asked.status) || runnerGone(asked)) {
@@ -681,6 +732,32 @@ export const handleWorkflowJob = async (
 			return { status: 200, message: "Finished" };
 		}
 	}
+};
+
+const REQUEUED_REASON =
+	"GitHub still had this job queued; it gets a new runner";
+
+/**
+ * Hands the runner to the record of the job GitHub says it runs. The job it
+ * was started for gets a runner again, so a swap never leaves a job queued
+ * on GitHub without one.
+ */
+const moveRunnerTo = async (
+	runnerName: string,
+	base: Omit<CiJob, "status" | "reason">,
+) => {
+	const { from, requeued } = await attributeRunner({
+		runnerName,
+		jobId: base.id,
+		fresh: { ...base, status: "queued", reason: null },
+	});
+	if (!from) return;
+	console.log(
+		`[ci] runner ${runnerName} took job ${base.id} instead of ${from.id}; ${
+			requeued ? `${from.id} is queued again` : `${from.id} takes its runner`
+		}`,
+	);
+	if (requeued) void pumpCiQueue(from.organizationId);
 };
 
 /** The sweep marked the job failed because its runner exited first. */
@@ -745,9 +822,10 @@ export const sweepCiJobs = async (): Promise<void> => {
 						: null,
 			});
 			if (start) {
+				if (await busyOnGithub(job)) continue;
 				await teardown(job);
 				await patchCiJob(job.id, (j) =>
-					j.status !== job.status
+					j.status !== job.status || j.runnerName !== job.runnerName
 						? null
 						: start.action === "retry"
 							? {
@@ -780,9 +858,10 @@ export const sweepCiJobs = async (): Promise<void> => {
 				runnerPresent: present && !mac ? !!roles?.has("runner") : null,
 			});
 			if (!stop) continue;
+			if (job.status === "waiting" && (await busyOnGithub(job))) continue;
 			await teardown(job);
 			await patchCiJob(job.id, (j) =>
-				isActive(j.status)
+				isActive(j.status) && j.runnerName === job.runnerName
 					? { ...stop, finishedAt: new Date().toISOString() }
 					: null,
 			);
@@ -802,6 +881,26 @@ export const sweepCiJobs = async (): Promise<void> => {
 	// Every organization with jobs gets a pass, which also refills warm runners.
 	const orgs = new Set(jobs.map((j) => j.organizationId));
 	for (const organizationId of orgs) await pumpCiQueue(organizationId);
+};
+
+/**
+ * Whether GitHub has a runner that looks idle here working on a job. It
+ * may have taken another job than the one it was started for, and the
+ * start of that job hasn't reached us yet: the runner stays, and the
+ * webhook or the poller moves it to the right record.
+ */
+const busyOnGithub = async (job: CiJob): Promise<boolean> => {
+	if (!job.runnerName) return false;
+	if (job.status !== "starting" && job.status !== "waiting") return false;
+	const provider = await providerById(job.githubId);
+	if (!provider) return false;
+	const { owner, name } = splitRepo(job.repo);
+	const busy = await runnerBusy(provider, owner, name, job.runnerName);
+	if (busy)
+		console.log(
+			`[ci] runner ${job.runnerName} is busy on GitHub; keeping it for now`,
+		);
+	return busy === true;
 };
 
 /** Whether a job's runner has its own Docker daemon next to it. */

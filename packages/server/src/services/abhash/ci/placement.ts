@@ -99,6 +99,12 @@ export const warmPoolDelta = (input: {
 const IDLE_LIMIT_MS = 15 * 60_000;
 const MISSING_GRACE_MS = 2 * 60_000;
 
+/** Dokploy closed these records on its own; GitHub may still want a runner. */
+export const TAKEN_REASON = "Another runner took this job";
+export const FINISHED_FIRST_REASON =
+	"The job finished before this runner picked it up";
+export const IDLE_REASON = "No job reached the runner within 15 minutes";
+
 /** The sweep guessed this; a later result from GitHub replaces it. */
 export const RUNNER_GONE_REASON =
 	"The runner stopped before GitHub reported a result";
@@ -128,7 +134,7 @@ export const sweepVerdict = (input: {
 	if (job.status === "waiting" && since(job.launchedAt) > IDLE_LIMIT_MS)
 		return {
 			status: "cancelled",
-			reason: "No job reached the runner within 15 minutes",
+			reason: IDLE_REASON,
 		};
 	if (runnerPresent === false && since(job.launchedAt) > MISSING_GRACE_MS)
 		return {

@@ -72,9 +72,12 @@ describe("poll job selection", () => {
 		expect(
 			selectPollActions([started], [known("5", "waiting", "dokploy-5-1")]),
 		).toEqual([{ job: started, action: "in_progress" }]);
-		// Already running: nothing new to say.
+		// Already running on its own record: nothing new to say.
 		expect(
-			selectPollActions([started], [known("5", "running", "dokploy-5-1")]),
+			selectPollActions(
+				[{ ...started, id: 5 }],
+				[known("5", "running", "dokploy-5-1")],
+			),
 		).toEqual([]);
 	});
 
@@ -85,16 +88,17 @@ describe("poll job selection", () => {
 		]);
 	});
 
-	it("keeps a queued job when Dokploy's own runner took it for another job", () => {
-		// JIT runners take any matching job: the runner for job 5 took job 1,
-		// so job 1's queue entry still has to start a runner for job 5.
+	it("reports the start when Dokploy's own runner took a job it wasn't started for", () => {
+		// JIT runners take any matching job: the runner for job 5 took job 1.
+		// The start moves the runner to job 1's record and job 5 queues again;
+		// marking job 1 taken would leave job 5 without a runner.
 		const taken = job({ status: "in_progress", runner_name: "dokploy-5-1" });
 		expect(
 			selectPollActions(
 				[taken],
 				[known("1", "queued"), known("5", "running", "dokploy-5-1")],
 			),
-		).toEqual([]);
+		).toEqual([{ job: taken, action: "in_progress" }]);
 	});
 
 	it("reports completion for active runners and waiting queue entries only", () => {

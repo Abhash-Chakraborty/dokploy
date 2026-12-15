@@ -5,7 +5,12 @@ import {
 	wantsDokployRunner,
 } from "./decide";
 import type { CiJob } from "./jobs";
-import { RUNNER_GONE_REASON } from "./placement";
+import {
+	FINISHED_FIRST_REASON,
+	IDLE_REASON,
+	RUNNER_GONE_REASON,
+	TAKEN_REASON,
+} from "./placement";
 
 /** The parts of a workflow run (REST "List workflow runs") the poller reads. */
 export type ApiRun = {
@@ -52,21 +57,57 @@ export type PollAction =
 	/** Fed to the webhook handler as a `workflow_job` event with this action. */
 	| { job: ApiJob; action: "queued" | "in_progress" | "completed" }
 	/** Queued here, but a runner that isn't Dokploy's took it on GitHub. */
-	| { job: ApiJob; action: "taken" };
+	| { job: ApiJob; action: "taken" }
+	/** Still queued on GitHub, but Dokploy closed its record: queue it again. */
+	| { job: ApiJob; action: "requeue" };
 
 type Known = Pick<CiJob, "id" | "status" | "runnerName"> &
-	Partial<Pick<CiJob, "reason">>;
+	Partial<Pick<CiJob, "reason" | "finishedAt">>;
 
 const isActive = (status: CiJobStatus) => ACTIVE_STATUSES.includes(status);
+
+const runnerGone = (job: Pick<Known, "status" | "reason">) =>
+	job.status === "error" && job.reason === RUNNER_GONE_REASON;
+
+/** How long a closed record waits before a job GitHub still queues gets a runner again. */
+export const REQUEUE_GRACE_MS = 60_000;
+
+// Records Dokploy closed by itself. Records closed by a decision (a fork,
+// CI turned off) or by a person (stopped from the CI page) stay closed.
+const REQUEUE_AFTER = new Set([
+	TAKEN_REASON,
+	FINISHED_FIRST_REASON,
+	IDLE_REASON,
+	RUNNER_GONE_REASON,
+]);
+
+/**
+ * Whether a closed record goes back to the queue because GitHub still has
+ * its job queued. The grace period lets a result that is on its way (a
+ * webhook behind the poll, or the other way round) land first.
+ */
+export const shouldRequeue = (
+	job: Pick<Known, "status" | "reason" | "finishedAt">,
+	now: number,
+): boolean =>
+	job.status !== "queued" &&
+	!isActive(job.status) &&
+	!!job.reason &&
+	REQUEUE_AFTER.has(job.reason) &&
+	!!job.finishedAt &&
+	now - Date.parse(job.finishedAt) >= REQUEUE_GRACE_MS;
 
 /**
  * Which jobs GitHub listed need the webhook path, and as what event. Keyed
  * on the job id, so a job the webhook already reported is left alone, and a
  * job GitHub already gave to a runner or finished never gets a new runner.
+ * A job is judged by the runner GitHub says runs it, which need not be the
+ * runner that was started for it.
  */
 export const selectPollActions = (
 	jobs: ApiJob[],
 	known: Known[],
+	now = Date.now(),
 ): PollAction[] => {
 	const byId = new Map(known.map((j) => [j.id, j]));
 	const byRunner = new Map(
@@ -83,9 +124,19 @@ export const selectPollActions = (
 		switch (job.status) {
 			case "queued":
 				if (!asked) actions.push({ job, action: "queued" });
+				else if (shouldRequeue(asked, now))
+					actions.push({ job, action: "requeue" });
 				break;
 			case "in_progress":
-				if (ran && (ran.status === "starting" || ran.status === "waiting"))
+				if (
+					ran &&
+					(ran.status === "starting" ||
+						ran.status === "waiting" ||
+						// Our runner runs this job but its record is another
+						// job's: the start moves the runner to this job's record.
+						(ran.id !== String(job.id) &&
+							(isActive(ran.status) || runnerGone(ran))))
+				)
 					actions.push({ job, action: "in_progress" });
 				else if (!ran && asked?.status === "queued" && job.runner_name)
 					actions.push({ job, action: "taken" });
@@ -96,7 +147,7 @@ export const selectPollActions = (
 						(isActive(ran.status) ||
 							// The runner exits when its job ends, so the sweep can
 							// see it gone before the next poll brings the result.
-							(ran.status === "error" && ran.reason === RUNNER_GONE_REASON))) ||
+							runnerGone(ran))) ||
 					asked?.status === "queued" ||
 					asked?.status === "waiting"
 				)

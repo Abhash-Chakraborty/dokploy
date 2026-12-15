@@ -513,6 +513,28 @@ export const generateJitConfig = async (
 	return data.encoded_jit_config;
 };
 
+/**
+ * Whether GitHub has the named runner working on a job; null when the
+ * runner isn't registered (any more) or GitHub didn't answer.
+ */
+export const runnerBusy = async (
+	p: Provider,
+	owner: string,
+	repo: string,
+	name: string,
+): Promise<boolean | null> => {
+	try {
+		const { data } = await installationClient(p).request(
+			"GET /repos/{owner}/{repo}/actions/runners",
+			{ owner, repo, name, per_page: 10 },
+		);
+		const runner = data.runners.find((r) => r.name === name);
+		return runner ? runner.busy : null;
+	} catch {
+		return null;
+	}
+};
+
 export type WorkflowRunOrigin = {
 	event: string;
 	headRepository: string | null;
