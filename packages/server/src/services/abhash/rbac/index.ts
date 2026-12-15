@@ -1,11 +1,16 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../../db";
-import { abhashRoleBinding, member } from "../../../db/schema";
+import {
+	abhashMemberMeta,
+	abhashRoleBinding,
+	member,
+} from "../../../db/schema";
 import type { BindingScope } from "../../../db/schema/abhash-rbac";
 import { maskEnvText } from "../agents/redact";
-import { isFlagEnabled } from "../flags";
+import { isFlagEnabled, setSetting } from "../flags";
 import {
 	accessibleIds,
+	apiKeysAllowed,
 	checkPermission,
 	checkScoped,
 	findMemberWithAccess,
@@ -40,6 +45,8 @@ export const rbacV2 = {
 		checkPermission(ctx, permissions),
 
 	resolvePermissions,
+
+	apiKeysAllowed,
 
 	findMemberByUserId: findMemberWithAccess,
 
@@ -127,6 +134,24 @@ export const rbacV2 = {
 	noteSecretAccess,
 
 	secretsHiddenAt,
+};
+
+/**
+ * Runs on every API key request, so switching a member's keys off stops them
+ * at once instead of only hiding the button. The legacy engine only checked
+ * at creation, and keeps doing so.
+ */
+export const apiKeyAllowedFor = async (row: {
+	id: string;
+	role: string;
+}): Promise<boolean> => {
+	if (row.role === "owner" || row.role === "admin") return true;
+	if (!(await rbacV2Enabled())) return true;
+	const meta = await db.query.abhashMemberMeta.findFirst({
+		where: eq(abhashMemberMeta.memberId, row.id),
+		columns: { apiKeysOff: true },
+	});
+	return !meta?.apiKeysOff;
 };
 
 /**
@@ -241,26 +266,112 @@ export const syncLegacyBindings = async (memberId: string) => {
 	});
 };
 
-/** Called after the legacy permission editor changes a member's lists. */
-export const syncLegacyBindingsForUser = async (
-	userId: string,
+/**
+ * Grants what the legacy lists used to record (creator or reassignment
+ * access) as "@org" bindings, the form those lists take under role bindings.
+ */
+export const grantMirrored = async (
 	organizationId: string,
+	userId: string,
+	scopes: { scopeType: BindingScope; scopeId: string }[],
 ) => {
-	if (!(await rbacV2Enabled())) return;
-	const row = await db.query.member.findFirst({
-		where: and(
-			eq(member.userId, userId),
-			eq(member.organizationId, organizationId),
-		),
-		columns: { id: true },
-	});
-	if (row) await syncLegacyBindings(row.id);
+	if (!scopes.length) return;
+	await db
+		.insert(abhashRoleBinding)
+		.values(
+			scopes.map((s) => ({
+				organizationId,
+				subjectType: "user" as const,
+				subjectId: userId,
+				role: ORG_ROLE,
+				scopeType: s.scopeType,
+				scopeId: s.scopeId,
+				inherit: false,
+				source: "legacy" as const,
+			})),
+		)
+		.onConflictDoNothing();
+};
+
+/**
+ * Rewrites each non-admin member's legacy lists from their "@org" bindings,
+ * the part of their access the legacy engine can express. Nothing writes the
+ * lists while role bindings are on, so they go stale; running this when the
+ * engine is turned off means the next turn-on mirrors only current access
+ * back, never a grant that was removed or never made. Migration 0262 does the
+ * same once for installs that already run the engine.
+ */
+export const rebuildLegacyLists = async () => {
+	const [rows, mirrored] = await Promise.all([
+		db.query.member.findMany(),
+		db.query.abhashRoleBinding.findMany({
+			where: and(
+				eq(abhashRoleBinding.subjectType, "user"),
+				eq(abhashRoleBinding.source, "legacy"),
+				eq(abhashRoleBinding.role, ORG_ROLE),
+			),
+			columns: {
+				organizationId: true,
+				subjectId: true,
+				scopeType: true,
+				scopeId: true,
+			},
+		}),
+	]);
+	let changed = 0;
+	for (const row of rows) {
+		if (row.role === "owner" || row.role === "admin") continue;
+		const mine = mirrored.filter(
+			(b) =>
+				b.organizationId === row.organizationId && b.subjectId === row.userId,
+		);
+		const listOf = (scopeType: BindingScope) =>
+			[
+				...new Set(
+					mine.filter((b) => b.scopeType === scopeType).map((b) => b.scopeId),
+				),
+			].sort();
+		const lists = {
+			accessedProjects: listOf("project"),
+			accessedEnvironments: listOf("environment"),
+			accessedServices: listOf("service"),
+			accessedServers: listOf("server"),
+			accessedGitProviders: listOf("gitProvider"),
+		};
+		const same = (Object.keys(lists) as (keyof typeof lists)[]).every(
+			(column) =>
+				JSON.stringify([...new Set(row[column])].sort()) ===
+				JSON.stringify(lists[column]),
+		);
+		if (same) continue;
+		await db.update(member).set(lists).where(eq(member.id, row.id));
+		changed++;
+	}
+	return changed;
 };
 
 export const syncAllLegacyBindings = async () => {
 	const members = await db.query.member.findMany({ columns: { id: true } });
 	for (const m of members) await syncLegacyBindings(m.id);
 	return members.length;
+};
+
+/**
+ * Turns role bindings on or off and returns how many members were mirrored.
+ * Turning on mirrors the legacy lists so nobody gains or loses access at that
+ * moment, but only from off: the lists are not kept while the engine is on,
+ * and mirroring them again would make stale entries into grants. Turning off
+ * rebuilds the lists from current access for the legacy engine.
+ */
+export const switchRbacV2 = async (enabled: boolean, by?: string) => {
+	const on = await rbacV2Enabled();
+	let mirrored = 0;
+	if (enabled && !on) mirrored = await syncAllLegacyBindings();
+	if (!enabled && on) await rebuildLegacyLists();
+	// The preview the owner saw before turning it on covered the flags too.
+	if (enabled) await setSetting("rbac.v2.flags", true, by);
+	await setSetting("rbac.v2", enabled, by);
+	return mirrored;
 };
 
 export { explainAccess } from "./explain";

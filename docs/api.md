@@ -10,7 +10,9 @@ Everything the dashboard does goes through one API, so scripts and AI agents can
 
 ## Authentication
 
-Create an API key under **Profile > API keys** and send it as the `x-api-key` header. A key acts as the person who made it. A service account key (Settings > Agents) has only the scopes you grant it.
+Create an API key under **Profile > API and CLI keys** and send it as the `x-api-key` header. A key acts as the person who made it. A service account key (Settings > Agents) has only the scopes you grant it.
+
+With per-project access on, every member can make their own keys, not only owners and admins. A member's key reaches exactly what that member can: the projects and services they were granted, and none of the admin areas (servers, members, settings). An admin can turn keys off for one member under **Members & access > Members**, in the member's **Manage access** sheet; their existing keys stop working on the next request and come back if it is turned on again. Suspending or removing a member stops their keys too.
 
 ```sh
 curl -X POST https://<your-panel>/api/application.deploy \
@@ -37,7 +39,11 @@ curl -X POST https://<your-panel>/api/application.deploy \
 
 ## For AI agents (MCP)
 
-Point an MCP client at `https://<your-panel>/api/mcp` with an API key. Every tool calls the same API as the dashboard with the key's own permissions.
+Point an MCP client at `https://<your-panel>/api/mcp` with an API key. Every tool calls the same API as the dashboard with the key's own permissions. The Profile page shows the exact lines for this server. For Claude Code:
+
+```sh
+claude mcp add --transport http dokploy https://<your-panel>/api/mcp --header "x-api-key: $DOKPLOY_KEY"
+```
 
 | Tool | Does |
 | --- | --- |

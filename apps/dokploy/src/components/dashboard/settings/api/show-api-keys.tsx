@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { Clock, ExternalLinkIcon, KeyIcon, Tag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConnectAgent } from "~/components/abhash/agents/connect-agent";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState, Tile, type TileSpan } from "~/components/shared/layout";
 import { Button } from "~/components/ui/button";
@@ -101,6 +102,7 @@ export const ShowApiKeys = ({ span = 6 }: { span?: TileSpan }) => {
 					description="Generate a key to script deploys or use the Dokploy CLI."
 				/>
 			)}
+			<ConnectAgent />
 		</Tile>
 	);
 };

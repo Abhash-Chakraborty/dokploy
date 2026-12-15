@@ -47,7 +47,7 @@ import {
 	assertMemberPermissionsEditable,
 	orgOwnerIds,
 } from "@dokploy/server/services/abhash/owner-guard";
-import { syncLegacyBindingsForUser } from "@dokploy/server/services/abhash/rbac";
+import { rbacV2Enabled } from "@dokploy/server/services/abhash/rbac";
 import { providerFetch } from "@dokploy/server/services/logs-and-metrics/provider-fetch";
 import {
 	checkPermission,
@@ -138,13 +138,26 @@ const assertCanDeleteOwnAccount = async (ctx: {
 
 export const userRouter = createTRPCRouter({
 	all: withPermission("member", "read").query(async ({ ctx }) => {
-		return await db.query.member.findMany({
+		const rows = await db.query.member.findMany({
 			where: eq(member.organizationId, ctx.session.activeOrganizationId),
 			with: {
 				user: true,
 			},
 			orderBy: [asc(member.createdAt)],
 		});
+		if (!(await rbacV2Enabled())) return rows;
+		// Under role bindings these lists grant nothing and are not kept up to
+		// date, so showing them would list access people do not have.
+		return rows.map(
+			({
+				accessedProjects: _p,
+				accessedEnvironments: _e,
+				accessedServices: _s,
+				accessedServers: _sv,
+				accessedGitProviders: _g,
+				...row
+			}) => row,
+		);
 	}),
 	one: protectedProcedure
 		.input(
@@ -703,6 +716,16 @@ export const userRouter = createTRPCRouter({
 					});
 				}
 
+				// Lists saved here would grant nothing under role bindings, and
+				// mirroring them into bindings once turned stale entries into grants.
+				if (await rbacV2Enabled()) {
+					throw new TRPCError({
+						code: "BAD_REQUEST",
+						message:
+							"Per-project access is on. Change this member's access with Manage access in Members & access.",
+					});
+				}
+
 				const target = await db.query.member.findFirst({
 					where: and(
 						eq(member.userId, input.id),
@@ -748,10 +771,6 @@ export const userRouter = createTRPCRouter({
 							),
 						),
 					);
-				await syncLegacyBindingsForUser(
-					input.id,
-					ctx.session?.activeOrganizationId || "",
-				);
 				await audit(ctx, {
 					action: "update",
 					resourceType: "user",

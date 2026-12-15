@@ -1828,6 +1828,20 @@
       "when": 1797636473310,
       "tag": "0260_abhash_recovery_copy_age",
       "breakpoints": true
+    },
+    {
+      "idx": 261,
+      "version": "7",
+      "when": 1797636533310,
+      "tag": "0261_abhash_member_api_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 262,
+      "version": "7",
+      "when": 1797636593310,
+      "tag": "0262_abhash_legacy_lists_rebuild",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Badge } from "~/components/ui/badge";
+import { Label } from "~/components/ui/label";
 import {
 	Sheet,
 	SheetContent,
@@ -9,6 +11,7 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "~/components/ui/sheet";
+import { Switch } from "~/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api } from "~/utils/api";
 import { ExplainAccess } from "./explain-access";
@@ -16,6 +19,8 @@ import { GrantsEditor } from "./grants-editor";
 
 type Props = {
 	userId: string;
+	memberId: string;
+	apiKeysOff: boolean;
 	name: string;
 	email: string;
 	role: string;
@@ -26,6 +31,8 @@ type Props = {
 
 export const MemberAccessSheet = ({
 	userId,
+	memberId,
+	apiKeysOff,
 	name,
 	email,
 	role,
@@ -35,6 +42,11 @@ export const MemberAccessSheet = ({
 }: Props) => {
 	const { data: status } = api.access.status.useQuery();
 	const privileged = role === "owner" || role === "admin";
+	const utils = api.useUtils();
+	const setApiKeys = api.access.members.setApiKeys.useMutation({
+		onSuccess: () => utils.access.members.list.invalidate(),
+		onError: (error) => toast.error(error.message),
+	});
 
 	return (
 		<Sheet>
@@ -60,6 +72,29 @@ export const MemberAccessSheet = ({
 							applies.
 						</AlertBlock>
 					) : null}
+
+					{!privileged && status?.rbacV2 && (
+						<div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+							<div className="flex flex-col gap-0.5">
+								<Label htmlFor={`api-keys-${memberId}`}>
+									Personal API keys
+								</Label>
+								<p className="text-xs text-muted-foreground">
+									Lets them connect the CLI or a coding agent. Keys have the
+									same access as this member. Turning this off stops their
+									existing keys at once.
+								</p>
+							</div>
+							<Switch
+								id={`api-keys-${memberId}`}
+								checked={!apiKeysOff}
+								disabled={!canEdit || setApiKeys.isPending}
+								onCheckedChange={(enabled) =>
+									setApiKeys.mutate({ memberId, enabled })
+								}
+							/>
+						</div>
+					)}
 
 					{!privileged && (
 						<Tabs defaultValue="grants">

@@ -13,6 +13,10 @@ import {
 	redis,
 	type ServiceType,
 } from "@dokploy/server/db/schema";
+import {
+	grantMirrored,
+	rbacV2Enabled,
+} from "@dokploy/server/services/abhash/rbac";
 import { findOrganizationProjectTree } from "@dokploy/server/services/project";
 import {
 	SERVICE_ID_FIELD,
@@ -194,6 +198,23 @@ export const reassignResources = async (input: {
 		]);
 	}
 
+	const restricted = target.role !== "owner" && target.role !== "admin";
+	const serviceParentsOf = services.map(
+		(service) => serviceParents.get(service.id)!,
+	);
+	const grantedProjects = [
+		...input.projectIds,
+		...environmentIds.map((id) => environmentParents.get(id)!.projectId),
+		...serviceParentsOf.map((parent) => parent.projectId),
+	];
+	const grantedEnvironments = [
+		...environmentIds,
+		...serviceParentsOf.map((parent) => parent.environmentId),
+	];
+	// Under role bindings the legacy lists grant nothing; the same access is
+	// an "@org" binding there.
+	const v2 = await rbacV2Enabled();
+
 	await db.transaction(async (tx) => {
 		if (input.projectIds.length > 0) {
 			await tx
@@ -211,7 +232,7 @@ export const reassignResources = async (input: {
 			await setServicesAssignedTo(ids, type, input.targetUserId, tx);
 		}
 
-		if (target.role === "owner" || target.role === "admin") return;
+		if (!restricted || v2) return;
 		// Read under a row lock so concurrent reassignments to the same member
 		// can't overwrite each other's grants.
 		const [current] = await tx
@@ -224,21 +245,17 @@ export const reassignResources = async (input: {
 			.where(eq(member.id, target.id))
 			.for("update");
 		if (!current) return;
-		const serviceParentsOf = services.map(
-			(service) => serviceParents.get(service.id)!,
-		);
 		await tx
 			.update(member)
 			.set({
-				accessedProjects: unionArrays(current.accessedProjects, [
-					...input.projectIds,
-					...environmentIds.map((id) => environmentParents.get(id)!.projectId),
-					...serviceParentsOf.map((parent) => parent.projectId),
-				]),
-				accessedEnvironments: unionArrays(current.accessedEnvironments, [
-					...environmentIds,
-					...serviceParentsOf.map((parent) => parent.environmentId),
-				]),
+				accessedProjects: unionArrays(
+					current.accessedProjects,
+					grantedProjects,
+				),
+				accessedEnvironments: unionArrays(
+					current.accessedEnvironments,
+					grantedEnvironments,
+				),
 				accessedServices: unionArrays(
 					current.accessedServices,
 					services.map((service) => service.id),
@@ -246,6 +263,24 @@ export const reassignResources = async (input: {
 			})
 			.where(eq(member.id, target.id));
 	});
+
+	if (restricted && v2) {
+		const scopes = [
+			...[...new Set(grantedProjects)].map((scopeId) => ({
+				scopeType: "project" as const,
+				scopeId,
+			})),
+			...[...new Set(grantedEnvironments)].map((scopeId) => ({
+				scopeType: "environment" as const,
+				scopeId,
+			})),
+			...services.map((service) => ({
+				scopeType: "service" as const,
+				scopeId: service.id,
+			})),
+		];
+		await grantMirrored(input.organizationId, input.targetUserId, scopes);
+	}
 
 	return {
 		projects: input.projectIds.length,

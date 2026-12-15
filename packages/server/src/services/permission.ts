@@ -228,6 +228,12 @@ export const resolvePermissions = async (
 		(result as any)[resource] = resourcePerms;
 	}
 
+	// Personal API keys follow the role engine as soon as it is on, so the
+	// flag matches what createApiKey and every key request enforce.
+	if (await rbacV2Enabled()) {
+		result.api = { read: await rbacV2.apiKeysAllowed(ctx) };
+	}
+
 	return result;
 };
 
@@ -494,7 +500,13 @@ export const checkEnvironmentDeletionPermission = async (
 	}
 };
 
+// Under role bindings the legacy lists are not anyone's access, and the
+// member row carries the computed lists: writing them back would freeze
+// everything the creator can see today into grants (see rebuildLegacyLists).
 export const addNewProject = async (ctx: PermissionCtx, projectId: string) => {
+	if (await rbacV2Enabled()) {
+		return rbacV2.grantCreator(ctx, "project", projectId);
+	}
 	const userId = ctx.user.id;
 	const organizationId = ctx.session.activeOrganizationId;
 	const memberRecord = await findMemberByUserId(userId, organizationId);
@@ -509,14 +521,15 @@ export const addNewProject = async (ctx: PermissionCtx, projectId: string) => {
 				eq(member.organizationId, organizationId),
 			),
 		);
-	if (await rbacV2Enabled())
-		await rbacV2.grantCreator(ctx, "project", projectId);
 };
 
 export const addNewEnvironment = async (
 	ctx: PermissionCtx,
 	environmentId: string,
 ) => {
+	if (await rbacV2Enabled()) {
+		return rbacV2.grantCreator(ctx, "environment", environmentId);
+	}
 	const userId = ctx.user.id;
 	const organizationId = ctx.session.activeOrganizationId;
 	const memberRecord = await findMemberByUserId(userId, organizationId);
@@ -534,27 +547,27 @@ export const addNewEnvironment = async (
 				eq(member.organizationId, organizationId),
 			),
 		);
-	if (await rbacV2Enabled())
-		await rbacV2.grantCreator(ctx, "environment", environmentId);
 };
 
 export const addNewService = async (ctx: PermissionCtx, serviceId: string) => {
 	const userId = ctx.user.id;
 	const organizationId = ctx.session.activeOrganizationId;
-	const memberRecord = await findMemberByUserId(userId, organizationId);
-	await db
-		.update(member)
-		.set({
-			accessedServices: [...memberRecord.accessedServices, serviceId],
-		})
-		.where(
-			and(
-				eq(member.id, memberRecord.id),
-				eq(member.organizationId, organizationId),
-			),
-		);
-	if (await rbacV2Enabled())
+	if (await rbacV2Enabled()) {
 		await rbacV2.grantCreator(ctx, "service", serviceId);
+	} else {
+		const memberRecord = await findMemberByUserId(userId, organizationId);
+		await db
+			.update(member)
+			.set({
+				accessedServices: [...memberRecord.accessedServices, serviceId],
+			})
+			.where(
+				and(
+					eq(member.id, memberRecord.id),
+					eq(member.organizationId, organizationId),
+				),
+			);
+	}
 	// Callers don't pass the service type; ids are unique, so only one table matches.
 	await Promise.all(
 		SERVICE_TYPES.map((type) =>
