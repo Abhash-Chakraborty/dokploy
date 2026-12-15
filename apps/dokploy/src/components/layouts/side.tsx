@@ -35,6 +35,7 @@ import {
 	KeyRound,
 	Layers,
 	LayoutGrid,
+	LifeBuoy,
 	Lock,
 	LockKeyhole,
 	Logs,
@@ -473,6 +474,15 @@ const MENU: Menu = {
 					icon: Boxes,
 					isEnabled: ({ permissions, isCloud }) =>
 						!!(permissions?.server.read && !isCloud),
+				},
+				{
+					title: "Recovery",
+					url: "/dashboard/settings/recovery",
+					description:
+						"A master key that brings this Dokploy back on a new server.",
+					icon: LifeBuoy,
+					isEnabled: ({ auth, isCloud }) =>
+						!isCloud && (auth?.role === "owner" || auth?.role === "admin"),
 				},
 				{
 					title: "Security",

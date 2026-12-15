@@ -15,6 +15,7 @@ import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as OwnershipTransferRouteImport } from './routes/ownership-transfer'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as RestoreRouteImport } from './routes/restore'
 import { Route as SendResetPasswordRouteImport } from './routes/send-reset-password'
 import { Route as SwaggerRouteImport } from './routes/swagger'
 import { Route as TwoFactorSetupRouteImport } from './routes/two-factor-setup'
@@ -72,6 +73,7 @@ import { Route as DashboardSettingsLogsAndMetricsRouteImport } from './routes/da
 import { Route as DashboardSettingsMiddlewaresRouteImport } from './routes/dashboard/settings/middlewares'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
 import { Route as DashboardSettingsProfileRouteImport } from './routes/dashboard/settings/profile'
+import { Route as DashboardSettingsRecoveryRouteImport } from './routes/dashboard/settings/recovery'
 import { Route as DashboardSettingsRegistryRouteImport } from './routes/dashboard/settings/registry'
 import { Route as DashboardSettingsSecretsRouteImport } from './routes/dashboard/settings/secrets'
 import { Route as DashboardSettingsSecureNetworkRouteImport } from './routes/dashboard/settings/secure-network'
@@ -128,6 +130,11 @@ const RegisterRoute = RegisterRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RestoreRoute = RestoreRouteImport.update({
+  id: '/restore',
+  path: '/restore',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SendResetPasswordRoute = SendResetPasswordRouteImport.update({
@@ -439,6 +446,12 @@ const DashboardSettingsProfileRoute =
     path: '/settings/profile',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSettingsRecoveryRoute =
+  DashboardSettingsRecoveryRouteImport.update({
+    id: '/settings/recovery',
+    path: '/settings/recovery',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardSettingsRegistryRoute =
   DashboardSettingsRegistryRouteImport.update({
     id: '/settings/registry',
@@ -619,6 +632,7 @@ export interface FileRoutesByFullPath {
   '/ownership-transfer': typeof OwnershipTransferRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/restore': typeof RestoreRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
   '/two-factor-setup': typeof TwoFactorSetupRoute
@@ -674,6 +688,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/middlewares': typeof DashboardSettingsMiddlewaresRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
+  '/dashboard/settings/recovery': typeof DashboardSettingsRecoveryRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
   '/dashboard/settings/secure-network': typeof DashboardSettingsSecureNetworkRoute
@@ -711,6 +726,7 @@ export interface FileRoutesByTo {
   '/ownership-transfer': typeof OwnershipTransferRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/restore': typeof RestoreRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
   '/two-factor-setup': typeof TwoFactorSetupRoute
@@ -766,6 +782,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/middlewares': typeof DashboardSettingsMiddlewaresRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
+  '/dashboard/settings/recovery': typeof DashboardSettingsRecoveryRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
   '/dashboard/settings/secure-network': typeof DashboardSettingsSecureNetworkRoute
@@ -804,6 +821,7 @@ export interface FileRoutesById {
   '/ownership-transfer': typeof OwnershipTransferRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/restore': typeof RestoreRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
   '/two-factor-setup': typeof TwoFactorSetupRoute
@@ -859,6 +877,7 @@ export interface FileRoutesById {
   '/dashboard/settings/middlewares': typeof DashboardSettingsMiddlewaresRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
+  '/dashboard/settings/recovery': typeof DashboardSettingsRecoveryRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
   '/dashboard/settings/secure-network': typeof DashboardSettingsSecureNetworkRoute
@@ -898,6 +917,7 @@ export interface FileRouteTypes {
     | '/ownership-transfer'
     | '/register'
     | '/reset-password'
+    | '/restore'
     | '/send-reset-password'
     | '/swagger'
     | '/two-factor-setup'
@@ -953,6 +973,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/middlewares'
     | '/dashboard/settings/notifications'
     | '/dashboard/settings/profile'
+    | '/dashboard/settings/recovery'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
     | '/dashboard/settings/secure-network'
@@ -990,6 +1011,7 @@ export interface FileRouteTypes {
     | '/ownership-transfer'
     | '/register'
     | '/reset-password'
+    | '/restore'
     | '/send-reset-password'
     | '/swagger'
     | '/two-factor-setup'
@@ -1045,6 +1067,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/middlewares'
     | '/dashboard/settings/notifications'
     | '/dashboard/settings/profile'
+    | '/dashboard/settings/recovery'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
     | '/dashboard/settings/secure-network'
@@ -1082,6 +1105,7 @@ export interface FileRouteTypes {
     | '/ownership-transfer'
     | '/register'
     | '/reset-password'
+    | '/restore'
     | '/send-reset-password'
     | '/swagger'
     | '/two-factor-setup'
@@ -1137,6 +1161,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/middlewares'
     | '/dashboard/settings/notifications'
     | '/dashboard/settings/profile'
+    | '/dashboard/settings/recovery'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
     | '/dashboard/settings/secure-network'
@@ -1175,6 +1200,7 @@ export interface RootRouteChildren {
   OwnershipTransferRoute: typeof OwnershipTransferRoute
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  RestoreRoute: typeof RestoreRoute
   SendResetPasswordRoute: typeof SendResetPasswordRoute
   SwaggerRoute: typeof SwaggerRoute
   TwoFactorSetupRoute: typeof TwoFactorSetupRoute
@@ -1223,6 +1249,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/restore': {
+      id: '/restore'
+      path: '/restore'
+      fullPath: '/restore'
+      preLoaderRoute: typeof RestoreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/send-reset-password': {
@@ -1624,6 +1657,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsProfileRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/settings/recovery': {
+      id: '/dashboard/settings/recovery'
+      path: '/settings/recovery'
+      fullPath: '/dashboard/settings/recovery'
+      preLoaderRoute: typeof DashboardSettingsRecoveryRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings/registry': {
       id: '/dashboard/settings/registry'
       path: '/settings/registry'
@@ -1868,6 +1908,7 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsMiddlewaresRoute: typeof DashboardSettingsMiddlewaresRoute
   DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
   DashboardSettingsProfileRoute: typeof DashboardSettingsProfileRoute
+  DashboardSettingsRecoveryRoute: typeof DashboardSettingsRecoveryRoute
   DashboardSettingsRegistryRoute: typeof DashboardSettingsRegistryRoute
   DashboardSettingsSecretsRoute: typeof DashboardSettingsSecretsRoute
   DashboardSettingsSecureNetworkRoute: typeof DashboardSettingsSecureNetworkRoute
@@ -1951,6 +1992,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsMiddlewaresRoute: DashboardSettingsMiddlewaresRoute,
   DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
   DashboardSettingsProfileRoute: DashboardSettingsProfileRoute,
+  DashboardSettingsRecoveryRoute: DashboardSettingsRecoveryRoute,
   DashboardSettingsRegistryRoute: DashboardSettingsRegistryRoute,
   DashboardSettingsSecretsRoute: DashboardSettingsSecretsRoute,
   DashboardSettingsSecureNetworkRoute: DashboardSettingsSecureNetworkRoute,
@@ -2004,6 +2046,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnershipTransferRoute: OwnershipTransferRoute,
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  RestoreRoute: RestoreRoute,
   SendResetPasswordRoute: SendResetPasswordRoute,
   SwaggerRoute: SwaggerRoute,
   TwoFactorSetupRoute: TwoFactorSetupRoute,

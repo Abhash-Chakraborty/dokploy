@@ -48,7 +48,6 @@ import {
 } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
-import { BucketCopy } from "./bucket-copy";
 import { EncryptionKeyRotation } from "./encryption-key-rotation";
 import { ReminderSettings } from "./reminder-settings";
 import { SecretAccessDialog } from "./secret-access";
@@ -1215,7 +1214,6 @@ export const VaultSettingsTab = () => {
 			)}
 			{isOwner && <CredentialEncryption span={6} />}
 			{isOwner && <EncryptionKeyRotation span={6} />}
-			{isOwner && <BucketCopy span={6} />}
 			{isAdmin && status.enabled && <ReminderSettings span={6} />}
 			{!isAdmin && (
 				<EmptyState

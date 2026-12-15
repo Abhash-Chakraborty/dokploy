@@ -499,3 +499,70 @@ describe("a secret copy", () => {
 		expect(left).toBeUndefined();
 	});
 });
+
+describe("a recovery key bundle", () => {
+	it("is sealed to the bucket's master key and opens with it", async () => {
+		const { newAgeKeyPair } = await import(
+			"@dokploy/server/services/abhash/secret-mirror"
+		);
+		const { buildKeyBundle, openBundle, recoveryRecipient, sealBundle } =
+			await import("@dokploy/server/services/abhash/recovery");
+		const { identity, recipient } = await newAgeKeyPair();
+		const [bucket] = await db
+			.insert(destinations)
+			.values({
+				name: `r2-keys-${suffix}`,
+				accessKey: "a",
+				secretAccessKey: "b",
+				bucket: "bucket",
+				region: "auto",
+				endpoint: "https://r2.test",
+				organizationId: mine,
+			} as never)
+			.returning();
+		await db.insert(abhashSecretMirror).values({
+			organizationId: mine,
+			target: bucket?.destinationId as string,
+			destinationId: bucket?.destinationId,
+			ageRecipient: recipient,
+			enabled: true,
+		});
+		expect(await recoveryRecipient(bucket?.destinationId)).toBe(recipient);
+
+		const bundle = await buildKeyBundle(bucket as never, "x.zip");
+		expect(bundle.summary?.projects).toBeGreaterThan(0);
+		const opened = await openBundle(
+			identity,
+			await sealBundle(bundle, recipient),
+		);
+		expect(opened.keys.databaseKeys).toBe(bundle.keys.databaseKeys);
+		await db
+			.delete(destinations)
+			.where(eq(destinations.destinationId, bucket?.destinationId as string));
+	});
+
+	it("moves two-factor secrets to the new auth secret", async () => {
+		const { symmetricDecrypt, symmetricEncrypt } = await import(
+			"better-auth/crypto"
+		);
+		const { twoFactor } = await import("@dokploy/server/db/schema");
+		const { rewrapTwoFactor } = await import(
+			"@dokploy/server/services/abhash/recovery"
+		);
+		const id = `tf-${suffix}`;
+		await db.insert(twoFactor).values({
+			id,
+			userId: `${mine}-owner`,
+			secret: await symmetricEncrypt({ key: "old-secret", data: "TOTP" }),
+			backupCodes: await symmetricEncrypt({ key: "old-secret", data: "[]" }),
+		});
+		await rewrapTwoFactor("old-secret", "new-secret");
+		const row = await db.query.twoFactor.findFirst({
+			where: eq(twoFactor.id, id),
+		});
+		expect(
+			await symmetricDecrypt({ key: "new-secret", data: row?.secret ?? "" }),
+		).toBe("TOTP");
+		await db.delete(twoFactor).where(eq(twoFactor.id, id));
+	});
+});
