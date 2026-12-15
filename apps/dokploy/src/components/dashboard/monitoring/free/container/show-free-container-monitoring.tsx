@@ -323,12 +323,12 @@ export const ContainerFreeMonitoring = ({
 									{
 										label: "Read",
 										value: formatMb(currentData.block.value.readMb),
-										color: "hsl(var(--chart-1))",
+										color: "var(--chart-1)",
 									},
 									{
 										label: "Write",
 										value: formatMb(currentData.block.value.writeMb),
-										color: "hsl(var(--chart-2))",
+										color: "var(--chart-2)",
 									},
 								]}
 							/>
@@ -345,12 +345,12 @@ export const ContainerFreeMonitoring = ({
 									{
 										label: "In",
 										value: formatMb(currentData.network.value.inputMb),
-										color: "hsl(var(--chart-1))",
+										color: "var(--chart-1)",
 									},
 									{
 										label: "Out",
 										value: formatMb(currentData.network.value.outputMb),
-										color: "hsl(var(--chart-2))",
+										color: "var(--chart-2)",
 									},
 								]}
 							/>

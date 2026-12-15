@@ -21,7 +21,7 @@ const chartConfig = {
 	},
 	count: {
 		label: "Count",
-		color: "hsl(var(--chart-1))",
+		color: "var(--chart-1)",
 	},
 } satisfies ChartConfig;
 
@@ -96,9 +96,9 @@ export const RequestDistributionChart = ({
 					dataKey="count"
 					type="monotone"
 					isAnimationActive={false}
-					fill="hsl(var(--chart-1))"
+					fill="var(--chart-1)"
 					fillOpacity={0.4}
-					stroke="hsl(var(--chart-1))"
+					stroke="var(--chart-1)"
 				/>
 			</AreaChart>
 		</ChartContainer>
