@@ -8,6 +8,30 @@ export type CiCandidate = {
 	pressure: Pressure | null;
 	running: number;
 	shape?: ServerShape | null;
+	/** Memory the jobs running there asked for, in GB. */
+	reservedGb?: number;
+};
+
+/**
+ * Share of a server's memory CI jobs may promise between them. The rest is
+ * for Dokploy, its database and whatever else runs there: four 8 GB jobs on
+ * a 31 GB server swapped until Playwright shards hit their timeout (15.12).
+ */
+export const CI_MEMORY_SHARE = 0.8;
+
+/** Why a job doesn't fit next to the jobs running there, or null. */
+export const memoryWait = (
+	c: Pick<CiCandidate, "name" | "shape" | "reservedGb">,
+	askGb: number,
+): string | null => {
+	const total = c.shape?.memoryGb;
+	const reserved = c.reservedGb ?? 0;
+	// Unknown size, or nothing running: a job bigger than the share may still run alone.
+	if (!total || reserved === 0) return null;
+	const budget = Math.floor(total * CI_MEMORY_SHARE);
+	return reserved + askGb > budget
+		? `Waiting for memory: ${c.name} has ${reserved} of ${budget} GB promised to running jobs, this job needs ${askGb} GB`
+		: null;
 };
 
 export type CiPlacement =
@@ -59,9 +83,16 @@ export const pickCiTarget = (input: {
 					? "Every server that fits this size is running as many jobs as it may"
 					: "Every CI server is running as many jobs as it may",
 		};
-	const healthy = withRoom.filter((c) => !holdReason(c.pressure));
+	const fitting = size
+		? withRoom.filter((c) => !memoryWait(c, size.memoryGb))
+		: withRoom;
+	if (fitting.length === 0)
+		return {
+			wait: memoryWait(withRoom[0] as CiCandidate, size?.memoryGb ?? 0) as string,
+		};
+	const healthy = fitting.filter((c) => !holdReason(c.pressure));
 	if (healthy.length === 0) {
-		const first = withRoom[0] as CiCandidate;
+		const first = fitting[0] as CiCandidate;
 		return {
 			wait: `Waiting for room: ${first.name}: ${holdReason(first.pressure)}`,
 		};

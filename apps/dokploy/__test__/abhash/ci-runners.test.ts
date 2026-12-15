@@ -4,6 +4,7 @@ import {
 } from "@dokploy/server/services/abhash/ci/decide";
 import {
 	freeSlotFor,
+	memoryWait,
 	pickCiTarget,
 } from "@dokploy/server/services/abhash/ci/placement";
 import {
@@ -412,5 +413,41 @@ describe("slot for a relaunched job", () => {
 		const slot = freeSlotFor("152874885937", 2, held);
 		expect(slot).toBe("1528748859373");
 		expect(held.has(slot as string)).toBe(false);
+	});
+});
+
+describe("memory a server promises to CI jobs", () => {
+	const build = {
+		id: "__local__",
+		name: "saits-build",
+		pressure: null,
+		shape: { arch: "x64" as const, cpus: 8, memoryGb: 31 },
+	};
+	const big = { cpus: 4, memoryGb: 8, arch: null, label: "dokploy-4cpu" };
+
+	it("lets a fourth 8 GB job wait on a 31 GB server (15.12)", () => {
+		const choice = pickCiTarget({
+			candidates: [{ ...build, running: 3, reservedGb: 24 }],
+			maxPerServer: 4,
+			maxTotal: 4,
+			size: big,
+		});
+		expect(choice).toEqual({
+			wait: "Waiting for memory: saits-build has 24 of 24 GB promised to running jobs, this job needs 8 GB",
+		});
+	});
+
+	it("starts it when it fits", () => {
+		const choice = pickCiTarget({
+			candidates: [{ ...build, running: 2, reservedGb: 16 }],
+			maxPerServer: 4,
+			maxTotal: 4,
+			size: big,
+		});
+		expect(choice).toEqual({ target: "__local__", name: "saits-build" });
+	});
+
+	it("runs a job bigger than the share alone on an empty server", () => {
+		expect(memoryWait({ ...build, reservedGb: 0 }, 28)).toBe(null);
 	});
 });

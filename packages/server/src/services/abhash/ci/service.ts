@@ -504,12 +504,14 @@ const pumpOnce = async (organizationId: string) => {
 			continue;
 		}
 		const size = jobSize(job, settings);
-		const candidates = await ciCandidates(
-			organizationId,
-			settings,
-			all,
-			size.platform,
-		);
+		const candidates = (
+			await ciCandidates(organizationId, settings, all, size.platform)
+		).map((c) => ({
+			...c,
+			reservedGb: all
+				.filter((j) => isActive(j.status) && j.target === c.id)
+				.reduce((sum, j) => sum + jobSize(j, settings).memoryGb, 0),
+		}));
 		const choice = pickCiTarget({
 			candidates,
 			maxPerServer: settings.maxPerServer,
