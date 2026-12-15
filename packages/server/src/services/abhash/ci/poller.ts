@@ -22,6 +22,7 @@ import {
 	writeServiceEnv,
 } from "./deploy-on-ci";
 import { type CiJob, listCiJobs, patchCiJob } from "./jobs";
+import { TAKEN_REASON } from "./placement";
 import {
 	type ApiJob,
 	type ApiRun,
@@ -273,7 +274,7 @@ const pollRepo = async (provider: Provider, repo: string) => {
 				j.status === "queued"
 					? {
 							status: "skipped",
-							reason: "Another runner took this job",
+							reason: TAKEN_REASON,
 							finishedAt: new Date().toISOString(),
 						}
 					: null,
@@ -281,7 +282,8 @@ const pollRepo = async (provider: Provider, repo: string) => {
 			continue;
 		}
 		let run = runs.get(job.run_id) ?? null;
-		if (!run && action === "queued")
+		const requeue = action === "requeue";
+		if (!run && (action === "queued" || requeue))
 			run = await get<ApiRun>(
 				githubId,
 				client,
@@ -292,8 +294,11 @@ const pollRepo = async (provider: Provider, repo: string) => {
 			runnerRuns.set(job.runner_name, { repo: key, runId: job.run_id });
 		await handleWorkflowJob(
 			githubId,
-			jobPayload(action, job, run, { fullName: repo, defaultBranch: branch }),
-			{ headRepository: runHeadRepository(run) },
+			jobPayload(requeue ? "queued" : action, job, run, {
+				fullName: repo,
+				defaultBranch: branch,
+			}),
+			{ headRepository: runHeadRepository(run), requeue },
 		);
 	}
 };
@@ -382,6 +387,29 @@ const reconcileOrganization = async (organizationId: string) => {
 			lastChecked.delete(c.jobId);
 		} else if (
 			job.status === "in_progress" &&
+			job.runner_name &&
+			jobs.some(
+				(j) => j.runnerName === job?.runner_name && j.id !== String(job?.id),
+			)
+		) {
+			// One of our runners runs it under another job's record: the
+			// start event moves the runner over.
+			const branch = await defaultBranch(
+				c.githubId,
+				clientFor(provider),
+				owner,
+				name,
+			).catch(() => null);
+			await handleWorkflowJob(
+				c.githubId,
+				jobPayload("in_progress", job, null, {
+					fullName: c.repo,
+					defaultBranch: branch,
+				}),
+				{ headRepository: null },
+			);
+		} else if (
+			job.status === "in_progress" &&
 			ours?.status === "queued" &&
 			job.runner_name &&
 			!jobs.some((j) => j.runnerName === job?.runner_name)
@@ -390,7 +418,7 @@ const reconcileOrganization = async (organizationId: string) => {
 				j.status === "queued"
 					? {
 							status: "skipped",
-							reason: "Another runner took this job",
+							reason: TAKEN_REASON,
 							finishedAt: new Date().toISOString(),
 						}
 					: null,
