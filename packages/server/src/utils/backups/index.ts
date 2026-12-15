@@ -122,7 +122,11 @@ export const initCronJobs = async () => {
 	}
 };
 
-const CHECKSUM = ".sha256";
+// Files that sit beside a backup and only make sense with it: its checksum,
+// and the sealed recovery keys (".keys.age") for web-server backups.
+const COMPANIONS = [".sha256", ".keys.age"];
+const companionOf = (name: string) =>
+	COMPANIONS.find((suffix) => name.endsWith(suffix));
 
 export const keepLatestNBackups = async (
 	backup: BackupSchedule,
@@ -142,9 +146,10 @@ export const keepLatestNBackups = async (
 		const run = (command: string) =>
 			serverId ? execAsyncRemote(serverId, command) : execAsync(command);
 		// --files-only --include: only this backup's own files are touched by rclone.
-		// Web-server backups also write a .sha256 beside each archive.
+		// Web-server backups also write a .sha256 and sealed keys beside each archive.
 		const includes = [getBackupFilesInclude(backup)];
-		if (backup.databaseType === "web-server") includes.push("*.zip.sha256");
+		if (backup.databaseType === "web-server")
+			includes.push("*.zip.sha256", "*.zip.keys.age");
 		// sort by server mtime: custom names break lexical order
 		const { stdout } = await run(
 			`rclone lsf ${rcloneFlags.join(" ")} --files-only ${includes.map((include) => `--include ${quote([include])}`).join(" ")} --format "tp" --use-server-modtime ${quote([backupFilesPath])}`,
@@ -161,24 +166,22 @@ export const keepLatestNBackups = async (
 				};
 			});
 		const backups = files
-			.filter((file) => !file.name.endsWith(CHECKSUM))
+			.filter((file) => !companionOf(file.name))
 			.sort((a, b) => b.modTime.localeCompare(a.modTime))
 			.map((file) => file.name);
 		const kept = tiers
 			? selectGfsKeep(
-					parseRcloneTimed(stdout).filter(
-						(file) => !file.name.endsWith(CHECKSUM),
-					),
+					parseRcloneTimed(stdout).filter((file) => !companionOf(file.name)),
 					tiers,
 				)
 			: new Set(backups.slice(0, backup.keepLatestCount ?? 0));
-		// A checksum goes with its backup; ones whose backup is gone are cleared too.
+		// Companions go with their backup; ones whose backup is gone are cleared too.
 		const orphanChecksums = files
 			.map((file) => file.name)
-			.filter(
-				(name) =>
-					name.endsWith(CHECKSUM) && !kept.has(name.slice(0, -CHECKSUM.length)),
-			);
+			.filter((name) => {
+				const suffix = companionOf(name);
+				return suffix && !kept.has(name.slice(0, -suffix.length));
+			});
 		for (const name of [
 			...backups.filter((name) => !kept.has(name)),
 			...orphanChecksums,

@@ -141,7 +141,9 @@ describe("getBackupFilesInclude", () => {
 				databaseType: "postgres",
 				customName: null,
 			} as never),
-		).toBe(`{backup-a-*,${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin}`);
+		).toBe(
+			`{backup-a-*,${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin}`,
+		);
 	});
 
 	test("older files carry the custom name", () => {
@@ -279,5 +281,43 @@ describe("keepLatestNBackups", () => {
 			"2026-08-04T03-27-00-000Z.sql.gz",
 			"dokploy-local-2026-08-04T03-28-00-000Z.sql.gz",
 		]);
+	});
+
+	test("a web-server backup takes its checksum and sealed keys with it", async () => {
+		const old = "webserver-backup-2026-08-03T00-45-00-000Z.zip";
+		const kept = "webserver-backup-2026-08-04T00-45-00-000Z.zip";
+		writeFileSync(
+			join(stubDir, "rclone"),
+			[
+				"#!/bin/bash",
+				'if [ "$1" = "lsf" ]; then',
+				'  printf "%s\\n" "$@" | grep -qx -- "*.zip.keys.age" || exit 1',
+				`  echo "2026-08-03 00:45:00;${old}"`,
+				`  echo "2026-08-03 00:45:01;${old}.sha256"`,
+				`  echo "2026-08-03 00:45:02;${old}.keys.age"`,
+				`  echo "2026-08-04 00:45:00;${kept}"`,
+				`  echo "2026-08-04 00:45:01;${kept}.sha256"`,
+				`  echo "2026-08-04 00:45:02;${kept}.keys.age"`,
+				'elif [ "$1" = "deletefile" ]; then',
+				`  echo "\${@: -1}" >> "${deletedFile}"`,
+				"fi",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		await keepLatestNBackups({
+			backupId: "backup-1",
+			destinationId: "dest-1",
+			prefix: "dokploy/self",
+			appName: "dokploy",
+			databaseType: "web-server",
+			keepLatestCount: 1,
+		} as never);
+
+		const deleted = readFileSync(deletedFile, "utf-8")
+			.trim()
+			.split("\n")
+			.map((path) => path.split("/").at(-1))
+			.sort();
+		expect(deleted).toEqual([old, `${old}.keys.age`, `${old}.sha256`]);
 	});
 });

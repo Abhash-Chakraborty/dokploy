@@ -14,9 +14,11 @@ keys next to the backup, sealed with a key only you hold.
 Settings, Recovery, "Set up recovery". Only the organization owner can do
 this.
 
-1. Pick the bucket. Use the one the Dokploy backup goes to (Backups, Dokploy
-   itself); the page warns if they differ.
-2. Dokploy makes a master key and shows it once. It starts with
+Recovery always uses the bucket the Dokploy backup goes to (Backups,
+Dokploy itself), so turn that backup on first. If the backup later moves to
+another bucket, the page offers to move recovery with it.
+
+1. Dokploy makes a master key and shows it once. It starts with
    `AGE-SECRET-KEY-1`. Save it in your password manager, tick "I saved it",
    and click "Turn on recovery".
 
@@ -37,7 +39,8 @@ the storage provider.
 
 "New master key" replaces the key and reseals `dokploy-recovery/` with it.
 Bundles next to older backups stay sealed with the old key, so keep the old
-one until those backups expire.
+one until those backups expire. Backup retention deletes a
+`.keys.age` file together with its backup.
 
 ## Restoring
 
