@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "../../../db";
 import {
 	abhashMemberExternal,
+	abhashMemberMeta,
 	abhashRoleBinding,
 	member,
 } from "../../../db/schema";
@@ -87,6 +88,15 @@ const requireMember = async (userId: string, organizationId: string) => {
 	return asExternal(row, external);
 };
 
+// Read only where API access is in question, not on every check.
+const apiKeysOffFor = async (memberId: string) =>
+	!!(
+		await db.query.abhashMemberMeta.findFirst({
+			where: eq(abhashMemberMeta.memberId, memberId),
+			columns: { apiKeysOff: true },
+		})
+	)?.apiKeysOff;
+
 const bindingsOf = async (
 	row: { userId: string; external: boolean },
 	organizationId: string,
@@ -142,6 +152,20 @@ export const legacyOverrides = (
 		}).map(([resource, actions]) => [resource, new Set(actions)]),
 	);
 };
+
+/**
+ * Under role bindings every member may hold personal API keys, which act with
+ * the member's own access, unless an admin switched them off. The legacy
+ * "Access to API/CLI" switch defaults to off, so it stays with the legacy
+ * engine only.
+ */
+const overridesOf = (
+	row: MemberFields,
+	apiKeysOff: boolean,
+): Record<string, Set<string>> => ({
+	...legacyOverrides(row),
+	api: new Set(apiKeysOff ? [] : ["read"]),
+});
 
 const rolesFor = async (
 	names: string[],
@@ -241,6 +265,9 @@ export const checkPermission = async (
 	const orgId = ctx.session.activeOrganizationId;
 	const row = await memberFor(ctx);
 	if (isPrivileged(row)) return checkPrivileged(row, orgId, permissions);
+	const apiKeysOff = !!permissions.api && (await apiKeysOffFor(row.id));
+	// Also beats a custom role that grants api:read.
+	if (apiKeysOff) throw denied("An admin switched off API keys for you");
 
 	const bindings = await bindingsOf(row, orgId);
 	const orgRoles = await rolesFor([ORG_ROLE], row, orgId);
@@ -249,7 +276,7 @@ export const checkPermission = async (
 		row,
 		orgId,
 	);
-	const overrides = legacyOverrides(row);
+	const overrides = overridesOf(row, apiKeysOff);
 	const scoped = Object.fromEntries(
 		Object.entries(permissions).filter(([r]) => SCOPED_RESOURCES.has(r)),
 	);
@@ -375,7 +402,8 @@ export const resolvePermissions = async (ctx: RbacCtx) => {
 	const row = await memberFor(ctx);
 	const privileged = isPrivileged(row);
 	const bindings = privileged ? [] : await bindingsOf(row, orgId);
-	return flagsFrom({
+	const apiKeysOff = !privileged && (await apiKeysOffFor(row.id));
+	const flags = flagsFrom({
 		privileged,
 		orgRoles: await rolesFor([ORG_ROLE], row, orgId),
 		bindingRoles: await rolesFor(
@@ -383,8 +411,17 @@ export const resolvePermissions = async (ctx: RbacCtx) => {
 			row,
 			orgId,
 		),
-		overrides: legacyOverrides(row),
+		overrides: overridesOf(row, apiKeysOff),
 	});
+	// Also beats a custom role that grants api:read.
+	if (apiKeysOff) flags.api = { read: false };
+	return flags;
+};
+
+/** Whether this member may hold and use personal API keys right now. */
+export const apiKeysAllowed = async (ctx: RbacCtx): Promise<boolean> => {
+	const row = await memberFor(ctx);
+	return isPrivileged(row) || !(await apiKeysOffFor(row.id));
 };
 
 /**

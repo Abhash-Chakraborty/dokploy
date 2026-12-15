@@ -44,7 +44,7 @@ import {
 	explainAccess,
 	previewAccessChange,
 	rbacV2Enabled,
-	syncAllLegacyBindings,
+	switchRbacV2,
 } from "@dokploy/server/services/abhash/rbac";
 import {
 	assertBindingRole,
@@ -641,6 +641,7 @@ const membersRouter = createTRPCRouter({
 			suspension: suspended.get(row.userId) ?? null,
 			roleSource: meta.get(row.id)?.roleSource ?? "manual",
 			rolePinned: meta.get(row.id)?.rolePinned ?? false,
+			apiKeysOff: meta.get(row.id)?.apiKeysOff ?? false,
 			external: externalView(externals.get(row.id)),
 		}));
 	}),
@@ -782,6 +783,33 @@ const membersRouter = createTRPCRouter({
 				resourceType: "user",
 				resourceId: row.userId,
 				metadata: { rolePinned: input.pinned },
+			});
+			return true;
+		}),
+
+	setApiKeys: adminProcedure
+		.input(z.object({ memberId: z.string(), enabled: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			const row = await targetMember(ctx, { memberId: input.memberId });
+			if (row.role === "admin") {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Admins can always use API keys",
+				});
+			}
+			await refuseAgent(row.userId, "limited this way");
+			await db
+				.insert(abhashMemberMeta)
+				.values({ memberId: row.id, apiKeysOff: !input.enabled })
+				.onConflictDoUpdate({
+					target: abhashMemberMeta.memberId,
+					set: { apiKeysOff: !input.enabled },
+				});
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: row.userId,
+				metadata: { apiKeys: input.enabled },
 			});
 			return true;
 		}),
@@ -1054,13 +1082,7 @@ export const abhashAccessRouter = createTRPCRouter({
 		.input(z.object({ enabled: z.boolean() }))
 		.mutation(async ({ ctx, input }) => {
 			ownerOnly(ctx.user.role);
-			let mirrored = 0;
-			// Mirror the legacy lists first, so nobody loses or gains access at
-			// the moment the new engine takes over.
-			if (input.enabled) mirrored = await syncAllLegacyBindings();
-			// The preview the owner saw before turning it on covered the flags too.
-			if (input.enabled) await setSetting("rbac.v2.flags", true, ctx.user.id);
-			await setSetting("rbac.v2", input.enabled, ctx.user.id);
+			const mirrored = await switchRbacV2(input.enabled, ctx.user.id);
 			await audit(ctx, {
 				action: "update",
 				resourceType: "featureFlag",

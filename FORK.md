@@ -218,6 +218,11 @@ All under Settings. Each capability is off until the owner turns it on.
   environments, applied on acceptance (`services/abhash/invite-grants.ts`,
   kept in `abhash_settings`). A project's People button lists and edits
   who can reach it.
+- With the engine on, every member can make personal API keys (Profile) for
+  the CLI or a coding agent over MCP; a key has the member's own access. An
+  admin turns this off per member in Manage access
+  (`abhash_member_meta.api_keys_off`), which `lib/auth.ts` checks on every
+  key request, so existing keys stop at once.
 - Nobody can lock themselves or the owner out through these screens. The
   owner's grants and team memberships are fixed, and so are your own; the
   legacy permission editor refuses both too (`services/abhash/owner-guard.ts`).

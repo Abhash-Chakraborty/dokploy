@@ -28,6 +28,7 @@ import {
 } from "../services/abhash/auth-guard";
 import { resolveOrganizationDefaultRole } from "../services/abhash/entitlements";
 import { applyInviteGrants } from "../services/abhash/invite-grants";
+import { apiKeyAllowedFor } from "../services/abhash/rbac";
 import { abhashScimGroups } from "../services/abhash/scim/groups-plugin";
 import { abhashScimUsers } from "../services/abhash/scim/users-plugin";
 import { ssoTrustedOrigins } from "../services/abhash/sso/providers";
@@ -1041,7 +1042,7 @@ const resolveRequest = async (request: IncomingMessage) => {
 				},
 			});
 
-			if (!member) {
+			if (!member || !(await apiKeyAllowedFor(member))) {
 				return {
 					session: null,
 					user: null,

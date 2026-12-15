@@ -131,6 +131,9 @@ export const abhashMemberMeta = pgTable("abhash_member_meta", {
 	// When set, SSO/SCIM group sync never changes this member's role.
 	rolePinned: boolean("role_pinned").notNull().default(false),
 	lastSsoSyncAt: timestamp("last_sso_sync_at"),
+	// Off switch rather than on: members may hold personal API keys by
+	// default under role bindings, so no row means allowed.
+	apiKeysOff: boolean("api_keys_off").notNull().default(false),
 });
 
 export const abhashUserSuspension = pgTable("abhash_user_suspension", {

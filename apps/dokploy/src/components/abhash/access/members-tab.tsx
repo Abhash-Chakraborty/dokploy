@@ -339,6 +339,8 @@ export const MembersTab = () => {
 											{isOwner || isSelf || !isAdmin ? (
 												<MemberAccessSheet
 													userId={m.userId}
+													memberId={m.memberId}
+													apiKeysOff={m.apiKeysOff}
 													name={m.user.name}
 													email={m.user.email}
 													role={m.role}
@@ -370,6 +372,8 @@ export const MembersTab = () => {
 														</DropdownMenuLabel>
 														<MemberAccessSheet
 															userId={m.userId}
+															memberId={m.memberId}
+															apiKeysOff={m.apiKeysOff}
 															name={m.user.name}
 															email={m.user.email}
 															role={m.role}
