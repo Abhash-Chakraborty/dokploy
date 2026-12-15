@@ -11,7 +11,7 @@ import {
 	projects,
 	user,
 } from "@dokploy/server/db/schema";
-import { validateRequest } from "@dokploy/server/lib/auth";
+import { auth, validateRequest } from "@dokploy/server/lib/auth";
 import { setSetting } from "@dokploy/server/services/abhash/flags";
 import { switchRbacV2 } from "@dokploy/server/services/abhash/rbac";
 import { suspendUser } from "@dokploy/server/services/abhash/suspension";
@@ -21,7 +21,10 @@ import {
 	checkServiceAccess,
 	checkServicePermissionAndAccess,
 } from "@dokploy/server/services/permission";
-import { createApiKey } from "@dokploy/server/services/user";
+import {
+	createApiKey,
+	createOrganizationUserWithCredentials,
+} from "@dokploy/server/services/user";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -382,5 +385,30 @@ describe("reassigning under role bindings", () => {
 				checkServiceAccess(ctxFor(heirId), svc(P.other, 0), "read"),
 			),
 		).toBe("deny");
+	});
+});
+
+describe("a member added with a password", () => {
+	it("can sign in with it", async () => {
+		const email = `${orgId}-pw@example.test`;
+		const password = "Sandbox-pass-123";
+		const created = await createOrganizationUserWithCredentials({
+			organizationId: orgId,
+			email,
+			password,
+			role: "member",
+		});
+		userIds.push(created.userId);
+		const base = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+		const res = await auth.handler(
+			new Request(`${base}/api/auth/sign-in/email`, {
+				method: "POST",
+				headers: { "content-type": "application/json", origin: base },
+				body: JSON.stringify({ email, password }),
+			}),
+		);
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as { user: { id: string } };
+		expect(body.user.id).toBe(created.userId);
 	});
 });
