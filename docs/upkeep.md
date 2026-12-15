@@ -26,16 +26,57 @@ size of 0 turns the service default off.
 The Servers page has a Logs column: how much container logs take on each
 server, and how many services still write logs without a cap.
 
+## Cleanup steps
+
+Each server has its own list of what a cleanup may remove. It is in the server's
+cleanup window, under Cleanup steps. The nightly Docker cleanup, the run on disk
+pressure and Clean now all follow it, and a step that is off is skipped and shown
+as off in the run's log.
+
+| Step | Default | What it does |
+| --- | --- | --- |
+| Stopped containers | off | Removes exited, created and dead containers one at a time, skipping protected ones. |
+| Images | untagged only | Off, untagged (dangling) images only, or unused images older than an age you pick. An image any container uses, running or stopped, is kept. |
+| Build cache | on, 7 days, 10 GB | Nightly: drops cache older than the age, then trims to the cap. On disk pressure and Clean now it clears all of it. |
+| Unused volumes | off | Removes anonymous volumes no container uses. Named volumes are never removed. |
+
+The defaults match the weekly safe-maintenance schedules this replaces. Turning on
+unused volumes shows a warning: data in an anonymous volume whose container was
+removed is gone for good.
+
+There is no `docker container prune` or `docker system prune` anywhere. With
+stopped containers off, nothing removes a container, and networks are only pruned
+when that step is on.
+
+### What is never removed
+
+- Containers whose name matches a protected pattern. The defaults are
+  `rollback-keep-*` and `*-prev-*`, and you can add your own per server. Patterns
+  use `*` and `?` and may contain letters, digits, `.`, `_` and `-`.
+- Containers with the label `dokploy.keep=true`.
+- Traefik (`dokploy-traefik`).
+- Any volume attached to a container, stopped or running.
+- The images of all of the above, since an image in use is never removed.
+
+### Preview
+
+The preview in the cleanup window is a dry run. For each enabled step it shows the
+space it would free, and for containers and volumes the exact names it would
+remove and the protected containers it would keep. Steps that are off are greyed
+out and left out of the total.
+
 ## System tidy
 
 Off by default, per server, in the server's cleanup window. When on, every
-cleanup on that server (nightly, on disk pressure and Clean now) also:
+cleanup on that server (nightly, on disk pressure and Clean now) also runs the
+steps switched on below it (all three are on by default):
 
 - removes old Dokploy (`dokploy/dokploy`, `ghcr.io/*/dokploy`) and Traefik
   images. The running version stays, and so does the newest older one for a
   rollback. A newer image that nothing runs yet stays too, and an image any
   container uses is never removed;
-- trims the system journal to a size you pick (500 MB unless you change it);
+- trims the system journal to a size you pick (500 MB unless you change it)
+  and drops entries older than an age you pick (30 days unless you change it);
 - clears apt, apk or dnf download caches.
 
 The preview in the cleanup window shows what each step would free. On the

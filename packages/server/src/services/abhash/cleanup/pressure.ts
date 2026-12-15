@@ -14,11 +14,17 @@ export type CleanupCategory =
 	| "platformImages"
 	| "containerLogs"
 	| "journal"
-	| "packages";
+	| "packages"
+	| "volumes";
 
-/** Cheapest to rebuild first; CI caches only go while the disk stays full. */
+/**
+ * Cheapest to rebuild first; CI caches only go while the disk stays full.
+ * Stopped containers go before images so their images can follow, and only
+ * where the server's cleanup steps allow it; the same for unused volumes.
+ */
 export const CLEANUP_ORDER: CleanupCategory[] = [
 	"buildCache",
+	"containers",
 	"images",
 	"platformImages",
 	"ciContainers",
@@ -27,6 +33,7 @@ export const CLEANUP_ORDER: CleanupCategory[] = [
 	"containerLogs",
 	"journal",
 	"packages",
+	"volumes",
 ];
 
 export const DEFAULT_PRESSURE_THRESHOLD = 85;
@@ -138,6 +145,8 @@ export const runCleanupSteps = async (input: {
 	measure: () => Promise<DiskReading>;
 	exec: (category: CleanupCategory) => Promise<void>;
 	order?: CleanupCategory[];
+	/** A reason to leave a step out, such as being off for this server. */
+	skip?: (category: CleanupCategory) => string | undefined;
 	/** Called around every step. A listener that throws is ignored. */
 	onEvent?: (event: CleanupStepEvent) => Promise<void> | void;
 	/** Checked between steps: a step that already started runs to its end. */
@@ -163,6 +172,11 @@ export const runCleanupSteps = async (input: {
 			const reason: unknown = input.signal.reason;
 			stopped ??= reason instanceof Error ? reason.message : "Stopped";
 			await emit({ type: "skipped", category, reason: "Stopped" });
+			continue;
+		}
+		const off = input.skip?.(category);
+		if (off) {
+			await emit({ type: "skipped", category, reason: off });
 			continue;
 		}
 		if (input.trigger === "pressure" && under) {

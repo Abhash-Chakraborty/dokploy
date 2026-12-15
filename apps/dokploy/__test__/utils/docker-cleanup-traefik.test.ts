@@ -61,7 +61,7 @@ const commandOf = async (fn: () => Promise<unknown>) => {
 	return execAsync.mock.calls.map(([command]) => command as string);
 };
 
-describe("docker cleanup keeps a stopped dokploy-traefik", () => {
+describe("docker cleanup keeps Traefik and deliberate stopped containers", () => {
 	beforeEach(() => {
 		binDir = mkdtempSync(path.join(tmpdir(), "fake-docker-"));
 	});
@@ -70,29 +70,25 @@ describe("docker cleanup keeps a stopped dokploy-traefik", () => {
 		rmSync(binDir, { recursive: true, force: true });
 	});
 
-	it.each([
-		["cleanupContainers", cleanupContainers],
-		["cleanupSystem", cleanupSystem],
-	])("%s skips pruning while Traefik is stopped", async (_, fn) => {
-		const [script] = await commandOf(() => fn());
-		for (const stopped of [
-			"dokploy-traefik",
-			"dokploy-traefik-previous",
-			"dokploy-traefik-next",
-		]) {
-			expect(runWithFakeDocker(script!, { [stopped]: "false" })).toEqual([]);
-		}
-		for (const states of [{ "dokploy-traefik": "true" }, {}] as Record<
-			string,
-			string
-		>[]) {
-			const calls = runWithFakeDocker(script!, states);
-			expect(calls[0]).toBe("container prune --force");
-			expect(calls).not.toContain("system prune --all --force");
-		}
+	it("cleanupContainers removes stopped containers one by one and keeps Traefik", async () => {
+		const [script] = await commandOf(() => cleanupContainers());
+		const calls = runWithFakeDocker(script!, {});
+		// The fake answers `docker ps` with nothing, so nothing is removed.
+		expect(calls).not.toContain("container prune --force");
+		expect(script).toContain("dokploy-traefik|dokploy-traefik-*");
+		expect(script).toContain("rollback-keep-*|*-prev-*");
 	});
 
-	it("cleanupAll still trims images and build cache while Traefik is stopped", async () => {
+	it("cleanupSystem never prunes containers or the whole system by default", async () => {
+		const [script] = await commandOf(() => cleanupSystem());
+		const calls = runWithFakeDocker(script!, { "dokploy-traefik": "true" });
+		expect(calls).not.toContain("container prune --force");
+		expect(calls).not.toContain("system prune --all --force");
+		expect(calls.some((call) => call.startsWith("rm "))).toBe(false);
+		expect(calls).toContain("image prune --force");
+	});
+
+	it("cleanupAll runs the default steps: untagged images and old build cache", async () => {
 		const scripts = await commandOf(() => cleanupAll());
 		const calls = scripts.flatMap((script) =>
 			runWithFakeDocker(script, { "dokploy-traefik": "false" }),
@@ -102,5 +98,7 @@ describe("docker cleanup keeps a stopped dokploy-traefik", () => {
 		expect(calls).not.toContain("image prune --all --force");
 		expect(calls).not.toContain("builder prune --all --force");
 		expect(calls).not.toContain("container prune --force");
+		expect(calls.some((call) => call.startsWith("volume prune"))).toBe(false);
+		expect(calls.some((call) => call.startsWith("rm "))).toBe(false);
 	});
 });

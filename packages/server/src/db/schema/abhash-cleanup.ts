@@ -22,7 +22,8 @@ export type CleanupRunFreed = Partial<
 		| "platformImages"
 		| "containerLogs"
 		| "journal"
-		| "packages",
+		| "packages"
+		| "volumes",
 		number
 	>
 >;

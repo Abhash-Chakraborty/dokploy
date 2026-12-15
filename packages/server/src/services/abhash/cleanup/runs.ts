@@ -47,7 +47,14 @@ import { areJobWorkersRunning } from "../jobs/worker";
 import { sendFactsNotification } from "../notify";
 import { getPlatformDefaults } from "../platform-defaults";
 import { quoteForShell } from "../ssh/elevate";
-import { runTidy, runTidyStep, tidyPreview } from "../upkeep/tidy";
+import {
+	getTidyPolicy,
+	runTidy,
+	runTidyStep,
+	type TidyCategory,
+	tidyPreview,
+	tidyStepOn,
+} from "../upkeep/tidy";
 import {
 	buildCacheScript,
 	type CacheVolume,
@@ -82,6 +89,15 @@ import {
 	initialCleanupProgress,
 } from "./progress";
 import { cleanupReport } from "./smart-prune";
+import {
+	type CleanupSteps,
+	DANGLING_IMAGES_SCRIPT,
+	getCleanupSteps,
+	parseStepsPreview,
+	STEPS_PREVIEW_SCRIPT,
+	stoppedContainersScript,
+	UNUSED_VOLUMES_SCRIPT,
+} from "./steps";
 
 export type CleanupRun = typeof abhashCleanupRun.$inferSelect;
 
@@ -170,17 +186,58 @@ const removeLogs = async (serverId: string | null) => {
 	}
 };
 
+const TIDY_STEPS = new Set<CleanupCategory>([
+	"platformImages",
+	"containerLogs",
+	"journal",
+	"packages",
+]);
+
+/** Why a step stays out of every cleanup on this server, or undefined to run it. */
+export const offReason = (
+	category: CleanupCategory,
+	steps: CleanupSteps,
+	tidy: Awaited<ReturnType<typeof getTidyPolicy>>,
+): string | undefined => {
+	if (TIDY_STEPS.has(category)) {
+		if (!tidy.enabled) return "Off: system tidy is off on this server";
+		return tidyStepOn(tidy, category as TidyCategory)
+			? undefined
+			: "Off on this server";
+	}
+	if (category === "buildCache" && !steps.buildCache)
+		return "Off on this server";
+	if (category === "images" && steps.images === "off")
+		return "Off on this server";
+	if (category === "containers" && !steps.containers)
+		return "Off on this server";
+	if (category === "volumes" && !steps.volumes) return "Off on this server";
+	return undefined;
+};
+
 const execCategory = async (
 	serverId: string | null,
 	category: CleanupCategory,
 	threshold: number,
+	steps: CleanupSteps,
 ) => {
 	switch (category) {
 		case "buildCache":
 			await run(serverId, buildCacheScript());
 			return;
+		case "containers":
+			await run(serverId, stoppedContainersScript(steps.protect));
+			return;
 		case "images":
-			await run(serverId, imagesScript((await getPlatformDefaults()).cleanup));
+			await run(
+				serverId,
+				steps.images === "dangling"
+					? DANGLING_IMAGES_SCRIPT
+					: imagesScript((await getPlatformDefaults()).cleanup),
+			);
+			return;
+		case "volumes":
+			await run(serverId, UNUSED_VOLUMES_SCRIPT);
 			return;
 		case "ciContainers":
 			await run(serverId, ciContainersScript());
@@ -314,14 +371,19 @@ export const runCleanup = async (input: {
 	};
 	try {
 		const policy = await getPressurePolicy(input.serverId);
+		const [steps, tidy] = await Promise.all([
+			getCleanupSteps(input.serverId),
+			getTidyPolicy(input.serverId),
+		]);
 		await report({ ...progress, threshold: policy.threshold });
 		const outcome = await runCleanupSteps({
 			trigger: input.trigger,
 			threshold: policy.threshold,
 			signal: input.signal,
 			measure: () => measureDisk(input.serverId),
+			skip: (category) => offReason(category, steps, tidy),
 			exec: async (category) => {
-				await execCategory(input.serverId, category, policy.threshold);
+				await execCategory(input.serverId, category, policy.threshold, steps);
 			},
 			onEvent: async (event) => {
 				if (event.type === "running") log(`Cleaning ${event.category}`);
@@ -533,50 +595,86 @@ export type CleanupPreviewItem = {
 	onlyWhenFull?: boolean;
 	/** System tidy: only removed when tidying is on for the server. */
 	tidy?: boolean;
+	/** Why no cleanup on this server removes it, when that's the case. */
+	off?: string;
+	/** Exactly what goes, for steps where names help (containers, volumes). */
+	remove?: string[];
+	/** What the step leaves on purpose, such as protected containers. */
+	keep?: string[];
 };
+
+const DANGLING_SIZE_SCRIPT =
+	"docker image ls -q --no-trunc --filter dangling=true 2>/dev/null | sort -u | xargs -r docker image inspect --format '{{.Size}}' 2>/dev/null | awk '{s+=$1; n++} END {print n+0, s+0}'";
 
 export const cleanupPreview = async (serverId: string | null) => {
 	const policy = await getPressurePolicy(serverId);
 	const defaults = await getPlatformDefaults();
-	const [disk, report, ciContainers, caches, logs, tidy] = await Promise.all([
-		// A disk reading that fails leaves the rest of the preview usable.
-		measureDisk(serverId).catch(() => null),
-		run(serverId, cleanupReport({ ...defaults.cleanup, imageAgeHours: 24 }))
-			.then((result) => {
-				const line = result.stdout.trim().split("\n").pop() ?? "{}";
-				return JSON.parse(line) as {
-					images?: number;
-					imageBytes?: number;
-					buildCache?: string;
-				};
-			})
-			.catch(
-				() =>
-					({}) as { images?: number; imageBytes?: number; buildCache?: string },
-			),
-		run(
-			serverId,
-			"docker ps -aq --filter label=com.abhash.ci=1 --filter status=exited --filter status=created --filter status=dead | wc -l",
-		)
-			.then((result) => Number(result.stdout.trim()) || 0)
-			.catch(() => 0),
-		ciCaches(serverId).catch(() => [] as CacheVolume[]),
-		orphanLogs(serverId).catch(() => []),
-		tidyPreview(serverId),
-	]);
+	const steps = await getCleanupSteps(serverId);
+	const [disk, report, ciContainers, caches, logs, tidy, named, dangling] =
+		await Promise.all([
+			// A disk reading that fails leaves the rest of the preview usable.
+			measureDisk(serverId).catch(() => null),
+			run(serverId, cleanupReport({ ...defaults.cleanup, imageAgeHours: 24 }))
+				.then((result) => {
+					const line = result.stdout.trim().split("\n").pop() ?? "{}";
+					return JSON.parse(line) as {
+						images?: number;
+						imageBytes?: number;
+						buildCache?: string;
+					};
+				})
+				.catch(
+					() =>
+						({}) as {
+							images?: number;
+							imageBytes?: number;
+							buildCache?: string;
+						},
+				),
+			run(
+				serverId,
+				"docker ps -aq --filter label=com.abhash.ci=1 --filter status=exited --filter status=created --filter status=dead | wc -l",
+			)
+				.then((result) => Number(result.stdout.trim()) || 0)
+				.catch(() => 0),
+			ciCaches(serverId).catch(() => [] as CacheVolume[]),
+			orphanLogs(serverId).catch(() => []),
+			tidyPreview(serverId),
+			run(serverId, STEPS_PREVIEW_SCRIPT(steps.protect))
+				.then((result) => parseStepsPreview(result.stdout))
+				.catch(() => parseStepsPreview("")),
+			run(serverId, DANGLING_SIZE_SCRIPT)
+				.then((result) => {
+					const [count = 0, bytes = 0] = result.stdout
+						.trim()
+						.split(/\s+/)
+						.map(Number);
+					return { count: count || 0, bytes: bytes || 0 };
+				})
+				.catch(() => ({ count: 0, bytes: 0 })),
+		]);
 	const reclaimableCache = (report.buildCache ?? "").split("|")[1] ?? "";
 	const evictable = cacheEvictionOrder(caches);
-	const items: CleanupPreviewItem[] = [
+	const base: CleanupPreviewItem[] = [
 		{
 			category: "buildCache",
 			count: reclaimableCache ? 1 : 0,
 			bytes: parseSizeToBytes(reclaimableCache.split(" ")[0] ?? ""),
 		},
 		{
-			category: "images",
-			count: report.images ?? 0,
-			bytes: report.imageBytes ?? 0,
+			category: "containers",
+			count: named.containers.remove.length,
+			bytes: 0,
+			remove: named.containers.remove.slice(0, 100),
+			keep: named.containers.keep.slice(0, 100),
 		},
+		steps.images === "dangling"
+			? { category: "images", count: dangling.count, bytes: dangling.bytes }
+			: {
+					category: "images",
+					count: report.images ?? 0,
+					bytes: report.imageBytes ?? 0,
+				},
 		{ category: "ciContainers", count: ciContainers, bytes: 0 },
 		{
 			category: "ciCaches",
@@ -613,8 +711,18 @@ export const cleanupPreview = async (serverId: string | null) => {
 			bytes: tidy.packageCacheBytes,
 			tidy: true,
 		},
+		{
+			category: "volumes",
+			count: named.volumes.length,
+			bytes: 0,
+			remove: named.volumes.slice(0, 100),
+		},
 	];
-	return { disk, policy, tidy, items };
+	const items: CleanupPreviewItem[] = base.map((item) => {
+		const off = offReason(item.category, steps, tidy.policy);
+		return off ? { ...item, off } : item;
+	});
+	return { disk, policy, tidy, steps, items };
 };
 
 const SERVICE_TABLES = [

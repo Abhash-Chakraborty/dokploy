@@ -12,7 +12,13 @@ import {
 	type CleanupPolicy,
 	safeImagePrune,
 } from "../../services/abhash/cleanup/smart-prune";
-import { getPlatformDefaults } from "../../services/abhash/platform-defaults";
+import {
+	type CleanupSteps,
+	dockerStepScripts,
+	getCleanupSteps,
+	stoppedContainersScript,
+	UNUSED_VOLUMES_SCRIPT,
+} from "../../services/abhash/cleanup/steps";
 import { currentLogLimits } from "../../services/abhash/upkeep/log-limits";
 import { serviceLogDriver } from "../../services/abhash/upkeep/logic";
 import type { ApplicationNested } from "../builders";
@@ -204,34 +210,43 @@ ${exec}
 echo "Execution completed."
 `;
 
-// A stopped Traefik must stay startable; keeping its container also keeps its image from `image prune --all`.
-const skipIfTraefikStopped = (command: string) => `
-if docker container inspect --format '{{.State.Running}}' dokploy-traefik dokploy-traefik-previous dokploy-traefik-next 2>/dev/null | grep -q false; then
-    echo "Skipping this cleanup step: dokploy-traefik is stopped"
-else
-    ${command}
-fi
-`;
+/**
+ * Every command follows the server's cleanup steps (Servers > Cleanup). None
+ * of them runs `docker container prune` or `docker system prune`: stopped
+ * containers go one by one, so protected names and the keep label stay, and
+ * Traefik is always among them.
+ */
+const commandsFor = (steps: CleanupSteps) => {
+	const scripts = dockerStepScripts(steps);
+	const pick = (step: string) =>
+		scripts.find((entry) => entry.step === step)?.script ?? "";
+	const policy: CleanupPolicy = {
+		imageAgeHours: steps.imageAgeHours,
+		buildCacheGb: steps.buildCacheGb,
+		buildCacheAgeHours: steps.buildCacheAgeHours,
+	};
+	return {
+		// A button someone pressed: it removes stopped containers even when the
+		// nightly step is off, but never a protected one.
+		containers: stoppedContainersScript(steps.protect),
+		images: pick("images") || safeImagePrune(policy),
+		// Anonymous volumes only; named ones hold data.
+		volumes: UNUSED_VOLUMES_SCRIPT,
+		builders: buildCachePrune(policy),
+		// "Clean the system": only what this server's steps allow.
+		system: [
+			...scripts.map((entry) => entry.script),
+			...(steps.containers ? ["docker network prune --force"] : []),
+		].join("\n"),
+	};
+};
 
-const commandsFor = (policy: CleanupPolicy) => ({
-	containers: skipIfTraefikStopped("docker container prune --force"),
-	images: safeImagePrune(policy),
-	volumes: "docker volume prune --all --force",
-	builders: buildCachePrune(policy),
-	// Never a volume, and never the image of a stopped service.
-	system: skipIfTraefikStopped(
-		`docker container prune --force && docker network prune --force\n${safeImagePrune(policy)}\n${buildCachePrune(policy)}`,
-	),
-});
-
-type CleanupKey = keyof ReturnType<typeof commandsFor>;
-
-const loadCleanupCommands = async () =>
-	commandsFor((await getPlatformDefaults()).cleanup);
+const loadCleanupCommands = async (serverId?: string) =>
+	commandsFor(await getCleanupSteps(serverId ?? null));
 
 export const cleanupContainers = async (serverId?: string) => {
 	try {
-		const command = (await loadCleanupCommands()).containers;
+		const command = (await loadCleanupCommands(serverId)).containers;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -249,7 +264,7 @@ export const cleanupContainers = async (serverId?: string) => {
 
 export const cleanupImages = async (serverId?: string) => {
 	try {
-		const command = (await loadCleanupCommands()).images;
+		const command = (await loadCleanupCommands(serverId)).images;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -265,7 +280,7 @@ export const cleanupImages = async (serverId?: string) => {
 
 export const cleanupVolumes = async (serverId?: string) => {
 	try {
-		const command = (await loadCleanupCommands()).volumes;
+		const command = (await loadCleanupCommands(serverId)).volumes;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -283,7 +298,7 @@ export const cleanupVolumes = async (serverId?: string) => {
 
 export const cleanupBuilders = async (serverId?: string) => {
 	try {
-		const command = (await loadCleanupCommands()).builders;
+		const command = (await loadCleanupCommands(serverId)).builders;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -301,7 +316,7 @@ export const cleanupBuilders = async (serverId?: string) => {
 
 export const cleanupSystem = async (serverId?: string) => {
 	try {
-		const command = (await loadCleanupCommands()).system;
+		const command = (await loadCleanupCommands(serverId)).system;
 
 		if (serverId) {
 			await execAsyncRemote(serverId, dockerSafeExec(command));
@@ -496,29 +511,24 @@ export const peekBuildCache = async (
 };
 
 /**
- * Volume cleanup should always be performed manually by the user. The reason is that during automatic cleanup, a volume may be deleted due to a stopped container, which is a dangerous situation.
- *
- * https://github.com/Dokploy/dokploy/pull/3267
+ * The nightly and background cleanups: exactly the Docker steps this server
+ * allows (Servers > Cleanup), in order. Volumes only when that step is on,
+ * and then only anonymous ones.
  */
-// "system" repeats the other steps in one go, so a full cleanup skips it.
-const excludedCleanupAllCommands: CleanupKey[] = ["volumes", "system"];
+const enabledScripts = async (serverId?: string) =>
+	dockerStepScripts(await getCleanupSteps(serverId ?? null));
 
 export const cleanupAll = async (serverId?: string) => {
-	for (const [key, command] of Object.entries(await loadCleanupCommands()) as [
-		CleanupKey,
-		string,
-	][]) {
-		if (excludedCleanupAllCommands.includes(key)) continue;
-
+	for (const { step, script } of await enabledScripts(serverId)) {
 		try {
 			if (serverId) {
-				await execAsyncRemote(serverId, dockerSafeExec(command));
+				await execAsyncRemote(serverId, dockerSafeExec(script));
 			} else {
-				await execAsync(dockerSafeExec(command));
+				await execAsync(dockerSafeExec(script));
 			}
 		} catch (error) {
 			console.error(
-				`Docker cleanup: "${key}" failed${serverId ? ` on server ${serverId}` : ""}`,
+				`Docker cleanup: "${step}" failed${serverId ? ` on server ${serverId}` : ""}`,
 				error,
 			);
 		}
@@ -528,15 +538,13 @@ export const cleanupAll = async (serverId?: string) => {
 
 export const cleanupAllBackground = async (serverId?: string) => {
 	Promise.allSettled(
-		(Object.entries(await loadCleanupCommands()) as [CleanupKey, string][])
-			.filter(([key]) => !excludedCleanupAllCommands.includes(key))
-			.map(async ([, command]) => {
-				if (serverId) {
-					await execAsyncRemote(serverId, dockerSafeExec(command));
-				} else {
-					await execAsync(dockerSafeExec(command));
-				}
-			}),
+		(await enabledScripts(serverId)).map(async ({ script }) => {
+			if (serverId) {
+				await execAsyncRemote(serverId, dockerSafeExec(script));
+			} else {
+				await execAsync(dockerSafeExec(script));
+			}
+		}),
 	)
 		.then((results) => {
 			forgetDockerOutput(serverId);
