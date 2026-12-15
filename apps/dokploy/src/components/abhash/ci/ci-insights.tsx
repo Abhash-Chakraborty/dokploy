@@ -32,13 +32,13 @@ import {
 import { api } from "~/utils/api";
 
 const trendConfig = {
-	passed: { label: "Passed", color: "hsl(var(--chart-1))" },
-	failed: { label: "Failed", color: "hsl(var(--chart-5))" },
+	passed: { label: "Passed", color: "var(--chart-1)" },
+	failed: { label: "Failed", color: "var(--chart-5)" },
 } satisfies ChartConfig;
 
 const timingConfig = {
-	p50: { label: "p50", color: "hsl(var(--chart-2))" },
-	p90: { label: "p90", color: "hsl(var(--chart-4))" },
+	p50: { label: "p50", color: "var(--chart-3)" },
+	p90: { label: "p90", color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
 const money = (value: number) =>

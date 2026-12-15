@@ -29,7 +29,7 @@ interface Props {
 const chartConfig = {
 	memory: {
 		label: "Memory",
-		color: "hsl(var(--chart-2))",
+		color: "var(--chart-2)",
 	},
 } satisfies ChartConfig;
 
@@ -65,12 +65,12 @@ export const ContainerMemoryChart = ({ data }: Props) => {
 						<linearGradient id="fillMemory" x1="0" y1="0" x2="0" y2="1">
 							<stop
 								offset="5%"
-								stopColor="hsl(var(--chart-2))"
+								stopColor="var(--chart-2)"
 								stopOpacity={0.8}
 							/>
 							<stop
 								offset="95%"
-								stopColor="hsl(var(--chart-2))"
+								stopColor="var(--chart-2)"
 								stopOpacity={0.1}
 							/>
 						</linearGradient>
@@ -126,7 +126,7 @@ export const ContainerMemoryChart = ({ data }: Props) => {
 						type="monotone"
 						isAnimationActive={false}
 						fill="url(#fillMemory)"
-						stroke="hsl(var(--chart-2))"
+						stroke="var(--chart-2)"
 						strokeWidth={2}
 					/>
 				</AreaChart>

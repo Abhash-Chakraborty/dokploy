@@ -43,10 +43,10 @@ function BarListSkeleton({ rows = 4 }: { rows?: number }) {
 type RangeDays = 7 | 30 | 90;
 
 const chartConfig = {
-	done: { label: "Succeeded", color: "hsl(var(--chart-1))" },
-	error: { label: "Failed", color: "hsl(var(--chart-5))" },
-	cancelled: { label: "Cancelled", color: "hsl(var(--chart-3))" },
-	running: { label: "Running", color: "hsl(var(--chart-2))" },
+	done: { label: "Succeeded", color: "var(--chart-1)" },
+	error: { label: "Failed", color: "var(--chart-5)" },
+	cancelled: { label: "Cancelled", color: "var(--chart-3)" },
+	running: { label: "Running", color: "var(--chart-2)" },
 } satisfies ChartConfig;
 
 export const ShowAnalytics = () => {

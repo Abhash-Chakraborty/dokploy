@@ -27,7 +27,7 @@ export type TimelinePoint = {
 type TimelineEvent = { at: string; message: string };
 
 const chartConfig = {
-	weight: { label: "New copy", color: "hsl(var(--chart-1))" },
+	weight: { label: "New copy", color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
 const VERDICT: Record<
@@ -83,12 +83,12 @@ export const TrafficSplitChart = ({
 					<linearGradient id="fillCanaryWeight" x1="0" y1="0" x2="0" y2="1">
 						<stop
 							offset="5%"
-							stopColor="hsl(var(--chart-1))"
+							stopColor="var(--chart-1)"
 							stopOpacity={0.6}
 						/>
 						<stop
 							offset="95%"
-							stopColor="hsl(var(--chart-1))"
+							stopColor="var(--chart-1)"
 							stopOpacity={0.05}
 						/>
 					</linearGradient>
@@ -135,7 +135,7 @@ export const TrafficSplitChart = ({
 				<Area
 					dataKey="weight"
 					type="stepAfter"
-					stroke="hsl(var(--chart-1))"
+					stroke="var(--chart-1)"
 					fill="url(#fillCanaryWeight)"
 					strokeWidth={2}
 					isAnimationActive={false}

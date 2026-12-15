@@ -28,11 +28,11 @@ interface Props {
 const chartConfig = {
 	read: {
 		label: "Read",
-		color: "hsl(var(--chart-1))",
+		color: "var(--chart-1)",
 	},
 	write: {
 		label: "Write",
-		color: "hsl(var(--chart-2))",
+		color: "var(--chart-2)",
 	},
 } satisfies ChartConfig;
 
@@ -62,12 +62,12 @@ export const ContainerBlockChart = ({ data }: Props) => {
 						{
 							label: "Read",
 							value: `${latestData.read} ${latestData.readUnit}`,
-							color: "hsl(var(--chart-1))",
+							color: "var(--chart-1)",
 						},
 						{
 							label: "Write",
 							value: `${latestData.write} ${latestData.writeUnit}`,
-							color: "hsl(var(--chart-2))",
+							color: "var(--chart-2)",
 						},
 					]}
 				/>
@@ -79,24 +79,24 @@ export const ContainerBlockChart = ({ data }: Props) => {
 						<linearGradient id="fillRead" x1="0" y1="0" x2="0" y2="1">
 							<stop
 								offset="5%"
-								stopColor="hsl(var(--chart-1))"
+								stopColor="var(--chart-1)"
 								stopOpacity={0.3}
 							/>
 							<stop
 								offset="95%"
-								stopColor="hsl(var(--chart-1))"
+								stopColor="var(--chart-1)"
 								stopOpacity={0.1}
 							/>
 						</linearGradient>
 						<linearGradient id="fillWrite" x1="0" y1="0" x2="0" y2="1">
 							<stop
 								offset="5%"
-								stopColor="hsl(var(--chart-2))"
+								stopColor="var(--chart-2)"
 								stopOpacity={0.3}
 							/>
 							<stop
 								offset="95%"
-								stopColor="hsl(var(--chart-2))"
+								stopColor="var(--chart-2)"
 								stopOpacity={0.1}
 							/>
 						</linearGradient>
@@ -158,7 +158,7 @@ export const ContainerBlockChart = ({ data }: Props) => {
 						type="monotone"
 						isAnimationActive={false}
 						fill="url(#fillWrite)"
-						stroke="hsl(var(--chart-2))"
+						stroke="var(--chart-2)"
 						strokeWidth={2}
 						fillOpacity={0.3}
 					/>
@@ -168,7 +168,7 @@ export const ContainerBlockChart = ({ data }: Props) => {
 						type="monotone"
 						isAnimationActive={false}
 						fill="url(#fillRead)"
-						stroke="hsl(var(--chart-1))"
+						stroke="var(--chart-1)"
 						strokeWidth={2}
 						fillOpacity={0.3}
 					/>
