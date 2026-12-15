@@ -97,3 +97,10 @@ Edit secrets in Dokploy: changes made in 1Password are overwritten.
 
 The recovery item has the restore steps in its notes. Only the organization
 owner can turn the copy on, change it or stop it.
+
+## Getting the server back
+
+The keys that open the vault and the encrypted settings are sealed with one
+master key and written next to every Dokploy backup. Settings, Recovery sets
+it up, and a new server restores from the bucket and that key alone. See
+[Recovery](recovery.md).

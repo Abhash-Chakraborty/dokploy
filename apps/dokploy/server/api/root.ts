@@ -34,6 +34,7 @@ import { abhashMiddlewaresRouter } from "./routers/abhash/middlewares";
 import { abhashNotificationRulesRouter } from "./routers/abhash/notification-rules";
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
 import { abhashPreviewsRouter } from "./routers/abhash/previews";
+import { abhashRecoveryRouter } from "./routers/abhash/recovery";
 import { abhashScaleRouter } from "./routers/abhash/scale";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecretMirrorRouter } from "./routers/abhash/secret-mirror";
@@ -194,6 +195,7 @@ export const appRouter = createTRPCRouter({
 	deploys: abhashDeploysRouter,
 	vault: abhashVaultRouter,
 	secretMirror: abhashSecretMirrorRouter,
+	recovery: abhashRecoveryRouter,
 	agents: abhashAgentsRouter,
 	ansible: abhashAnsibleRouter,
 	fleet: abhashFleetRouter,

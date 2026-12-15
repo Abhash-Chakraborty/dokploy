@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
 	boolean,
+	check,
 	foreignKey,
 	integer,
 	pgTable,
@@ -10,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { nanoid } from "nanoid";
 import { organization } from "./account";
+import { destinations } from "./destination";
 import { vaultProvider } from "./vault-provider";
 
 /**
@@ -26,7 +29,14 @@ export const abhashSecretMirror = pgTable(
 		organizationId: text("organization_id")
 			.notNull()
 			.references(() => organization.id, { onDelete: "cascade" }),
-		vaultProviderId: text("vault_provider_id").notNull(),
+		// A copy goes either to a secret provider or, age-encrypted, to a
+		// backup destination; exactly one of the two is set.
+		vaultProviderId: text("vault_provider_id"),
+		destinationId: text("destination_id"),
+		// Public key the destination copy is encrypted to. The private key is
+		// shown to the owner once and never stored: kept here, anyone with this
+		// database and the bucket keys could read the copy.
+		ageRecipient: text("age_recipient"),
 		// Where items go inside the provider, e.g. a 1Password vault id.
 		target: text("target").notNull(),
 		targetName: text("target_name").notNull().default(""),
@@ -52,6 +62,16 @@ export const abhashSecretMirror = pgTable(
 			columns: [t.vaultProviderId],
 			foreignColumns: [vaultProvider.vaultProviderId],
 		}).onDelete("cascade"),
+		uniqueIndex("abhash_secret_mirror_destination_idx").on(t.destinationId),
+		foreignKey({
+			name: "abhash_secret_mirror_destination_fk",
+			columns: [t.destinationId],
+			foreignColumns: [destinations.destinationId],
+		}).onDelete("cascade"),
+		check(
+			"abhash_secret_mirror_one_target",
+			sql`num_nonnulls(vault_provider_id, destination_id) = 1`,
+		),
 	],
 );
 

@@ -3,10 +3,8 @@ import type { MirrorItem } from "./items";
 
 export type MirrorTarget = { id: string; name: string };
 
-/** What a provider must do for Dokploy to keep a copy in it. */
-export interface MirrorWriter<
-	C extends VaultProviderConfig = VaultProviderConfig,
-> {
+/** What a provider or bucket must do for Dokploy to keep a copy in it. */
+export interface MirrorWriter<C = VaultProviderConfig> {
 	/** Places items can go, e.g. the 1Password vaults the token can write to. */
 	listTargets(config: C): Promise<MirrorTarget[]>;
 	/** Writes a throwaway item and removes it, to prove write access. */

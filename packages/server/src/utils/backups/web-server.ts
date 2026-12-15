@@ -7,6 +7,7 @@ import {
 	ENCRYPTION_KEY_BACKUP_FILE,
 	exportEncryptionKeys,
 } from "@dokploy/server/lib/encryption";
+import { sealBackupKeys } from "@dokploy/server/services/abhash/recovery";
 import { keyringPath } from "@dokploy/server/services/abhash/vault/keyring";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import {
@@ -55,10 +56,8 @@ export const runWebServerBackup = async (backup: BackupSchedule) => {
 			"zip",
 			"webserver-backup",
 		);
-		const s3Path = getUploadRemote(
-			destination,
-			`${getBackupFolder(backup)}${backupFileName}`,
-		);
+		const objectPath = `${getBackupFolder(backup)}${backupFileName}`;
+		const s3Path = getUploadRemote(destination, objectPath);
 		const rcloneFlags = getRcloneFlags(destination, s3Path);
 
 		try {
@@ -185,6 +184,17 @@ export const runWebServerBackup = async (backup: BackupSchedule) => {
 				`rclone copyto ${rcloneFlags.join(" ")} "${checksumPath}" "${s3Path}.sha256"`,
 			);
 			writeStream.write("Uploaded backup to S3 ✅\n");
+			// The backup is safe at this point; a missing key bundle is worth a
+			// line in the log, not a failed backup.
+			try {
+				if (await sealBackupKeys(destination, objectPath)) {
+					writeStream.write("Sealed the recovery keys next to the backup\n");
+				}
+			} catch (error) {
+				writeStream.write(
+					`Warning: ${redactRcloneCredentials(error instanceof Error ? error.message : String(error))}\n`,
+				);
+			}
 			writeStream.end();
 			await sendDokployBackupNotifications({
 				type: "success",

@@ -272,6 +272,20 @@ const Register = () => {
 					</Button>
 				</form>
 			</Form>
+			{!isCloud && (
+				<div className="flex flex-col gap-3">
+					<div className="flex items-center gap-3">
+						<Separator className="flex-1" />
+						<span className="shrink-0 text-xs text-muted-foreground">
+							or bring back an old server
+						</span>
+						<Separator className="flex-1" />
+					</div>
+					<Button variant="outline" className="w-full" asChild>
+						<Link to="/restore">Restore from a backup</Link>
+					</Button>
+				</div>
+			)}
 			<AuthLinks>
 				{isCloud && (
 					<span>
