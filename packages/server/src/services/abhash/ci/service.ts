@@ -18,7 +18,12 @@ import {
 	type WorkflowJobPayload,
 	wantsDokployRunner,
 } from "./decide";
-import { cleanupCiLogs, recordWorkflowJob, repoSecretValues } from "./history";
+import {
+	alertRunnerNeverStarted,
+	cleanupCiLogs,
+	recordWorkflowJob,
+	repoSecretValues,
+} from "./history";
 import { pickRuntime } from "./isolation";
 import {
 	attributeRunner,
@@ -35,6 +40,7 @@ import { macLaunchScript, macSweepScript } from "./mac-runner";
 import {
 	type CiCandidate,
 	FINISHED_FIRST_REASON,
+	freeSlotFor,
 	pickCiTarget,
 	RUNNER_GONE_REASON,
 	repoLimitReason,
@@ -271,6 +277,13 @@ const launch = async (
 					() => null,
 				)
 			: null;
+	const coldSlot = warmSlot
+		? null
+		: freeSlotFor(
+				job.id,
+				attempt,
+				takenSlots((await listCiJobs()).filter((j) => j.id !== job.id)),
+			);
 	await patchCiJob(job.id, {
 		status: "starting",
 		// Overwritten once the runner runs; until then it dates the launch.
@@ -279,7 +292,7 @@ const launch = async (
 		targetName: placement.name,
 		runnerName,
 		cacheVolume,
-		slot: warmSlot,
+		slot: warmSlot ?? coldSlot,
 		attempts: attempt,
 		reason: null,
 	});
@@ -310,6 +323,7 @@ const launch = async (
 							settings.cache && !repoSettings.noCache ? volume : null,
 						policy: cleanup,
 						warmSlot,
+						slot: coldSlot,
 						actionsCache: settings.actionsCache
 							? { maxGb: settings.actionsCacheGb }
 							: null,
@@ -331,9 +345,13 @@ const launch = async (
 		// A launch can time out after the runner came up and took a job;
 		// that job keeps its runner.
 		if (holder && holder.status !== "starting") return;
-		await teardown({ id: job.id, slot: warmSlot, target: placement.target });
+		await teardown({
+			id: job.id,
+			slot: warmSlot ?? coldSlot,
+			target: placement.target,
+		});
 		const reason = describe(error);
-		await patchCiJobByRunner(runnerName, (j) =>
+		const ended = await patchCiJobByRunner(runnerName, (j) =>
 			j.status !== "starting"
 				? null
 				: j.attempts >= MAX_ATTEMPTS
@@ -353,6 +371,12 @@ const launch = async (
 							slot: null,
 						},
 		);
+		if (ended?.status === "error")
+			await alertRunnerNeverStarted(ended, reason).catch((alertError) =>
+				console.error(
+					`[ci] alert for job ${job.id} failed: ${describe(alertError)}`,
+				),
+			);
 	}
 };
 

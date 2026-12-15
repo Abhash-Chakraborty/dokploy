@@ -2,7 +2,10 @@ import {
 	decideWorkflowJob,
 	type WorkflowJobPayload,
 } from "@dokploy/server/services/abhash/ci/decide";
-import { pickCiTarget } from "@dokploy/server/services/abhash/ci/placement";
+import {
+	freeSlotFor,
+	pickCiTarget,
+} from "@dokploy/server/services/abhash/ci/placement";
 import {
 	cachePruneScript,
 	cacheVolumeName,
@@ -189,6 +192,15 @@ describe("runner command", () => {
 		const cold = launchRunnerScript({ ...spec, cacheVolume: null });
 		expect(cold).not.toContain(":/var/lib/docker");
 		expect(cold).not.toContain("builder prune");
+	});
+
+	it("starts in another slot when given one, under the same job label", () => {
+		const moved = launchRunnerScript({ ...spec, slot: "1234562" });
+		expect(moved).toContain("docker network create");
+		expect(moved).toContain("dokploy-ci-1234562");
+		expect(moved).not.toMatch(/dokploy-ci-123456[^2]/);
+		expect(moved).toContain("--label com.abhash.ci.for=123456");
+		expect(() => launchRunnerScript({ ...spec, slot: "1; rm -rf /" })).toThrow();
 	});
 
 	it("refuses a job id that could inject shell", () => {
@@ -383,5 +395,22 @@ describe("GitHub App grants", () => {
 				events: ["push", "workflow_job"],
 			}),
 		).toEqual({ permissions: [], event: false });
+	});
+});
+
+describe("slot for a relaunched job", () => {
+	it("keeps the job id when nothing else runs there", () => {
+		expect(freeSlotFor("152874885937", 2, new Set(["152874886024"]))).toBe(
+			null,
+		);
+	});
+
+	it("moves aside when another job took this job's runner and still runs in its slot", () => {
+		// 15.12: white-label ran in Checks' slot; reusing it failed with
+		// "network dokploy-ci-152874885937 already exists".
+		const held = new Set(["152874885937", "1528748859372"]);
+		const slot = freeSlotFor("152874885937", 2, held);
+		expect(slot).toBe("1528748859373");
+		expect(held.has(slot as string)).toBe(false);
 	});
 });

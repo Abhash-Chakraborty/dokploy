@@ -190,3 +190,23 @@ export const startVerdict = (input: {
 		reason: `The runner never started the job after ${job.attempts} tries: ${why}`,
 	};
 };
+
+/**
+ * A slot for a cold launch whose own id another job holds: GitHub gave the
+ * runner started for this job to a different job, which still runs there.
+ * Reusing the id collides with that runner's network, and the cleanup after
+ * the failed launch would remove the other job's runner. Null: use the id.
+ */
+export const freeSlotFor = (
+	jobId: string,
+	attempt: number,
+	held: Set<string>,
+): string | null => {
+	if (!held.has(jobId)) return null;
+	for (let i = attempt; i < attempt + 50; i++) {
+		const slot = `${jobId}${i}`;
+		if (slot.length <= 20 && !held.has(slot)) return slot;
+	}
+	throw new Error(`No free CI slot for job ${jobId}`);
+};
+
