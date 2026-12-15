@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { Copy, KeyRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
 import {
@@ -16,13 +16,6 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
 import { api } from "~/utils/api";
 
@@ -50,24 +43,19 @@ const MasterKey = () => {
 	const remove = api.secretMirror.bucketCopyRemove.useMutation();
 
 	const mirror = data?.mirror?.enabled ? data.mirror : null;
-	const [destinationId, setDestinationId] = useState("");
+	// Always the Dokploy backup's bucket: the keys belong next to the
+	// backups they open, so there is nothing to choose.
+	const destinationId = status?.selfBackup?.destinationId ?? "";
+	const backupBucket = data?.destinations.find(
+		(d) => d.destinationId === destinationId,
+	);
 	const [pair, setPair] = useState<{
 		identity: string;
 		recipient: string;
 	} | null>(null);
 	const [saved, setSaved] = useState(false);
 
-	useEffect(() => {
-		if (!data) return;
-		setDestinationId(
-			data.mirror?.destinationId ??
-				status?.selfBackup?.destinationId ??
-				data.destinations[0]?.destinationId ??
-				"",
-		);
-	}, [data, status?.selfBackup?.destinationId]);
-
-	if (!data) return <TileSkeleton span={7} lines={4} />;
+	if (!data || !status) return <TileSkeleton span={7} lines={4} />;
 
 	const refresh = async () => {
 		await utils.secretMirror.bucketCopy.invalidate();
@@ -113,16 +101,17 @@ const MasterKey = () => {
 		);
 	}
 
-	if (data.destinations.length === 0) {
+	if (!status.selfBackup) {
 		return (
 			<Tile span={7} title="Master key">
 				<p className="text-sm text-muted-foreground">
-					Recovery writes to the bucket your backups go to.{" "}
+					Recovery seals its keys next to the Dokploy backup.{" "}
 					<Link
-						to="/dashboard/settings/destinations"
+						to="/dashboard/backups"
+						hash="dokploy-backups"
 						className="underline underline-offset-4"
 					>
-						Add a backup destination
+						Turn on the Dokploy backup
 					</Link>{" "}
 					first.
 				</p>
@@ -173,22 +162,16 @@ const MasterKey = () => {
 		</AlertBlock>
 	);
 
-	const bucketPicker = (
-		<div className="flex flex-col gap-1.5">
-			<Label htmlFor="recovery-destination">Backup bucket</Label>
-			<Select value={destinationId} onValueChange={setDestinationId}>
-				<SelectTrigger id="recovery-destination">
-					<SelectValue placeholder="Pick a destination" />
-				</SelectTrigger>
-				<SelectContent>
-					{data.destinations.map((d) => (
-						<SelectItem key={d.destinationId} value={d.destinationId}>
-							{d.name} ({d.bucket})
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-		</div>
+	const bucketLine = (
+		<p className="text-sm text-muted-foreground">
+			Goes with the Dokploy backup to{" "}
+			<span className="font-medium text-foreground">
+				{backupBucket
+					? `${backupBucket.name} (${backupBucket.bucket})`
+					: "its bucket"}
+			</span>
+			.
+		</p>
 	);
 
 	if (!mirror) {
@@ -225,7 +208,7 @@ const MasterKey = () => {
 					with a master key and writes them next to every backup. You keep the
 					master key; this server keeps only its public half.
 				</p>
-				{bucketPicker}
+				{bucketLine}
 				{keyBlock}
 			</Tile>
 		);
@@ -351,13 +334,39 @@ const MasterKey = () => {
 					on the same bucket.
 				</AlertBlock>
 			)}
-			{status?.selfBackup && !status.sameBucket && (
+			{!status.sameBucket && mirror.recipient && (
 				<AlertBlock type="warning">
-					The Dokploy backup goes to a different bucket, so its backups get no
-					key bundle. Pick that bucket for recovery.
+					<div className="flex flex-col gap-2">
+						<span>
+							The Dokploy backup moved to another bucket. Move recovery there
+							too, with the same master key.
+						</span>
+						<Button
+							size="sm"
+							variant="outline"
+							className="self-start"
+							isLoading={save.isPending}
+							onClick={async () => {
+								await save
+									.mutateAsync({
+										destinationId,
+										recipient: mirror.recipient as string,
+										enabled: true,
+										includeRecovery: true,
+										includeSecrets: mirror.includeSecrets ?? false,
+									})
+									.then(async () => {
+										toast.success("Recovery moved with the backup");
+										await refresh();
+									})
+									.catch(fail);
+							}}
+						>
+							Move recovery
+						</Button>
+					</div>
 				</AlertBlock>
 			)}
-			{pair && bucketPicker}
 			{keyBlock}
 		</Tile>
 	);
