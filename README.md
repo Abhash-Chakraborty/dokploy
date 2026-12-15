@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://github.com/Abhash-Chakraborty/dokploy">
-    <img src=".github/sponsors/logo.png" alt="Dokploy" width="100%"  />
+    <img src=".github/hero.webp" alt="Dokploy project view: services by type, runtime status and the service list" width="100%" />
   </a>
   <p>Found a bug or want a feature? <a href="https://github.com/Abhash-Chakraborty/dokploy/issues">Open an issue on this repository</a>.</p>
 </div>
