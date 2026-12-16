@@ -9,6 +9,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { ReadOnlyNote } from "~/components/shared/read-only";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -19,6 +20,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { usePermissions } from "~/hooks/use-permissions";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import {
@@ -189,6 +191,8 @@ export const BlueGreenProgress = ({
 	applicationId: string;
 }) => {
 	const utils = api.useUtils();
+	const { data: permissions } = usePermissions();
+	const canDeploy = !!permissions?.deployment.create;
 	const { data } = api.blueGreen.status.useQuery(
 		{ applicationId },
 		{
@@ -285,61 +289,64 @@ export const BlueGreenProgress = ({
 						{run.message ??
 							"The new version takes a growing share of traffic while its errors and latency are checked."}
 					</CardDescription>
-					<CardAction className="flex flex-wrap gap-2">
-						{run.phase === "canary" &&
-							(run.canaryPaused ? (
+					{!canDeploy && <ReadOnlyNote />}
+					{canDeploy && (
+						<CardAction className="flex flex-wrap gap-2">
+							{run.phase === "canary" &&
+								(run.canaryPaused ? (
+									<DialogAction
+										title="Resume the canary?"
+										type="default"
+										description={`The ${run.canaryWeight}% step starts over. When it passes, more traffic moves to ${next}.`}
+										onClick={() => resume.mutate({ applicationId })}
+									>
+										<Button variant="outline" isLoading={resume.isPending}>
+											Resume
+										</Button>
+									</DialogAction>
+								) : (
+									<Button
+										variant="outline"
+										isLoading={pause.isPending}
+										onClick={() => pause.mutate({ applicationId })}
+									>
+										Pause
+									</Button>
+								))}
+							{run.phase === "canary" && (
+								<>
+									<DialogAction
+										title="Promote now?"
+										type="default"
+										description={`All traffic moves to ${next} without the remaining checks. The app's usual service then takes the new version and ${next} is removed.`}
+										onClick={() => promote.mutate({ applicationId })}
+									>
+										<Button isLoading={promote.isPending}>Promote now</Button>
+									</DialogAction>
+									<DialogAction
+										title="Abort the canary?"
+										description={`All traffic goes back to the live copy in one change. ${next} is then stopped and removed after the drain time.`}
+										onClick={() => abort.mutate({ applicationId })}
+									>
+										<Button variant="ghost" isLoading={abort.isPending}>
+											Abort
+										</Button>
+									</DialogAction>
+								</>
+							)}
+							{["starting", "checking"].includes(run.phase) && (
 								<DialogAction
-									title="Resume the canary?"
-									type="default"
-									description={`The ${run.canaryWeight}% step starts over. When it passes, more traffic moves to ${next}.`}
-									onClick={() => resume.mutate({ applicationId })}
+									title="Cancel this deploy?"
+									description={`${next} is stopped and removed. The live version keeps serving and nothing else changes.`}
+									onClick={() => cancel.mutate({ applicationId })}
 								>
-									<Button variant="outline" isLoading={resume.isPending}>
-										Resume
+									<Button variant="ghost" isLoading={cancel.isPending}>
+										Cancel
 									</Button>
 								</DialogAction>
-							) : (
-								<Button
-									variant="outline"
-									isLoading={pause.isPending}
-									onClick={() => pause.mutate({ applicationId })}
-								>
-									Pause
-								</Button>
-							))}
-						{run.phase === "canary" && (
-							<>
-								<DialogAction
-									title="Promote now?"
-									type="default"
-									description={`All traffic moves to ${next} without the remaining checks. The app's usual service then takes the new version and ${next} is removed.`}
-									onClick={() => promote.mutate({ applicationId })}
-								>
-									<Button isLoading={promote.isPending}>Promote now</Button>
-								</DialogAction>
-								<DialogAction
-									title="Abort the canary?"
-									description={`All traffic goes back to the live copy in one change. ${next} is then stopped and removed after the drain time.`}
-									onClick={() => abort.mutate({ applicationId })}
-								>
-									<Button variant="ghost" isLoading={abort.isPending}>
-										Abort
-									</Button>
-								</DialogAction>
-							</>
-						)}
-						{["starting", "checking"].includes(run.phase) && (
-							<DialogAction
-								title="Cancel this deploy?"
-								description={`${next} is stopped and removed. The live version keeps serving and nothing else changes.`}
-								onClick={() => cancel.mutate({ applicationId })}
-							>
-								<Button variant="ghost" isLoading={cancel.isPending}>
-									Cancel
-								</Button>
-							</DialogAction>
-						)}
-					</CardAction>
+							)}
+						</CardAction>
+					)}
 				</CardHeader>
 				<CardContent className="flex flex-col gap-5">
 					<ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
@@ -452,50 +459,53 @@ export const BlueGreenProgress = ({
 					{run.message ??
 						"The new version runs next to the old one until traffic moves."}
 				</CardDescription>
-				<CardAction className="flex flex-wrap gap-2">
-					{run.phase === "waiting" && (
-						<DialogAction
-							title="Switch traffic to the new copy?"
-							type="default"
-							description={`Every domain of this app moves to ${data.nextService.name}. The old copy keeps running for ${keepMinutes} min so you can switch back.`}
-							onClick={() => switchNow.mutate({ applicationId })}
-						>
-							<Button isLoading={switchNow.isPending}>Switch</Button>
-						</DialogAction>
-					)}
-					{run.phase === "switched" && (
-						<>
+				{!canDeploy && <ReadOnlyNote />}
+				{canDeploy && (
+					<CardAction className="flex flex-wrap gap-2">
+						{run.phase === "waiting" && (
 							<DialogAction
-								title="Switch back to the old copy?"
-								description={`Traffic returns to the old copy right away. ${data.nextService.name} is then stopped and removed.`}
-								onClick={() => switchBack.mutate({ applicationId })}
+								title="Switch traffic to the new copy?"
+								type="default"
+								description={`Every domain of this app moves to ${data.nextService.name}. The old copy keeps running for ${keepMinutes} min so you can switch back.`}
+								onClick={() => switchNow.mutate({ applicationId })}
 							>
-								<Button variant="outline" isLoading={switchBack.isPending}>
-									Switch back
+								<Button isLoading={switchNow.isPending}>Switch</Button>
+							</DialogAction>
+						)}
+						{run.phase === "switched" && (
+							<>
+								<DialogAction
+									title="Switch back to the old copy?"
+									description={`Traffic returns to the old copy right away. ${data.nextService.name} is then stopped and removed.`}
+									onClick={() => switchBack.mutate({ applicationId })}
+								>
+									<Button variant="outline" isLoading={switchBack.isPending}>
+										Switch back
+									</Button>
+								</DialogAction>
+								<DialogAction
+									title="Finish now?"
+									type="default"
+									description={`The old copy is updated to the new version without traffic, traffic moves back to it, and ${data.nextService.name} is stopped and removed. You can't switch back after this.`}
+									onClick={() => finish.mutate({ applicationId })}
+								>
+									<Button isLoading={finish.isPending}>Finish now</Button>
+								</DialogAction>
+							</>
+						)}
+						{["starting", "checking", "waiting"].includes(run.phase) && (
+							<DialogAction
+								title="Cancel this deploy?"
+								description={`${data.nextService.name} is stopped and removed. The live version keeps serving and nothing else changes.`}
+								onClick={() => cancel.mutate({ applicationId })}
+							>
+								<Button variant="ghost" isLoading={cancel.isPending}>
+									Cancel
 								</Button>
 							</DialogAction>
-							<DialogAction
-								title="Finish now?"
-								type="default"
-								description={`The old copy is updated to the new version without traffic, traffic moves back to it, and ${data.nextService.name} is stopped and removed. You can't switch back after this.`}
-								onClick={() => finish.mutate({ applicationId })}
-							>
-								<Button isLoading={finish.isPending}>Finish now</Button>
-							</DialogAction>
-						</>
-					)}
-					{["starting", "checking", "waiting"].includes(run.phase) && (
-						<DialogAction
-							title="Cancel this deploy?"
-							description={`${data.nextService.name} is stopped and removed. The live version keeps serving and nothing else changes.`}
-							onClick={() => cancel.mutate({ applicationId })}
-						>
-							<Button variant="ghost" isLoading={cancel.isPending}>
-								Cancel
-							</Button>
-						</DialogAction>
-					)}
-				</CardAction>
+						)}
+					</CardAction>
+				)}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-5">
 				<ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">

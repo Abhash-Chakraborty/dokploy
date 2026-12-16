@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useBackupDestinations } from "~/components/dashboard/database/backups/use-backup-destinations";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -140,7 +141,7 @@ export const HandleVolumeBackups = ({
 	});
 
 	const serviceTypeForm = volumeBackupType;
-	const { data: destinations } = api.destination.all.useQuery();
+	const { data: destinations } = useBackupDestinations(id, "volumeBackup");
 	const selectedDestinationId = form.watch("destinationId");
 	const selectedDestination = destinations?.find(
 		(destination) => destination.destinationId === selectedDestinationId,

@@ -217,6 +217,7 @@ const PATHS_WITHOUT_PLAN = new Set([
 	"user.get",
 	"user.session",
 	"user.getPermissions",
+	"user.getScopedPermissions",
 	"user.haveRootAccess",
 	"user.hasPassword",
 	"user.getInvitations",

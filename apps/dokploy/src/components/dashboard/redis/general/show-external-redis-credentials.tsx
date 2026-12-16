@@ -11,6 +11,7 @@ import {
 	KeyValue,
 	KeyValueList,
 } from "~/components/shared/layout";
+import { ReadOnlyForm, ReadOnlyNote } from "~/components/shared/read-only";
 import { CredentialValue } from "~/components/shared/toggle-visibility-input";
 import { Button } from "~/components/ui/button";
 import {
@@ -29,6 +30,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 
 const DockerProviderSchema = z.object({
@@ -52,6 +54,8 @@ interface Props {
 	span?: TileSpan;
 }
 export const ShowExternalRedisCredentials = ({ redisId, span }: Props) => {
+	const { data: permissions } = usePermissions();
+	const readOnly = !permissions?.service.create;
 	const { data: ip } = api.settings.getIp.useQuery();
 	const { data, refetch } = api.redis.one.useQuery({ redisId });
 	const { mutateAsync, isPending } = api.redis.saveExternalPort.useMutation();
@@ -103,6 +107,7 @@ export const ShowExternalRedisCredentials = ({ redisId, span }: Props) => {
 					Publish the database on a port of the server to reach it from the
 					internet. The port must not be used by anything else.
 				</CardDescription>
+				{readOnly && <ReadOnlyNote />}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{!getIp && (
@@ -117,7 +122,8 @@ export const ShowExternalRedisCredentials = ({ redisId, span }: Props) => {
 					</AlertBlock>
 				)}
 				<Form {...form}>
-					<form
+					<ReadOnlyForm
+						readOnly={readOnly}
 						onSubmit={form.handleSubmit(onSubmit)}
 						className="flex flex-col gap-4"
 					>
@@ -145,7 +151,7 @@ export const ShowExternalRedisCredentials = ({ redisId, span }: Props) => {
 								Save
 							</Button>
 						</FormActions>
-					</form>
+					</ReadOnlyForm>
 				</Form>
 				{!!data?.externalPort && (
 					<KeyValueList>

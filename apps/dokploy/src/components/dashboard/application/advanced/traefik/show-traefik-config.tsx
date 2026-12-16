@@ -10,6 +10,7 @@ import {
 	CardTitle,
 } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { UpdateTraefikConfig } from "./update-traefik-config";
 
@@ -18,7 +19,7 @@ interface Props {
 }
 
 export const ShowTraefikConfig = ({ applicationId }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canRead = permissions?.traefikFiles.read ?? false;
 	const { data, isPending } = api.application.readTraefikConfig.useQuery(
 		{

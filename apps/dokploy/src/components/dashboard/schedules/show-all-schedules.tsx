@@ -33,6 +33,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { useScopedPermissions } from "~/hooks/use-permissions";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { StatusLabel } from "../deployments/status-label";
@@ -40,11 +41,7 @@ import { StatusLabel } from "../deployments/status-label";
 type ScheduleRow = RouterOutputs["schedule"]["allForOrganization"][number];
 
 type TypeFilter =
-	| "all"
-	| "application"
-	| "compose"
-	| "server"
-	| "dokploy-server";
+	"all" | "application" | "compose" | "server" | "dokploy-server";
 
 const TYPE_LABELS: Record<string, string> = {
 	application: "Application",
@@ -343,52 +340,13 @@ export const ShowAllSchedules = () => {
 											<TableCell className="hidden sm:table-cell">
 												<LastRunBadge schedule={schedule} />
 											</TableCell>
-											<TableCell>
-												<Switch
-													aria-label={`Enable ${schedule.name}`}
-													checked={schedule.enabled}
-													onCheckedChange={(checked) =>
-														toggleEnabled(schedule, checked)
-													}
-												/>
-											</TableCell>
-											<TableCell className="pr-0">
-												<div className="flex items-center justify-end gap-1">
-													<Button
-														variant="ghost"
-														size="icon"
-														title="Run now"
-														aria-label={`Run ${schedule.name} now`}
-														disabled={runningId === schedule.scheduleId}
-														onClick={() => runNow(schedule)}
-													>
-														{runningId === schedule.scheduleId ? (
-															<Loader2 className="size-4 animate-spin" />
-														) : (
-															<PlayIcon className="size-4" />
-														)}
-													</Button>
-													<HandleSchedules
-														scheduleId={schedule.scheduleId}
-														scheduleType={schedule.scheduleType}
-													/>
-													<DialogAction
-														title="Delete schedule"
-														description="This removes the schedule permanently. The service itself is not affected."
-														type="destructive"
-														onClick={() => removeSchedule(schedule)}
-													>
-														<Button
-															variant="danger"
-															size="icon"
-															title="Delete"
-															aria-label={`Delete ${schedule.name}`}
-														>
-															<Trash2 className="size-4" />
-														</Button>
-													</DialogAction>
-												</div>
-											</TableCell>
+											<ScheduleControls
+												schedule={schedule}
+												running={runningId === schedule.scheduleId}
+												onToggle={(checked) => toggleEnabled(schedule, checked)}
+												onRun={() => runNow(schedule)}
+												onRemove={() => removeSchedule(schedule)}
+											/>
 										</TableRow>
 									);
 								})}
@@ -398,5 +356,90 @@ export const ShowAllSchedules = () => {
 				</div>
 			</div>
 		</div>
+	);
+};
+
+/**
+ * Switch, run, edit and delete for one schedule, each shown only when the
+ * server would accept it: a service's schedule follows the rights on that
+ * service, host and server schedules are for owners and admins.
+ */
+const ScheduleControls = ({
+	schedule,
+	running,
+	onToggle,
+	onRun,
+	onRemove,
+}: {
+	schedule: ScheduleRow;
+	running: boolean;
+	onToggle: (checked: boolean) => void;
+	onRun: () => void;
+	onRemove: () => void;
+}) => {
+	const serviceId = schedule.applicationId ?? schedule.composeId ?? undefined;
+	const { data: auth } = api.user.get.useQuery();
+	const { data: permissions } = useScopedPermissions(
+		serviceId ? { serviceId } : null,
+	);
+	const allowed =
+		!!serviceId || auth?.role === "owner" || auth?.role === "admin";
+	const canRun = allowed && !!permissions?.schedule.create;
+	const canUpdate = allowed && !!permissions?.schedule.update;
+	const canDelete = allowed && !!permissions?.schedule.delete;
+	return (
+		<>
+			<TableCell>
+				<Switch
+					aria-label={`Enable ${schedule.name}`}
+					checked={schedule.enabled}
+					disabled={!canUpdate}
+					onCheckedChange={onToggle}
+				/>
+			</TableCell>
+			<TableCell className="pr-0">
+				<div className="flex items-center justify-end gap-1">
+					{canRun && (
+						<Button
+							variant="ghost"
+							size="icon"
+							title="Run now"
+							aria-label={`Run ${schedule.name} now`}
+							disabled={running}
+							onClick={onRun}
+						>
+							{running ? (
+								<Loader2 className="size-4 animate-spin" />
+							) : (
+								<PlayIcon className="size-4" />
+							)}
+						</Button>
+					)}
+					{canUpdate && (
+						<HandleSchedules
+							scheduleId={schedule.scheduleId}
+							scheduleType={schedule.scheduleType}
+						/>
+					)}
+					{canDelete && (
+						<DialogAction
+							title="Delete schedule"
+							description="This removes the schedule permanently. The service itself is not affected."
+							type="destructive"
+							onClick={onRemove}
+						>
+							<Button
+								variant="danger"
+								size="icon"
+								title="Delete"
+								aria-label={`Delete ${schedule.name}`}
+							>
+								<Trash2 className="size-4" />
+							</Button>
+						</DialogAction>
+					)}
+				</div>
+			</TableCell>
+		</>
 	);
 };

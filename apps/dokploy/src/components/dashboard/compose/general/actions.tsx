@@ -9,6 +9,7 @@ import {
 } from "~/components/abhash/deploys/outcome";
 import { OverrideFreezeDialog } from "~/components/abhash/deploys/override-freeze";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { ReadOnlyNote } from "~/components/shared/read-only";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
 import {
@@ -17,6 +18,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { DockerTerminalModal } from "../../settings/web-server/docker-terminal-modal";
 
@@ -25,7 +27,7 @@ interface Props {
 }
 export const ComposeActions = ({ composeId }: Props) => {
 	const navigate = useNavigate();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canDeploy = permissions?.deployment.create ?? false;
 	const canUpdateService = permissions?.service.create ?? false;
 	const { data, refetch } = api.compose.one.useQuery(
@@ -64,6 +66,7 @@ export const ComposeActions = ({ composeId }: Props) => {
 		api.compose.stop.useMutation();
 	return (
 		<div className="flex flex-wrap items-center gap-2">
+			{!canDeploy && <ReadOnlyNote />}
 			<TooltipProvider delayDuration={0} disableHoverableContent={false}>
 				{canDeploy && (
 					<DialogAction
@@ -239,17 +242,19 @@ export const ComposeActions = ({ composeId }: Props) => {
 					}}
 				/>
 			)}
-			<DockerTerminalModal
-				appName={data?.appName || ""}
-				serverId={data?.serverId || ""}
-				appType={data?.composeType || "docker-compose"}
-				serviceId={data?.composeId}
-			>
-				<Button variant="outline">
-					<Terminal className="size-4" />
-					Open terminal
-				</Button>
-			</DockerTerminalModal>
+			{permissions?.envVars.read && (
+				<DockerTerminalModal
+					appName={data?.appName || ""}
+					serverId={data?.serverId || ""}
+					appType={data?.composeType || "docker-compose"}
+					serviceId={data?.composeId}
+				>
+					<Button variant="outline">
+						<Terminal className="size-4" />
+						Open terminal
+					</Button>
+				</DockerTerminalModal>
+			)}
 			{canUpdateService && (
 				<label
 					htmlFor="autodeploy-switch"

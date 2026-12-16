@@ -15,6 +15,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { useScopedPermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { StatusLabel } from "./status-label";
 
@@ -158,34 +159,44 @@ export function ShowQueueTable(props: { embedded?: boolean }) {
 													row.state === "active" &&
 													(d?.applicationId != null ||
 														d?.composeId != null) && (
-														<Button
-															variant="ghost"
-															size="sm"
-															className="text-destructive hover:text-destructive"
-															disabled={isCancelling}
-															onClick={() => {
-																const appId =
-																	typeof d.applicationId === "string"
-																		? d.applicationId
-																		: undefined;
-																const compId =
-																	typeof d.composeId === "string"
+														<CancelGate
+															serviceId={
+																typeof d.applicationId === "string"
+																	? d.applicationId
+																	: typeof d.composeId === "string"
 																		? d.composeId
-																		: undefined;
-																if (appId) {
-																	void cancelApplicationDeployment({
-																		applicationId: appId,
-																	});
-																} else if (compId) {
-																	void cancelComposeDeployment({
-																		composeId: compId,
-																	});
-																}
-															}}
+																		: ""
+															}
 														>
-															<XCircle className="size-4" />
-															Cancel
-														</Button>
+															<Button
+																variant="ghost"
+																size="sm"
+																className="text-destructive hover:text-destructive"
+																disabled={isCancelling}
+																onClick={() => {
+																	const appId =
+																		typeof d.applicationId === "string"
+																			? d.applicationId
+																			: undefined;
+																	const compId =
+																		typeof d.composeId === "string"
+																			? d.composeId
+																			: undefined;
+																	if (appId) {
+																		void cancelApplicationDeployment({
+																			applicationId: appId,
+																		});
+																	} else if (compId) {
+																		void cancelComposeDeployment({
+																			composeId: compId,
+																		});
+																	}
+																}}
+															>
+																<XCircle className="size-4" />
+																Cancel
+															</Button>
+														</CancelGate>
 													)}
 											</div>
 										</TableCell>
@@ -199,3 +210,15 @@ export function ShowQueueTable(props: { embedded?: boolean }) {
 		</div>
 	);
 }
+
+// The queue spans every project, so each row checks cancel on its own service.
+const CancelGate = ({
+	serviceId,
+	children,
+}: {
+	serviceId: string;
+	children: React.ReactNode;
+}) => {
+	const { data: permissions } = useScopedPermissions({ serviceId });
+	return permissions?.deployment.cancel ? children : null;
+};

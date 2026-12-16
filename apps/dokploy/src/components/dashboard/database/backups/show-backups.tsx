@@ -30,6 +30,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import type { ServiceType } from "../../application/advanced/show-resources";
@@ -37,6 +38,7 @@ import { ShowDeploymentsModal } from "../../application/deployments/show-deploym
 import { HandleBackup } from "./handle-backup";
 import { RestoreBackup } from "./restore-backup";
 import { ShowBackupFiles } from "./show-backup-files";
+import { useBackupDestinations } from "./use-backup-destinations";
 
 interface Props {
 	id: string;
@@ -73,7 +75,13 @@ export const ShowBackups = ({
 					compose: () =>
 						api.compose.one.useQuery({ composeId: id }, { enabled: !!id }),
 				};
-	const { data } = api.destination.all.useQuery();
+	const serviceId = databaseType === "web-server" ? undefined : id;
+	const { data } = useBackupDestinations(serviceId, "backup");
+	const { data: permissions } = usePermissions();
+	const canCreate = !!permissions?.backup.create;
+	const canUpdate = !!permissions?.backup.update;
+	const canDelete = !!permissions?.backup.delete;
+	const canRestore = !!permissions?.backup.restore;
 	const key = backupType === "database" ? databaseType : "compose";
 	const query = queryMap[key as keyof typeof queryMap];
 	const { data: postgres, refetch } = query
@@ -115,24 +123,30 @@ export const ShowBackups = ({
 					</>
 				)}
 
-				{postgres && postgres?.backups?.length > 0 && (
-					<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
-						{databaseType !== "web-server" && (
-							<HandleBackup
-								id={id}
-								databaseType={databaseType}
-								backupType={backupType}
-								refetch={refetch}
-							/>
-						)}
-						<RestoreBackup
-							id={id}
-							databaseType={databaseType}
-							backupType={backupType}
-							serverId={"serverId" in postgres ? postgres.serverId : undefined}
-						/>
-					</CardAction>
-				)}
+				{(canCreate || canRestore) &&
+					postgres &&
+					postgres?.backups?.length > 0 && (
+						<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
+							{canCreate && databaseType !== "web-server" && (
+								<HandleBackup
+									id={id}
+									databaseType={databaseType}
+									backupType={backupType}
+									refetch={refetch}
+								/>
+							)}
+							{canRestore && (
+								<RestoreBackup
+									id={id}
+									databaseType={databaseType}
+									backupType={backupType}
+									serverId={
+										"serverId" in postgres ? postgres.serverId : undefined
+									}
+								/>
+							)}
+						</CardAction>
+					)}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{data?.length === 0 ? (
@@ -157,20 +171,24 @@ export const ShowBackups = ({
 								description="Schedule a backup, or restore one from a destination."
 								action={
 									<>
-										<HandleBackup
-											id={id}
-											databaseType={databaseType}
-											backupType={backupType}
-											refetch={refetch}
-										/>
-										<RestoreBackup
-											id={id}
-											databaseType={databaseType}
-											backupType={backupType}
-											serverId={
-												"serverId" in postgres ? postgres.serverId : undefined
-											}
-										/>
+										{canCreate && (
+											<HandleBackup
+												id={id}
+												databaseType={databaseType}
+												backupType={backupType}
+												refetch={refetch}
+											/>
+										)}
+										{canRestore && (
+											<RestoreBackup
+												id={id}
+												databaseType={databaseType}
+												backupType={backupType}
+												serverId={
+													"serverId" in postgres ? postgres.serverId : undefined
+												}
+											/>
+										)}
 									</>
 								}
 							/>
@@ -295,7 +313,9 @@ export const ShowBackups = ({
 													</div>
 
 													<div className="flex shrink-0 flex-row flex-wrap items-center gap-1.5 md:self-center">
-														<VerifyBackup backupId={backup.backupId} />
+														{canRestore && (
+															<VerifyBackup backupId={backup.backupId} />
+														)}
 														<ShowDeploymentsModal
 															id={backup.backupId}
 															type="backup"
@@ -310,78 +330,87 @@ export const ShowBackups = ({
 																<ClipboardList className="size-4" />
 															</Button>
 														</ShowDeploymentsModal>
-														<TooltipProvider delayDuration={0}>
-															<Tooltip>
-																<TooltipTrigger asChild>
-																	<Button
-																		type="button"
-																		variant="ghost"
-																		size="icon"
-																		className="size-8"
-																		aria-label="Run backup now"
-																		isLoading={
-																			isManualBackup &&
-																			activeManualBackup === backup.backupId
-																		}
-																		onClick={async () => {
-																			setActiveManualBackup(backup.backupId);
-																			await manualBackup({
-																				backupId: backup.backupId as string,
-																			})
-																				.then(async () => {
-																					toast.success("Backup finished");
+														{canCreate && (
+															<TooltipProvider delayDuration={0}>
+																<Tooltip>
+																	<TooltipTrigger asChild>
+																		<Button
+																			type="button"
+																			variant="ghost"
+																			size="icon"
+																			className="size-8"
+																			aria-label="Run backup now"
+																			isLoading={
+																				isManualBackup &&
+																				activeManualBackup === backup.backupId
+																			}
+																			onClick={async () => {
+																				setActiveManualBackup(backup.backupId);
+																				await manualBackup({
+																					backupId: backup.backupId as string,
 																				})
-																				.catch(() => {
-																					toast.error(
-																						"Error creating the manual backup",
-																					);
-																				});
-																			setActiveManualBackup(undefined);
-																		}}
-																	>
-																		<Play className="size-4 " />
-																	</Button>
-																</TooltipTrigger>
-																<TooltipContent>Run backup now</TooltipContent>
-															</Tooltip>
-														</TooltipProvider>
+																					.then(async () => {
+																						toast.success("Backup finished");
+																					})
+																					.catch(() => {
+																						toast.error(
+																							"Error creating the manual backup",
+																						);
+																					});
+																				setActiveManualBackup(undefined);
+																			}}
+																		>
+																			<Play className="size-4 " />
+																		</Button>
+																	</TooltipTrigger>
+																	<TooltipContent>
+																		Run backup now
+																	</TooltipContent>
+																</Tooltip>
+															</TooltipProvider>
+														)}
 
 														<ShowBackupFiles backupId={backup.backupId} />
-														<HandleBackup
-															backupType={backup.backupType}
-															backupId={backup.backupId}
-															databaseType={backup.databaseType}
-															refetch={refetch}
-														/>
-														<DialogAction
-															title="Delete backup"
-															description="Are you sure you want to delete this backup?"
-															type="destructive"
-															onClick={async () => {
-																await deleteBackup({
-																	backupId: backup.backupId,
-																})
-																	.then(() => {
-																		refetch();
-																		toast.success(
-																			"Backup deleted successfully",
-																		);
+														{canUpdate && (
+															<HandleBackup
+																id={serviceId}
+																backupType={backup.backupType}
+																backupId={backup.backupId}
+																databaseType={backup.databaseType}
+																refetch={refetch}
+															/>
+														)}
+														{canDelete && (
+															<DialogAction
+																title="Delete backup"
+																description="Are you sure you want to delete this backup?"
+																type="destructive"
+																onClick={async () => {
+																	await deleteBackup({
+																		backupId: backup.backupId,
 																	})
-																	.catch(() => {
-																		toast.error("Error deleting backup");
-																	});
-															}}
-														>
-															<Button
-																variant="ghost"
-																size="icon"
-																className="size-8 hover:text-destructive"
-																aria-label="Delete backup"
-																isLoading={isRemoving}
+																		.then(() => {
+																			refetch();
+																			toast.success(
+																				"Backup deleted successfully",
+																			);
+																		})
+																		.catch(() => {
+																			toast.error("Error deleting backup");
+																		});
+																}}
 															>
-																<Trash2 className="size-4" />
-															</Button>
-														</DialogAction>
+																<Button
+																	variant="ghost"
+																	size="icon"
+																	className="size-8 hover:text-destructive"
+																	aria-label="Delete backup"
+																	isLoading={isRemoving}
+																>
+																	<Trash2 className="size-4" />
+																</Button>
+															</DialogAction>
+														)}
 													</div>
 												</div>
 											</div>

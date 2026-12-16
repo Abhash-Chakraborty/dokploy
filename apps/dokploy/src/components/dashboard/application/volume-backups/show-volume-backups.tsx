@@ -33,6 +33,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ShowDeploymentsModal } from "../deployments/show-deployments-modal";
 import { HandleVolumeBackups } from "./handle-volume-backups";
@@ -64,6 +65,11 @@ export const ShowVolumeBackups = ({
 		},
 	);
 	const utils = api.useUtils();
+	const { data: permissions } = usePermissions();
+	const canCreate = !!permissions?.volumeBackup.create;
+	const canUpdate = !!permissions?.volumeBackup.update;
+	const canDelete = !!permissions?.volumeBackup.delete;
+	const canRestore = !!permissions?.volumeBackup.restore;
 	const { mutateAsync: deleteVolumeBackup, isPending: isDeleting } =
 		api.volumeBackups.delete.useMutation();
 	const { mutateAsync: runManually } =
@@ -93,12 +99,18 @@ export const ShowVolumeBackups = ({
 				<CardDescription>
 					Back up Docker volumes on a cron schedule.
 				</CardDescription>
-				{volumeBackups && volumeBackups.length > 0 && (
-					<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
-						<HandleVolumeBackups id={id} volumeBackupType={type} />
-						<RestoreVolumeBackups id={id} type={type} serverId={serverId} />
-					</CardAction>
-				)}
+				{(canCreate || canRestore) &&
+					volumeBackups &&
+					volumeBackups.length > 0 && (
+						<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
+							{canCreate && (
+								<HandleVolumeBackups id={id} volumeBackupType={type} />
+							)}
+							{canRestore && (
+								<RestoreVolumeBackups id={id} type={type} serverId={serverId} />
+							)}
+						</CardAction>
+					)}
 			</CardHeader>
 			<CardContent className="@container">
 				{isLoadingVolumeBackups ? (
@@ -167,66 +179,76 @@ export const ShowVolumeBackups = ({
 												<ClipboardList className="size-4" />
 											</Button>
 										</ShowDeploymentsModal>
-										<TooltipProvider delayDuration={0}>
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<Button
-														type="button"
-														variant="ghost"
-														size="icon"
-														aria-label="Run backup now"
-														disabled={runningBackups.has(
-															volumeBackup.volumeBackupId,
-														)}
-														onClick={() =>
-															handleRunManually(volumeBackup.volumeBackupId)
-														}
-													>
-														{runningBackups.has(volumeBackup.volumeBackupId) ? (
-															<Loader2 className="size-4 animate-spin" />
-														) : (
-															<Play className="size-4 transition-colors" />
-														)}
-													</Button>
-												</TooltipTrigger>
-												<TooltipContent>Run backup now</TooltipContent>
-											</Tooltip>
-										</TooltipProvider>
-										<HandleVolumeBackups
-											volumeBackupId={volumeBackup.volumeBackupId}
-											id={id}
-											volumeBackupType={type}
-										/>
-										<DialogAction
-											title="Delete volume backup"
-											description="Are you sure you want to delete this volume backup?"
-											type="destructive"
-											onClick={async () => {
-												await deleteVolumeBackup({
-													volumeBackupId: volumeBackup.volumeBackupId,
-												})
-													.then(() => {
-														utils.volumeBackups.list.invalidate({
-															id,
-															volumeBackupType: type,
-														});
-														toast.success("Volume backup deleted successfully");
+										{canCreate && (
+											<TooltipProvider delayDuration={0}>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<Button
+															type="button"
+															variant="ghost"
+															size="icon"
+															aria-label="Run backup now"
+															disabled={runningBackups.has(
+																volumeBackup.volumeBackupId,
+															)}
+															onClick={() =>
+																handleRunManually(volumeBackup.volumeBackupId)
+															}
+														>
+															{runningBackups.has(
+																volumeBackup.volumeBackupId,
+															) ? (
+																<Loader2 className="size-4 animate-spin" />
+															) : (
+																<Play className="size-4 transition-colors" />
+															)}
+														</Button>
+													</TooltipTrigger>
+													<TooltipContent>Run backup now</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+										)}
+										{canUpdate && (
+											<HandleVolumeBackups
+												volumeBackupId={volumeBackup.volumeBackupId}
+												id={id}
+												volumeBackupType={type}
+											/>
+										)}
+										{canDelete && (
+											<DialogAction
+												title="Delete volume backup"
+												description="Are you sure you want to delete this volume backup?"
+												type="destructive"
+												onClick={async () => {
+													await deleteVolumeBackup({
+														volumeBackupId: volumeBackup.volumeBackupId,
 													})
-													.catch(() => {
-														toast.error("Error deleting volume backup");
-													});
-											}}
-										>
-											<Button
-												variant="ghost"
-												size="icon"
-												className="hover:text-destructive"
-												aria-label="Delete volume backup"
-												isLoading={isDeleting}
+														.then(() => {
+															utils.volumeBackups.list.invalidate({
+																id,
+																volumeBackupType: type,
+															});
+															toast.success(
+																"Volume backup deleted successfully",
+															);
+														})
+														.catch(() => {
+															toast.error("Error deleting volume backup");
+														});
+												}}
 											>
-												<Trash2 className="size-4" />
-											</Button>
-										</DialogAction>
+												<Button
+													variant="ghost"
+													size="icon"
+													className="hover:text-destructive"
+													aria-label="Delete volume backup"
+													isLoading={isDeleting}
+												>
+													<Trash2 className="size-4" />
+												</Button>
+											</DialogAction>
+										)}
 									</div>
 								</div>
 							);
@@ -238,10 +260,20 @@ export const ShowVolumeBackups = ({
 						title="No volume backups"
 						description="Back up a volume on a schedule, or restore one from an earlier backup."
 						action={
-							<>
-								<HandleVolumeBackups id={id} volumeBackupType={type} />
-								<RestoreVolumeBackups id={id} type={type} serverId={serverId} />
-							</>
+							(canCreate || canRestore) && (
+								<>
+									{canCreate && (
+										<HandleVolumeBackups id={id} volumeBackupType={type} />
+									)}
+									{canRestore && (
+										<RestoreVolumeBackups
+											id={id}
+											type={type}
+											serverId={serverId}
+										/>
+									)}
+								</>
+							)
 						}
 					/>
 				)}

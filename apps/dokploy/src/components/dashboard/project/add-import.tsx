@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useLocalServerOption } from "~/components/dashboard/project/use-local-server-option";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { warnSkippedDomains } from "~/components/shared/skipped-domains-toast";
@@ -91,7 +92,7 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 	const [templateInfo, setTemplateInfo] = useState<TemplateInfo | null>(null);
 
 	const slug = slugify(projectName);
-	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const showLocalOption = useLocalServerOption();
 	const { data: servers } = api.server.withSSHKey.useQuery();
 	const shouldShowServerDropdown = !!(servers && servers.length > 0);
 
@@ -228,7 +229,8 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 												<Tooltip>
 													<TooltipTrigger asChild>
 														<FormLabel className="break-all w-fit flex flex-row gap-1 items-center">
-															Select a Server {!isCloud ? "(Optional)" : ""}
+															Select a Server{" "}
+															{showLocalOption ? "(Optional)" : ""}
 															<Info className="size-4 text-muted-foreground" />
 														</FormLabel>
 													</TooltipTrigger>
@@ -248,19 +250,20 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 											<Select
 												onValueChange={field.onChange}
 												defaultValue={
-													field.value || (!isCloud ? "dokploy" : undefined)
+													field.value ||
+													(showLocalOption ? "dokploy" : undefined)
 												}
 											>
 												<SelectTrigger>
 													<SelectValue
 														placeholder={
-															!isCloud ? "Dokploy" : "Select a Server"
+															showLocalOption ? "Dokploy" : "Select a Server"
 														}
 													/>
 												</SelectTrigger>
 												<SelectContent>
 													<SelectGroup>
-														{!isCloud && (
+														{showLocalOption && (
 															<SelectItem value="dokploy">
 																<span className="flex items-center gap-2 justify-between w-full">
 																	<span>Dokploy</span>
@@ -285,7 +288,9 @@ export const AddImport = ({ environmentId, projectName }: Props) => {
 														))}
 														<SelectLabel>
 															Servers (
-															{(servers?.length ?? 0) + (!isCloud ? 1 : 0)})
+															{(servers?.length ?? 0) +
+																(showLocalOption ? 1 : 0)}
+															)
 														</SelectLabel>
 													</SelectGroup>
 												</SelectContent>

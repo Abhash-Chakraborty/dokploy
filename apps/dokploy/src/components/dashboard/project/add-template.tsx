@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useLocalServerOption } from "~/components/dashboard/project/use-local-server-option";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { warnSkippedDomains } from "~/components/shared/skipped-domains-toast";
@@ -117,7 +118,7 @@ export const AddTemplate = ({ environmentId, baseUrl }: Props) => {
 			enabled: open,
 		},
 	);
-	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const showLocalOption = useLocalServerOption();
 	const { data: servers } = api.server.withSSHKey.useQuery();
 	const { data: tags, isPending: isLoadingTags } = api.compose.getTags.useQuery(
 		{ baseUrl: customBaseUrl },
@@ -556,7 +557,7 @@ export const AddTemplate = ({ environmentId, baseUrl }: Props) => {
 																		<TooltipTrigger asChild>
 																			<Label className="break-all w-fit flex flex-row gap-1 items-center pb-2 pt-3.5">
 																				Select a Server{" "}
-																				{!isCloud ? "(Optional)" : ""}
+																				{showLocalOption ? "(Optional)" : ""}
 																				<Info className="size-4 text-muted-foreground" />
 																			</Label>
 																		</TooltipTrigger>
@@ -579,19 +580,21 @@ export const AddTemplate = ({ environmentId, baseUrl }: Props) => {
 																		setServerId(e);
 																	}}
 																	defaultValue={
-																		!isCloud ? "dokploy" : undefined
+																		showLocalOption ? "dokploy" : undefined
 																	}
 																>
 																	<SelectTrigger>
 																		<SelectValue
 																			placeholder={
-																				!isCloud ? "Dokploy" : "Select a Server"
+																				showLocalOption
+																					? "Dokploy"
+																					: "Select a Server"
 																			}
 																		/>
 																	</SelectTrigger>
 																	<SelectContent>
 																		<SelectGroup>
-																			{!isCloud && (
+																			{showLocalOption && (
 																				<SelectItem value="dokploy">
 																					<span className="flex items-center gap-2 justify-between w-full">
 																						<span>Dokploy</span>
@@ -616,7 +619,9 @@ export const AddTemplate = ({ environmentId, baseUrl }: Props) => {
 																			))}
 																			<SelectLabel>
 																				Servers (
-																				{servers?.length + (!isCloud ? 1 : 0)})
+																				{servers?.length +
+																					(showLocalOption ? 1 : 0)}
+																				)
 																			</SelectLabel>
 																		</SelectGroup>
 																	</SelectContent>

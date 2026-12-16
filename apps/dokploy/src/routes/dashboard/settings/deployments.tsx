@@ -14,7 +14,7 @@ import { api } from "~/utils/api";
 export const Route = createFileRoute("/dashboard/settings/deployments")({
 	beforeLoad: async ({ context }) => {
 		const user = await context.trpc.user.get.ensureData().catch(() => null);
-		if ((user?.role ?? "member") === "member") {
+		if (user?.role !== "owner" && user?.role !== "admin") {
 			throw redirect({ to: "/dashboard/settings/profile" });
 		}
 		// Concurrent builds is a self-hosted feature only.

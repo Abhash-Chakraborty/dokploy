@@ -12,6 +12,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import type { ServiceType } from "../show-resources";
 import { AddVolumes } from "./add-volumes";
@@ -23,7 +24,7 @@ interface Props {
 }
 
 export const ShowVolumes = ({ id, type }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canRead = permissions?.volume.read ?? false;
 	const canCreate = permissions?.volume.create ?? false;
 	const canDelete = permissions?.volume.delete ?? false;

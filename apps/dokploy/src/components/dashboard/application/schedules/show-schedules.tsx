@@ -30,6 +30,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ShowDeploymentsModal } from "../deployments/show-deployments-modal";
 import { HandleSchedules } from "./handle-schedules";
@@ -57,6 +58,10 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 		},
 	);
 	const utils = api.useUtils();
+	const { data: permissions } = usePermissions();
+	const canCreate = !!permissions?.schedule.create;
+	const canUpdate = !!permissions?.schedule.update;
+	const canDelete = !!permissions?.schedule.delete;
 	const { mutateAsync: deleteSchedule, isPending: isDeleting } =
 		api.schedule.delete.useMutation();
 	const { mutateAsync: runManually } = api.schedule.runManually.useMutation();
@@ -89,7 +94,7 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 				<CardDescription>
 					Commands that run automatically on a cron schedule.
 				</CardDescription>
-				{schedules && schedules.length > 0 && (
+				{canCreate && schedules && schedules.length > 0 && (
 					<CardAction>
 						<HandleSchedules id={id} scheduleType={scheduleType} />
 					</CardAction>
@@ -177,64 +182,72 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 												<ClipboardList className="size-4" />
 											</Button>
 										</ShowDeploymentsModal>
-										<TooltipProvider delayDuration={0}>
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<Button
-														type="button"
-														variant="ghost"
-														size="icon"
-														aria-label="Run now"
-														disabled={runningSchedules.has(schedule.scheduleId)}
-														onClick={() =>
-															handleRunManually(schedule.scheduleId)
-														}
-													>
-														{runningSchedules.has(schedule.scheduleId) ? (
-															<Loader2 className="size-4 animate-spin" />
-														) : (
-															<Play className="size-4 transition-colors" />
-														)}
-													</Button>
-												</TooltipTrigger>
-												<TooltipContent>Run now</TooltipContent>
-											</Tooltip>
-										</TooltipProvider>
-										<HandleSchedules
-											scheduleId={schedule.scheduleId}
-											id={id}
-											scheduleType={scheduleType}
-										/>
-										<DialogAction
-											title="Delete schedule"
-											description="Are you sure you want to delete this schedule?"
-											type="destructive"
-											onClick={async () => {
-												await deleteSchedule({
-													scheduleId: schedule.scheduleId,
-												})
-													.then(() => {
-														utils.schedule.list.invalidate({
-															id,
-															scheduleType,
-														});
-														toast.success("Schedule deleted successfully");
+										{canCreate && (
+											<TooltipProvider delayDuration={0}>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<Button
+															type="button"
+															variant="ghost"
+															size="icon"
+															aria-label="Run now"
+															disabled={runningSchedules.has(
+																schedule.scheduleId,
+															)}
+															onClick={() =>
+																handleRunManually(schedule.scheduleId)
+															}
+														>
+															{runningSchedules.has(schedule.scheduleId) ? (
+																<Loader2 className="size-4 animate-spin" />
+															) : (
+																<Play className="size-4 transition-colors" />
+															)}
+														</Button>
+													</TooltipTrigger>
+													<TooltipContent>Run now</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+										)}
+										{canUpdate && (
+											<HandleSchedules
+												scheduleId={schedule.scheduleId}
+												id={id}
+												scheduleType={scheduleType}
+											/>
+										)}
+										{canDelete && (
+											<DialogAction
+												title="Delete schedule"
+												description="Are you sure you want to delete this schedule?"
+												type="destructive"
+												onClick={async () => {
+													await deleteSchedule({
+														scheduleId: schedule.scheduleId,
 													})
-													.catch(() => {
-														toast.error("Error deleting schedule");
-													});
-											}}
-										>
-											<Button
-												variant="ghost"
-												size="icon"
-												className="hover:text-destructive"
-												aria-label="Delete schedule"
-												disabled={isDeleting}
+														.then(() => {
+															utils.schedule.list.invalidate({
+																id,
+																scheduleType,
+															});
+															toast.success("Schedule deleted successfully");
+														})
+														.catch(() => {
+															toast.error("Error deleting schedule");
+														});
+												}}
 											>
-												<Trash2 className="size-4" />
-											</Button>
-										</DialogAction>
+												<Button
+													variant="ghost"
+													size="icon"
+													className="hover:text-destructive"
+													aria-label="Delete schedule"
+													disabled={isDeleting}
+												>
+													<Trash2 className="size-4" />
+												</Button>
+											</DialogAction>
+										)}
 									</div>
 								</div>
 							);
@@ -245,7 +258,11 @@ export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {
 						icon={Clock}
 						title="No scheduled tasks"
 						description="Run a command on a schedule, like a cleanup or a report."
-						action={<HandleSchedules id={id} scheduleType={scheduleType} />}
+						action={
+							canCreate && (
+								<HandleSchedules id={id} scheduleType={scheduleType} />
+							)
+						}
 					/>
 				)}
 			</CardContent>

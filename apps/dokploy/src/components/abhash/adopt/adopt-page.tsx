@@ -388,13 +388,12 @@ const ServerPicker = ({
 	value: string;
 	onChange: (value: string) => void;
 }) => {
-	const { data: servers } = api.server.all.useQuery();
+	// Servers this person may use, with an SSH key and not build-only; people
+	// without server:read get names only, so status is checked when present.
+	const { data: servers } = api.server.withSSHKey.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const usable = (servers ?? []).filter(
-		(server) =>
-			server.serverStatus === "active" &&
-			!!server.sshKeyId &&
-			server.serverType !== "build",
+		(server) => !("serverStatus" in server) || server.serverStatus === "active",
 	);
 	return (
 		<Select value={value} onValueChange={onChange}>

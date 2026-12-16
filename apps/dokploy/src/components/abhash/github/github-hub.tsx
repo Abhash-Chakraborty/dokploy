@@ -33,6 +33,7 @@ import {
 	UnitList,
 } from "~/components/abhash/github/repo-units";
 import { SecretPicker } from "~/components/abhash/vault/secret-picker";
+import { useLocalServerOption } from "~/components/dashboard/project/use-local-server-option";
 import { AddBitbucketProvider } from "~/components/dashboard/settings/git/bitbucket/add-bitbucket-provider";
 import { AddGiteaProvider } from "~/components/dashboard/settings/git/gitea/add-gitea-provider";
 import { AddGithubProvider } from "~/components/dashboard/settings/git/github/add-github-provider";
@@ -67,6 +68,7 @@ import {
 } from "~/components/ui/sheet";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
+import { usePermissions } from "~/hooks/use-permissions";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { useDebounce } from "~/utils/hooks/use-debounce";
@@ -447,9 +449,15 @@ export function DeployForm({
 }) {
 	const navigate = useNavigate();
 	const utils = api.useUtils();
-	const { data: projects } = api.project.all.useQuery(undefined, {
-		enabled: open,
-	});
+	// Only projects this person may add services to, and a new project only
+	// with the organization's project create right.
+	const { data: projects } = api.serviceScope.createTargets.useQuery(
+		undefined,
+		{ enabled: open },
+	);
+	const { data: permissions } = usePermissions();
+	const canCreateProject = !!permissions?.project.create;
+	const showLocalOption = useLocalServerOption();
 	const { data: servers } = api.server.withSSHKey.useQuery(undefined, {
 		enabled: open,
 	});
@@ -496,6 +504,16 @@ export function DeployForm({
 			(envs.find((e) => e.isDefault) ?? envs[0])?.environmentId ?? "",
 		);
 	};
+
+	useEffect(() => {
+		if (!open || !permissions || canCreateProject) return;
+		if (projectId !== NEW_PROJECT || !projects?.[0]) return;
+		pickProject(projects[0].projectId);
+	});
+	useEffect(() => {
+		if (!open || showLocalOption || serverId !== HOST || !servers?.[0]) return;
+		setServerId(servers[0].serverId);
+	});
 
 	const settledBranch = useDebounce(branch, 400);
 	const repoKey = {
@@ -660,9 +678,11 @@ export function DeployForm({
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value={NEW_PROJECT}>
-							New project “{repo.name}”
-						</SelectItem>
+						{canCreateProject && (
+							<SelectItem value={NEW_PROJECT}>
+								New project “{repo.name}”
+							</SelectItem>
+						)}
 						{projects?.map((p) => (
 							<SelectItem key={p.projectId} value={p.projectId}>
 								{p.name}
@@ -693,7 +713,9 @@ export function DeployForm({
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value={HOST}>This server</SelectItem>
+						{showLocalOption && (
+							<SelectItem value={HOST}>This server</SelectItem>
+						)}
 						{servers?.map((s) => (
 							<SelectItem key={s.serverId} value={s.serverId}>
 								{s.name}

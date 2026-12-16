@@ -45,7 +45,9 @@ export const ShowRegistry = () => {
 							}
 							actions={
 								<>
-									<HandleRegistry registryId={registry.registryId} />
+									{permissions?.registry.create && (
+										<HandleRegistry registryId={registry.registryId} />
+									)}
 									{permissions?.registry.delete && (
 										<DialogAction
 											title="Delete registry"

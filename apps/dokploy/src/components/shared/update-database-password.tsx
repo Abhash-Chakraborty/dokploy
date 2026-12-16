@@ -23,6 +23,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
+import { usePermissions } from "~/hooks/use-permissions";
 
 const DATABASE_PASSWORD_REGEX = /^[a-zA-Z0-9@#%^&*()_+\-=[\]{}|;:,.<>?~`]*$/;
 
@@ -53,6 +54,7 @@ export const UpdateDatabasePassword = ({
 	label = "Password",
 	onUpdatePassword,
 }: Props) => {
+	const { data: permissions } = usePermissions();
 	const [isOpen, setIsOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, setIsPending] = useState(false);
@@ -82,6 +84,9 @@ export const UpdateDatabasePassword = ({
 			setIsPending(false);
 		}
 	};
+	// The server asks for service:create on the database to change it.
+	if (!permissions?.service.create) return null;
+
 	return (
 		<Dialog
 			open={isOpen}

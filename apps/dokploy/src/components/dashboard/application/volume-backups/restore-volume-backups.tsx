@@ -10,6 +10,7 @@ import {
 	BackupKeyField,
 	isSealedBackupFile,
 } from "~/components/abhash/backups/backup-key-field";
+import { useBackupDestinations } from "~/components/dashboard/database/backups/use-backup-destinations";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DrawerLogs } from "~/components/shared/drawer-logs";
 import { Badge } from "~/components/ui/badge";
@@ -79,7 +80,7 @@ export const RestoreVolumeBackups = ({
 	const [search, setSearch] = useState("");
 	const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
 
-	const { data: destinations = [] } = api.destination.all.useQuery();
+	const { data: destinations = [] } = useBackupDestinations(id, "volumeBackup");
 
 	const form = useForm({
 		defaultValues: {

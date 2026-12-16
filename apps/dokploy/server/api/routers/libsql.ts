@@ -20,11 +20,10 @@ import {
 	updateLibsqlById,
 } from "@dokploy/server";
 import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
-
+import { assertCanCreateServiceIn } from "@dokploy/server/services/abhash/service-scope";
 import {
 	addNewService,
 	assertNoTraefikLabels,
-	checkEnvironmentAccess,
 	checkServiceAccess,
 	checkServicePermissionAndAccess,
 } from "@dokploy/server/services/permission";
@@ -442,7 +441,7 @@ export const libsqlRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
-			await checkEnvironmentAccess(ctx, input.targetEnvironmentId, "read");
+			await assertCanCreateServiceIn(ctx, input.targetEnvironmentId);
 			await checkServicePermissionAndAccess(ctx, input.libsqlId, {
 				service: ["create"],
 			});

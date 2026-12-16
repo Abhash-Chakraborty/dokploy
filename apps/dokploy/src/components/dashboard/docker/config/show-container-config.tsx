@@ -1,3 +1,4 @@
+import { useContainerConfig } from "~/components/dashboard/docker/use-container-config";
 import { CodeEditor } from "~/components/shared/code-editor";
 import {
 	Dialog,
@@ -8,23 +9,19 @@ import {
 	DialogTrigger,
 } from "~/components/ui/dialog";
 import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import { api } from "~/utils/api";
 
 interface Props {
 	containerId: string;
 	serverId?: string;
+	composeId?: string;
 }
 
-export const ShowContainerConfig = ({ containerId, serverId }: Props) => {
-	const { data } = api.docker.getConfig.useQuery(
-		{
-			containerId,
-			serverId,
-		},
-		{
-			enabled: !!containerId,
-		},
-	);
+export const ShowContainerConfig = ({
+	containerId,
+	serverId,
+	composeId,
+}: Props) => {
+	const { data } = useContainerConfig({ containerId, serverId, composeId });
 	return (
 		<Dialog>
 			<DialogTrigger asChild>

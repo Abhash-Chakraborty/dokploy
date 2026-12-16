@@ -13,6 +13,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ComposeWarnings } from "./compose-warnings";
 import { useComposeAnalysis } from "./use-compose-analysis";
@@ -29,7 +30,7 @@ export const ComposeDomainSuggestions = ({
 }: {
 	composeId: string;
 }) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canCreate = permissions?.domain.create ?? false;
 	const canFetch = permissions?.service.create ?? false;
 	const { data, isLoading, fetchRepository, fetching } =

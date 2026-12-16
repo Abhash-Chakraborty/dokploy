@@ -14,6 +14,7 @@ import { ServerFilter } from "~/components/shared/server-filter";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { pageTitle } from "~/lib/head";
+import { api } from "~/utils/api";
 
 const TABS = ["all", "host", "cron"] as const;
 type Tab = (typeof TABS)[number];
@@ -43,7 +44,13 @@ export const Route = createFileRoute("/dashboard/schedules")({
 function SchedulesPage() {
 	const { tab: requested } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
-	const tab: Tab = TABS.includes(requested as Tab) ? (requested as Tab) : "all";
+	const { data: auth } = api.user.get.useQuery();
+	// Host schedules and server crontabs are owner/admin-only on the server.
+	const isAdmin = auth?.role === "owner" || auth?.role === "admin";
+	const tab: Tab =
+		TABS.includes(requested as Tab) && (isAdmin || requested === "all")
+			? (requested as Tab)
+			: "all";
 	const setTab = (value: string) => {
 		navigate({
 			search: ({ tab: _current, ...prev }) =>
@@ -64,8 +71,12 @@ function SchedulesPage() {
 					leading={
 						<TabsList variant="line">
 							<TabsTrigger value="all">All schedules</TabsTrigger>
-							<TabsTrigger value="host">Host schedules</TabsTrigger>
-							<TabsTrigger value="cron">Server cron</TabsTrigger>
+							{isAdmin && (
+								<>
+									<TabsTrigger value="host">Host schedules</TabsTrigger>
+									<TabsTrigger value="cron">Server cron</TabsTrigger>
+								</>
+							)}
 						</TabsList>
 					}
 				>
@@ -74,30 +85,34 @@ function SchedulesPage() {
 							<TabsContent value="all">
 								<ShowAllSchedules />
 							</TabsContent>
-							<TabsContent value="host">
-								<ShowSchedules
-									scheduleType={serverId ? "server" : "dokploy-server"}
-									id={serverId ?? "dokploy-server"}
-								/>
-							</TabsContent>
-							<TabsContent value="cron">
-								{serverId ? (
-									<HostCrontab serverId={serverId} />
-								) : (
-									<EmptyState
-										icon={Server}
-										title="Pick a server to see its crontabs"
-										description="This Dokploy host isn't in the list: Dokploy runs in a container, so the crontab it can read is the container's, not the machine's. Add the machine as a server, over SSH to itself, and it shows up here and on the Servers page like any other."
-										action={
-											<Button asChild variant="secondary">
-												<Link to="/dashboard/servers">
-													Add this machine as a server
-												</Link>
-											</Button>
-										}
+							{isAdmin && (
+								<TabsContent value="host">
+									<ShowSchedules
+										scheduleType={serverId ? "server" : "dokploy-server"}
+										id={serverId ?? "dokploy-server"}
 									/>
-								)}
-							</TabsContent>
+								</TabsContent>
+							)}
+							{isAdmin && (
+								<TabsContent value="cron">
+									{serverId ? (
+										<HostCrontab serverId={serverId} />
+									) : (
+										<EmptyState
+											icon={Server}
+											title="Pick a server to see its crontabs"
+											description="This Dokploy host isn't in the list: Dokploy runs in a container, so the crontab it can read is the container's, not the machine's. Add the machine as a server, over SSH to itself, and it shows up here and on the Servers page like any other."
+											action={
+												<Button asChild variant="secondary">
+													<Link to="/dashboard/servers">
+														Add this machine as a server
+													</Link>
+												</Button>
+											}
+										/>
+									)}
+								</TabsContent>
+							)}
 						</>
 					)}
 				</ServerFilter>

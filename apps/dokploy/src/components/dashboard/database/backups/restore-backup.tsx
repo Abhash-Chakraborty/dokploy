@@ -69,6 +69,7 @@ import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import type { ServiceType } from "../../application/advanced/show-resources";
 import { type LogLine, parseLogs } from "../../docker/logs/utils";
+import { useBackupDestinations } from "./use-backup-destinations";
 
 type DatabaseType =
 	Exclude<ServiceType, "application" | "redis"> | "web-server";
@@ -211,7 +212,10 @@ export const RestoreBackup = ({
 	const [search, setSearch] = useState("");
 	const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
 
-	const { data: destinations = [] } = api.destination.all.useQuery();
+	const { data: destinations = [] } = useBackupDestinations(
+		databaseType === "web-server" ? undefined : id,
+		"backup",
+	);
 
 	const form = useForm({
 		defaultValues: {

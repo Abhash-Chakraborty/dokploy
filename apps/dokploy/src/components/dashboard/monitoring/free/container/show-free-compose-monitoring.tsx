@@ -15,6 +15,7 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ContainerFreeMonitoring } from "./show-free-container-monitoring";
 
@@ -48,8 +49,9 @@ export const ComposeFreeMonitoring = ({
 
 	const [containerId, setContainerId] = useState<string | undefined>();
 
+	const { data: permissions } = usePermissions();
 	const { mutateAsync: restart, isPending: isRestarting } =
-		api.docker.restartContainer.useMutation();
+		api.serviceScope.containerAction.useMutation();
 
 	useEffect(() => {
 		if (data && data?.length > 0) {
@@ -107,18 +109,28 @@ export const ComposeFreeMonitoring = ({
 							</SelectGroup>
 						</SelectContent>
 					</Select>
-					<Button
-						isLoading={isRestarting}
-						onClick={async () => {
-							if (!containerId) return;
-							toast.success(`Restarting container ${containerAppName}`);
-							await restart({ containerId }).then(() => {
-								toast.success("Container restarted");
-							});
-						}}
-					>
-						Restart
-					</Button>
+					{permissions?.deployment.create && serviceId && (
+						<Button
+							isLoading={isRestarting}
+							onClick={async () => {
+								if (!containerId) return;
+								toast.success(`Restarting container ${containerAppName}`);
+								await restart({
+									composeId: serviceId,
+									containerId,
+									action: "restart",
+								})
+									.then(() => {
+										toast.success("Container restarted");
+									})
+									.catch((error) => {
+										toast.error(error.message);
+									});
+							}}
+						>
+							Restart
+						</Button>
+					)}
 				</div>
 			</div>
 			<ContainerFreeMonitoring

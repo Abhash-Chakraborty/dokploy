@@ -37,6 +37,7 @@ import {
 	FormLabel,
 	FormMessage,
 } from "~/components/ui/form";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 
 const updateEnvironmentSchema = z.object({
@@ -51,7 +52,7 @@ interface Props {
 }
 
 export const EnvironmentVariables = ({ environmentId, children }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canRead = permissions?.environmentEnvVars.read ?? false;
 	const canWrite = permissions?.environmentEnvVars.write ?? false;
 	const [isOpen, setIsOpen] = useState(false);

@@ -64,6 +64,7 @@ import {
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { ScheduleFormField } from "../../application/schedules/handle-schedules";
+import { useBackupDestinations } from "./use-backup-destinations";
 
 type CacheType = "cache" | "fetch";
 
@@ -205,7 +206,10 @@ export const HandleBackup = ({
 }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 
-	const { data, isPending } = api.destination.all.useQuery();
+	const { data, isPending } = useBackupDestinations(
+		databaseType === "web-server" ? undefined : id,
+		"backup",
+	);
 	const { data: backup } = api.backup.one.useQuery(
 		{
 			backupId: backupId ?? "",

@@ -31,6 +31,7 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Rule = RouterOutputs["cloudflareCache"]["rules"]["owned"][number];
@@ -168,7 +169,7 @@ export const CloudflareCaching = ({
 }: Props) => {
 	const zone = { dnsProviderId, zoneId };
 	const utils = api.useUtils();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canEdit = !!permissions?.dnsProvider.update;
 	const settings = api.cloudflareCache.settings.useQuery(zone, {
 		retry: false,

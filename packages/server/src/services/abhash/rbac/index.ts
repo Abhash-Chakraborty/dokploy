@@ -23,6 +23,7 @@ import {
 } from "./resolver";
 import { ORG_ROLE } from "./roles";
 import type { ScopeRef } from "./scope";
+import { resolveScopedPermissions } from "./scoped";
 
 export const rbacV2Enabled = () => isFlagEnabled("rbac.v2");
 
@@ -46,6 +47,8 @@ export const rbacV2 = {
 		checkPermission(ctx, permissions),
 
 	resolvePermissions,
+
+	resolveScopedPermissions,
 
 	apiKeysAllowed,
 
@@ -398,4 +401,9 @@ export {
 } from "./preview";
 export { BINDING_ROLES, ORG_ROLE } from "./roles";
 export { ancestry } from "./scope";
+export {
+	type PermissionScope,
+	scopeRefOf,
+	withoutScopedRights,
+} from "./scoped";
 export type { RbacCtx, ScopeRef };

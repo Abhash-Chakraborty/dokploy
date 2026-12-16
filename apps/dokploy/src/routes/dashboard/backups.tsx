@@ -20,7 +20,8 @@ export const Route = createFileRoute("/dashboard/backups")({
 	}),
 	beforeLoad: async ({ context }) => {
 		const member = await context.trpc.user.get.ensureData().catch(() => null);
-		if (!member || member.role === "member") {
+		// The routers behind this page are owner/admin-only, custom roles included.
+		if (member?.role !== "owner" && member?.role !== "admin") {
 			throw redirect({ to: "/" });
 		}
 	},

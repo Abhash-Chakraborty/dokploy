@@ -69,6 +69,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "~/components/ui/dialog";
+import { usePermissions } from "~/hooks/use-permissions";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
@@ -197,12 +198,20 @@ const CompareTile = ({ job }: { job: Job }) => {
 	);
 };
 
+// Cancel, re-run and explain need deployment:create, as the router checks.
+const useCanActOnRuns = () => !!usePermissions().data?.deployment.create;
+
 const Rerun = ({ job }: { job: Job }) => {
-	const { data: access } = api.ciRuns.rerunAccess.useQuery({ id: job.id });
+	const canAct = useCanActOnRuns();
+	const { data: access } = api.ciRuns.rerunAccess.useQuery(
+		{ id: job.id },
+		{ enabled: canAct },
+	);
 	const rerun = api.ciRuns.rerun.useMutation({
 		onSuccess: () => toast.success("GitHub is re-running the failed jobs"),
 		onError: (error) => toast.error(error.message),
 	});
+	if (!canAct) return null;
 	if (access && !access.allowed && access.missing)
 		return (
 			<span className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
@@ -390,6 +399,7 @@ const CancelRun = ({
 	force?: boolean;
 	onDone: () => void;
 }) => {
+	const canAct = useCanActOnRuns();
 	const cancel = api.ciRuns.cancel.useMutation({
 		onSuccess: (result) => {
 			toast.success(
@@ -404,6 +414,7 @@ const CancelRun = ({
 		onError: (error) => toast.error(error.message),
 	});
 	const label = force ? "Force stop" : "Cancel run";
+	if (!canAct) return null;
 	return (
 		<AlertDialog>
 			<AlertDialogTrigger asChild>
@@ -486,6 +497,7 @@ const FailureSummary = ({
 	onShow: (focus: StepFocus) => void;
 }) => {
 	const utils = api.useUtils();
+	const canAct = useCanActOnRuns();
 	const explain = api.ciRuns.explain.useMutation({
 		onSuccess: () => utils.ciRuns.run.invalidate(),
 		onError: (error) => toast.error(error.message),
@@ -523,16 +535,18 @@ const FailureSummary = ({
 			actions={
 				<>
 					<CopyForAi runRef={runRef} />
-					<Button
-						variant="outline"
-						size="sm"
-						disabled={explain.isPending}
-						onClick={() => explain.mutate({ id: job.id })}
-						data-agent-id="ci:explain"
-					>
-						{explain.isPending && <Loader2 className="size-4 animate-spin" />}
-						{job.explanation ? "Explain again" : "Explain with AI"}
-					</Button>
+					{canAct && (
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={explain.isPending}
+							onClick={() => explain.mutate({ id: job.id })}
+							data-agent-id="ci:explain"
+						>
+							{explain.isPending && <Loader2 className="size-4 animate-spin" />}
+							{job.explanation ? "Explain again" : "Explain with AI"}
+						</Button>
+					)}
 				</>
 			}
 		>
