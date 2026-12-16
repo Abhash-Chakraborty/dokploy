@@ -158,10 +158,17 @@ type AuthQueryOutput = inferRouterOutputs<AppRouter>["user"]["get"];
 type PermissionsOutput =
 	inferRouterOutputs<AppRouter>["user"]["getPermissions"];
 
+// What adminProcedure accepts. Custom roles are not "member" but still get
+// refused there, so a role check by exclusion lets them into dead pages.
+const isAdmin = (auth?: AuthQueryOutput) =>
+	auth?.role === "owner" || auth?.role === "admin";
+
 type EnabledOpts = {
 	auth?: AuthQueryOutput;
 	permissions?: PermissionsOutput;
 	isCloud: boolean;
+	/** Holds a grant on at least one server, which shows it read-only. */
+	grantedServers?: boolean;
 };
 
 type SingleNavItem = {
@@ -249,7 +256,7 @@ const MENU: Menu = {
 			title: "Backups",
 			url: "/dashboard/backups",
 			icon: DatabaseBackup,
-			isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
+			isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
 		},
 		{
 			isSingle: true,
@@ -313,17 +320,15 @@ const MENU: Menu = {
 					title: "System Health",
 					url: "/dashboard/system-health",
 					icon: HeartPulse,
-					// Composes existing docker/server probes, so gate on the same reads
-					isEnabled: ({ isCloud, permissions }) =>
-						!isCloud && !!permissions?.docker.read,
+					// Most of its probes are owner/admin-only on the server.
+					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
 				},
 				{
 					title: "Requests",
 					url: "/dashboard/requests",
 					icon: Forward,
-					// Only enabled for users with access to Docker in non-cloud environments
-					isEnabled: ({ permissions, isCloud }) =>
-						!!(permissions?.docker.read && !isCloud),
+					// Every call behind the page is owner/admin-only.
+					isEnabled: ({ auth, isCloud }) => !isCloud && isAdmin(auth),
 				},
 			],
 		},
@@ -336,7 +341,8 @@ const MENU: Menu = {
 					title: "Servers",
 					url: "/dashboard/servers",
 					icon: Server,
-					isEnabled: ({ permissions }) => !!permissions?.server.read,
+					isEnabled: ({ permissions, grantedServers }) =>
+						!!permissions?.server.read || !!grantedServers,
 				},
 				{
 					title: "Docker",
@@ -417,7 +423,7 @@ const MENU: Menu = {
 					description:
 						"The assistant's rules, and service accounts with scoped API keys.",
 					icon: Bot,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
+					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
 				},
 				{
 					title: "Audit log",
@@ -472,8 +478,8 @@ const MENU: Menu = {
 					url: "/dashboard/settings/deployments",
 					description: "Build concurrency and the queue of running builds.",
 					icon: Boxes,
-					isEnabled: ({ permissions, isCloud }) =>
-						!!(permissions?.server.read && !isCloud),
+					// Host roles and concurrency are owner/admin-only on the server.
+					isEnabled: ({ auth, isCloud }) => !isCloud && isAdmin(auth),
 				},
 				{
 					title: "Recovery",
@@ -498,21 +504,21 @@ const MENU: Menu = {
 					url: "/dashboard/settings/ansible",
 					description: "Playbooks that set up and patch your servers.",
 					icon: ScrollText,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
+					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
 				},
 				{
 					title: "Firewall",
 					url: "/dashboard/settings/firewall",
 					description: "Rules applied to your servers, and drift from them.",
 					icon: ShieldCheck,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
+					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
 				},
 				{
 					title: "Secure network",
 					url: "/dashboard/settings/secure-network",
 					description: "One private mesh network across your servers.",
 					icon: Network,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
+					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
 				},
 			],
 		},
@@ -594,7 +600,7 @@ const MENU: Menu = {
 					url: "/dashboard/settings/engines",
 					description: "Run more database and service types as managed stacks.",
 					icon: Boxes,
-					isEnabled: ({ isCloud, auth }) => !isCloud && auth?.role !== "member",
+					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
 				},
 				{
 					title: "Notifications",
@@ -666,6 +672,7 @@ export function createMenuForAuthUser(opts: {
 	auth?: AuthQueryOutput;
 	permissions?: PermissionsOutput;
 	isCloud: boolean;
+	grantedServers?: boolean;
 	whitelabeling?: {
 		docsUrl?: string | null;
 		supportUrl?: string | null;
@@ -685,6 +692,7 @@ export function createMenuForAuthUser(opts: {
 						auth: opts.auth,
 						permissions: opts.permissions,
 						isCloud: opts.isCloud,
+						grantedServers: opts.grantedServers,
 					}),
 		) as T[];
 	const filterNavigation = (items: readonly NavItem[]): NavItem[] =>
@@ -1346,12 +1354,17 @@ export default function Page({ children, aside }: Props) {
 	});
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const { data: grantedServers } = api.server.granted.useQuery(undefined, {
+		enabled: !!permissions && !permissions.server.read,
+		staleTime: 60_000,
+	});
 
 	const { home: filteredHome, settings: filteredSettings } =
 		createMenuForAuthUser({
 			auth,
 			permissions,
 			isCloud: !!isCloud,
+			grantedServers: !!grantedServers?.length,
 			whitelabeling,
 		});
 

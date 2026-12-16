@@ -53,6 +53,7 @@ import {
 	checkPermission,
 	hasPermission,
 	resolvePermissions,
+	resolveScopedPermissions,
 } from "@dokploy/server/services/permission";
 import {
 	isSensitiveActionAllowed,
@@ -267,6 +268,15 @@ export const userRouter = createTRPCRouter({
 	getPermissions: protectedProcedure.query(async ({ ctx }) => {
 		return resolvePermissions(ctx);
 	}),
+	getScopedPermissions: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.string().min(1).optional(),
+				environmentId: z.string().min(1).optional(),
+				serviceId: z.string().min(1).optional(),
+			}),
+		)
+		.query(async ({ ctx, input }) => resolveScopedPermissions(ctx, input)),
 	listPasskeys: protectedProcedure.query(async ({ ctx }) => {
 		return findPasskeysByUserId(ctx.user.id);
 	}),
@@ -521,6 +531,16 @@ export const userRouter = createTRPCRouter({
 		}),
 	getMetricsToken: withPermission("monitoring", "read").query(
 		async ({ ctx }) => {
+			// monitoring:read comes with a Viewer grant on any one project; the
+			// host's metrics token is the Docker host's, so it takes Docker read
+			// from the organization role.
+			const privileged = ctx.user.role === "owner" || ctx.user.role === "admin";
+			if (!privileged && !(await hasPermission(ctx, { docker: ["read"] }))) {
+				throw new TRPCError({
+					code: "UNAUTHORIZED",
+					message: "Host monitoring needs Docker access in your role",
+				});
+			}
 			const user = await findUserById(ctx.user.ownerId);
 			const settings = await getWebServerSettings();
 			return {

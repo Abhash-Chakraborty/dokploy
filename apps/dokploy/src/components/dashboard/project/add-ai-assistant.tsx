@@ -1,5 +1,5 @@
 import { TemplateGenerator } from "~/components/dashboard/project/ai/template-generator";
-import { api } from "~/utils/api";
+import { usePermissions } from "~/hooks/use-permissions";
 
 interface Props {
 	environmentId: string;
@@ -7,7 +7,7 @@ interface Props {
 }
 
 export const AddAiAssistant = ({ environmentId }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 
 	if (!permissions?.ai.read) return null;
 

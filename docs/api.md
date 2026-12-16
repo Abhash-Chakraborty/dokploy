@@ -59,6 +59,21 @@ claude mcp add --transport http dokploy https://<your-panel>/api/mcp --header "x
 | `rollback` | Roll back to an earlier deployment (`rollbackId`; needs approval in the assistant) |
 | `add_domain` | Route a host to an application or a compose service, with HTTPS by default |
 | `set_environment_variables` | Replace an application's variables (needs approval in the assistant) |
+| `create_project`, `delete_project`, `create_environment`, `delete_environment` | Projects and environments (deletes need approval in the assistant) |
+| `list_git_providers`, `list_git_repositories`, `list_git_branches` | Connected git accounts you may use, their repositories and branches |
+| `create_application`, `create_compose` | A new service, with its repository, branch and build type in the same call; not deployed yet |
+| `create_database`, `get_database` | Postgres, MySQL, MariaDB, Mongo or Redis, with a custom image such as `postgis/postgis:16-3.4`; connection details without the password |
+| `delete_service` | Delete an application, stack or database (needs approval in the assistant) |
+| `get_service_source`, `set_service_source` | Branch, repository, git account, build folder, watch paths, auto-deploy, name and description |
+| `get_build_settings`, `set_build_settings` | Build type (Dockerfile, Railpack, Nixpacks, buildpacks, static), Dockerfile path, context, stage, publish directory |
+| `get_build_variables`, `set_build_variables` | Build args and build secrets, apart from runtime variables; values come back masked |
+| `get_compose_settings`, `set_compose_settings` | Compose file path, type, the file of a raw stack, and the stack's variables (masked) |
+| `start_service`, `stop_service`, `restart_service` | Start, stop or restart any service without a rebuild (applications reload) |
+| `get_resources`, `set_resources` | Memory and CPU limits and reservations, replicas and the Swarm health check |
+| `list_mounts`, `add_mount`, `remove_mount` | Volumes, bind mounts and file mounts of any service |
+| `list_domains`, `update_domain`, `delete_domain` | A service's domains: host, path, port, HTTPS and certificate, on or off |
+| `get_domain_dns`, `set_domain_dns` | The DNS record for a domain, created through Dokploy's Cloudflare connection |
+| `get_service_server` | The server a service runs on: name, IP, status, and the public IP its DNS should use |
 | `list_secrets`, `create_secret` | Vault secret names, and a new write-only secret |
 | `fleet_overview`, `list_servers`, `list_fleet` | Servers, their health and version drift |
 | `host_capabilities`, `list_containers`, `prune_preview` | What a host can do, its containers, and what a cleanup would free |
@@ -87,6 +102,10 @@ claude mcp add --transport http dokploy https://<your-panel>/api/mcp --header "x
 | `compare_ci_job` | Step changes and new error lines against the last pass |
 | `explain_ci_failure` | Ask the organization's AI provider why a job failed |
 | `rerun_ci_failed_jobs` | Re-run the failed jobs of the run on GitHub (needs approval in the assistant) |
+
+Shipping a new service: `list_git_providers` and `list_git_repositories`, then `create_application` with the repository and build type, `set_build_variables` for values baked into the bundle, `set_environment_variables`, `add_domain` and `set_domain_dns`, then `deploy_application` and `wait_for_deployment`.
+
+When the key's owner lacks a right, the tool says which one (for example `"envVars:write" (write service variables)`) and that an owner or admin can grant it. Retrying won't help until they do.
 
 A debugging loop for an agent: `deploy_application`, then `wait_for_deployment`, then `get_deployment_log` if it failed or `read_service_logs` if it runs but misbehaves. For CI: `list_ci_runs` with `status: failed`, then `get_ci_job` for the failure card, `compare_ci_job`, and `get_ci_job_logs` with `mode: failed-step`.
 

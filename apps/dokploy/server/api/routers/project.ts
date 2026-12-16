@@ -1,4 +1,5 @@
 import {
+	assertReservedServerAccess,
 	createApplication,
 	createBackup,
 	createCompose,
@@ -37,7 +38,9 @@ import {
 	checkSettingsAccess,
 	maskHiddenEnv,
 	noteSecretAccessAt,
+	secretsHiddenFor,
 } from "@dokploy/server/services/abhash/rbac";
+import { serverOfService } from "@dokploy/server/services/abhash/service-server";
 import {
 	reassignResources,
 	setServicesAssignedTo,
@@ -88,6 +91,40 @@ import {
 	serviceType,
 } from "@/server/db/schema";
 import { getBillingStatus, hasPlanAccess } from "@/server/utils/billing";
+
+/**
+ * A copy carries the source's variables and database passwords into a project
+ * the caller may administer, so it takes the right to read those and to
+ * create services where the source lives. Its server must also be one the
+ * caller may use if it is reserved.
+ */
+const assertMayDuplicate = async (
+	ctx: Parameters<typeof checkServicePermissionAndAccess>[0] & {
+		session: { userId: string; activeOrganizationId: string };
+	},
+	service: { id: string; type: string },
+) => {
+	const refuse = () =>
+		new TRPCError({
+			code: "UNAUTHORIZED",
+			message: `You can't duplicate this ${service.type}: copying it needs the right to read its environment variables and to create services in its project.`,
+		});
+	try {
+		await checkServicePermissionAndAccess(ctx, service.id, {
+			service: ["read", "create"],
+			envVars: ["read"],
+		});
+	} catch {
+		throw refuse();
+	}
+	if (await secretsHiddenFor(ctx, { type: "service", id: service.id })) {
+		throw refuse();
+	}
+	await assertReservedServerAccess(
+		ctx.session,
+		(await serverOfService(service.id))?.serverId,
+	);
+};
 
 export const projectRouter = createTRPCRouter({
 	create: protectedProcedure
@@ -899,9 +936,7 @@ export const projectRouter = createTRPCRouter({
 
 				if (input.includeServices) {
 					for (const service of input.selectedServices || []) {
-						await checkServicePermissionAndAccess(ctx, service.id, {
-							service: ["read"],
-						});
+						await assertMayDuplicate(ctx, service);
 					}
 				}
 

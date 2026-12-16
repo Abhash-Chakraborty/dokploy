@@ -3,8 +3,10 @@ import { ABHASH_TOOLS } from "./abhash-tools";
 import { BLUE_GREEN_TOOLS } from "./blue-green-tools";
 import { CICD_TOOLS } from "./cicd-tools";
 import { DEPLOY_TOOLS } from "./deploy-tools";
+import { RESOURCE_TOOLS } from "./resource-tools";
 import { SCALE_TOOLS } from "./scale-tools";
 import { SECURITY_TOOLS } from "./security-tools";
+import { SERVICE_TOOLS } from "./service-tools";
 import { UPKEEP_TOOLS } from "./upkeep-tools";
 
 type Caller = ReturnType<(typeof appRouter)["createCaller"]>;
@@ -28,6 +30,11 @@ export interface McpTool {
 	 * model, whatever the policy says.
 	 */
 	revealsSecrets?: boolean;
+	/**
+	 * The right the tool's main procedure checks, as resource:action. Named in
+	 * a refusal when the procedure's own message doesn't say which is missing.
+	 */
+	needs?: string;
 	run: (caller: Caller, args: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -357,6 +364,8 @@ TOOLS.push(
 	...BLUE_GREEN_TOOLS,
 	...DEPLOY_TOOLS,
 	...UPKEEP_TOOLS,
+	...SERVICE_TOOLS,
+	...RESOURCE_TOOLS,
 );
 for (const tool of TOOLS) {
 	tool.annotations ??= { readOnlyHint: true };

@@ -28,6 +28,7 @@ import {
 } from "~/components/ui/form";
 import { Secrets } from "~/components/ui/secrets";
 import { Switch } from "~/components/ui/switch";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 
 const addEnvironmentSchema = z.object({
@@ -44,7 +45,7 @@ interface Props {
 }
 
 export const ShowEnvironment = ({ applicationId }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canWrite = permissions?.envVars.write ?? false;
 	const utils = api.useUtils();
 	const { mutateAsync, isPending } =

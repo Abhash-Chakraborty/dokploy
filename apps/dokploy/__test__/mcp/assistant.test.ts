@@ -335,7 +335,10 @@ describe("assistant acts as the person", () => {
 	it("runs every tool through the caller built from the user's session", async () => {
 		for (const entry of TOOLS) {
 			const paths: string[] = [];
-			const args = sample(entry.inputSchema as Schema) as Record<string, unknown>;
+			const args = sample(entry.inputSchema as Schema) as Record<
+				string,
+				unknown
+			>;
 			await entry.run(recordingCaller(paths) as never, args).catch(() => {});
 			expect(paths.length, entry.name).toBeGreaterThan(0);
 		}
@@ -359,7 +362,13 @@ describe("assistant acts as the person", () => {
 	});
 
 	it("keeps tool modules free of direct service calls", () => {
-		for (const file of ["tools.ts", "abhash-tools.ts"]) {
+		for (const file of [
+			"tools.ts",
+			"abhash-tools.ts",
+			"args.ts",
+			"service-tools.ts",
+			"resource-tools.ts",
+		]) {
 			const source = readFileSync(
 				path.join(__dirname, "../../server/mcp", file),
 				"utf8",

@@ -40,10 +40,10 @@ import { paths } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
 import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
 import { removeEdgeRoutes } from "@dokploy/server/services/abhash/edge";
+import { assertCanCreateServiceIn } from "@dokploy/server/services/abhash/service-scope";
 import { canEditDeployGitSource } from "@dokploy/server/services/git-provider";
 import {
 	addNewService,
-	checkEnvironmentAccess,
 	checkPermission,
 	checkServiceAccess,
 	checkServicePermissionAndAccess,
@@ -53,7 +53,6 @@ import {
 	isDomainAllowed,
 	templateDomainInput,
 } from "@dokploy/server/services/permission";
-
 import {
 	type CompleteTemplate,
 	fetchTemplateFiles,
@@ -880,7 +879,7 @@ export const composeRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
-			await checkEnvironmentAccess(ctx, input.targetEnvironmentId, "read");
+			await assertCanCreateServiceIn(ctx, input.targetEnvironmentId);
 			await checkServicePermissionAndAccess(ctx, input.composeId, {
 				service: ["create"],
 			});

@@ -5,6 +5,7 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
@@ -207,7 +208,7 @@ export const LiveStatus = ({
 	logsHref,
 	className,
 }: LiveStatusProps) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canRead = !!permissions?.docker.read;
 	const refreshMs = useRefreshInterval("liveStatusSeconds");
 	const { data: tasks, isLoading } =
@@ -266,7 +267,7 @@ export const stateFromCount = (
  * service; without Docker access they fall back to the stored status.
  */
 export const useLiveServices = () => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const refreshMs = useRefreshInterval("liveStatusSeconds");
 	const { data } = api.live.services.useQuery(undefined, {
 		enabled: !!permissions?.docker.read,

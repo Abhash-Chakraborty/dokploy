@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { validateRequest } from "@dokploy/server";
 import { resolveActor } from "@dokploy/server/services/abhash/agents";
 import { appRouter } from "@/server/api/root";
+import { toolErrorMessage } from "@/server/mcp/tool-errors";
 import { TOOLS, TOOLS_BY_NAME } from "@/server/mcp/tools";
 import { readBody, sendJson } from "../http";
 
@@ -64,7 +65,7 @@ const handleMessage = async (
 				capabilities: { tools: { listChanged: false } },
 				serverInfo: SERVER_INFO,
 				instructions:
-					"Read-only access to this Dokploy instance. Call list_projects first to discover projects and environments, then list_services for what runs in one. fleet_overview reports the health of every server at once.",
+					"Tools for this Dokploy instance, with exactly the permissions of your API key. Call list_projects first to discover projects and environments, then list_services for what runs in one. To ship a service: create_application (or create_compose / create_database), set_build_settings, set_build_variables and set_environment_variables, add_domain and set_domain_dns, then deploy_application and wait_for_deployment. A refused call names the missing right; an admin has to grant it, so don't retry.",
 			});
 
 		case "notifications/initialized":
@@ -106,14 +107,7 @@ const handleMessage = async (
 					isError: false,
 				});
 			} catch (error) {
-				return ok(
-					id,
-					toolFailure(
-						error instanceof Error
-							? error.message
-							: "The tool failed with an unknown error.",
-					),
-				);
+				return ok(id, toolFailure(toolErrorMessage(error, tool.needs)));
 			}
 		}
 

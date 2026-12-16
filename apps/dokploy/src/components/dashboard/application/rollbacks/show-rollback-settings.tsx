@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useServiceRegistries } from "~/components/dashboard/application/advanced/use-service-registries";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Button } from "~/components/ui/button";
 import {
@@ -74,7 +75,7 @@ export const ShowRollbackSettings = ({ applicationId, children }: Props) => {
 	const { mutateAsync: updateApplication, isPending } =
 		api.application.update.useMutation();
 
-	const { data: registries } = api.registry.all.useQuery();
+	const { data: registries } = useServiceRegistries(applicationId);
 
 	const form = useForm<FormValues>({
 		resolver: zodResolver(formSchema),

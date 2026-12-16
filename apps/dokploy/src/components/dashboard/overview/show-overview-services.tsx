@@ -25,6 +25,7 @@ import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { EmptyState } from "~/components/shared/layout";
 import { StatusPill, useLiveServices } from "~/components/shared/live-status";
+import { READ_ONLY_SERVICE } from "~/components/shared/read-only";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import {
@@ -50,6 +51,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { usePermissions, useScopedPermissions } from "~/hooks/use-permissions";
 import { useSortPreference } from "~/hooks/use-sort-preference";
 import { api } from "~/utils/api";
 
@@ -165,6 +167,9 @@ export const ShowOverviewServices = () => {
 		redis: redisActions,
 		mongo: mongoActions,
 	};
+
+	const { data: orgPermissions } = usePermissions();
+	const canDeployAnywhere = !!orgPermissions?.deployment.create;
 
 	const handleAction = async (
 		service: NonNullable<typeof services>[number],
@@ -485,49 +490,14 @@ export const ShowOverviewServices = () => {
 													)}
 												</TableCell>
 												<TableCell className="text-right">
-													{hasActions && (
-														<DropdownMenu>
-															<DropdownMenuTrigger asChild>
-																<Button variant="ghost" size="icon-sm">
-																	<span className="sr-only">Open menu</span>
-																	<MoreHorizontal className="h-4 w-4" />
-																</Button>
-															</DropdownMenuTrigger>
-															<DropdownMenuContent align="end">
-																<DropdownMenuLabel className="truncate">
-																	{service.name}
-																</DropdownMenuLabel>
-																<DialogAction
-																	title="Deploy service"
-																	description={`Are you sure you want to deploy "${service.name}"?`}
-																	type="default"
-																	onClick={() =>
-																		handleAction(service, "deploy")
-																	}
-																>
-																	<DropdownMenuItem
-																		className="flex items-center gap-2"
-																		onSelect={(e) => e.preventDefault()}
-																	>
-																		<RefreshCw className="size-4" />
-																		Deploy
-																	</DropdownMenuItem>
-																</DialogAction>
-																<DialogAction
-																	title="Stop service"
-																	description={`Are you sure you want to stop "${service.name}"?`}
-																	onClick={() => handleAction(service, "stop")}
-																>
-																	<DropdownMenuItem
-																		className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
-																		onSelect={(e) => e.preventDefault()}
-																	>
-																		<Ban className="size-4" />
-																		Stop
-																	</DropdownMenuItem>
-																</DialogAction>
-															</DropdownMenuContent>
-														</DropdownMenu>
+													{hasActions && canDeployAnywhere && (
+														<InventoryActions
+															serviceId={service.id}
+															name={service.name}
+															onAction={(action) =>
+																handleAction(service, action)
+															}
+														/>
 													)}
 												</TableCell>
 											</TableRow>
@@ -591,5 +561,74 @@ export const ShowOverviewServices = () => {
 				)}
 			</div>
 		</div>
+	);
+};
+
+/**
+ * The inventory lists services from every project, so the menu checks the
+ * rights for its own service once it is opened.
+ */
+const InventoryActions = ({
+	serviceId,
+	name,
+	onAction,
+}: {
+	serviceId: string;
+	name: string;
+	onAction: (action: "deploy" | "stop") => void;
+}) => {
+	const [open, setOpen] = useState(false);
+	const { data: permissions } = useScopedPermissions(
+		{ serviceId },
+		{ enabled: open },
+	);
+	const canDeploy = permissions?.deployment.create;
+	return (
+		<DropdownMenu open={open} onOpenChange={setOpen}>
+			<DropdownMenuTrigger asChild>
+				<Button variant="ghost" size="icon-sm">
+					<span className="sr-only">Open menu</span>
+					<MoreHorizontal className="h-4 w-4" />
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end">
+				<DropdownMenuLabel className="truncate">{name}</DropdownMenuLabel>
+				{canDeploy === false ? (
+					<DropdownMenuItem disabled>{READ_ONLY_SERVICE}</DropdownMenuItem>
+				) : (
+					<>
+						<DialogAction
+							title="Deploy service"
+							description={`Are you sure you want to deploy "${name}"?`}
+							type="default"
+							onClick={() => onAction("deploy")}
+						>
+							<DropdownMenuItem
+								className="flex items-center gap-2"
+								disabled={!canDeploy}
+								onSelect={(e) => e.preventDefault()}
+							>
+								<RefreshCw className="size-4" />
+								Deploy
+							</DropdownMenuItem>
+						</DialogAction>
+						<DialogAction
+							title="Stop service"
+							description={`Are you sure you want to stop "${name}"?`}
+							onClick={() => onAction("stop")}
+						>
+							<DropdownMenuItem
+								className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
+								disabled={!canDeploy}
+								onSelect={(e) => e.preventDefault()}
+							>
+								<Ban className="size-4" />
+								Stop
+							</DropdownMenuItem>
+						</DialogAction>
+					</>
+				)}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 };

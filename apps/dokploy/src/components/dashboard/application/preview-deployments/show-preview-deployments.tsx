@@ -30,6 +30,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ShowModalLogs } from "../../settings/web-server/show-modal-logs";
 import { ShowDeploymentsModal } from "../deployments/show-deployments-modal";
@@ -42,6 +43,11 @@ interface Props {
 
 export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 	const { data } = api.application.one.useQuery({ applicationId });
+	const { data: permissions } = usePermissions();
+	const canConfigure = !!permissions?.service.create;
+	const canDeploy = !!permissions?.deployment.create;
+	const canCancel = !!permissions?.deployment.cancel;
+	const canAddDomain = !!permissions?.domain.create;
 
 	const { mutateAsync: deletePreviewDeployment, isPending } =
 		api.previewDeployment.delete.useMutation();
@@ -83,7 +89,7 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 					they reach production.
 				</CardDescription>
 				<CardAction>
-					{data?.isPreviewDeploymentsActive && (
+					{canConfigure && data?.isPreviewDeploymentsActive && (
 						<ShowPreviewSettings applicationId={applicationId} />
 					)}
 				</CardAction>
@@ -183,87 +189,93 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 															</Button>
 														</ShowDeploymentsModal>
 
-														<DialogAction
-															title="Rebuild preview deployment"
-															description="Are you sure you want to rebuild this preview deployment?"
-															type="default"
-															onClick={async () => {
-																await redeployPreviewDeployment({
-																	previewDeploymentId:
-																		deployment.previewDeploymentId,
-																})
-																	.then(() => {
-																		toast.success(
-																			"Preview deployment rebuild started",
-																		);
-																		refetchPreviewDeployments();
+														{canDeploy && (
+															<DialogAction
+																title="Rebuild preview deployment"
+																description="Are you sure you want to rebuild this preview deployment?"
+																type="default"
+																onClick={async () => {
+																	await redeployPreviewDeployment({
+																		previewDeploymentId:
+																			deployment.previewDeploymentId,
 																	})
-																	.catch(() => {
-																		toast.error(
-																			"Error rebuilding preview deployment",
-																		);
-																	});
-															}}
-														>
-															<Button
-																variant="outline"
-																size="sm"
-																isLoading={status === "running"}
-																className="gap-2"
+																		.then(() => {
+																			toast.success(
+																				"Preview deployment rebuild started",
+																			);
+																			refetchPreviewDeployments();
+																		})
+																		.catch(() => {
+																			toast.error(
+																				"Error rebuilding preview deployment",
+																			);
+																		});
+																}}
 															>
-																<TooltipProvider>
-																	<Tooltip>
-																		<TooltipTrigger asChild>
-																			<div className="flex items-center gap-2">
-																				<Hammer className="size-4" />
-																				Rebuild
-																			</div>
-																		</TooltipTrigger>
-																		<TooltipContent
-																			sideOffset={5}
-																			className="z-60"
-																		>
-																			<p>
-																				Rebuild the preview deployment without
-																				downloading new code
-																			</p>
-																		</TooltipContent>
-																	</Tooltip>
-																</TooltipProvider>
-															</Button>
-														</DialogAction>
+																<Button
+																	variant="outline"
+																	size="sm"
+																	isLoading={status === "running"}
+																	className="gap-2"
+																>
+																	<TooltipProvider>
+																		<Tooltip>
+																			<TooltipTrigger asChild>
+																				<div className="flex items-center gap-2">
+																					<Hammer className="size-4" />
+																					Rebuild
+																				</div>
+																			</TooltipTrigger>
+																			<TooltipContent
+																				sideOffset={5}
+																				className="z-60"
+																			>
+																				<p>
+																					Rebuild the preview deployment without
+																					downloading new code
+																				</p>
+																			</TooltipContent>
+																		</Tooltip>
+																	</TooltipProvider>
+																</Button>
+															</DialogAction>
+														)}
 
-														<AddPreviewDomain
-															previewDeploymentId={`${deployment.previewDeploymentId}`}
-															domainId={deployment.domain?.domainId}
-														>
-															<Button
-																variant="ghost"
-																size="icon"
-																aria-label="Edit preview domain"
+														{canAddDomain && (
+															<AddPreviewDomain
+																previewDeploymentId={`${deployment.previewDeploymentId}`}
+																domainId={deployment.domain?.domainId}
 															>
-																<PenSquare className="size-4" />
-															</Button>
-														</AddPreviewDomain>
-														<DialogAction
-															title="Delete preview"
-															description="Are you sure you want to delete this preview?"
-															onClick={() =>
-																handleDeletePreviewDeployment(
-																	deployment.previewDeploymentId,
-																)
-															}
-														>
-															<Button
-																variant="ghost"
-																size="icon"
-																isLoading={isPending}
-																className="hover:text-destructive"
-																aria-label="Delete preview"
+																<Button
+																	variant="ghost"
+																	size="icon"
+																	aria-label="Edit preview domain"
+																>
+																	<PenSquare className="size-4" />
+																</Button>
+															</AddPreviewDomain>
+														)}
+														{canCancel && (
+															<DialogAction
+																title="Delete preview"
+																description="Are you sure you want to delete this preview?"
+																onClick={() =>
+																	handleDeletePreviewDeployment(
+																		deployment.previewDeploymentId,
+																	)
+																}
 															>
-																<Trash2 className="size-4" />
-															</Button>
-														</DialogAction>
+																<Button
+																	variant="ghost"
+																	size="icon"
+																	isLoading={isPending}
+																	className="hover:text-destructive"
+																	aria-label="Delete preview"
+																>
+																	<Trash2 className="size-4" />
+																</Button>
+															</DialogAction>
+														)}
 													</div>
 												</div>
 											</div>
@@ -278,7 +290,11 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 						icon={SquareStackIcon}
 						title="Preview deployments are off"
 						description="Turn them on to get a deployment for each pull request."
-						action={<ShowPreviewSettings applicationId={applicationId} />}
+						action={
+							canConfigure && (
+								<ShowPreviewSettings applicationId={applicationId} />
+							)
+						}
 					/>
 				)}
 			</CardContent>

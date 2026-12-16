@@ -2,6 +2,7 @@ import { File, FilePlus2, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "~/components/shared/layout";
+import { ReadOnlyNote } from "~/components/shared/read-only";
 import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -22,6 +23,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { EditPatchDialog } from "./edit-patch-dialog";
 import { PatchEditor } from "./patch-editor";
@@ -37,6 +39,9 @@ export const ShowPatches = ({ id, type }: Props) => {
 	const [isLoadingRepo, setIsLoadingRepo] = useState(false);
 
 	const utils = api.useUtils();
+	const { data: permissions } = usePermissions();
+	const canEdit = !!permissions?.service.create;
+	const canDelete = !!permissions?.service.delete;
 
 	const { data: patches, isPending: isPatchesLoading } =
 		api.patch.byEntityId.useQuery({ id, type }, { enabled: !!id });
@@ -93,8 +98,9 @@ export const ShowPatches = ({ id, type }: Props) => {
 					File changes applied to the repository after it is cloned and before
 					it builds.
 				</CardDescription>
+				{!canEdit && <ReadOnlyNote />}
 				<CardAction>
-					{patches && patches?.length > 0 && (
+					{canEdit && patches && patches?.length > 0 && (
 						<Button onClick={handleOpenEditor} disabled={isLoadingRepo}>
 							{isLoadingRepo ? (
 								<Loader2 className="h-4 w-4 animate-spin" />
@@ -115,18 +121,20 @@ export const ShowPatches = ({ id, type }: Props) => {
 						title="No patches yet"
 						description="Change configs, env files or code in the repository before each build."
 						action={
-							<Button
-								size="sm"
-								onClick={handleOpenEditor}
-								disabled={isLoadingRepo}
-							>
-								{isLoadingRepo ? (
-									<Loader2 className="h-4 w-4 animate-spin" />
-								) : (
-									<FilePlus2 className="h-4 w-4" />
-								)}
-								Create patch
-							</Button>
+							canEdit && (
+								<Button
+									size="sm"
+									onClick={handleOpenEditor}
+									disabled={isLoadingRepo}
+								>
+									{isLoadingRepo ? (
+										<Loader2 className="h-4 w-4 animate-spin" />
+									) : (
+										<FilePlus2 className="h-4 w-4" />
+									)}
+									Create patch
+								</Button>
+							)
 						}
 					/>
 				) : (
@@ -168,6 +176,7 @@ export const ShowPatches = ({ id, type }: Props) => {
 										<Switch
 											aria-label={`Enable patch ${patch.filePath}`}
 											checked={patch.enabled}
+											disabled={!canEdit}
 											onCheckedChange={(checked) => {
 												togglePatch
 													.mutateAsync({
@@ -192,35 +201,39 @@ export const ShowPatches = ({ id, type }: Props) => {
 									</TableCell>
 									<TableCell>
 										<div className="flex items-center gap-1">
-											{(patch.type === "update" || patch.type === "create") && (
-												<EditPatchDialog
-													patchId={patch.patchId}
-													entityId={id}
-													type={type}
-												/>
-											)}
-											<Button
-												variant="ghost"
-												size="icon"
-												onClick={() => {
-													mutateAsync({ patchId: patch.patchId })
-														.then(() => {
-															toast.success("Patch deleted");
-															utils.patch.byEntityId.invalidate({
-																id,
-																type,
+											{canEdit &&
+												(patch.type === "update" ||
+													patch.type === "create") && (
+													<EditPatchDialog
+														patchId={patch.patchId}
+														entityId={id}
+														type={type}
+													/>
+												)}
+											{canDelete && (
+												<Button
+													variant="ghost"
+													size="icon"
+													onClick={() => {
+														mutateAsync({ patchId: patch.patchId })
+															.then(() => {
+																toast.success("Patch deleted");
+																utils.patch.byEntityId.invalidate({
+																	id,
+																	type,
+																});
+															})
+															.catch((err) => {
+																toast.error(err.message);
 															});
-														})
-														.catch((err) => {
-															toast.error(err.message);
-														});
-												}}
-												title="Delete patch"
-												aria-label="Delete patch"
-												className="hover:text-destructive"
-											>
-												<Trash2 className="h-4 w-4" />
-											</Button>
+													}}
+													title="Delete patch"
+													aria-label="Delete patch"
+													className="hover:text-destructive"
+												>
+													<Trash2 className="h-4 w-4" />
+												</Button>
+											)}
 										</div>
 									</TableCell>
 								</TableRow>

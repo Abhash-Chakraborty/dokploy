@@ -53,6 +53,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { extractServices } from "~/lib/services";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
@@ -488,60 +489,66 @@ const ProjectActions = ({
 	environments: ComponentProps<typeof ExportProject>["environments"];
 	onDelete: (input: { projectId: string }) => Promise<unknown>;
 	onDeleted: () => void;
-}) => (
-	<DropdownMenu>
-		<DropdownMenuTrigger asChild>
-			<Button variant="ghost" size="icon-sm" aria-label="Project actions">
-				<MoreHorizontalIcon className="size-4" />
-			</Button>
-		</DropdownMenuTrigger>
-		<DropdownMenuContent align="end" className="w-52">
-			<ProjectEnvironment projectId={projectId} />
-			<HandleProject projectId={projectId} />
-			{canExport && (
-				<ExportProject projectId={projectId} environments={environments} />
-			)}
-			{canDelete && (
-				<AlertDialog>
-					<AlertDialogTrigger asChild>
-						<DropdownMenuItem
-							variant="destructive"
-							onSelect={(event) => event.preventDefault()}
-						>
-							<TrashIcon className="size-4" />
-							Delete project
-						</DropdownMenuItem>
-					</AlertDialogTrigger>
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>Delete this project?</AlertDialogTitle>
-							{isEmpty ? (
-								<AlertDialogDescription>
-									This cannot be undone.
-								</AlertDialogDescription>
-							) : (
-								<AlertBlock type="warning">
-									It still has services. Delete them first.
-								</AlertBlock>
-							)}
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel>Cancel</AlertDialogCancel>
-							<AlertDialogAction
-								disabled={!isEmpty}
-								onClick={async () => {
-									await onDelete({ projectId })
-										.then(() => toast.success("Project deleted"))
-										.catch(() => toast.error("The project was not deleted"))
-										.finally(onDeleted);
-								}}
-							>
-								Delete
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
-			)}
-		</DropdownMenuContent>
-	</DropdownMenu>
-);
+}) => {
+	const { data: permissions } = useScopedPermissions({ projectId });
+	const canEdit = !!permissions?.projectEnvVars.write;
+	return (
+		<PermissionScope scope={{ projectId }}>
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<Button variant="ghost" size="icon-sm" aria-label="Project actions">
+						<MoreHorizontalIcon className="size-4" />
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" className="w-52">
+					<ProjectEnvironment projectId={projectId} />
+					{canEdit && <HandleProject projectId={projectId} />}
+					{canExport && (
+						<ExportProject projectId={projectId} environments={environments} />
+					)}
+					{canDelete && permissions?.project.delete && (
+						<AlertDialog>
+							<AlertDialogTrigger asChild>
+								<DropdownMenuItem
+									variant="destructive"
+									onSelect={(event) => event.preventDefault()}
+								>
+									<TrashIcon className="size-4" />
+									Delete project
+								</DropdownMenuItem>
+							</AlertDialogTrigger>
+							<AlertDialogContent>
+								<AlertDialogHeader>
+									<AlertDialogTitle>Delete this project?</AlertDialogTitle>
+									{isEmpty ? (
+										<AlertDialogDescription>
+											This cannot be undone.
+										</AlertDialogDescription>
+									) : (
+										<AlertBlock type="warning">
+											It still has services. Delete them first.
+										</AlertBlock>
+									)}
+								</AlertDialogHeader>
+								<AlertDialogFooter>
+									<AlertDialogCancel>Cancel</AlertDialogCancel>
+									<AlertDialogAction
+										disabled={!isEmpty}
+										onClick={async () => {
+											await onDelete({ projectId })
+												.then(() => toast.success("Project deleted"))
+												.catch(() => toast.error("The project was not deleted"))
+												.finally(onDeleted);
+										}}
+									>
+										Delete
+									</AlertDialogAction>
+								</AlertDialogFooter>
+							</AlertDialogContent>
+						</AlertDialog>
+					)}
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</PermissionScope>
+	);
+};

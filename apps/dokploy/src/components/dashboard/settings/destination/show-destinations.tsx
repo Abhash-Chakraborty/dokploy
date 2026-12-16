@@ -88,9 +88,11 @@ export const ShowDestinations = ({
 											onSaved={() => refetch()}
 										/>
 									)}
-									<HandleDestinations
-										destinationId={destination.destinationId}
-									/>
+									{permissions?.destination.create && (
+										<HandleDestinations
+											destinationId={destination.destinationId}
+										/>
+									)}
 									{permissions?.destination.delete && (
 										<DialogAction
 											title="Delete destination"

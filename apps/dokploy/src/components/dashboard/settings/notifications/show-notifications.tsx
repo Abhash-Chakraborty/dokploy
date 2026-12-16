@@ -97,9 +97,11 @@ export const ShowNotifications = () => {
 							}
 							actions={
 								<>
-									<HandleNotifications
-										notificationId={notification.notificationId}
-									/>
+									{permissions?.notification.update && (
+										<HandleNotifications
+											notificationId={notification.notificationId}
+										/>
+									)}
 									{permissions?.notification.delete && (
 										<DialogAction
 											title="Delete notification"

@@ -43,6 +43,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type ServiceType = "application" | "compose";
@@ -56,7 +57,7 @@ interface Props {
 const NAME = /^[A-Z_][A-Z0-9_]{0,127}$/;
 
 export const HardcodedKeysCard = ({ serviceType, serviceId }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canMove = permissions?.envVars.write ?? false;
 	const input = { serviceType, serviceId };
 	const { data, isLoading, refetch } = api.hardcodedKeys.list.useQuery(input);

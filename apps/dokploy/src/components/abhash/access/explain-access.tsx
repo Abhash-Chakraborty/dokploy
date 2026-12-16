@@ -12,12 +12,12 @@ import {
 } from "~/components/ui/select";
 import { api } from "~/utils/api";
 
-/** Shows what a member can do on a chosen project, environment or service, and why. */
+/** Shows what a member can do on a chosen project, environment, service, server or git provider, and why. */
 export const ExplainAccess = ({ userId }: { userId: string }) => {
 	const { data: scopes } = api.access.scopes.useQuery();
 	const [target, setTarget] = useState("");
 	const [scopeType, scopeId] = target.split(":") as [
-		"project" | "environment" | "service",
+		"project" | "environment" | "service" | "server" | "gitProvider",
 		string,
 	];
 	const { data, isFetching } = api.access.explain.useQuery(
@@ -31,7 +31,7 @@ export const ExplainAccess = ({ userId }: { userId: string }) => {
 				<Label>Check effective access on</Label>
 				<Select value={target} onValueChange={setTarget}>
 					<SelectTrigger>
-						<SelectValue placeholder="Choose a project, environment or service" />
+						<SelectValue placeholder="Choose a project, service or server" />
 					</SelectTrigger>
 					<SelectContent>
 						{scopes?.projects.map((p) => (
@@ -54,6 +54,27 @@ export const ExplainAccess = ({ userId }: { userId: string }) => {
 								))}
 							</SelectGroup>
 						))}
+						{!!scopes?.servers.length && (
+							<SelectGroup>
+								<SelectLabel>Servers</SelectLabel>
+								{scopes.servers.map((s) => (
+									<SelectItem key={s.id} value={`server:${s.id}`}>
+										{s.name}
+										{s.reserved && " (reserved)"}
+									</SelectItem>
+								))}
+							</SelectGroup>
+						)}
+						{!!scopes?.gitProviders.length && (
+							<SelectGroup>
+								<SelectLabel>Git connections</SelectLabel>
+								{scopes.gitProviders.map((g) => (
+									<SelectItem key={g.id} value={`gitProvider:${g.id}`}>
+										{g.name} ({g.type})
+									</SelectItem>
+								))}
+							</SelectGroup>
+						)}
 					</SelectContent>
 				</Select>
 			</div>
@@ -69,6 +90,33 @@ export const ExplainAccess = ({ userId }: { userId: string }) => {
 							As organization <strong>{data.role}</strong>, this member can do
 							everything here.
 						</p>
+					) : data.use ? (
+						<div className="flex flex-col gap-2 p-3">
+							<div className="flex flex-wrap items-center gap-2">
+								<Badge variant={data.use.usable ? "green" : "outline"}>
+									{data.use.usable ? "Can use" : "Can't use"}
+								</Badge>
+								{data.use.reserved && <Badge variant="blue">Reserved</Badge>}
+							</div>
+							{data.use.via.length > 0 ? (
+								<ul className="flex flex-col gap-0.5 text-sm">
+									{data.use.via.map((line) => (
+										<li key={line}>Through {line}</li>
+									))}
+								</ul>
+							) : (
+								<p className="text-sm text-muted-foreground">
+									{scopeType === "server"
+										? "No grant on this server, and no grant on all projects that includes servers."
+										: "No grant on this connection, and no grant on all projects that includes git providers."}
+								</p>
+							)}
+							{data.use.ignored.map((line) => (
+								<p key={line} className="text-xs text-muted-foreground">
+									Not counted: {line}
+								</p>
+							))}
+						</div>
 					) : Object.keys(data.grants).length === 0 ? (
 						<p className="p-3 text-sm">No access here.</p>
 					) : (

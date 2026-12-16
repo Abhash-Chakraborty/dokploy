@@ -41,6 +41,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api, type RouterOutputs } from "~/utils/api";
 import { ShowRollbackSettings } from "../rollbacks/show-rollback-settings";
 import { CancelQueues } from "./cancel-queues";
@@ -95,8 +96,11 @@ export const ShowDeployments = ({
 		);
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canDeploy = permissions?.deployment.create ?? false;
+	const canCancel = permissions?.deployment.cancel ?? false;
+	const canEditService = permissions?.service.create ?? false;
+	const canCleanQueues = type === "application" ? canCancel : canDeploy;
 	const previews = useDeploymentPreviews(
 		type === "application" || type === "compose" || type === "previewDeployment"
 			? (deployments ?? [])
@@ -180,16 +184,16 @@ export const ShowDeployments = ({
 					The last 10 deployments of this {type}.
 				</CardDescription>
 				<CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
-					{(type === "application" || type === "compose") && (
+					{canDeploy && (type === "application" || type === "compose") && (
 						<ClearDeployments id={id} type={type} />
 					)}
-					{(type === "application" || type === "compose") && (
+					{canCancel && (type === "application" || type === "compose") && (
 						<KillBuild id={id} type={type} />
 					)}
-					{(type === "application" || type === "compose") && (
+					{canCleanQueues && (type === "application" || type === "compose") && (
 						<CancelQueues id={id} type={type} />
 					)}
-					{type === "application" && (
+					{canEditService && type === "application" && (
 						<ShowRollbackSettings applicationId={id}>
 							<Button variant="outline">
 								<Settings className="size-4" />
@@ -200,57 +204,64 @@ export const ShowDeployments = ({
 				</CardAction>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
-				{stuckDeployment && (type === "application" || type === "compose") && (
-					<AlertBlock type="warning">
-						<div className="flex flex-col gap-2">
-							<div>
-								<div className="font-medium text-sm">The build looks stuck</div>
-								<p className="text-sm">
-									It has been running for more than 10 minutes. You can cancel
-									it.
-								</p>
-							</div>
-							<Button
-								variant="destructive"
-								size="sm"
-								className="w-fit"
-								isLoading={
-									type === "application" ? isCancellingApp : isCancellingCompose
-								}
-								onClick={async () => {
-									try {
-										if (type === "application") {
-											await cancelApplicationDeployment({
-												applicationId: id,
-											});
-										} else if (type === "compose") {
-											await cancelComposeDeployment({
-												composeId: id,
-											});
-										}
-										toast.success("Deployment cancellation requested");
-									} catch (error) {
-										toast.error(
-											error instanceof Error
-												? error.message
-												: "Failed to cancel deployment",
-										);
+				{canCancel &&
+					stuckDeployment &&
+					(type === "application" || type === "compose") && (
+						<AlertBlock type="warning">
+							<div className="flex flex-col gap-2">
+								<div>
+									<div className="font-medium text-sm">
+										The build looks stuck
+									</div>
+									<p className="text-sm">
+										It has been running for more than 10 minutes. You can cancel
+										it.
+									</p>
+								</div>
+								<Button
+									variant="destructive"
+									size="sm"
+									className="w-fit"
+									isLoading={
+										type === "application"
+											? isCancellingApp
+											: isCancellingCompose
 									}
-								}}
-							>
-								Cancel deployment
-							</Button>
-						</div>
-					</AlertBlock>
-				)}
+									onClick={async () => {
+										try {
+											if (type === "application") {
+												await cancelApplicationDeployment({
+													applicationId: id,
+												});
+											} else if (type === "compose") {
+												await cancelComposeDeployment({
+													composeId: id,
+												});
+											}
+											toast.success("Deployment cancellation requested");
+										} catch (error) {
+											toast.error(
+												error instanceof Error
+													? error.message
+													: "Failed to cancel deployment",
+											);
+										}
+									}}
+								>
+									Cancel deployment
+								</Button>
+							</div>
+						</AlertBlock>
+					)}
 				{refreshToken && (
 					<div className="flex flex-col gap-2">
 						<KeyValueList>
 							<KeyValue label="Webhook URL">
 								<CredentialValue value={webhookUrl}>
-									{(type === "application" || type === "compose") && (
-										<RefreshToken id={id} type={type} />
-									)}
+									{canEditService &&
+										(type === "application" || type === "compose") && (
+											<RefreshToken id={id} type={type} />
+										)}
 								</CredentialValue>
 							</KeyValue>
 						</KeyValueList>
@@ -393,33 +404,35 @@ export const ShowDeployments = ({
 										</div>
 
 										<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
-											{deployment.pid && deployment.status === "running" && (
-												<DialogAction
-													title="Kill process"
-													description="Are you sure you want to kill the process?"
-													type="default"
-													onClick={async () => {
-														await killProcess({
-															deploymentId: deployment.deploymentId,
-														})
-															.then(() => {
-																toast.success("Process killed successfully");
+											{canCancel &&
+												deployment.pid &&
+												deployment.status === "running" && (
+													<DialogAction
+														title="Kill process"
+														description="Are you sure you want to kill the process?"
+														type="default"
+														onClick={async () => {
+															await killProcess({
+																deploymentId: deployment.deploymentId,
 															})
-															.catch(() => {
-																toast.error("Error killing process");
-															});
-													}}
-												>
-													<Button
-														variant="destructive"
-														size="sm"
-														isLoading={isKillingProcess}
-														className="w-full sm:w-auto"
+																.then(() => {
+																	toast.success("Process killed successfully");
+																})
+																.catch(() => {
+																	toast.error("Error killing process");
+																});
+														}}
 													>
-														Kill process
-													</Button>
-												</DialogAction>
-											)}
+														<Button
+															variant="destructive"
+															size="sm"
+															isLoading={isKillingProcess}
+															className="w-full sm:w-auto"
+														>
+															Kill process
+														</Button>
+													</DialogAction>
+												)}
 											{deployment.logPath && (
 												<Button
 													onClick={() => {
@@ -431,7 +444,7 @@ export const ShowDeployments = ({
 												</Button>
 											)}
 
-											{canDelete && (
+											{canCancel && canDelete && (
 												<DialogAction
 													title="Delete deployment"
 													description="Are you sure you want to delete this deployment? This action cannot be undone."
@@ -475,7 +488,8 @@ export const ShowDeployments = ({
 												</DialogAction>
 											)}
 
-											{deployment?.rollback &&
+											{canDeploy &&
+												deployment?.rollback &&
 												deployment.status === "done" &&
 												type === "application" && (
 													<DialogAction

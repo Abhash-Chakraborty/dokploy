@@ -33,6 +33,7 @@ import {
 	FailoverNotice,
 } from "~/components/abhash/mesh/failover-notice";
 import { SharedCiBadge } from "~/components/abhash/security/runner-isolation";
+import { ReservedBadge } from "~/components/abhash/servers/reserved";
 import { ContainerLogsSheet } from "~/components/abhash/upkeep/container-logs-sheet";
 import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
@@ -212,6 +213,7 @@ export const ShowServers = () => {
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: auth } = api.user.get.useQuery();
+	const canManageAccess = auth?.role === "owner" || auth?.role === "admin";
 	// Probing runs SSH against every server, so the rows render from the
 	// database first and the live columns fill in when the probe returns.
 	const {
@@ -504,8 +506,8 @@ export const ShowServers = () => {
 					}
 				/>
 				<div className="flex min-w-0 flex-col">
-					<span className="flex min-w-0 items-center gap-2">
-						<span className="truncate font-medium">{name}</span>
+					<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+						<span className="max-w-full truncate font-medium">{name}</span>
 						{badge}
 					</span>
 					<span
@@ -544,7 +546,7 @@ export const ShowServers = () => {
 					.join(" · ");
 
 	const accessButton = (serverId: string, name: string) => {
-		if (isCloud) return <Slot />;
+		if (isCloud || !canManageAccess) return <Slot />;
 		const trigger = (
 			<Button
 				variant="ghost"
@@ -1066,6 +1068,7 @@ export const ShowServers = () => {
 														{ROLE_LABEL[server.serverType] ?? server.serverType}
 													</Badge>
 													<SharedCiBadge serverId={server.serverId} />
+													{server.reserved && <ReservedBadge />}
 													<Badge
 														variant="outline"
 														className="text-[10px]"

@@ -26,7 +26,14 @@ import {
 	ownerRole,
 	statements,
 } from "../lib/access-control";
-import { rbacV2, rbacV2Enabled, rbacV2FlagsEnabled } from "./abhash/rbac";
+import {
+	type PermissionScope,
+	rbacV2,
+	rbacV2Enabled,
+	rbacV2FlagsEnabled,
+	scopeRefOf,
+	withoutScopedRights,
+} from "./abhash/rbac";
 import { asExternal } from "./abhash/rbac/resolver";
 
 type Statements = typeof statements;
@@ -235,6 +242,42 @@ export const resolvePermissions = async (
 	}
 
 	return result;
+};
+
+/**
+ * The flags for one project, environment or service, so a page shows only
+ * what the server will accept for the thing on screen. Follows the same
+ * switch as resolvePermissions: role bindings once the owner applied them,
+ * otherwise the organization role limited to the member's access lists.
+ */
+export const resolveScopedPermissions = async (
+	ctx: PermissionCtx,
+	scope: PermissionScope,
+): Promise<ResolvedPermissions> => {
+	const target = scopeRefOf(scope);
+	if (!target) return resolvePermissions(ctx);
+	if (await rbacV2FlagsEnabled()) {
+		return (await rbacV2.resolveScopedPermissions(
+			ctx,
+			target,
+		)) as ResolvedPermissions;
+	}
+	const flags = await resolvePermissions(ctx);
+	const memberRecord = await findMemberByUserId(
+		ctx.user.id,
+		ctx.session.activeOrganizationId,
+	);
+	if (memberRecord.role === "owner" || memberRecord.role === "admin") {
+		return flags;
+	}
+	const list = {
+		service: memberRecord.accessedServices,
+		environment: memberRecord.accessedEnvironments,
+		project: memberRecord.accessedProjects,
+	}[target.type as "service" | "environment" | "project"];
+	return list?.includes(target.id)
+		? flags
+		: (withoutScopedRights(flags) as ResolvedPermissions);
 };
 
 const serviceTables = [

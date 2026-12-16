@@ -26,10 +26,10 @@ import {
 import { db } from "@dokploy/server/db";
 import { assertHostRunsServices } from "@dokploy/server/services/abhash/builds/placement";
 import { applyDefaultDatabaseServer } from "@dokploy/server/services/abhash/database-placement";
+import { assertCanCreateServiceIn } from "@dokploy/server/services/abhash/service-scope";
 import {
 	addNewService,
 	assertNoTraefikLabels,
-	checkEnvironmentAccess,
 	checkServiceAccess,
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
@@ -499,7 +499,7 @@ export const mongoRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
-			await checkEnvironmentAccess(ctx, input.targetEnvironmentId, "read");
+			await assertCanCreateServiceIn(ctx, input.targetEnvironmentId);
 			await checkServicePermissionAndAccess(ctx, input.mongoId, {
 				service: ["create"],
 			});

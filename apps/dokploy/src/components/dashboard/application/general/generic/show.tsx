@@ -16,6 +16,7 @@ import {
 	GitlabIcon,
 } from "~/components/icons/data-tools-icons";
 import { EmptyState } from "~/components/shared/layout";
+import { ReadOnlyFieldset, ReadOnlyNote } from "~/components/shared/read-only";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -25,6 +26,7 @@ import {
 	CardTitle,
 } from "~/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { SaveBitbucketProvider } from "./save-bitbucket-provider";
 import { SaveDragNDrop } from "./save-drag-n-drop";
@@ -52,6 +54,8 @@ const NoProviderAccount = ({ provider }: { provider: string }) => (
 );
 
 export const ShowProviderForm = ({ applicationId }: Props) => {
+	const { data: permissions } = usePermissions();
+	const readOnly = !permissions?.service.create;
 	const { data: githubProviders, isPending: isLoadingGithub } =
 		api.github.githubProviders.useQuery();
 	const { data: gitlabProviders, isPending: isLoadingGitlab } =
@@ -121,10 +125,12 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<UnauthorizedGitProvider
-						service={application}
-						onDisconnect={handleDisconnect}
-					/>
+					<ReadOnlyFieldset readOnly={readOnly}>
+						<UnauthorizedGitProvider
+							service={application}
+							onDisconnect={handleDisconnect}
+						/>
+					</ReadOnlyFieldset>
 				</CardContent>
 			</Card>
 		);
@@ -137,6 +143,7 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 				<CardDescription>
 					Where this service gets its source code.
 				</CardDescription>
+				{readOnly && <ReadOnlyNote />}
 			</CardHeader>
 			<CardContent>
 				<Tabs
@@ -179,44 +186,46 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 						</TabsList>
 					</div>
 
-					<TabsContent value="github" className="w-full pt-4">
-						{githubProviders && githubProviders?.length > 0 ? (
-							<SaveGithubProvider applicationId={applicationId} />
-						) : (
-							<NoProviderAccount provider="GitHub" />
-						)}
-					</TabsContent>
-					<TabsContent value="gitlab" className="w-full pt-4">
-						{gitlabProviders && gitlabProviders?.length > 0 ? (
-							<SaveGitlabProvider applicationId={applicationId} />
-						) : (
-							<NoProviderAccount provider="GitLab" />
-						)}
-					</TabsContent>
-					<TabsContent value="bitbucket" className="w-full pt-4">
-						{bitbucketProviders && bitbucketProviders?.length > 0 ? (
-							<SaveBitbucketProvider applicationId={applicationId} />
-						) : (
-							<NoProviderAccount provider="Bitbucket" />
-						)}
-					</TabsContent>
-					<TabsContent value="gitea" className="w-full pt-4">
-						{giteaProviders && giteaProviders?.length > 0 ? (
-							<SaveGiteaProvider applicationId={applicationId} />
-						) : (
-							<NoProviderAccount provider="Gitea" />
-						)}
-					</TabsContent>
-					<TabsContent value="docker" className="w-full pt-4">
-						<SaveDockerProvider applicationId={applicationId} />
-					</TabsContent>
+					<ReadOnlyFieldset readOnly={readOnly}>
+						<TabsContent value="github" className="w-full pt-4">
+							{githubProviders && githubProviders?.length > 0 ? (
+								<SaveGithubProvider applicationId={applicationId} />
+							) : (
+								<NoProviderAccount provider="GitHub" />
+							)}
+						</TabsContent>
+						<TabsContent value="gitlab" className="w-full pt-4">
+							{gitlabProviders && gitlabProviders?.length > 0 ? (
+								<SaveGitlabProvider applicationId={applicationId} />
+							) : (
+								<NoProviderAccount provider="GitLab" />
+							)}
+						</TabsContent>
+						<TabsContent value="bitbucket" className="w-full pt-4">
+							{bitbucketProviders && bitbucketProviders?.length > 0 ? (
+								<SaveBitbucketProvider applicationId={applicationId} />
+							) : (
+								<NoProviderAccount provider="Bitbucket" />
+							)}
+						</TabsContent>
+						<TabsContent value="gitea" className="w-full pt-4">
+							{giteaProviders && giteaProviders?.length > 0 ? (
+								<SaveGiteaProvider applicationId={applicationId} />
+							) : (
+								<NoProviderAccount provider="Gitea" />
+							)}
+						</TabsContent>
+						<TabsContent value="docker" className="w-full pt-4">
+							<SaveDockerProvider applicationId={applicationId} />
+						</TabsContent>
 
-					<TabsContent value="git" className="w-full pt-4">
-						<SaveGitProvider applicationId={applicationId} />
-					</TabsContent>
-					<TabsContent value="drop" className="w-full pt-4">
-						<SaveDragNDrop applicationId={applicationId} />
-					</TabsContent>
+						<TabsContent value="git" className="w-full pt-4">
+							<SaveGitProvider applicationId={applicationId} />
+						</TabsContent>
+						<TabsContent value="drop" className="w-full pt-4">
+							<SaveDragNDrop applicationId={applicationId} />
+						</TabsContent>
+					</ReadOnlyFieldset>
 				</Tabs>
 			</CardContent>
 		</Card>

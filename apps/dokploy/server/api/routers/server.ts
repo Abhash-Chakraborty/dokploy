@@ -13,6 +13,7 @@ import {
 	getAccessibleServerIds,
 	getConnectFailure,
 	getFleetOverview,
+	getGrantedServerIds,
 	getMetricsOrigin,
 	getPostHogSessionId,
 	getPublicIpWithFallback,
@@ -32,8 +33,10 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
+import { serverOfService } from "@dokploy/server/services/abhash/service-server";
 import { providerFetch } from "@dokploy/server/services/logs-and-metrics/provider-fetch";
 import {
+	checkServiceAccess,
 	findMemberByUserId,
 	hasPermission,
 } from "@dokploy/server/services/permission";
@@ -392,6 +395,84 @@ export const serverRouter = createTRPCRouter({
 			.filter((s) => accessibleIds.has(s.serverId))
 			.map((s) => ({ ...s, isCloudServer: cloudServerIds.has(s.serverId) }));
 	}),
+	/**
+	 * Servers granted to the caller one by one, shown read-only on the Servers
+	 * page to members whose organization role can't read servers.
+	 */
+	granted: protectedProcedure.query(async ({ ctx }) => {
+		const ids = await getGrantedServerIds(ctx.session);
+		if (ids.size === 0) return [];
+		const rows = await db.query.server.findMany({
+			where: eq(server.organizationId, ctx.session.activeOrganizationId),
+			columns: {
+				serverId: true,
+				name: true,
+				ipAddress: true,
+				serverStatus: true,
+				serverType: true,
+				reserved: true,
+			},
+			orderBy: desc(server.createdAt),
+		});
+		return rows.filter((row) => ids.has(row.serverId));
+	}),
+	/**
+	 * The server a service runs on, for anyone who may read the service: its
+	 * name, address and status, never its credentials or settings.
+	 */
+	forService: protectedProcedure
+		.input(
+			z
+				.object({
+					applicationId: z.string().min(1),
+					composeId: z.string().min(1),
+					postgresId: z.string().min(1),
+					mysqlId: z.string().min(1),
+					mariadbId: z.string().min(1),
+					mongoId: z.string().min(1),
+					redisId: z.string().min(1),
+					libsqlId: z.string().min(1),
+				})
+				.partial()
+				.refine((ids) => Object.values(ids).filter(Boolean).length === 1, {
+					message: "Give exactly one service id",
+				}),
+		)
+		.query(async ({ ctx, input }) => {
+			const serviceId = Object.values(input).find(Boolean) as string;
+			await checkServiceAccess(ctx, serviceId, "read");
+			const found = await serverOfService(serviceId);
+			if (!found) {
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "Service not found",
+				});
+			}
+			return found;
+		}),
+	setReserved: adminProcedure
+		.input(z.object({ serverId: z.string().min(1), reserved: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			const current = await findServerById(input.serverId);
+			if (current.organizationId !== ctx.session.activeOrganizationId) {
+				throw new TRPCError({
+					code: "UNAUTHORIZED",
+					message: "You are not authorized to update this server",
+				});
+			}
+			await db
+				.update(server)
+				.set({ reserved: input.reserved })
+				.where(eq(server.serverId, input.serverId));
+			await audit(ctx, {
+				action: "update",
+				resourceType: "server",
+				resourceId: input.serverId,
+				resourceName: current.name,
+				metadata: { reserved: input.reserved },
+			});
+			return { reserved: input.reserved };
+		}),
 	allForPermissions: withPermission("member", "update")
 		.use(async ({ ctx, next }) => {
 			const licensed = await isEntitled(ctx.session.activeOrganizationId);

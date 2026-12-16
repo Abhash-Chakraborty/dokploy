@@ -19,9 +19,11 @@ import {
 	type RbacCtx,
 	resolvePermissions,
 	secretsHiddenAt,
+	serverGrantIds,
 } from "./resolver";
 import { ORG_ROLE } from "./roles";
 import type { ScopeRef } from "./scope";
+import { resolveScopedPermissions } from "./scoped";
 
 export const rbacV2Enabled = () => isFlagEnabled("rbac.v2");
 
@@ -45,6 +47,8 @@ export const rbacV2 = {
 		checkPermission(ctx, permissions),
 
 	resolvePermissions,
+
+	resolveScopedPermissions,
 
 	apiKeysAllowed,
 
@@ -131,6 +135,8 @@ export const rbacV2 = {
 
 	accessibleIds,
 
+	serverGrantIds,
+
 	noteSecretAccess,
 
 	secretsHiddenAt,
@@ -166,6 +172,16 @@ export const noteSecretAccessAt = async (
 ): Promise<void> => {
 	if (await rbacV2Enabled()) await noteSecretAccess(ctx, target);
 };
+
+/**
+ * Whether variable values at `target` are hidden from the caller. Always
+ * false under the legacy engine, which never hid them.
+ */
+export const secretsHiddenFor = async (
+	ctx: RbacCtx,
+	target: ScopeRef,
+): Promise<boolean> =>
+	(await rbacV2Enabled()) && (await secretsHiddenAt(ctx, target));
 
 /** Masks `env` on rows whose scope the caller may not read variables in. */
 export const maskHiddenEnv = async <T extends { env?: string | null }>(
@@ -385,4 +401,9 @@ export {
 } from "./preview";
 export { BINDING_ROLES, ORG_ROLE } from "./roles";
 export { ancestry } from "./scope";
+export {
+	type PermissionScope,
+	scopeRefOf,
+	withoutScopedRights,
+} from "./scoped";
 export type { RbacCtx, ScopeRef };

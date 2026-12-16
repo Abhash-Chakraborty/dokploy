@@ -5,6 +5,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ComposeActions } from "./actions";
 import { ShowProviderFormCompose } from "./generic/show";
@@ -14,7 +15,7 @@ interface Props {
 }
 
 export const ShowGeneralCompose = ({ composeId }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const { data } = api.compose.one.useQuery(
 		{ composeId },
 		{

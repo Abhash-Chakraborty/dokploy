@@ -28,6 +28,7 @@ import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -143,8 +144,17 @@ export const Route = createFileRoute(
 			matches,
 			`Compose: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Service,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { composeId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ serviceId: composeId }}>
+			<Service />
+		</PermissionScope>
+	);
+}
 
 function Service() {
 	const { projectId, environmentId, composeId } = Route.useParams();
@@ -158,7 +168,7 @@ function Service() {
 	const { data } = api.compose.one.useQuery({ composeId });
 
 	const { data: auth } = api.user.get.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = useScopedPermissions({ serviceId: composeId });
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	// Mirrors FreshVolumes' own guard, so the previews tile fills the row when it is alone.
 	const freshVolumesShown =
@@ -253,7 +263,7 @@ function Service() {
 										{permissions?.service.read && (
 											<TabsTrigger value="containers">Containers</TabsTrigger>
 										)}
-										{(permissions?.service.create ||
+										{(permissions?.backup.read ||
 											permissions?.volumeBackup.read) && (
 											<TabsTrigger value="backups">Backups</TabsTrigger>
 										)}
@@ -314,11 +324,11 @@ function Service() {
 											</div>
 										</TabsContent>
 									)}
-									{(permissions?.service.create ||
+									{(permissions?.backup.read ||
 										permissions?.volumeBackup.read) && (
 										<TabsContent value="backups">
 											<div className="flex flex-col gap-10 pt-2.5">
-												{permissions?.service.create && (
+												{permissions?.backup.read && (
 													<ShowBackups id={composeId} backupType="compose" />
 												)}
 												{permissions?.volumeBackup.read && (
@@ -373,29 +383,29 @@ function Service() {
 													) : (
 														<>
 															{/* {monitoring?.enabledFeatures &&
-																isCloud &&
-																data?.serverId && (
-																	<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 m-4 bg-muted/40">
-																		<Label className="text-muted-foreground">
-																			Change Monitoring
-																		</Label>
-																		<Switch
-																			checked={toggleMonitoring}
-																			onCheckedChange={setToggleMonitoring}
-																		/>
-																	</div>
-																)}
-															
-															{toggleMonitoring ? (
-																<ComposePaidMonitoring
-																	appName={data?.appName || ""}
-																	baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																	token={
-																		monitoring?.metricsConfig?.server?.token || ""
-																	}
-																	appType={data?.composeType || "docker-compose"}
-																/>
-															) : ( */}
+															isCloud &&
+															data?.serverId && (
+																<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 m-4 bg-muted/40">
+																	<Label className="text-muted-foreground">
+																		Change Monitoring
+																	</Label>
+																	<Switch
+																		checked={toggleMonitoring}
+																		onCheckedChange={setToggleMonitoring}
+																	/>
+																</div>
+															)}
+														
+														{toggleMonitoring ? (
+															<ComposePaidMonitoring
+																appName={data?.appName || ""}
+																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
+																token={
+																	monitoring?.metricsConfig?.server?.token || ""
+																}
+																appType={data?.composeType || "docker-compose"}
+															/>
+														) : ( */}
 															{/* <div> */}
 															<ComposeFreeMonitoring
 																serverId={data?.serverId || ""}

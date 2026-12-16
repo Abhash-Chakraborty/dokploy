@@ -1,5 +1,6 @@
 import {
 	Boxes,
+	ChevronRight,
 	FolderKanban,
 	GitBranch,
 	Globe,
@@ -60,7 +61,9 @@ export const useScopeNames = (scopes: Scopes | undefined) =>
 				}
 			}
 		}
-		for (const s of scopes?.servers ?? []) names.set(`server:${s.id}`, s.name);
+		for (const s of scopes?.servers ?? []) {
+			names.set(`server:${s.id}`, s.reserved ? `${s.name} (reserved)` : s.name);
+		}
 		for (const g of scopes?.gitProviders ?? []) {
 			names.set(`gitProvider:${g.id}`, g.name);
 		}
@@ -94,7 +97,11 @@ const scopeOptions = (scopes: Scopes | undefined, type: ScopeType) => {
 				),
 			);
 		case "server":
-			return scopes.servers.map((s) => ({ id: s.id, name: s.name, group: "" }));
+			return scopes.servers.map((s) => ({
+				id: s.id,
+				name: s.reserved ? `${s.name} (reserved)` : s.name,
+				group: "",
+			}));
 		case "gitProvider":
 			return scopes.gitProviders.map((g) => ({
 				id: g.id,
@@ -111,6 +118,35 @@ type Props = {
 	subjectId: string;
 	canEdit: boolean;
 };
+
+type Grant = RouterOutputs["access"]["bindings"]["list"][number];
+
+// A server grant means "may use this server"; the role on it changes nothing,
+// so one is stored only because every grant carries one.
+const SERVER_GRANT_ROLE = "viewer";
+
+// Dokploy adds these when someone creates a project, environment or service:
+// their organization role, on that one item.
+const isCreatorGrant = (g: Grant) =>
+	g.source === "legacy" && g.role === "@org" && g.createdBy === g.subjectId;
+
+/** The scopes that contain each environment and service. */
+const useParents = (scopes: Scopes | undefined) =>
+	useMemo(() => {
+		const parents = new Map<string, string[]>();
+		for (const p of scopes?.projects ?? []) {
+			for (const e of p.environments) {
+				parents.set(`environment:${e.id}`, [`project:${p.id}`]);
+				for (const s of e.services) {
+					parents.set(`service:${s.id}`, [
+						`environment:${e.id}`,
+						`project:${p.id}`,
+					]);
+				}
+			}
+		}
+		return parents;
+	}, [scopes]);
 
 export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 	const utils = api.useUtils();
@@ -131,21 +167,58 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 	const [role, setRole] = useState("viewer");
 	const [inherit, setInherit] = useState(true);
 
+	const [showCovered, setShowCovered] = useState(false);
+	const parents = useParents(scopes);
+
 	const options = scopeOptions(scopes, scopeType);
 	const groups = [...new Set(options.map((o) => o.group))];
 	const needsId = scopeType !== "organization";
 	const canInherit = scopeType === "project" || scopeType === "environment";
-	const roleLabel = (key: string) =>
-		key === "@org"
-			? "Organization role"
-			: (roles?.find((r) => r.role === key)?.label ?? key);
+	const isServer = scopeType === "server";
+	const roleLabel = (g: Grant) => {
+		if (g.scopeType === "server") return "Can deploy to";
+		if (isCreatorGrant(g)) return "Created by them";
+		if (g.role === "@org") return "Organization role";
+		return roles?.find((r) => r.role === g.role)?.label ?? g.role;
+	};
+
+	// A creator grant on an item already inside a project, environment or
+	// all-projects grant of theirs adds nothing worth reading every time.
+	const covered = useMemo(() => {
+		const wide = new Set(
+			(grants ?? [])
+				.filter((g) => g.inherit && !isCreatorGrant(g))
+				.map((g) => `${g.scopeType}:${g.scopeId}`),
+		);
+		return new Set(
+			(grants ?? [])
+				.filter(
+					(g) =>
+						isCreatorGrant(g) &&
+						(wide.has("organization:") ||
+							(parents.get(`${g.scopeType}:${g.scopeId}`) ?? []).some((key) =>
+								wide.has(key),
+							)),
+				)
+				.map((g) => g.id),
+		);
+	}, [grants, parents]);
+	const visible = (grants ?? []).filter((g) => !covered.has(g.id));
+	const hidden = (grants ?? []).filter((g) => covered.has(g.id));
+	const hiddenNoun = hidden.every((g) => g.scopeType === "service")
+		? hidden.length === 1
+			? "service"
+			: "services"
+		: hidden.length === 1
+			? "item"
+			: "items";
 
 	const add = async () => {
 		await create
 			.mutateAsync({
 				subjectType,
 				subjectId,
-				role,
+				role: isServer ? SERVER_GRANT_ROLE : role,
 				scopeType,
 				scopeId: needsId ? scopeId : "",
 				inherit: scopeType === "organization" ? true : canInherit && inherit,
@@ -172,10 +245,18 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 					</p>
 				) : (
 					<ul className="divide-y divide-border/60 border-y border-border/60">
-						{grants.map((g) => {
+						{[...visible, ...(showCovered ? hidden : [])].map((g) => {
 							const Icon = SCOPE_META[g.scopeType].icon;
+							const creator = isCreatorGrant(g);
 							return (
-								<li key={g.id} className="flex items-center gap-3 py-2">
+								<li
+									key={g.id}
+									className={
+										covered.has(g.id)
+											? "flex items-center gap-3 py-2 pl-4"
+											: "flex items-center gap-3 py-2"
+									}
+								>
 									<Icon className="size-4 shrink-0 text-muted-foreground" />
 									<div className="min-w-0 flex-1">
 										<p className="truncate text-sm">
@@ -183,31 +264,59 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 										</p>
 										<p className="text-xs text-muted-foreground">
 											{SCOPE_META[g.scopeType].label}
-											{!g.inherit && g.scopeType !== "service"
+											{!g.inherit &&
+											g.scopeType !== "service" &&
+											g.scopeType !== "server"
 												? " · this item only"
 												: ""}
-											{g.source !== "manual" ? ` · from ${g.source}` : ""}
+											{creator
+												? " · their organization role, on this item only"
+												: g.source !== "manual"
+													? ` · from ${g.source}`
+													: ""}
 										</p>
 									</div>
-									<Badge variant="secondary">{roleLabel(g.role)}</Badge>
-									{canEdit && g.source === "manual" && (
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label="Remove access"
-											onClick={async () => {
-												await remove
-													.mutateAsync({ bindingId: g.id })
-													.then(() => utils.access.bindings.invalidate())
-													.catch((error: Error) => toast.error(error.message));
-											}}
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									)}
+									<Badge variant="secondary">{roleLabel(g)}</Badge>
+									{canEdit &&
+										(g.source === "manual" || g.source === "legacy") && (
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label="Remove access"
+												onClick={async () => {
+													await remove
+														.mutateAsync({ bindingId: g.id })
+														.then(() => utils.access.bindings.invalidate())
+														.catch((error: Error) =>
+															toast.error(error.message),
+														);
+												}}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										)}
 								</li>
 							);
 						})}
+						{hidden.length > 0 && (
+							<li>
+								<button
+									type="button"
+									onClick={() => setShowCovered((open) => !open)}
+									aria-expanded={showCovered}
+									className="flex w-full items-center gap-1.5 py-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+								>
+									<ChevronRight
+										className={
+											showCovered
+												? "size-3.5 rotate-90 transition-transform"
+												: "size-3.5 transition-transform"
+										}
+									/>
+									{hidden.length} created {hiddenNoun} covered by project access
+								</button>
+							</li>
+						)}
 					</ul>
 				)}
 			</div>
@@ -239,19 +348,25 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 						</div>
 						<div className="flex flex-col gap-1.5">
 							<Label>Role</Label>
-							<Select value={role} onValueChange={setRole}>
-								<SelectTrigger>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{roles?.map((r) => (
-										<SelectItem key={r.role} value={r.role}>
-											{r.label}
-											{!r.builtin && " (custom)"}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+							{isServer ? (
+								<p className="flex h-9 items-center text-sm text-muted-foreground">
+									Can deploy to
+								</p>
+							) : (
+								<Select value={role} onValueChange={setRole}>
+									<SelectTrigger>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{roles?.map((r) => (
+											<SelectItem key={r.role} value={r.role}>
+												{r.label}
+												{!r.builtin && " (custom)"}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
 						</div>
 					</div>
 					{needsId && (

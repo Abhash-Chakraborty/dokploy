@@ -1269,7 +1269,7 @@ export const abhashAccessRouter = createTRPCRouter({
 			loadProjectTree(orgId),
 			db.query.server.findMany({
 				where: eq(server.organizationId, orgId),
-				columns: { serverId: true, name: true },
+				columns: { serverId: true, name: true, reserved: true },
 			}),
 			db.query.gitProvider.findMany({
 				where: eq(gitProvider.organizationId, orgId),
@@ -1278,7 +1278,11 @@ export const abhashAccessRouter = createTRPCRouter({
 		]);
 		return {
 			projects: projectTree,
-			servers: servers.map((s) => ({ id: s.serverId, name: s.name })),
+			servers: servers.map((s) => ({
+				id: s.serverId,
+				name: s.name,
+				reserved: s.reserved,
+			})),
 			gitProviders: providers.map((g) => ({
 				id: g.gitProviderId,
 				name: g.name,

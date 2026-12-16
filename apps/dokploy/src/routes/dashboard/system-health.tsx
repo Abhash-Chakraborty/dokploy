@@ -11,10 +11,9 @@ export const Route = createFileRoute("/dashboard/system-health")({
 		if (isCloud) {
 			throw redirect({ to: "/dashboard/home" });
 		}
-		const permissions = await context.trpc.user.getPermissions
-			.ensureData()
-			.catch(() => null);
-		if (permissions && !permissions.docker.read) {
+		// Most of its probes are owner/admin-only on the server.
+		const user = await context.trpc.user.get.ensureData().catch(() => null);
+		if (user?.role !== "owner" && user?.role !== "admin") {
 			throw redirect({ to: "/dashboard/home" });
 		}
 	},

@@ -46,16 +46,24 @@ export const ShowDockerLogs = ({ appName, serverId, serviceId }: Props) => {
 	const [containerId, setContainerId] = useState<string | undefined>();
 	const [option, setOption] = useState<"swarm" | "native">("native");
 
-	const { data: services, isPending: servicesLoading } =
-		api.docker.getServiceContainersByAppName.useQuery(
-			{
-				appName,
-				serverId,
-			},
-			{
-				enabled: !!appName && option === "swarm",
-			},
-		);
+	// On a service page the swarm tasks are checked against that service, so
+	// reading its logs is enough; elsewhere they need Docker access.
+	const serviceTasks = api.serviceScope.swarmTasks.useQuery(
+		{ serviceId: serviceId ?? "" },
+		{ enabled: !!serviceId && option === "swarm" },
+	);
+	const hostTasks = api.docker.getServiceContainersByAppName.useQuery(
+		{
+			appName,
+			serverId,
+		},
+		{
+			enabled: !serviceId && !!appName && option === "swarm",
+		},
+	);
+	const { data: services, isPending: servicesLoading } = serviceId
+		? serviceTasks
+		: hostTasks;
 
 	const { data: containers, isPending: containersLoading } =
 		api.docker.getContainersByAppNameMatch.useQuery(

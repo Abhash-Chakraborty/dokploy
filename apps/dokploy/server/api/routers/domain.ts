@@ -18,6 +18,10 @@ import {
 	validateDomain,
 } from "@dokploy/server";
 import {
+	dnsAccessFor,
+	mayReplaceAsService,
+} from "@dokploy/server/services/abhash/dns/domain-access";
+import {
 	isEdgeForwarded,
 	syncEdgeForDomain,
 } from "@dokploy/server/services/abhash/edge";
@@ -26,7 +30,6 @@ import {
 	assertDomainAllowed,
 	checkServicePermissionAndAccess,
 	getDomainRestriction,
-	hasPermission,
 	type PermissionCtx,
 } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
@@ -55,28 +58,44 @@ const dnsRecordFlag = z.object({
 });
 
 const createDnsRecordFor = async (
-	ctx: PermissionCtx,
+	ctx: PermissionCtx & Parameters<typeof audit>[0],
 	domain: {
+		domainId: string;
 		host: string;
 		applicationId?: string | null;
 		composeId?: string | null;
 	},
 	request: true | z.infer<typeof dnsRecordOptions>,
 ) => {
-	if (!(await hasPermission(ctx, { dnsProvider: ["create"] }))) {
+	const serviceId = domain.applicationId || domain.composeId || null;
+	const access = await dnsAccessFor(ctx, serviceId);
+	if (!access.create) {
 		return {
 			ok: false as const,
 			warning: "Your role can't change DNS records, so none was created",
 		};
 	}
 	const options = request === true ? {} : request;
-	const overwrite =
-		options.overwrite === true &&
-		(await hasPermission(ctx, { dnsProvider: ["update"] }));
-	return ensureDomainDnsRecord(ctx.session.activeOrganizationId, domain, {
+	const organizationId = ctx.session.activeOrganizationId;
+	const result = await ensureDomainDnsRecord(organizationId, domain, {
 		proxied: options.proxied,
-		overwrite,
+		overwrite: options.overwrite === true && access.update,
+		mayReplace:
+			access.serviceOnly && serviceId
+				? (current) =>
+						mayReplaceAsService(organizationId, domain.host, serviceId, current)
+				: undefined,
 	});
+	if (result.ok && result.changed) {
+		await audit(ctx, {
+			action: "update",
+			resourceType: "dnsProvider",
+			resourceId: domain.domainId,
+			resourceName: domain.host,
+			metadata: { zone: result.zone, ip: result.ip },
+		});
+	}
+	return result;
 };
 
 export const domainRouter = createTRPCRouter({

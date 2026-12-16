@@ -30,6 +30,7 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
+import { useScopedPermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 
 type Environment = Awaited<
@@ -62,8 +63,8 @@ export const AdvancedEnvironmentSelector = ({
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 
-	// Get current user's permissions
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	// Creating and deleting environments is checked against the project.
+	const { data: permissions } = useScopedPermissions({ projectId });
 
 	// Check if user can create environments
 	const canCreateEnvironments = !!permissions?.environment.create;
@@ -264,17 +265,11 @@ export const AdvancedEnvironmentSelector = ({
 								</DropdownMenuItem>
 								<div className="flex items-center gap-1 px-2">
 									{!environment.isDefault && (
-										<Button
-											variant="ghost"
-											size="icon-xs"
-											aria-label={`Edit ${environment.name}`}
-											onClick={(e) => {
-												e.stopPropagation();
-												openEditDialog(environment);
-											}}
-										>
-											<PencilIcon className="size-3" />
-										</Button>
+										<EditEnvironmentButton
+											environmentId={environment.environmentId}
+											name={environment.name}
+											onEdit={() => openEditDialog(environment)}
+										/>
 									)}
 									{canDeleteEnvironments && !environment.isDefault && (
 										<Button
@@ -454,5 +449,32 @@ export const AdvancedEnvironmentSelector = ({
 				</DialogContent>
 			</Dialog>
 		</>
+	);
+};
+
+// Renaming needs write access to that environment's shared variables.
+const EditEnvironmentButton = ({
+	environmentId,
+	name,
+	onEdit,
+}: {
+	environmentId: string;
+	name: string;
+	onEdit: () => void;
+}) => {
+	const { data: permissions } = useScopedPermissions({ environmentId });
+	if (!permissions?.environmentEnvVars.write) return null;
+	return (
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			aria-label={`Edit ${name}`}
+			onClick={(e) => {
+				e.stopPropagation();
+				onEdit();
+			}}
+		>
+			<PencilIcon className="size-3" />
+		</Button>
 	);
 };

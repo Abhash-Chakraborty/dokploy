@@ -17,6 +17,7 @@ import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -88,8 +89,17 @@ export const Route = createFileRoute(
 			matches,
 			`Database: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Redis,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { redisId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ serviceId: redisId }}>
+			<Redis />
+		</PermissionScope>
+	);
+}
 
 function Redis() {
 	const { projectId, environmentId, redisId } = Route.useParams();
@@ -98,7 +108,7 @@ function Redis() {
 	const { data } = api.redis.one.useQuery({ redisId });
 
 	const { data: auth } = api.user.get.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = useScopedPermissions({ serviceId: redisId });
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: serverIp } = api.settings.getIp.useQuery();
@@ -224,27 +234,27 @@ function Redis() {
 													) : (
 														<>
 															{/* {monitoring?.enabledFeatures && (
-																<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
-																	<Label className="text-muted-foreground">
-																		Change Monitoring
-																	</Label>
-																	<Switch
-																		checked={toggleMonitoring}
-																		onCheckedChange={setToggleMonitoring}
-																	/>
-																</div>
-															)}
-															
-															{toggleMonitoring ? (
-																<ContainerPaidMonitoring
-																	appName={data?.appName || ""}
-																	baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																	token={
-																		monitoring?.metricsConfig?.server?.token || ""
-																	}
+															<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
+																<Label className="text-muted-foreground">
+																	Change Monitoring
+																</Label>
+																<Switch
+																	checked={toggleMonitoring}
+																	onCheckedChange={setToggleMonitoring}
 																/>
-															) : (
-																<div> */}
+															</div>
+														)}
+														
+														{toggleMonitoring ? (
+															<ContainerPaidMonitoring
+																appName={data?.appName || ""}
+																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
+																token={
+																	monitoring?.metricsConfig?.server?.token || ""
+																}
+															/>
+														) : (
+															<div> */}
 															<ContainerFreeMonitoring
 																appName={data?.appName || ""}
 																serviceId={data?.redisId}

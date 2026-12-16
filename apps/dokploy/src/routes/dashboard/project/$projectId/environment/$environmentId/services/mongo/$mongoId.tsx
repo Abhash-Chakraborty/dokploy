@@ -17,6 +17,7 @@ import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -93,8 +94,17 @@ export const Route = createFileRoute(
 			matches,
 			`Database: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Mongo,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { mongoId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ serviceId: mongoId }}>
+			<Mongo />
+		</PermissionScope>
+	);
+}
 
 function Mongo() {
 	const { projectId, environmentId, mongoId } = Route.useParams();
@@ -103,7 +113,7 @@ function Mongo() {
 	const { data } = api.mongo.one.useQuery({ mongoId });
 
 	const { data: auth } = api.user.get.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = useScopedPermissions({ serviceId: mongoId });
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: serverIp } = api.settings.getIp.useQuery();
@@ -183,7 +193,9 @@ function Mongo() {
 											((data?.serverId && isCloud) || !data?.server) && (
 												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
 											)}
-										<TabsTrigger value="backups">Backups</TabsTrigger>
+										{permissions?.backup.read && (
+											<TabsTrigger value="backups">Backups</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="scale">Scale</TabsTrigger>
 										)}
@@ -230,27 +242,27 @@ function Mongo() {
 													) : (
 														<>
 															{/* {monitoring?.enabledFeatures && (
-																<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
-																	<Label className="text-muted-foreground">
-																		Change Monitoring
-																	</Label>
-																	<Switch
-																		checked={toggleMonitoring}
-																		onCheckedChange={setToggleMonitoring}
-																	/>
-																</div>
-															)}
-															
-															{toggleMonitoring ? (
-																<ContainerPaidMonitoring
-																	appName={data?.appName || ""}
-																	baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																	token={
-																		monitoring?.metricsConfig?.server?.token || ""
-																	}
+															<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
+																<Label className="text-muted-foreground">
+																	Change Monitoring
+																</Label>
+																<Switch
+																	checked={toggleMonitoring}
+																	onCheckedChange={setToggleMonitoring}
 																/>
-															) : (
-																<div> */}
+															</div>
+														)}
+														
+														{toggleMonitoring ? (
+															<ContainerPaidMonitoring
+																appName={data?.appName || ""}
+																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
+																token={
+																	monitoring?.metricsConfig?.server?.token || ""
+																}
+															/>
+														) : (
+															<div> */}
 															<ContainerFreeMonitoring
 																appName={data?.appName || ""}
 																serviceId={data?.mongoId}
@@ -274,15 +286,17 @@ function Mongo() {
 											</div>
 										</TabsContent>
 									)}
-									<TabsContent value="backups">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowBackups
-												id={mongoId}
-												databaseType="mongo"
-												backupType="database"
-											/>
-										</div>
-									</TabsContent>
+									{permissions?.backup.read && (
+										<TabsContent value="backups">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowBackups
+													id={mongoId}
+													databaseType="mongo"
+													backupType="database"
+												/>
+											</div>
+										</TabsContent>
+									)}
 									{permissions?.service.create && (
 										<TabsContent value="scale">
 											<div className="pt-2.5">
