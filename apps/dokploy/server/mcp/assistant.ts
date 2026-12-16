@@ -10,6 +10,7 @@ import {
 } from "@dokploy/server/services/abhash/agents/redact";
 import { jsonSchema, type ToolSet, tool } from "ai";
 import type { appRouter } from "@/server/api/root";
+import { toolErrorMessage } from "./tool-errors";
 import { type McpTool, TOOLS } from "./tools";
 
 type Caller = ReturnType<(typeof appRouter)["createCaller"]>;
@@ -81,8 +82,8 @@ export const clip = (value: unknown) => {
 /** Masked and clipped: the only form a tool result reaches the model in. */
 export const forModel = (value: unknown) => clip(redactForAssistant(value));
 
-export const errorText = (error: unknown) =>
-	redactText(error instanceof Error ? error.message : String(error));
+export const errorText = (error: unknown, needs?: string) =>
+	redactText(toolErrorMessage(error, needs));
 
 export const describeAction = (name: string, args: Record<string, unknown>) => {
 	const title = name.replaceAll("_", " ");
@@ -224,7 +225,7 @@ export const buildAssistantTools = (
 						return forModel(result);
 					} catch (error) {
 						action.status = "failed";
-						action.note = errorText(error);
+						action.note = errorText(error, entry.needs);
 						actions.push(action);
 						await options.onAction?.(action);
 						trace.push({
@@ -241,7 +242,7 @@ export const buildAssistantTools = (
 					return forModel(result);
 				} catch (error) {
 					trace.push({ tool: entry.name, ms: Date.now() - started, ok: false });
-					return `Error: ${errorText(error)}`;
+					return `Error: ${errorText(error, entry.needs)}`;
 				}
 			},
 		});

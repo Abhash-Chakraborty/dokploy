@@ -93,6 +93,7 @@ export const ABHASH_TOOLS: McpTool[] = [
 		name: "deploy_application",
 		description:
 			"Deploy an application. Returns the new deploymentId once a worker starts it; follow it with wait_for_deployment.",
+		needs: "deployment:create",
 		annotations: { destructiveHint: false, idempotentHint: false },
 		inputSchema: {
 			type: "object",
@@ -125,6 +126,7 @@ export const ABHASH_TOOLS: McpTool[] = [
 		name: "deploy_compose",
 		description:
 			"Deploy a compose stack. Returns the new deploymentId once a worker starts it; follow it with wait_for_deployment.",
+		needs: "deployment:create",
 		annotations: { destructiveHint: false, idempotentHint: false },
 		inputSchema: {
 			type: "object",
@@ -173,6 +175,7 @@ export const ABHASH_TOOLS: McpTool[] = [
 		name: "add_domain",
 		description:
 			"Route a hostname to an application or a compose service. HTTPS uses a Let's Encrypt certificate. Compose stacks also need serviceName, the service in the compose file.",
+		needs: "domain:create",
 		annotations: { destructiveHint: false, idempotentHint: false },
 		inputSchema: {
 			type: "object",
@@ -241,6 +244,7 @@ export const ABHASH_TOOLS: McpTool[] = [
 		name: "set_environment_variables",
 		description:
 			"Replace an application's environment variables. Use ${{secret.NAME}} to reference a vault secret instead of writing a value; values you write are stored encrypted and never readable by an agent.",
+		needs: "envVars:write",
 		annotations: { destructiveHint: true, idempotentHint: true },
 		inputSchema: {
 			type: "object",
