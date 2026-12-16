@@ -369,17 +369,18 @@ describe("deploy tools for coding agents", () => {
 		const result = await run(
 			"get_service_server",
 			{
-				application: {
-					one: async () => ({
-						appName: "web",
-						server: {
+				server: {
+					forService: async (input: { applicationId?: string }) => {
+						expect(input).toEqual({ applicationId: "a" });
+						return {
 							serverId: "s1",
 							name: "edge-1",
 							ipAddress: "10.0.0.5",
-							serverStatus: "active",
-							sshKeyId: "k",
-						},
-					}),
+							status: "active",
+							serverType: "deploy",
+							local: false,
+						};
+					},
 				},
 				dnsSetup: { serviceTarget: async () => ({ ipv4: "203.0.113.7" }) },
 			},
@@ -394,7 +395,30 @@ describe("deploy tools for coding agents", () => {
 			},
 			publicIpv4: "203.0.113.7",
 		});
-		expect(JSON.stringify(result)).not.toContain("sshKeyId");
+	});
+
+	it("reports the Dokploy host as no remote server", async () => {
+		const result = await run(
+			"get_service_server",
+			{
+				server: {
+					forService: async () => ({
+						serverId: null,
+						name: "Dokploy server",
+						ipAddress: "198.51.100.2",
+						status: "active",
+						serverType: null,
+						local: true,
+					}),
+				},
+			},
+			{ serviceType: "postgres", serviceId: "p" },
+		);
+		expect(result).toMatchObject({
+			server: null,
+			runsOn: "the Dokploy host",
+			hostIpAddress: "198.51.100.2",
+		});
 	});
 
 	it("leaves file mount contents out", async () => {

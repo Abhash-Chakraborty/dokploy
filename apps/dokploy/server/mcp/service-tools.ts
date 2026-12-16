@@ -539,11 +539,9 @@ export const SERVICE_TOOLS: McpTool[] = [
 		},
 		run: async (caller, args) => {
 			const { serviceType, id } = serviceArgs(args);
-			// Interim: until the access work adds a dedicated procedure, the
-			// server comes from the service's own query, which already checks
-			// read access to the service.
-			const row = await readService(caller, serviceType, id);
-			const server = row.server as Row | null | undefined;
+			const server = (await caller.server.forService({
+				[ID_KEY[serviceType]]: id,
+			} as Parameters<typeof caller.server.forService>[0])) as Row;
 			let publicTarget: Row | null = null;
 			if (serviceType === "application" || serviceType === "compose") {
 				publicTarget = (await caller.dnsSetup
@@ -553,16 +551,17 @@ export const SERVICE_TOOLS: McpTool[] = [
 			return {
 				serviceType,
 				serviceId: id,
-				appName: row.appName,
-				server: server
-					? {
+				server: server.local
+					? null
+					: {
 							serverId: server.serverId,
 							name: server.name,
 							ipAddress: server.ipAddress,
-							status: server.serverStatus,
-						}
-					: null,
-				runsOn: server ? "remote server" : "the Dokploy host",
+							status: server.status,
+							role: server.serverType,
+						},
+				runsOn: server.local ? "the Dokploy host" : "remote server",
+				hostIpAddress: server.local ? server.ipAddress : undefined,
 				publicIpv4: publicTarget?.ipv4 ?? null,
 				publicIpv6: publicTarget?.ipv6 ?? null,
 				...(publicTarget?.message ? { note: publicTarget.message } : {}),
