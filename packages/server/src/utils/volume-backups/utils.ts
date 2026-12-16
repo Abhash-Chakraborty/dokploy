@@ -19,7 +19,11 @@ import { scheduledJobs, scheduleJob } from "node-schedule";
 import { quote } from "shell-quote";
 import { getS3Credentials, normalizeS3Path } from "../backups/utils";
 import { sendVolumeBackupNotifications } from "../notifications/volume-backup";
-import { backupVolume, getVolumeServiceAppName } from "./backup";
+import {
+	backupVolume,
+	getVolumeServiceAppName,
+	volumeBackupInclude,
+} from "./backup";
 
 // Helper functions to extract project info from volume backup
 const getProjectName = (
@@ -121,12 +125,12 @@ const cleanupOldVolumeBackups = async (
 					serverId ? execAsyncRemote(serverId, command) : execAsync(command),
 				rcloneFlags,
 				path: backupFilesPath,
-				include: `${volumeName}-*.{tar,tar.bin,tar.age}`,
+				include: volumeBackupInclude(volumeName),
 				tiers,
 			});
 			return;
 		}
-		const listCommand = `rclone lsf ${rcloneFlags.join(" ")} --include "${volumeName}-*.{tar,tar.bin,tar.age}" ${quote([backupFilesPath])}`;
+		const listCommand = `rclone lsf ${rcloneFlags.join(" ")} --include ${quote([volumeBackupInclude(volumeName)])} ${quote([backupFilesPath])}`;
 		const sortAndPick = `sort -r | tail -n +$((${keepLatestCount}+1)) | xargs -I{}`;
 		const deleteCommand = `rclone delete ${rcloneFlags.join(" ")} ${quote([backupFilesPath])}{}`;
 		const fullCommand = `${listCommand} | ${sortAndPick} ${deleteCommand}`;
