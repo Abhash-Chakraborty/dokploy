@@ -119,9 +119,8 @@ const {
 const { detectNameservers, getHostDnsStatus } = await import(
 	"@dokploy/server/services/abhash/dns/host-status"
 );
-const { ensureDomainDnsRecord, findZoneForHost } = await import(
-	"@dokploy/server/services/abhash/edge/dns"
-);
+const { ensureDomainDnsRecord, findZoneForHost, removeDomainDnsRecord } =
+	await import("@dokploy/server/services/abhash/edge/dns");
 const { checkCloudflareToken, cloudflareProviderName } = await import(
 	"@dokploy/server/services/abhash/dns/cloudflare-connect"
 );
@@ -506,6 +505,26 @@ describe("ensureDomainDnsRecord", () => {
 		expect(writes().map((c) => c.method)).toEqual(["DELETE", "POST"]);
 	});
 
+	it("keeps a record elsewhere when the replace check says no", async () => {
+		connect([record({ name: "app.write.com", content: "198.51.100.7" })]);
+		const asked: unknown[] = [];
+		const result = await ensureDomainDnsRecord(
+			"org-a",
+			{ host: "app.write.com" },
+			{
+				overwrite: true,
+				mayReplace: async (current) => {
+					asked.push(current);
+					return false;
+				},
+			},
+		);
+		expect(result.ok).toBe(false);
+		expect(!result.ok && result.warning).toMatch(/isn't one of this/);
+		expect(asked).toHaveLength(1);
+		expect(writes()).toHaveLength(0);
+	});
+
 	it("does nothing when a wildcard already covers the host", async () => {
 		connect([record({ name: "*.write.com" })]);
 		const result = await ensureDomainDnsRecord("org-a", {
@@ -513,6 +532,38 @@ describe("ensureDomainDnsRecord", () => {
 		});
 		expect(result).toMatchObject({ ok: true, changed: false });
 		expect(writes()).toHaveLength(0);
+	});
+});
+
+describe("removeDomainDnsRecord", () => {
+	const connect = (records: FakeRecord[]) => {
+		const token = `d${++seq}`;
+		cloudflare.zones[token] = [
+			{ id: `zd${seq}`, name: "write.com", account: { id: "a", name: "A" } },
+		];
+		cloudflare.records[`zd${seq}`] = records;
+		mocks.providers = [provider(token)];
+	};
+	const deletes = () => cloudflare.calls.filter((c) => c.method === "DELETE");
+
+	it("removes the record that points the host at its server", async () => {
+		const mine = record({ name: "app.write.com" });
+		connect([mine, record({ name: "other.write.com" })]);
+		const result = await removeDomainDnsRecord("org-a", {
+			host: "app.write.com",
+		});
+		expect(result).toEqual({ ok: true, zone: "write.com", removed: 1 });
+		expect(deletes()).toHaveLength(1);
+		expect(deletes()[0]?.url).toContain(mine.id);
+	});
+
+	it("never touches a record that points somewhere else", async () => {
+		connect([record({ name: "app.write.com", content: "198.51.100.7" })]);
+		const result = await removeDomainDnsRecord("org-a", {
+			host: "app.write.com",
+		});
+		expect(result.ok).toBe(false);
+		expect(deletes()).toHaveLength(0);
 	});
 });
 

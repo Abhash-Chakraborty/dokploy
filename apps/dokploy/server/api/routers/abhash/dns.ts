@@ -9,6 +9,10 @@ import {
 	checkCloudflareToken,
 	connectCloudflare,
 } from "@dokploy/server/services/abhash/dns/cloudflare-connect";
+import {
+	dnsAccessFor,
+	mayReplaceAsService,
+} from "@dokploy/server/services/abhash/dns/domain-access";
 import { getHostDnsStatus } from "@dokploy/server/services/abhash/dns/host-status";
 import {
 	dnsTargetFor,
@@ -18,12 +22,12 @@ import {
 } from "@dokploy/server/services/abhash/dns/server-address";
 import {
 	ensureDomainDnsRecord,
+	removeDomainDnsRecord,
 	serviceServerId,
 } from "@dokploy/server/services/abhash/edge/dns";
 import { maskDnsProviderConfig } from "@dokploy/server/services/dns-provider";
 import {
 	checkServicePermissionAndAccess,
-	hasPermission,
 	type PermissionCtx,
 } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
@@ -36,15 +40,6 @@ import {
 	withPermission,
 } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
-
-const dnsAccess = async (ctx: PermissionCtx) => {
-	const [read, create, update] = await Promise.all([
-		hasPermission(ctx, { dnsProvider: ["read"] }),
-		hasPermission(ctx, { dnsProvider: ["create"] }),
-		hasPermission(ctx, { dnsProvider: ["update"] }),
-	]);
-	return { read: read || create || update, create, update };
-};
 
 const domainTarget = async (ctx: PermissionCtx, domainId: string) => {
 	const domain = await findDomainById(domainId);
@@ -63,6 +58,7 @@ const domainTarget = async (ctx: PermissionCtx, domainId: string) => {
 	return {
 		domain,
 		applicationId,
+		serviceId: serviceId ?? null,
 		serverId: await serviceServerId({
 			applicationId,
 			composeId: domain.composeId,
@@ -97,7 +93,7 @@ export const abhashDnsRouter = createTRPCRouter({
 					ctx.session.activeOrganizationId,
 				);
 			}
-			const access = await dnsAccess(ctx);
+			const access = await dnsAccessFor(ctx, serviceId);
 			const status = await getHostDnsStatus(
 				ctx.session.activeOrganizationId,
 				input.host,
@@ -168,8 +164,11 @@ export const abhashDnsRouter = createTRPCRouter({
 	domainStatus: protectedProcedure
 		.input(z.object({ domainId: z.string().min(1) }))
 		.query(async ({ ctx, input }) => {
-			const { domain, serverId } = await domainTarget(ctx, input.domainId);
-			const access = await dnsAccess(ctx);
+			const { domain, serverId, serviceId } = await domainTarget(
+				ctx,
+				input.domainId,
+			);
+			const access = await dnsAccessFor(ctx, serviceId);
 			const status = await getHostDnsStatus(
 				ctx.session.activeOrganizationId,
 				domain.host,
@@ -188,20 +187,34 @@ export const abhashDnsRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
-			const { domain, applicationId } = await domainTarget(ctx, input.domainId);
-			const access = await dnsAccess(ctx);
+			const { domain, applicationId, serviceId } = await domainTarget(
+				ctx,
+				input.domainId,
+			);
+			const access = await dnsAccessFor(ctx, serviceId);
 			if (!access.create) {
 				return {
 					ok: false as const,
 					warning: "Your role can't change DNS records",
 				};
 			}
+			const organizationId = ctx.session.activeOrganizationId;
 			const result = await ensureDomainDnsRecord(
-				ctx.session.activeOrganizationId,
+				organizationId,
 				{ host: domain.host, applicationId, composeId: domain.composeId },
 				{
 					proxied: input.proxied,
 					overwrite: input.overwrite === true && access.update,
+					mayReplace:
+						access.serviceOnly && serviceId
+							? (current) =>
+									mayReplaceAsService(
+										organizationId,
+										domain.host,
+										serviceId,
+										current,
+									)
+							: undefined,
 				},
 			);
 			if (result.ok && result.changed) {
@@ -210,6 +223,38 @@ export const abhashDnsRouter = createTRPCRouter({
 					resourceType: "dnsProvider",
 					resourceId: domain.domainId,
 					resourceName: domain.host,
+					metadata: { zone: result.zone, ip: result.ip },
+				});
+			}
+			return result;
+		}),
+
+	/** Removes the record that points a domain's host at its server, and nothing else. */
+	removeDomainRecord: protectedProcedure
+		.input(z.object({ domainId: z.string().min(1) }))
+		.mutation(async ({ ctx, input }) => {
+			const { domain, applicationId, serviceId } = await domainTarget(
+				ctx,
+				input.domainId,
+			);
+			const access = await dnsAccessFor(ctx, serviceId);
+			if (!access.delete) {
+				return {
+					ok: false as const,
+					warning: "Your role can't remove DNS records",
+				};
+			}
+			const result = await removeDomainDnsRecord(
+				ctx.session.activeOrganizationId,
+				{ host: domain.host, applicationId, composeId: domain.composeId },
+			);
+			if (result.ok) {
+				await audit(ctx, {
+					action: "delete",
+					resourceType: "dnsProvider",
+					resourceId: domain.domainId,
+					resourceName: domain.host,
+					metadata: { zone: result.zone, removed: result.removed },
 				});
 			}
 			return result;

@@ -120,6 +120,10 @@ export type DnsRecordOptions = {
 	proxied?: boolean;
 	/** Replace records at the host that point somewhere else. */
 	overwrite?: boolean;
+	/** Asked before replacing those records; a no keeps them. */
+	mayReplace?: (
+		current: { type: string; content: string }[],
+	) => Promise<boolean>;
 };
 
 /**
@@ -207,6 +211,12 @@ export const ensureDomainDnsRecord = async (
 					warning: `The DNS record was not changed: ${host} already points at ${where}. Overwrite it to point it at ${ip}.`,
 				};
 			}
+			if (options.mayReplace && !(await options.mayReplace(report.current))) {
+				return {
+					ok: false,
+					warning: `The DNS record was not changed: ${host} points at ${report.current.map((record) => record.content).join(", ")}, which isn't one of this organization's servers. Ask someone who manages DNS to change it.`,
+				};
+			}
 			const keep =
 				report.match ?? report.current.find((record) => record.type === "A");
 			for (const record of report.current) {
@@ -237,6 +247,67 @@ export const ensureDomainDnsRecord = async (
 		return {
 			ok: false,
 			warning: `The DNS record was not created: ${
+				error instanceof Error ? error.message : "the provider refused it"
+			}`,
+		};
+	}
+};
+
+export type DnsRemoveResult =
+	{ ok: true; zone: string; removed: number } | { ok: false; warning: string };
+
+/**
+ * Removes the A record that points the domain's host at the server that
+ * serves it. Records pointing anywhere else are never touched.
+ */
+export const removeDomainDnsRecord = async (
+	organizationId: string,
+	domain: {
+		host: string;
+		applicationId?: string | null;
+		composeId?: string | null;
+	},
+): Promise<DnsRemoveResult> => {
+	try {
+		const host = normalize(domain.host);
+		const found = await findZoneForHost(organizationId, host);
+		if (!found) {
+			return {
+				ok: false,
+				warning: `No DNS provider manages a zone for ${host}`,
+			};
+		}
+		const zoneName = normalize(found.zone.name);
+		const target = await dnsTargetFor(
+			await serviceServerId(domain),
+			organizationId,
+		);
+		const { provider, zone } = found;
+		forgetZoneRecords(provider.dnsProviderId, zone.id);
+		const records = (await recordsOf(provider, zone.id)).filter(
+			(record) =>
+				normalize(record.name) === host &&
+				((record.type === "A" && record.content.trim() === target.ipv4) ||
+					(record.type === "AAAA" &&
+						!!target.ipv6 &&
+						record.content.trim() === target.ipv6)),
+		);
+		if (records.length === 0) {
+			return {
+				ok: false,
+				warning: `${host} has no record pointing at this server, so nothing was removed`,
+			};
+		}
+		const client = getDnsClient(provider.config.providerType);
+		for (const record of records) {
+			await client.deleteRecord(provider.config, zone.id, record.id);
+		}
+		forgetZoneRecords(provider.dnsProviderId, zone.id);
+		return { ok: true, zone: zoneName, removed: records.length };
+	} catch (error) {
+		return {
+			ok: false,
+			warning: `The DNS record was not removed: ${
 				error instanceof Error ? error.message : "the provider refused it"
 			}`,
 		};

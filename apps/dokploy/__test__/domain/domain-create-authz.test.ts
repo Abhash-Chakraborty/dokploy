@@ -156,18 +156,40 @@ describe("domain.create — DNS record", () => {
 		});
 	});
 
-	it("skips the record for a role without DNS access", async () => {
+	it("creates the record with the service's domain rights alone, guarding overwrites", async () => {
 		mocks.checkServiceAccess.mockResolvedValue(undefined);
-		mocks.hasPermission.mockResolvedValueOnce(false);
-		const result = await callerAs("member").create({
+		mocks.hasPermission.mockImplementation(async () => false);
+		mocks.createDomain.mockResolvedValueOnce({
+			domainId: "d1",
 			host: "x.example.com",
 			applicationId: "app-1",
-			domainType: "application",
-			customCertResolver: "",
-			createDnsRecord: true,
-		} as never);
-		expect(mocks.ensureDomainDnsRecord).not.toHaveBeenCalled();
-		expect(result.dnsRecord).toMatchObject({ ok: false });
+		});
+		mocks.ensureDomainDnsRecord.mockResolvedValueOnce({
+			ok: true,
+			zone: "example.com",
+			ip: "203.0.113.10",
+			changed: true,
+		});
+		try {
+			const result = await callerAs("member").create({
+				host: "x.example.com",
+				applicationId: "app-1",
+				domainType: "application",
+				customCertResolver: "",
+				createDnsRecord: { overwrite: true },
+			} as never);
+			expect(mocks.ensureDomainDnsRecord).toHaveBeenCalledWith(
+				"org-a",
+				expect.objectContaining({ host: "x.example.com" }),
+				expect.objectContaining({
+					overwrite: true,
+					mayReplace: expect.any(Function),
+				}),
+			);
+			expect(result.dnsRecord).toMatchObject({ ok: true });
+		} finally {
+			mocks.hasPermission.mockImplementation(async () => true);
+		}
 	});
 
 	it("does not touch DNS unless asked", async () => {

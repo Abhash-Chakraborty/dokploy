@@ -27,6 +27,11 @@ const SCOPE_ROLES = [
 			"Read services, deployments, logs, domains and backups. No environment variables, no changes.",
 	},
 	{
+		name: "Deployer",
+		summary:
+			"Deploy, redeploy, start, stop and cancel, and read logs. Nothing that creates, deletes or reconfigures, and no environment variables.",
+	},
+	{
 		name: "Developer",
 		summary:
 			"Deploy, edit environment variables, domains, volumes, backups and schedules; create environments and services. Cannot delete the project or open host terminals.",
@@ -42,11 +47,13 @@ const RoleList = ({
 	description,
 	roles,
 	variant,
+	footnote,
 }: {
 	title: string;
 	description: string;
 	roles: { name: string; summary: string }[];
 	variant: "secondary" | "outline";
+	footnote?: string;
 }) => (
 	<Tile span={6} title={title} description={description}>
 		<ul className="divide-y divide-border/70">
@@ -64,6 +71,9 @@ const RoleList = ({
 				</li>
 			))}
 		</ul>
+		{footnote && (
+			<p className="mt-3 text-xs leading-5 text-muted-foreground">{footnote}</p>
+		)}
 	</Tile>
 );
 
@@ -80,6 +90,7 @@ export const RolesTab = ({ canEdit }: { canEdit: boolean }) => (
 			description="Granted to a member or team on all projects, a project, an environment or a service."
 			roles={SCOPE_ROLES}
 			variant="outline"
+			footnote="Their server and git provider read applies only when the role is granted on all projects, and then skips reserved servers. Registry, destination, certificate and notification read never come from a grant: those follow the organization role."
 		/>
 		{canEdit && <ManageCustomRoles />}
 	</Bento>

@@ -476,10 +476,28 @@ export const accessibleIds = async (
 		const all = await visibilityOf([], organizationId, {
 			seesAllServers: kind === "servers",
 			seesAllGitProviders: kind === "gitProviders",
+			includeReserved: true,
 		});
 		return new Set(all[kind]);
 	}
 	return new Set((await accessOf(row, organizationId))[kind]);
+};
+
+/**
+ * Servers granted to this member by a server binding, directly or through a
+ * team. Organization-wide grants are left out: they never show a server
+ * read-only on their own.
+ */
+export const serverGrantIds = async (
+	userId: string,
+	organizationId: string,
+): Promise<Set<string>> => {
+	const row = await requireMember(userId, organizationId);
+	if (isPrivileged(row)) return new Set();
+	const bindings = await bindingsOf(row, organizationId);
+	return new Set(
+		bindings.filter((b) => b.scopeType === "server").map((b) => b.scopeId),
+	);
 };
 
 /** Records that the creator of a resource can reach it, as the legacy lists do. */

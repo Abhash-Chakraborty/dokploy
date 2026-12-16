@@ -273,7 +273,7 @@ export const HostDnsStatusRow = ({
 								? `${ns.zone} isn't on Cloudflare. Add this record where its DNS is hosted.`
 								: "No nameservers answer for this domain yet. Add this record where its DNS is hosted."}
 					</span>
-					{ns?.onCloudflare && access.create && (
+					{ns?.onCloudflare && access.connect && (
 						<Link
 							to="/dashboard/settings/dns"
 							className="text-[13px] text-primary underline-offset-4 hover:underline"

@@ -33,6 +33,7 @@ import {
 	FailoverNotice,
 } from "~/components/abhash/mesh/failover-notice";
 import { SharedCiBadge } from "~/components/abhash/security/runner-isolation";
+import { ReservedBadge } from "~/components/abhash/servers/reserved";
 import { ContainerLogsSheet } from "~/components/abhash/upkeep/container-logs-sheet";
 import { Bento, EmptyState, StatTile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
@@ -1066,6 +1067,7 @@ export const ShowServers = () => {
 														{ROLE_LABEL[server.serverType] ?? server.serverType}
 													</Badge>
 													<SharedCiBadge serverId={server.serverId} />
+													{server.reserved && <ReservedBadge />}
 													<Badge
 														variant="outline"
 														className="text-[10px]"
