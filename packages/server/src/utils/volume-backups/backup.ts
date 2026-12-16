@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { paths } from "@dokploy/server/constants";
+import {
+	ageEncryptStage,
+	ensureAgeCommand,
+	sealedObjectPath,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
+import { backupRecipient } from "@dokploy/server/services/abhash/backup-crypt/sealing";
 import { findComposeById } from "@dokploy/server/services/compose";
 import { findDestinationById } from "@dokploy/server/services/destination";
 import type { findVolumeBackupById } from "@dokploy/server/services/volume-backups";
@@ -78,13 +84,18 @@ export const backupVolume = async (
 	const { VOLUME_BACKUPS_PATH, VOLUME_BACKUP_LOCK_PATH } = paths(!!serverId);
 	const s3AppName = getVolumeServiceAppName(volumeBackup);
 	const backupFileName = `${volumeName}-${getBackupTimestamp()}.tar`;
-	const bucketDestination = `${normalizeS3Path(prefix || "")}${s3AppName}/${backupFileName}`;
+	const recipient = await backupRecipient(destination);
+	const bucketDestination = sealedObjectPath(
+		`${normalizeS3Path(prefix || "")}${s3AppName}/${backupFileName}`,
+		recipient,
+	);
 	const rcloneDestination = getUploadRemote(destination, bucketDestination);
 	const rcloneFlags = getRcloneFlags(destination, rcloneDestination);
 	const volumeBackupPath = path.join(VOLUME_BACKUPS_PATH, volumeBackup.appName);
 
 	const archiveName = `${randomUUID()}.tar`;
 	const archivePath = path.join(volumeBackupPath, archiveName);
+	const sealedArchivePath = `${archivePath}.age`;
 	const volumePreflight = `
 	# docker run -v auto-creates a missing volume, which would upload an empty tar
 	if ! docker volume inspect ${quote([volumeName])} >/dev/null; then
@@ -94,13 +105,20 @@ export const backupVolume = async (
 	`;
 	const withArchiveCleanup = (command: string) => `
 		set -e
-		trap ${quote([`rm -f -- ${quote([archivePath])} || true`])} EXIT
+		trap ${quote([`rm -f -- ${quote([archivePath, sealedArchivePath])} || true`])} EXIT
 		(
 			${command}
 		)
 	`;
 
-	const rcloneCommand = `rclone copyto ${rcloneFlags.join(" ")} ${quote([archivePath, rcloneDestination])}`;
+	const rcloneCommand = recipient
+		? `
+  echo "Encrypting the archive with age..."
+${ensureAgeCommand}
+  ${ageEncryptStage(recipient)} -o ${quote([sealedArchivePath])} ${quote([archivePath])}
+  rm -f -- ${quote([archivePath])}
+  rclone copyto ${rcloneFlags.join(" ")} ${quote([sealedArchivePath, rcloneDestination])}`
+		: `rclone copyto ${rcloneFlags.join(" ")} ${quote([archivePath, rcloneDestination])}`;
 
 	// GNU tar exits 1 when a file changes while being read, which is expected on a live volume
 	const backupCommand = `

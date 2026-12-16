@@ -1,4 +1,5 @@
 import "../ansible/service";
+import "../backup-crypt/jobs";
 import "../backups/jobs";
 import "../baseline/jobs";
 import "../cleanup/runs";
@@ -65,6 +66,13 @@ const startEngine = async () => {
 		type: "vault.secret-reminders",
 		input: {},
 		cron: "7 8 * * *",
+		organizationId: null,
+	});
+	await upsertSchedule({
+		id: "backup.monthly-check",
+		type: "backup.monthly-check",
+		input: {},
+		cron: "29 6 1 * *",
 		organizationId: null,
 	});
 	await upsertSchedule({

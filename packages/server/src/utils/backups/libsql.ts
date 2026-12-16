@@ -1,3 +1,5 @@
+import { sealedObjectPath } from "@dokploy/server/services/abhash/backup-crypt/age";
+import { backupRecipient } from "@dokploy/server/services/abhash/backup-crypt/sealing";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import {
 	createDeploymentBackup,
@@ -42,13 +44,18 @@ export const runLibsqlBackup = async (
 	);
 	const bucketDestination = `${getBackupFolder(backup)}${backupFileName}`;
 	try {
-		const rcloneDestination = getUploadRemote(destination, bucketDestination);
+		const recipient = await backupRecipient(destination);
+		const rcloneDestination = getUploadRemote(
+			destination,
+			sealedObjectPath(bucketDestination, recipient),
+		);
 		const rcloneFlags = getRcloneFlags(destination, rcloneDestination);
 		const backupCommand = getBackupCommand(
 			backup,
 			rcloneFlags,
 			rcloneDestination,
 			deployment.logPath,
+			recipient,
 		);
 		if (libsql.serverId) {
 			await execAsyncRemote(libsql.serverId, backupCommand);

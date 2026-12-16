@@ -6,6 +6,10 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import {
+	BackupKeyField,
+	isSealedBackupFile,
+} from "~/components/abhash/backups/backup-key-field";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DrawerLogs } from "~/components/shared/drawer-logs";
 import { Badge } from "~/components/ui/badge";
@@ -89,6 +93,8 @@ export const RestoreVolumeBackups = ({
 	const destinationId = form.watch("destinationId");
 	const volumeName = form.watch("volumeName");
 	const backupFile = form.watch("backupFile");
+	const [decryptionKey, setDecryptionKey] = useState("");
+	const sealed = isSealedBackupFile(backupFile);
 
 	const debouncedSetSearch = debounce((value: string) => {
 		setDebouncedSearchTerm(value);
@@ -123,6 +129,7 @@ export const RestoreVolumeBackups = ({
 			destinationId,
 			volumeName,
 			backupFileName: backupFile,
+			decryptionKey: sealed ? decryptionKey : undefined,
 		},
 		{
 			enabled: isDeploying,
@@ -145,6 +152,10 @@ export const RestoreVolumeBackups = ({
 	);
 
 	const onSubmit = async () => {
+		if (sealed && !decryptionKey.trim()) {
+			toast.error("This backup is encrypted. Paste its key first.");
+			return;
+		}
 		try {
 			await ensureVerified.mutateAsync();
 		} catch (error) {
@@ -330,7 +341,8 @@ export const RestoreVolumeBackups = ({
 																	<div className="flex w-full flex-col gap-1">
 																		<div className="flex w-full justify-between">
 																			<span className="font-medium">
-																				{file.Path.endsWith(".bin") && (
+																				{(file.Path.endsWith(".bin") ||
+																					isSealedBackupFile(file.Path)) && (
 																					<Lock className="mr-1.5 inline size-3.5 text-muted-foreground" />
 																				)}
 																				{file.Path}
@@ -384,6 +396,14 @@ export const RestoreVolumeBackups = ({
 								</FormItem>
 							)}
 						/>
+
+						{sealed && (
+							<BackupKeyField
+								id="restore-volume-key"
+								value={decryptionKey}
+								onChange={setDecryptionKey}
+							/>
+						)}
 
 						<DialogFooter>
 							<Button

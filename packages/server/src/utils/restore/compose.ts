@@ -1,4 +1,11 @@
 import type { apiRestoreBackup } from "@dokploy/server/db/schema";
+import {
+	ageDecryptStage,
+	headCommand,
+	isSealedBackup,
+	requireBackupKey,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
+import { runSealedScript } from "@dokploy/server/services/abhash/backup-crypt/run";
 import type { Compose } from "@dokploy/server/services/compose";
 import type { Destination } from "@dokploy/server/services/destination";
 import { quote } from "shell-quote";
@@ -23,10 +30,12 @@ export const restoreComposeBackup = async (
 			return;
 		}
 		const { serverId, appName, composeType } = compose;
+		const sealed = isSealedBackup(backupInput.backupFile);
+		const key = sealed ? requireBackupKey(backupInput.decryptionKey) : null;
 
 		const backupPath = getDownloadRemote(destination, backupInput.backupFile);
 		const rcloneFlags = getRcloneFlags(destination, backupPath);
-		let rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])} | gunzip`;
+		let rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}${sealed ? ` | ${ageDecryptStage}` : ""} | gunzip`;
 
 		if (backupInput.metadata?.mongo) {
 			rcloneCommand = `rclone copy ${rcloneFlags.join(" ")} ${quote([backupPath])}`;
@@ -81,7 +90,14 @@ export const restoreComposeBackup = async (
 			`Restoring database: ${backupInput.databaseName} from ${backupInput.backupFile}`,
 		);
 
-		if (serverId) {
+		if (key) {
+			await runSealedScript({
+				serverId,
+				script: restoreCommand,
+				key,
+				head: headCommand(rcloneFlags, backupPath),
+			});
+		} else if (serverId) {
 			await execAsyncRemote(serverId, restoreCommand);
 		} else {
 			await execAsync(restoreCommand);

@@ -5,6 +5,7 @@ import { abhashAgentsRouter } from "./routers/abhash/agents";
 import { abhashAnsibleRouter } from "./routers/abhash/ansible";
 import { abhashAssistantRouter } from "./routers/abhash/assistant";
 import { abhashAuditLogRouter } from "./routers/abhash/audit-log";
+import { abhashBackupCryptRouter } from "./routers/abhash/backup-crypt";
 import { abhashBackupsRouter } from "./routers/abhash/backups";
 import { abhashBaselineRouter } from "./routers/abhash/baseline";
 import { abhashBlueGreenRouter } from "./routers/abhash/blue-green";
@@ -157,6 +158,7 @@ export const appRouter = createTRPCRouter({
 	ai: aiRouter,
 	organization: organizationRouter,
 	licenseKey: abhashLicenseKeyRouter,
+	backupCrypt: abhashBackupCryptRouter,
 	localTerminal: abhashLocalTerminalRouter,
 	abhashLogs: abhashLogsRouter,
 	githubHub: abhashGithubHubRouter,

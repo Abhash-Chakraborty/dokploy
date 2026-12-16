@@ -1,4 +1,11 @@
 import type { apiRestoreBackup } from "@dokploy/server/db/schema";
+import {
+	ageDecryptStage,
+	headCommand,
+	isSealedBackup,
+	requireBackupKey,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
+import { runSealedScript } from "@dokploy/server/services/abhash/backup-crypt/run";
 import type { Destination } from "@dokploy/server/services/destination";
 import type { Libsql } from "@dokploy/server/services/libsql";
 import { quote } from "shell-quote";
@@ -18,11 +25,13 @@ export const restoreLibsqlBackup = async (
 ) => {
 	try {
 		const { appName, serverId } = libsql;
+		const sealed = isSealedBackup(backupInput.backupFile);
+		const key = sealed ? requireBackupKey(backupInput.decryptionKey) : null;
 
 		const backupPath = getDownloadRemote(destination, backupInput.backupFile);
 		const rcloneFlags = getRcloneFlags(destination, backupPath);
 
-		const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}`;
+		const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}${sealed ? ` | ${ageDecryptStage}` : ""}`;
 
 		const containerSearch = getServiceContainerCommand(appName);
 		const restoreCommand = `docker exec -i $CONTAINER_ID sh -c "tar xzf - -C /var/lib/sqld"`;
@@ -32,7 +41,14 @@ export const restoreLibsqlBackup = async (
 		emit("Starting restore...");
 		emit(`Restoring libsql from ${backupInput.backupFile}`);
 
-		if (serverId) {
+		if (key) {
+			await runSealedScript({
+				serverId,
+				script: command,
+				key,
+				head: headCommand(rcloneFlags, backupPath),
+			});
+		} else if (serverId) {
 			await execAsyncRemote(serverId, command);
 		} else {
 			await execAsync(command);

@@ -38,6 +38,7 @@ import {
 } from "@dokploy/server/services/destination";
 import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
 import { runComposeBackup } from "@dokploy/server/utils/backups/compose";
+import { redactRcloneCredentials } from "@dokploy/server/utils/backups/redact";
 import {
 	getS3Credentials,
 	normalizeS3Path,
@@ -779,7 +780,12 @@ export const backupRouter = createTRPCRouter({
 						assertBackupFileInService(libsql.backups, libsql.appName);
 						await restoreLibsqlBackup(libsql, destination, input, onLog);
 					} else if (input.databaseType === "web-server") {
-						await restoreWebServerBackup(destination, input.backupFile, onLog);
+						await restoreWebServerBackup(
+							destination,
+							input.backupFile,
+							onLog,
+							input.decryptionKey,
+						);
 					}
 				} else if (input.backupType === "compose") {
 					const compose = await findComposeById(input.databaseId);
@@ -795,7 +801,7 @@ export const backupRouter = createTRPCRouter({
 			runRestore()
 				.catch((error) => {
 					onLog(
-						`Error: ${error instanceof Error ? error.message : String(error)}`,
+						`Error: ${redactRcloneCredentials(error instanceof Error ? error.message : String(error))}`,
 					);
 				})
 				.finally(() => {

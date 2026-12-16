@@ -1,6 +1,6 @@
 import { quote } from "shell-quote";
 
-export type DrillDatabaseType = "postgres" | "mysql" | "mariadb";
+export type DrillDatabaseType = "postgres" | "mysql" | "mariadb" | "mongo";
 
 export interface RestoreDrillResult {
 	passed: boolean;
@@ -39,6 +39,11 @@ const mysqlish = (
 ) =>
 	`docker exec -e DB_USER=${quote([user])} -e DB_PASS=${quote([password])} -e SQL=${quote([sql])} -i $CONTAINER_ID sh -c '${binary} -u "$DB_USER" -p"$DB_PASS" -N -B -e "$SQL"'`;
 
+// The script goes in an environment variable so it needs no quoting inside
+// the container shell. Newer images ship mongosh, older ones mongo.
+const mongoShell = (user: string, password: string, script: string) =>
+	`docker exec -e DB_USER=${quote([user])} -e DB_PASS=${quote([password])} -e JS=${quote([script])} -i $CONTAINER_ID sh -c 'if command -v mongosh >/dev/null 2>&1; then M=mongosh; else M=mongo; fi; "$M" --quiet -u "$DB_USER" -p "$DB_PASS" --authenticationDatabase admin --eval "$JS"'`;
+
 interface DrillCommands {
 	create: string;
 	restore: string;
@@ -49,9 +54,33 @@ interface DrillCommands {
 export const buildDrillCommands = (
 	type: DrillDatabaseType,
 	scratch: string,
-	credentials: { databaseUser: string; databasePassword: string },
+	credentials: {
+		databaseUser: string;
+		databasePassword: string;
+		/** Mongo only: the database in the dump, renamed into the scratch one. */
+		sourceDatabase?: string;
+	},
 ): DrillCommands => {
 	const { databaseUser, databasePassword } = credentials;
+
+	if (type === "mongo") {
+		const source = credentials.sourceDatabase ?? "";
+		return {
+			// Mongo creates a database on its first write.
+			create: "true",
+			restore: `docker exec -e SRC=${quote([source])} -e DST=${quote([scratch])} -e DB_USER=${quote([databaseUser])} -e DB_PASS=${quote([databasePassword])} -i $CONTAINER_ID sh -c 'mongorestore --username "$DB_USER" --password "$DB_PASS" --authenticationDatabase admin --archive --nsInclude="$SRC.*" --nsFrom="$SRC.*" --nsTo="$DST.*"'`,
+			verify: mongoShell(
+				databaseUser,
+				databasePassword,
+				`print(db.getSiblingDB("${scratch}").getCollectionNames().length)`,
+			),
+			drop: mongoShell(
+				databaseUser,
+				databasePassword,
+				`db.getSiblingDB("${scratch}").dropDatabase()`,
+			),
+		};
+	}
 
 	if (type === "postgres") {
 		return {
@@ -122,6 +151,11 @@ export const buildRestoreDrillScript = ({
 		"drill_cleanup",
 		`${commands.create} >/dev/null`,
 		`${rcloneCommand} | ${commands.restore} >/dev/null`,
+		// Every stage before the restore must have read the whole backup: a
+		// download or decrypt that dies half way can still leave tables behind.
+		// 141 is SIGPIPE, from a restore that stopped reading early.
+		'DRILL_PIPE=("${PIPESTATUS[@]}")',
+		'for ((DRILL_I = 0; DRILL_I < ${#DRILL_PIPE[@]} - 1; DRILL_I++)); do case "${DRILL_PIPE[DRILL_I]}" in 0|141) ;; *) echo "DRILL_ERROR: the backup could not be downloaded, decrypted or unpacked"; exit 1;; esac; done',
 		`echo "DRILL_TABLES:$(${commands.verify} | tr -d '[:space:]')"`,
 	].join("\n");
 

@@ -1,3 +1,5 @@
+import { sealedObjectPath } from "@dokploy/server/services/abhash/backup-crypt/age";
+import { backupRecipient } from "@dokploy/server/services/abhash/backup-crypt/sealing";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import {
 	createDeploymentBackup,
@@ -37,13 +39,18 @@ export const runMongoBackup = async (mongo: Mongo, backup: BackupSchedule) => {
 		description: "MongoDB Backup",
 	});
 	try {
-		const rcloneDestination = getUploadRemote(destination, bucketDestination);
+		const recipient = await backupRecipient(destination);
+		const rcloneDestination = getUploadRemote(
+			destination,
+			sealedObjectPath(bucketDestination, recipient),
+		);
 		const rcloneFlags = getRcloneFlags(destination, rcloneDestination);
 		const backupCommand = getBackupCommand(
 			backup,
 			rcloneFlags,
 			rcloneDestination,
 			deployment.logPath,
+			recipient,
 		);
 
 		if (mongo.serverId) {

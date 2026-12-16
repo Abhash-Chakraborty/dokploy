@@ -467,6 +467,8 @@ export interface PooledExecOptions {
 	timeoutMs?: number;
 	signal?: AbortSignal;
 	onData?: (chunk: string, stream: "stdout" | "stderr") => void;
+	/** Written to the command's stdin, which is then closed. */
+	input?: string;
 }
 
 /**
@@ -542,6 +544,7 @@ const execOnce = async (
 						stderr += chunk.toString();
 						options.onData?.(chunk.toString(), "stderr");
 					});
+				if (options.input !== undefined) stream.end(options.input);
 			});
 		});
 	} finally {

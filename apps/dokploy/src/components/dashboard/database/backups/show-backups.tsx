@@ -3,6 +3,10 @@ import { ClipboardList, DatabaseBackup, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+	LastVerify,
+	VerifyBackup,
+} from "~/components/abhash/backups/verify-backup";
+import {
 	MariadbIcon,
 	MongodbIcon,
 	MysqlIcon,
@@ -33,7 +37,6 @@ import { ShowDeploymentsModal } from "../../application/deployments/show-deploym
 import { HandleBackup } from "./handle-backup";
 import { RestoreBackup } from "./restore-backup";
 import { ShowBackupFiles } from "./show-backup-files";
-import { VerifyBackup } from "./verify-backup";
 
 interface Props {
 	id: string;
@@ -227,6 +230,7 @@ export const ShowBackups = ({
 																	<span className="text-xs text-muted-foreground">
 																		{backup.enabled ? "Active" : "Inactive"}
 																	</span>
+																	<LastVerify backupId={backup.backupId} />
 																</div>
 															</div>
 														</div>
@@ -291,12 +295,7 @@ export const ShowBackups = ({
 													</div>
 
 													<div className="flex shrink-0 flex-row flex-wrap items-center gap-1.5 md:self-center">
-														<VerifyBackup
-															databaseId={id}
-															databaseType={backup.databaseType}
-															destinationId={backup.destinationId}
-															serverId={serverId}
-														/>
+														<VerifyBackup backupId={backup.backupId} />
 														<ShowDeploymentsModal
 															id={backup.backupId}
 															type="backup"

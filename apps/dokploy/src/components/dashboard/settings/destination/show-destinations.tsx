@@ -1,5 +1,6 @@
-import { FolderUp, Lock, Trash2 } from "lucide-react";
+import { FolderUp, KeyRound, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { DestinationEncryption } from "~/components/abhash/backups/destination-encryption";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import {
@@ -21,6 +22,8 @@ export const ShowDestinations = ({
 	const { mutateAsync, isPending: isRemoving } =
 		api.destination.remove.useMutation();
 	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: me } = api.user.get.useQuery();
+	const isAdmin = me?.role === "owner" || me?.role === "admin";
 	return (
 		<PageContainer>
 			{embedded ? (
@@ -61,17 +64,30 @@ export const ShowDestinations = ({
 							title={
 								<span className="flex items-center gap-1.5">
 									<span className="truncate">{destination.name}</span>
-									{destination.encryptionEnabled && (
-										<Lock
+									{destination.ageEncryption ? (
+										<KeyRound
 											className="size-3.5 shrink-0 text-muted-foreground"
-											aria-label="Encrypted"
+											aria-label="Encrypted with age"
 										/>
+									) : (
+										destination.encryptionEnabled && (
+											<Lock
+												className="size-3.5 shrink-0 text-muted-foreground"
+												aria-label="Encrypted"
+											/>
+										)
 									)}
 								</span>
 							}
 							meta={`Created ${new Date(destination.createdAt).toLocaleDateString()}`}
 							actions={
 								<>
+									{isAdmin && (
+										<DestinationEncryption
+											destinationId={destination.destinationId}
+											onSaved={() => refetch()}
+										/>
+									)}
 									<HandleDestinations
 										destinationId={destination.destinationId}
 									/>

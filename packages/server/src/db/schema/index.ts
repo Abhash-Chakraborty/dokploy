@@ -1,6 +1,7 @@
 export * from "./abhash-agents";
 export * from "./abhash-ansible";
 export * from "./abhash-assistant";
+export * from "./abhash-backup-verify";
 export * from "./abhash-backups";
 export * from "./abhash-baseline";
 export * from "./abhash-blue-green";

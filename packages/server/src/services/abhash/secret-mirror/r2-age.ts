@@ -21,9 +21,7 @@ export type AgeCopyConfig = { destination: Destination; recipient: string };
 /** Folder in the bucket, kept apart from the backups themselves. */
 export const RECOVERY_FOLDER = "dokploy-recovery";
 
-const RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
-
-export const isAgeRecipient = (value: string) => RECIPIENT.test(value.trim());
+export { isAgeRecipient } from "../backup-crypt/age";
 
 /** A new key pair. The caller shows the identity once and keeps only the recipient. */
 export const newAgeKeyPair = async () => {

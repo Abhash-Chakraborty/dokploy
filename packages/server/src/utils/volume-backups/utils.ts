@@ -121,12 +121,12 @@ const cleanupOldVolumeBackups = async (
 					serverId ? execAsyncRemote(serverId, command) : execAsync(command),
 				rcloneFlags,
 				path: backupFilesPath,
-				include: `${volumeName}-*.{tar,tar.bin}`,
+				include: `${volumeName}-*.{tar,tar.bin,tar.age}`,
 				tiers,
 			});
 			return;
 		}
-		const listCommand = `rclone lsf ${rcloneFlags.join(" ")} --include "${volumeName}-*.{tar,tar.bin}" ${quote([backupFilesPath])}`;
+		const listCommand = `rclone lsf ${rcloneFlags.join(" ")} --include "${volumeName}-*.{tar,tar.bin,tar.age}" ${quote([backupFilesPath])}`;
 		const sortAndPick = `sort -r | tail -n +$((${keepLatestCount}+1)) | xargs -I{}`;
 		const deleteCommand = `rclone delete ${rcloneFlags.join(" ")} ${quote([backupFilesPath])}{}`;
 		const fullCommand = `${listCommand} | ${sortAndPick} ${deleteCommand}`;

@@ -142,7 +142,7 @@ describe("getBackupFilesInclude", () => {
 				customName: null,
 			} as never),
 		).toBe(
-			`{backup-a-*,${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin}`,
+			`{backup-a-*,${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin,sql.gz.age,bson.gz.age,tar.gz.age}`,
 		);
 	});
 
@@ -154,7 +154,7 @@ describe("getBackupFilesInclude", () => {
 				customName: "daily",
 			} as never),
 		).toBe(
-			`{backup-a-*,${date},daily-${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin}`,
+			`{backup-a-*,${date},daily-${date}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin,sql.gz.age,bson.gz.age,tar.gz.age}`,
 		);
 	});
 
@@ -164,7 +164,7 @@ describe("getBackupFilesInclude", () => {
 				appName: "backup-a",
 				databaseType: "web-server",
 			} as never),
-		).toBe("{*.zip,*.zip.bin}");
+		).toBe("{*.zip,*.zip.bin,*.zip.age}");
 	});
 });
 
@@ -319,5 +319,47 @@ describe("keepLatestNBackups", () => {
 			.map((path) => path.split("/").at(-1))
 			.sort();
 		expect(deleted).toEqual([old, `${old}.keys.age`, `${old}.sha256`]);
+	});
+
+	test("a sealed web-server backup keeps its bundle, named without .age", async () => {
+		const old = "webserver-backup-2026-08-03T00-45-00-000Z.zip";
+		const kept = "webserver-backup-2026-08-04T00-45-00-000Z.zip";
+		writeFileSync(
+			join(stubDir, "rclone"),
+			[
+				"#!/bin/bash",
+				'if [ "$1" = "lsf" ]; then',
+				'  printf "%s\\n" "$@" | grep -qx -- "*.zip.age.sha256" || exit 1',
+				`  echo "2026-08-03 00:45:00;${old}.age"`,
+				`  echo "2026-08-03 00:45:01;${old}.age.sha256"`,
+				`  echo "2026-08-03 00:45:02;${old}.keys.age"`,
+				`  echo "2026-08-04 00:45:00;${kept}.age"`,
+				`  echo "2026-08-04 00:45:01;${kept}.age.sha256"`,
+				`  echo "2026-08-04 00:45:02;${kept}.keys.age"`,
+				'elif [ "$1" = "deletefile" ]; then',
+				`  echo "\${@: -1}" >> "${deletedFile}"`,
+				"fi",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		await keepLatestNBackups({
+			backupId: "backup-1",
+			destinationId: "dest-1",
+			prefix: "dokploy/self",
+			appName: "dokploy",
+			databaseType: "web-server",
+			keepLatestCount: 1,
+		} as never);
+
+		const deleted = readFileSync(deletedFile, "utf-8")
+			.trim()
+			.split("\n")
+			.map((path) => path.split("/").at(-1))
+			.sort();
+		expect(deleted).toEqual([
+			`${old}.age`,
+			`${old}.age.sha256`,
+			`${old}.keys.age`,
+		]);
 	});
 });

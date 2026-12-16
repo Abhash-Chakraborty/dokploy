@@ -8,6 +8,10 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+	LastVerify,
+	VerifyBackup,
+} from "~/components/abhash/backups/verify-backup";
+import {
 	RECORD_GRID,
 	RecordGridSkeleton,
 } from "~/components/dashboard/shared/service-skeletons";
@@ -141,9 +145,15 @@ export const ShowVolumeBackups = ({
 													Cron: {volumeBackup.cronExpression}
 												</Badge>
 											</div>
+											<LastVerify
+												volumeBackupId={volumeBackup.volumeBackupId}
+											/>
 										</div>
 									</div>
 									<div className="-my-1 -mr-2 flex shrink-0 items-center gap-0.5">
+										<VerifyBackup
+											volumeBackupId={volumeBackup.volumeBackupId}
+										/>
 										<ShowDeploymentsModal
 											id={volumeBackup.volumeBackupId}
 											type="volumeBackup"

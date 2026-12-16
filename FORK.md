@@ -194,6 +194,9 @@ upstream Dokploy. Highlights:
 - A unified **Backups** page (`/dashboard/settings/backups`) aggregates every
   backup across service types with status/schedule/destination and a status
   filter, via `backup.listAll`.
+- A destination can encrypt its backups with age to the master key or its own
+  public key; restores ask for the secret key. Every backup has a Verify
+  button and a monthly check. See [docs/recovery.md](docs/recovery.md).
 
 ### AI assistant
 - A right-side **AI sidebar** (`src/components/shared/ai-sidebar.tsx`) provides a

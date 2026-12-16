@@ -2,6 +2,13 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IS_CLOUD, paths } from "@dokploy/server/constants";
+import {
+	ageDecryptStage,
+	headCommand,
+	isSealedBackup,
+	requireBackupKey,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
+import { runSealedScript } from "@dokploy/server/services/abhash/backup-crypt/run";
 import type { Destination } from "@dokploy/server/services/destination";
 import { reloginAllRegistries } from "@dokploy/server/services/registry";
 import { quote } from "shell-quote";
@@ -12,11 +19,14 @@ export const restoreWebServerBackup = async (
 	destination: Destination,
 	backupFile: string,
 	emit: (log: string) => void,
+	decryptionKey?: string | null,
 ) => {
 	if (IS_CLOUD) {
 		return;
 	}
 	try {
+		const sealed = isSealedBackup(backupFile);
+		const key = sealed ? requireBackupKey(decryptionKey) : null;
 		const backupPath = getDownloadRemote(destination, backupFile);
 		const rcloneFlags = getRcloneFlags(destination, backupPath);
 		const { BASE_PATH } = paths();
@@ -44,10 +54,21 @@ export const restoreWebServerBackup = async (
 			const { stdout: beforeFiles } = await execAsync(`ls -la ${tempDir}`);
 			emit(`Files before extraction: ${beforeFiles}`);
 
+			let archive = backupFile;
+			if (key) {
+				emit("Decrypting the backup with your key...");
+				archive = "backup.zip";
+				await runSealedScript({
+					script: `${ageDecryptStage} -o ${quote([`${tempDir}/${archive}`])} ${quote([`${tempDir}/${backupFile}`])} && rm -f ${quote([`${tempDir}/${backupFile}`])}`,
+					key,
+					head: headCommand(rcloneFlags, backupPath),
+				});
+			}
+
 			// Extract backup
 			emit("Extracting backup...");
 			await execAsync(
-				`cd ${quote([tempDir])} && unzip ${quote([backupFile])} > /dev/null 2>&1`,
+				`cd ${quote([tempDir])} && unzip ${quote([archive])} > /dev/null 2>&1`,
 			);
 
 			// Restore filesystem first

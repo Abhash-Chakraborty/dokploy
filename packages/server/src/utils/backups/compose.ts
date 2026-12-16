@@ -1,3 +1,5 @@
+import { sealedObjectPath } from "@dokploy/server/services/abhash/backup-crypt/age";
+import { backupRecipient } from "@dokploy/server/services/abhash/backup-crypt/sealing";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import type { Compose } from "@dokploy/server/services/compose";
 import {
@@ -42,13 +44,18 @@ export const runComposeBackup = async (
 	});
 
 	try {
-		const rcloneDestination = getUploadRemote(destination, bucketDestination);
+		const recipient = await backupRecipient(destination);
+		const rcloneDestination = getUploadRemote(
+			destination,
+			sealedObjectPath(bucketDestination, recipient),
+		);
 		const rcloneFlags = getRcloneFlags(destination, rcloneDestination);
 		const backupCommand = getBackupCommand(
 			backup,
 			rcloneFlags,
 			rcloneDestination,
 			deployment.logPath,
+			recipient,
 		);
 		if (compose.serverId) {
 			await execAsyncRemote(compose.serverId, backupCommand);

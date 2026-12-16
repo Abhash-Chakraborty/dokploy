@@ -11,10 +11,12 @@ export const execViaPool = async (
 	serverId: string,
 	command: string,
 	onData?: (data: string) => void,
+	input?: string,
 ) => {
 	if (!(await isFlagEnabled("fleet.ssh"))) return null;
 	const result = await execPooled(serverId, command, {
 		onData: (chunk) => onData?.(chunk),
+		input,
 	});
 	if (result.exitCode !== 0) {
 		throw new ExecError(failedCommandMessage(result.exitCode, command), {

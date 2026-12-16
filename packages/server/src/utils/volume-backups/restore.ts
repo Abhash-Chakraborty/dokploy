@@ -1,4 +1,9 @@
 import path from "node:path";
+import {
+	ageDecryptStage,
+	isSealedBackup,
+	unsealedName,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
 import { quote } from "shell-quote";
 import {
 	findApplicationById,
@@ -23,8 +28,23 @@ export const restoreVolume = async (
 	const backupPath = getDownloadRemote(destination, backupFileName);
 	const rcloneFlags = getRcloneFlags(destination, backupPath);
 
-	// Command to download backup file from S3
-	const downloadCommand = `rclone copyto ${rcloneFlags.join(" ")} ${quote([backupPath])} ${quote([`${volumeBackupPath}/${backupFileName}`])}`;
+	const downloadedPath = `${volumeBackupPath}/${backupFileName}`;
+	const sealed = isSealedBackup(backupFileName);
+	const tarName = unsealedName(backupFileName);
+	const tarPath = `${volumeBackupPath}/${tarName}`;
+
+	// Command to download backup file from S3. A sealed archive is decrypted
+	// next to it and the plain copy removed when the script exits, so the
+	// unencrypted data never stays on the server.
+	const downloadCommand = sealed
+		? [
+				`trap ${quote([`rm -f -- ${quote([downloadedPath, tarPath])}`])} EXIT`,
+				`rclone copyto ${rcloneFlags.join(" ")} ${quote([backupPath])} ${quote([downloadedPath])}`,
+				`echo "Decrypting the backup with your key..."`,
+				`${ageDecryptStage} -o ${quote([tarPath])} ${quote([downloadedPath])}`,
+				`rm -f -- ${quote([downloadedPath])}`,
+			].join("\n\t")
+		: `rclone copyto ${rcloneFlags.join(" ")} ${quote([backupPath])} ${quote([downloadedPath])}`;
 
 	// Base restore command that creates the volume and restores data
 	const baseRestoreCommand = `
@@ -41,7 +61,7 @@ export const restoreVolume = async (
 		-v ${volumeName}:/volume_data \
 		-v ${volumeBackupPath}:/backup \
 		ubuntu \
-		tar -C /volume_data -xvf ${quote([`/backup/${backupFileName}`])}
+		tar -C /volume_data -xvf ${quote([`/backup/${tarName}`])}
 	echo "Volume restore completed ✅"
 	`;
 
