@@ -131,7 +131,7 @@ const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 					<Settings2 className="size-4" />
 				</Button>
 			</SheetTrigger>
-			<SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+			<SheetContent className="w-full overflow-x-hidden overflow-y-auto sm:max-w-xl">
 				<SheetHeader>
 					<SheetTitle>{team.name}</SheetTitle>
 					<SheetDescription>
@@ -176,8 +176,15 @@ const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 						{synced.length > 0 && (
 							<div className="flex flex-wrap gap-1">
 								{synced.map((m) => (
-									<Badge key={`${m.userId}-${m.source}`} variant="outline">
-										{m.user.email} · {m.source}
+									<Badge
+										key={`${m.userId}-${m.source}`}
+										variant="outline"
+										className="max-w-full"
+										title={`${m.user.email} · ${m.source}`}
+									>
+										<span className="truncate">
+											{m.user.email} · {m.source}
+										</span>
 									</Badge>
 								))}
 							</div>
@@ -191,7 +198,7 @@ const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 								return (
 									<li
 										key={m.userId}
-										className="flex items-center gap-3 px-3 py-2"
+										className="flex min-w-0 items-center gap-3 px-3 py-2"
 									>
 										<Checkbox
 											id={`tm-${team.id}-${m.userId}`}
@@ -207,16 +214,19 @@ const TeamSheet = ({ team, canEdit }: { team: Team; canEdit: boolean }) => {
 										/>
 										<Label
 											htmlFor={`tm-${team.id}-${m.userId}`}
-											className="flex-1 font-normal"
+											className="flex min-w-0 flex-1 flex-col items-start gap-0 font-normal"
+											title={m.user.email}
 										>
-											{m.user.name || m.user.email}
+											<span className="max-w-full truncate">
+												{m.user.name || m.user.email}
+											</span>
 											{m.user.name && (
-												<span className="ml-2 text-xs text-muted-foreground">
+												<span className="max-w-full truncate text-xs text-muted-foreground">
 													{m.user.email}
 												</span>
 											)}
 										</Label>
-										<Badge variant="outline" className="capitalize">
+										<Badge variant="outline" className="shrink-0 capitalize">
 											{m.role}
 										</Badge>
 									</li>
