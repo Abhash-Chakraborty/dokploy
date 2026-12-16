@@ -6,6 +6,7 @@ import {
 	freeSlotFor,
 	memoryWait,
 	pickCiTarget,
+	retryDelayMs,
 } from "@dokploy/server/services/abhash/ci/placement";
 import {
 	cachePruneScript,
@@ -201,7 +202,9 @@ describe("runner command", () => {
 		expect(moved).toContain("dokploy-ci-1234562");
 		expect(moved).not.toMatch(/dokploy-ci-123456[^2]/);
 		expect(moved).toContain("--label com.abhash.ci.for=123456");
-		expect(() => launchRunnerScript({ ...spec, slot: "1; rm -rf /" })).toThrow();
+		expect(() =>
+			launchRunnerScript({ ...spec, slot: "1; rm -rf /" }),
+		).toThrow();
 	});
 
 	it("refuses a job id that could inject shell", () => {
@@ -449,5 +452,17 @@ describe("memory a server promises to CI jobs", () => {
 
 	it("runs a job bigger than the share alone on an empty server", () => {
 		expect(memoryWait({ ...build, reservedGb: 0 }, 28)).toBe(null);
+	});
+});
+
+describe("retryDelayMs", () => {
+	it("waits 30 s, then doubles up to 10 minutes", () => {
+		expect([1, 2, 3, 4, 5, 6, 7, 20].map(retryDelayMs)).toEqual([
+			30_000, 60_000, 120_000, 240_000, 480_000, 600_000, 600_000, 600_000,
+		]);
+	});
+
+	it("never goes below 30 s", () => {
+		expect(retryDelayMs(0)).toBe(30_000);
 	});
 });

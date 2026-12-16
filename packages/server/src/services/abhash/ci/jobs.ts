@@ -25,6 +25,11 @@ export type CiJob = {
 	labels?: string[];
 	/** A failed job's workspace stays until then for debugging. */
 	keptUntil?: string | null;
+	/**
+	 * A job whose runner didn't start waits until then for its next try, so
+	 * it never holds up the jobs queued behind it.
+	 */
+	retryAfter?: string | null;
 	attempts: number;
 	queuedAt: string;
 	launchedAt: string | null;

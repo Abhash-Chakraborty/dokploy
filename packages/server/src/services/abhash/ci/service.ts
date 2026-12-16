@@ -38,12 +38,14 @@ import {
 import { maskLiveLog } from "./log-store";
 import { macLaunchScript, macSweepScript } from "./mac-runner";
 import {
+	ALERT_AFTER_TRIES,
 	type CiCandidate,
 	FINISHED_FIRST_REASON,
 	freeSlotFor,
 	pickCiTarget,
 	RUNNER_GONE_REASON,
 	repoLimitReason,
+	retryDelayMs,
 	startVerdict,
 	sweepVerdict,
 	TAKEN_REASON,
@@ -87,7 +89,25 @@ import {
 	SHAPE_PROBE,
 } from "./sizes";
 
-const MAX_ATTEMPTS = 3;
+/** Back in the queue after a runner didn't start, with a wait before the next try. */
+const requeueAfterFailedStart = (
+	j: Pick<CiJob, "attempts">,
+	reason: string,
+): Partial<CiJob> => {
+	const wait = retryDelayMs(j.attempts);
+	return {
+		status: "queued",
+		reason: `Retrying in ${wait < 60_000 ? `${wait / 1000} s` : `${wait / 60_000} min`} (try ${j.attempts} didn't start): ${reason}`,
+		retryAfter: new Date(Date.now() + wait).toISOString(),
+		launchedAt: null,
+		target: null,
+		targetName: null,
+		runnerName: null,
+		cacheVolume: null,
+		slot: null,
+	};
+};
+
 // GitHub drops a job that no runner picked up within a day.
 const QUEUE_LIMIT_MS = 24 * 60 * 60_000;
 const SHAPE_TTL_MS = 60 * 60_000;
@@ -295,6 +315,7 @@ const launch = async (
 		slot: warmSlot ?? coldSlot,
 		attempts: attempt,
 		reason: null,
+		retryAfter: null,
 	});
 	try {
 		const provider = await providerById(job.githubId);
@@ -351,28 +372,13 @@ const launch = async (
 			target: placement.target,
 		});
 		const reason = describe(error);
-		const ended = await patchCiJobByRunner(runnerName, (j) =>
-			j.status !== "starting"
-				? null
-				: j.attempts >= MAX_ATTEMPTS
-					? {
-							status: "error",
-							reason,
-							finishedAt: new Date().toISOString(),
-						}
-					: {
-							status: "queued",
-							reason: `Retrying: ${reason}`,
-							launchedAt: null,
-							target: null,
-							targetName: null,
-							runnerName: null,
-							cacheVolume: null,
-							slot: null,
-						},
+		// Never given up: GitHub keeps the job queued, so Dokploy keeps trying,
+		// later each time, while the jobs behind it go first.
+		const requeued = await patchCiJobByRunner(runnerName, (j) =>
+			j.status !== "starting" ? null : requeueAfterFailedStart(j, reason),
 		);
-		if (ended?.status === "error")
-			await alertRunnerNeverStarted(ended, reason).catch((alertError) =>
+		if (requeued?.attempts === ALERT_AFTER_TRIES)
+			await alertRunnerNeverStarted(requeued, reason).catch((alertError) =>
 				console.error(
 					`[ci] alert for job ${job.id} failed: ${describe(alertError)}`,
 				),
@@ -483,8 +489,19 @@ const pumpOnce = async (organizationId: string) => {
 				reason: `No runner started within ${settings.queueTimeoutMinutes} minutes`,
 				finishedAt: new Date().toISOString(),
 			});
+			await alertRunnerNeverStarted(
+				job,
+				`No runner started within ${settings.queueTimeoutMinutes} minutes`,
+			).catch((error) =>
+				console.error(
+					`[ci] alert for job ${job.id} failed: ${describe(error)}`,
+				),
+			);
 			continue;
 		}
+		// A job whose runner didn't start waits out its backoff here, so the
+		// jobs queued behind it still get their turn.
+		if (job.retryAfter && Date.parse(job.retryAfter) > Date.now()) continue;
 		const all = await listCiJobs();
 		const repoSettings = await getCiRepo(organizationId, job.repo);
 		const repoWait = repoLimitReason({
@@ -841,6 +858,7 @@ export const sweepCiJobs = async (): Promise<void> => {
 			const start = startVerdict({
 				job,
 				now,
+				maxStarts: Number.POSITIVE_INFINITY,
 				startMinutes: settings.startTimeoutMinutes,
 				daemonPresent:
 					present && !mac && job.status === "waiting" && roles?.has("runner")
@@ -850,26 +868,26 @@ export const sweepCiJobs = async (): Promise<void> => {
 			if (start) {
 				if (await busyOnGithub(job)) continue;
 				await teardown(job);
-				await patchCiJob(job.id, (j) =>
+				const retried = await patchCiJob(job.id, (j) =>
 					j.status !== job.status || j.runnerName !== job.runnerName
 						? null
 						: start.action === "retry"
-							? {
-									status: "queued",
-									reason: start.reason,
-									target: null,
-									targetName: null,
-									runnerName: null,
-									cacheVolume: null,
-									slot: null,
-									launchedAt: null,
-								}
+							? requeueAfterFailedStart(j, start.reason)
 							: {
 									status: start.status,
 									reason: start.reason,
 									finishedAt: new Date().toISOString(),
 								},
 				);
+				if (
+					retried?.status === "queued" &&
+					retried.attempts === ALERT_AFTER_TRIES
+				)
+					await alertRunnerNeverStarted(retried, start.reason).catch((error) =>
+						console.error(
+							`[ci] alert for job ${job.id} failed: ${describe(error)}`,
+						),
+					);
 				continue;
 			}
 			if (job.status === "starting") continue;
