@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useServiceRegistries } from "~/components/dashboard/application/advanced/use-service-registries";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Button } from "~/components/ui/button";
@@ -73,7 +74,7 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 		{ enabled: !!applicationId },
 	);
 	const { data: buildServers } = api.server.buildServers.useQuery();
-	const { data: registries } = api.registry.all.useQuery();
+	const { data: registries } = useServiceRegistries(applicationId);
 
 	const { mutateAsync, isPending } = api.application.update.useMutation();
 

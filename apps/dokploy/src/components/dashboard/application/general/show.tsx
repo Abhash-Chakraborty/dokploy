@@ -34,6 +34,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { DockerTerminalModal } from "../../settings/web-server/docker-terminal-modal";
 
@@ -43,7 +44,7 @@ interface Props {
 
 export const ShowGeneralApplication = ({ applicationId }: Props) => {
 	const navigate = useNavigate();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canDeploy = permissions?.deployment.create ?? false;
 	const canUpdateService = permissions?.service.create ?? false;
 	const { data, refetch } = api.application.one.useQuery(
@@ -310,16 +311,18 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 							}}
 						/>
 					)}
-					<DockerTerminalModal
-						appName={data?.appName || ""}
-						serverId={data?.serverId || ""}
-						serviceId={applicationId}
-					>
-						<Button variant="outline">
-							<Terminal className="size-4" />
-							Open terminal
-						</Button>
-					</DockerTerminalModal>
+					{permissions?.envVars.read && (
+						<DockerTerminalModal
+							appName={data?.appName || ""}
+							serverId={data?.serverId || ""}
+							serviceId={applicationId}
+						>
+							<Button variant="outline">
+								<Terminal className="size-4" />
+								Open terminal
+							</Button>
+						</DockerTerminalModal>
+					)}
 					{canUpdateService && (
 						<div className="flex w-full items-center gap-5 border-t border-border/60 pt-3">
 							<label

@@ -41,6 +41,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 
 function ContainerStats({ states }: { states: string[] }) {
@@ -179,20 +180,23 @@ const ContainerRow = ({
 	const [logsOpen, setLogsOpen] = useState(false);
 	const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-	const restartMutation = api.docker.restartContainer.useMutation();
-	const startMutation = api.docker.startContainer.useMutation();
-	const stopMutation = api.docker.stopContainer.useMutation();
-	const killMutation = api.docker.killContainer.useMutation();
+	const { data: permissions } = usePermissions();
+	const canDeploy = !!permissions?.deployment.create;
+	const canShell = !!permissions?.envVars.read;
+	const canLogs = !!permissions?.logs.read;
+	// Checked against this compose, so deploy rights on it are enough.
+	const containerAction = api.serviceScope.containerAction.useMutation();
 
 	const handleAction = async (
-		action: string,
-		mutationFn: typeof restartMutation,
+		action: "restart" | "start" | "stop" | "kill",
 	) => {
+		if (!serviceId) return;
 		setActionLoading(action);
 		try {
-			await mutationFn.mutateAsync({
+			await containerAction.mutateAsync({
+				composeId: serviceId,
 				containerId: container.containerId,
-				serverId,
+				action,
 			});
 			toast.success(`Container ${action} successfully`);
 			onActionComplete();
@@ -233,7 +237,7 @@ const ContainerRow = ({
 				{container.containerId || "-"}
 			</TableCell>
 			<TableCell className="text-right">
-				{!container.containerId ? null : (
+				{!container.containerId || !serviceId ? null : (
 					<Dialog open={logsOpen} onOpenChange={setLogsOpen}>
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
@@ -251,62 +255,73 @@ const ContainerRow = ({
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
 								<DropdownMenuLabel>Actions</DropdownMenuLabel>
-								<DialogTrigger asChild>
-									<DropdownMenuItem
-										className="cursor-pointer"
-										onSelect={(e) => e.preventDefault()}
-									>
-										View Logs
-									</DropdownMenuItem>
-								</DialogTrigger>
+								{canLogs && (
+									<DialogTrigger asChild>
+										<DropdownMenuItem
+											className="cursor-pointer"
+											onSelect={(e) => e.preventDefault()}
+										>
+											View Logs
+										</DropdownMenuItem>
+									</DialogTrigger>
+								)}
 								<ShowContainerConfig
 									containerId={container.containerId}
 									serverId={serverId || ""}
+									composeId={serviceId}
 								/>
 								<ShowContainerMounts
 									containerId={container.containerId}
 									serverId={serverId || ""}
+									composeId={serviceId}
 								/>
 								<ShowContainerNetworks
 									containerId={container.containerId}
 									serverId={serverId || ""}
+									composeId={serviceId}
 								/>
-								<DockerTerminalModal
-									containerId={container.containerId}
-									serverId={serverId || ""}
-									serviceId={serviceId}
-								>
-									Terminal
-								</DockerTerminalModal>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem
-									className="cursor-pointer"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("restart", restartMutation)}
-								>
-									Restart
-								</DropdownMenuItem>
-								<DropdownMenuItem
-									className="cursor-pointer"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("start", startMutation)}
-								>
-									Start
-								</DropdownMenuItem>
-								<DropdownMenuItem
-									className="cursor-pointer"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("stop", stopMutation)}
-								>
-									Stop
-								</DropdownMenuItem>
-								<DropdownMenuItem
-									className="cursor-pointer text-red-500 focus:text-red-600"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("kill", killMutation)}
-								>
-									Kill
-								</DropdownMenuItem>
+								{canShell && (
+									<DockerTerminalModal
+										containerId={container.containerId}
+										serverId={serverId || ""}
+										serviceId={serviceId}
+									>
+										Terminal
+									</DockerTerminalModal>
+								)}
+								{canDeploy && (
+									<>
+										<DropdownMenuSeparator />
+										<DropdownMenuItem
+											className="cursor-pointer"
+											disabled={actionLoading !== null}
+											onClick={() => handleAction("restart")}
+										>
+											Restart
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											className="cursor-pointer"
+											disabled={actionLoading !== null}
+											onClick={() => handleAction("start")}
+										>
+											Start
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											className="cursor-pointer"
+											disabled={actionLoading !== null}
+											onClick={() => handleAction("stop")}
+										>
+											Stop
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											className="cursor-pointer text-red-500 focus:text-red-600"
+											disabled={actionLoading !== null}
+											onClick={() => handleAction("kill")}
+										>
+											Kill
+										</DropdownMenuItem>
+									</>
+								)}
 							</DropdownMenuContent>
 						</DropdownMenu>
 						<DialogContent className="sm:max-w-7xl">

@@ -18,6 +18,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { type LogLine, parseLogs } from "../../docker/logs/utils";
 import { DockerTerminalModal } from "../../settings/web-server/docker-terminal-modal";
@@ -28,7 +29,7 @@ interface Props {
 }
 
 export const ShowGeneralMongo = ({ mongoId, span }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canDeploy = permissions?.deployment.create ?? false;
 	const { data, refetch } = api.mongo.one.useQuery(
 		{
@@ -216,25 +217,27 @@ export const ShowGeneralMongo = ({ mongoId, span }: Props) => {
 								</DialogAction>
 							))}
 					</TooltipProvider>
-					<DockerTerminalModal
-						appName={data?.appName || ""}
-						serviceId={data?.mongoId}
-						serverId={data?.serverId || ""}
-					>
-						<Button variant="outline">
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<div className="flex items-center gap-1.5">
-										<Terminal className="size-4" />
-										Open terminal
-									</div>
-								</TooltipTrigger>
-								<TooltipContent sideOffset={5} className="z-60">
-									<p>Open a terminal to the MongoDB container</p>
-								</TooltipContent>
-							</Tooltip>
-						</Button>
-					</DockerTerminalModal>
+					{permissions?.envVars.read && (
+						<DockerTerminalModal
+							appName={data?.appName || ""}
+							serviceId={data?.mongoId}
+							serverId={data?.serverId || ""}
+						>
+							<Button variant="outline">
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<div className="flex items-center gap-1.5">
+											<Terminal className="size-4" />
+											Open terminal
+										</div>
+									</TooltipTrigger>
+									<TooltipContent sideOffset={5} className="z-60">
+										<p>Open a terminal to the MongoDB container</p>
+									</TooltipContent>
+								</Tooltip>
+							</Button>
+						</DockerTerminalModal>
+					)}
 				</CardContent>
 			</Card>
 			<DrawerLogs

@@ -17,6 +17,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { DockerTerminalModal } from "../../settings/web-server/docker-terminal-modal";
 
@@ -25,7 +26,7 @@ interface Props {
 }
 export const ComposeActions = ({ composeId }: Props) => {
 	const navigate = useNavigate();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canDeploy = permissions?.deployment.create ?? false;
 	const canUpdateService = permissions?.service.create ?? false;
 	const { data, refetch } = api.compose.one.useQuery(
@@ -239,17 +240,19 @@ export const ComposeActions = ({ composeId }: Props) => {
 					}}
 				/>
 			)}
-			<DockerTerminalModal
-				appName={data?.appName || ""}
-				serverId={data?.serverId || ""}
-				appType={data?.composeType || "docker-compose"}
-				serviceId={data?.composeId}
-			>
-				<Button variant="outline">
-					<Terminal className="size-4" />
-					Open terminal
-				</Button>
-			</DockerTerminalModal>
+			{permissions?.envVars.read && (
+				<DockerTerminalModal
+					appName={data?.appName || ""}
+					serverId={data?.serverId || ""}
+					appType={data?.composeType || "docker-compose"}
+					serviceId={data?.composeId}
+				>
+					<Button variant="outline">
+						<Terminal className="size-4" />
+						Open terminal
+					</Button>
+				</DockerTerminalModal>
+			)}
 			{canUpdateService && (
 				<label
 					htmlFor="autodeploy-switch"

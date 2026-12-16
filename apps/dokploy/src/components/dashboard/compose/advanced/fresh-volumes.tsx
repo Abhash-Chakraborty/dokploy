@@ -34,6 +34,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 
 const freshVolumesSchema = z.object({
@@ -51,7 +52,7 @@ interface Props {
 export const FreshVolumes = ({ composeId }: Props) => {
 	const navigate = useNavigate();
 	const [isOpen, setIsOpen] = useState(false);
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canDeploy = permissions?.deployment.create ?? false;
 	const { data, refetch } = api.compose.one.useQuery(
 		{ composeId },

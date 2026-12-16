@@ -17,6 +17,7 @@ import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -87,15 +88,24 @@ export const Route = createFileRoute(
 			matches,
 			`Database: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Libsql,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { libsqlId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ serviceId: libsqlId }}>
+			<Libsql />
+		</PermissionScope>
+	);
+}
 
 function Libsql() {
 	const { projectId, environmentId, libsqlId } = Route.useParams();
 	const { tab = "general" } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
 	const { data } = api.libsql.one.useQuery({ libsqlId });
-	const { data: auth } = api.user.get.useQuery();
+	const { data: permissions } = useScopedPermissions({ serviceId: libsqlId });
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: serverIp } = api.settings.getIp.useQuery();
@@ -118,15 +128,17 @@ function Libsql() {
 						logsHref={`/dashboard/project/${projectId}/environment/${environmentId}/services/libsql/${libsqlId}?tab=logs`}
 						actions={
 							<>
-								<UpdateLibsql libsqlId={libsqlId} />
-								{(auth?.role === "owner" || auth?.canCreateServices) && (
+								{permissions?.service.create && (
+									<UpdateLibsql libsqlId={libsqlId} />
+								)}
+								{permissions?.service.create && (
 									<TransferService
 										id={libsqlId}
 										type="libsql"
 										serverId={data?.serverId}
 									/>
 								)}
-								{(auth?.role === "owner" || auth?.canDeleteServices) && (
+								{permissions?.service.delete && (
 									<DeleteService id={libsqlId} type="libsql" />
 								)}
 							</>
@@ -156,13 +168,22 @@ function Libsql() {
 								<div className="flex flex-row items-center justify-between w-full gap-4">
 									<TabsList>
 										<TabsTrigger value="general">General</TabsTrigger>
-										<TabsTrigger value="environment">Environment</TabsTrigger>
-										<TabsTrigger value="logs">Logs</TabsTrigger>
-										{((data?.serverId && isCloud) || !data?.server) && (
-											<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
+										{permissions?.envVars.read && (
+											<TabsTrigger value="environment">Environment</TabsTrigger>
 										)}
-										<TabsTrigger value="backups">Backups</TabsTrigger>
-										<TabsTrigger value="advanced">Advanced</TabsTrigger>
+										{permissions?.logs.read && (
+											<TabsTrigger value="logs">Logs</TabsTrigger>
+										)}
+										{permissions?.monitoring.read &&
+											((data?.serverId && isCloud) || !data?.server) && (
+												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
+											)}
+										{permissions?.backup.read && (
+											<TabsTrigger value="backups">Backups</TabsTrigger>
+										)}
+										{permissions?.service.create && (
+											<TabsTrigger value="advanced">Advanced</TabsTrigger>
+										)}
 									</TabsList>
 								</div>
 								<Suspense fallback={null}>
@@ -181,83 +202,93 @@ function Libsql() {
 											</Bento>
 										</div>
 									</TabsContent>
-									<TabsContent value="environment">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowEnvironment id={libsqlId} type="libsql" />
-										</div>
-									</TabsContent>
-									<TabsContent value="monitoring">
-										<div className="pt-2.5">
-											<div className="flex flex-col gap-4">
-												{data?.serverId && isCloud ? (
-													<ContainerPaidMonitoring
-														appName={data?.appName || ""}
-														baseUrl={`${data?.serverId ? `http://${data?.server?.ipAddress}:${data?.server?.metricsConfig?.server?.port}` : "http://localhost:4500"}`}
-														token={
-															data?.server?.metricsConfig?.server?.token || ""
-														}
-													/>
-												) : (
-													<>
-														{/* {monitoring?.enabledFeatures && (
-																<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
-																	<Label className="text-muted-foreground">
-																		Change Monitoring
-																	</Label>
-																	<Switch
-																		checked={toggleMonitoring}
-																		onCheckedChange={setToggleMonitoring}
-																	/>
-																</div>
-															)}
-														
-															{toggleMonitoring ? (
-																<ContainerPaidMonitoring
-																	appName={data?.appName || ""}
-																	baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																	token={
-																		monitoring?.metricsConfig?.server?.token || ""
-																	}
-																/>
-															) : (
-																<div> */}
-														<ContainerFreeMonitoring
-															appName={data?.appName || ""}
-															serviceId={data?.libsqlId}
-														/>
-														{/* </div> */}
-														{/* )} */}
-													</>
-												)}
+									{permissions?.envVars.read && (
+										<TabsContent value="environment">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowEnvironment id={libsqlId} type="libsql" />
 											</div>
-										</div>
-									</TabsContent>
-									<TabsContent value="logs">
-										<div className="flex flex-col gap-4  pt-2.5">
-											<ShowDockerLogs
-												serverId={data?.serverId || ""}
-												appName={data?.appName || ""}
-												serviceId={data?.libsqlId}
-											/>
-										</div>
-									</TabsContent>
-									<TabsContent value="backups">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowBackups
-												id={libsqlId}
-												databaseType="libsql"
-												backupType="database"
-											/>
-										</div>
-									</TabsContent>
-									<TabsContent value="advanced">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowDatabaseAdvancedSettings
-												id={libsqlId}
-												type="libsql"
-											/>
-										</div>
-									</TabsContent>
+										</TabsContent>
+									)}
+									{permissions?.monitoring.read && (
+										<TabsContent value="monitoring">
+											<div className="pt-2.5">
+												<div className="flex flex-col gap-4">
+													{data?.serverId && isCloud ? (
+														<ContainerPaidMonitoring
+															appName={data?.appName || ""}
+															baseUrl={`${data?.serverId ? `http://${data?.server?.ipAddress}:${data?.server?.metricsConfig?.server?.port}` : "http://localhost:4500"}`}
+															token={
+																data?.server?.metricsConfig?.server?.token || ""
+															}
+														/>
+													) : (
+														<>
+															{/* {monitoring?.enabledFeatures && (
+															<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
+																<Label className="text-muted-foreground">
+																	Change Monitoring
+																</Label>
+																<Switch
+																	checked={toggleMonitoring}
+																	onCheckedChange={setToggleMonitoring}
+																/>
+															</div>
+														)}
+													
+														{toggleMonitoring ? (
+															<ContainerPaidMonitoring
+																appName={data?.appName || ""}
+																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
+																token={
+																	monitoring?.metricsConfig?.server?.token || ""
+																}
+															/>
+														) : (
+															<div> */}
+															<ContainerFreeMonitoring
+																appName={data?.appName || ""}
+																serviceId={data?.libsqlId}
+															/>
+															{/* </div> */}
+															{/* )} */}
+														</>
+													)}
+												</div>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.logs.read && (
+										<TabsContent value="logs">
+											<div className="flex flex-col gap-4  pt-2.5">
+												<ShowDockerLogs
+													serverId={data?.serverId || ""}
+													appName={data?.appName || ""}
+													serviceId={data?.libsqlId}
+												/>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.backup.read && (
+										<TabsContent value="backups">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowBackups
+													id={libsqlId}
+													databaseType="libsql"
+													backupType="database"
+												/>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.service.create && (
+										<TabsContent value="advanced">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowDatabaseAdvancedSettings
+													id={libsqlId}
+													type="libsql"
+												/>
+											</div>
+										</TabsContent>
+									)}
 								</Suspense>
 							</Tabs>
 						)}

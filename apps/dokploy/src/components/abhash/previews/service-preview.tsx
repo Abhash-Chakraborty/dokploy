@@ -8,6 +8,7 @@ import { useShowAfter } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
+import { usePermissions } from "~/hooks/use-permissions";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import {
@@ -47,7 +48,7 @@ export function ServicePreview({ serviceId, type, name, icon, status }: Props) {
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [comparing, setComparing] = useState(false);
 
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const { data: settings } = api.previews.settings.useQuery({ serviceId });
 	const { data: deployments } = api.deployment.allByType.useQuery(
 		{ id: serviceId, type },

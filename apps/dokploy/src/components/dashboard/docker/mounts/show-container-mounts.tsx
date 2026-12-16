@@ -1,3 +1,4 @@
+import { useContainerConfig } from "~/components/dashboard/docker/use-container-config";
 import { Badge } from "~/components/ui/badge";
 import {
 	Dialog,
@@ -16,11 +17,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
-import { api } from "~/utils/api";
 
 interface Props {
 	containerId: string;
 	serverId?: string;
+	composeId?: string;
 }
 
 interface Mount {
@@ -34,16 +35,12 @@ interface Mount {
 	Driver?: string;
 }
 
-export const ShowContainerMounts = ({ containerId, serverId }: Props) => {
-	const { data } = api.docker.getConfig.useQuery(
-		{
-			containerId,
-			serverId,
-		},
-		{
-			enabled: !!containerId,
-		},
-	);
+export const ShowContainerMounts = ({
+	containerId,
+	serverId,
+	composeId,
+}: Props) => {
+	const { data } = useContainerConfig({ containerId, serverId, composeId });
 
 	const mounts: Mount[] = data?.Mounts ?? [];
 

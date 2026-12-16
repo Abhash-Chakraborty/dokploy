@@ -21,6 +21,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ComposeWarnings } from "./compose-warnings";
 import {
@@ -73,7 +74,7 @@ export const ComposeEnvHelper = ({
 	/** Called after variables are saved, so the editor above can reload. */
 	onAdded?: () => void;
 }) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canWrite = permissions?.envVars.write ?? false;
 	const canFetch = permissions?.service.create ?? false;
 	const utils = api.useUtils();

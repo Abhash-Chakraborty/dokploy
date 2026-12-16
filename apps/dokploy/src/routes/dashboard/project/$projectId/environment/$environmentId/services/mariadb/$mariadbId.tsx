@@ -17,6 +17,7 @@ import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -93,8 +94,17 @@ export const Route = createFileRoute(
 			matches,
 			`Database: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Mariadb,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { mariadbId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ serviceId: mariadbId }}>
+			<Mariadb />
+		</PermissionScope>
+	);
+}
 
 function Mariadb() {
 	const { projectId, environmentId, mariadbId } = Route.useParams();
@@ -102,7 +112,7 @@ function Mariadb() {
 	const navigate = useNavigate({ from: Route.fullPath });
 	const { data } = api.mariadb.one.useQuery({ mariadbId });
 	const { data: auth } = api.user.get.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = useScopedPermissions({ serviceId: mariadbId });
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: serverIp } = api.settings.getIp.useQuery();
@@ -183,7 +193,9 @@ function Mariadb() {
 											((data?.serverId && isCloud) || !data?.server) && (
 												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
 											)}
-										<TabsTrigger value="backups">Backups</TabsTrigger>
+										{permissions?.backup.read && (
+											<TabsTrigger value="backups">Backups</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="scale">Scale</TabsTrigger>
 										)}
@@ -230,27 +242,27 @@ function Mariadb() {
 													) : (
 														<>
 															{/* {monitoring?.enabledFeatures && (
-																<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
-																	<Label className="text-muted-foreground">
-																		Change Monitoring
-																	</Label>
-																	<Switch
-																		checked={toggleMonitoring}
-																		onCheckedChange={setToggleMonitoring}
-																	/>
-																</div>
-															)}
-															
-															{toggleMonitoring ? (
-																<ContainerPaidMonitoring
-																	appName={data?.appName || ""}
-																	baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																	token={
-																		monitoring?.metricsConfig?.server?.token || ""
-																	}
+															<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
+																<Label className="text-muted-foreground">
+																	Change Monitoring
+																</Label>
+																<Switch
+																	checked={toggleMonitoring}
+																	onCheckedChange={setToggleMonitoring}
 																/>
-															) : (
-																<div> */}
+															</div>
+														)}
+														
+														{toggleMonitoring ? (
+															<ContainerPaidMonitoring
+																appName={data?.appName || ""}
+																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
+																token={
+																	monitoring?.metricsConfig?.server?.token || ""
+																}
+															/>
+														) : (
+															<div> */}
 															<ContainerFreeMonitoring
 																appName={data?.appName || ""}
 																serviceId={data?.mariadbId}
@@ -274,11 +286,13 @@ function Mariadb() {
 											</div>
 										</TabsContent>
 									)}
-									<TabsContent value="backups">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowBackups id={mariadbId} databaseType="mariadb" />
-										</div>
-									</TabsContent>
+									{permissions?.backup.read && (
+										<TabsContent value="backups">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowBackups id={mariadbId} databaseType="mariadb" />
+											</div>
+										</TabsContent>
+									)}
 									{permissions?.service.create && (
 										<TabsContent value="scale">
 											<div className="pt-2.5">

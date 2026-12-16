@@ -11,6 +11,7 @@ import {
 } from "~/components/ui/dialog";
 import { Dropzone } from "~/components/ui/dropzone";
 import { Input } from "~/components/ui/input";
+import { usePermissions } from "~/hooks/use-permissions";
 import { type BundledIcon, bundledIcons } from "~/lib/bundled-icons";
 import { api } from "~/utils/api";
 import { sanitizeSvg } from "~/utils/sanitize-svg";
@@ -47,6 +48,7 @@ export const ShowIconSettings = ({
 	const displayedIcons = filteredIcons.slice(0, iconsToShow);
 	const hasMoreIcons = filteredIcons.length > iconsToShow;
 
+	const { data: permissions } = usePermissions();
 	const utils = api.useUtils();
 	const { mutateAsync: updateApplication } =
 		api.application.update.useMutation();
@@ -149,6 +151,18 @@ export const ShowIconSettings = ({
 		reader.readAsDataURL(file);
 	};
 
+	const current = icon ? (
+		<img src={icon} alt="Service icon" className="h-8 w-8 object-contain" />
+	) : serviceType === "compose" ? (
+		<CircuitBoard className="h-6 w-6 text-muted-foreground" />
+	) : (
+		<GlobeIcon className="h-6 w-6 text-muted-foreground" />
+	);
+
+	if (!permissions?.service.create) {
+		return <div className="flex items-center justify-center">{current}</div>;
+	}
+
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger asChild>
@@ -156,18 +170,7 @@ export const ShowIconSettings = ({
 					type="button"
 					className="relative group flex items-center justify-center"
 				>
-					{icon ? (
-						// biome-ignore lint/performance/noImgElement: icon is data URL or base64
-						<img
-							src={icon}
-							alt="Service icon"
-							className="h-8 w-8 object-contain"
-						/>
-					) : serviceType === "compose" ? (
-						<CircuitBoard className="h-6 w-6 text-muted-foreground" />
-					) : (
-						<GlobeIcon className="h-6 w-6 text-muted-foreground" />
-					)}
+					{current}
 					<div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded opacity-0 group-hover:opacity-100 transition-opacity">
 						<Pencil className="h-3 w-3 text-white" />
 					</div>

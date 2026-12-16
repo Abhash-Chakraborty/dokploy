@@ -17,6 +17,7 @@ import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -93,8 +94,17 @@ export const Route = createFileRoute(
 			matches,
 			`Database: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Postgresql,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { postgresId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ serviceId: postgresId }}>
+			<Postgresql />
+		</PermissionScope>
+	);
+}
 
 function Postgresql() {
 	const { projectId, environmentId, postgresId } = Route.useParams();
@@ -102,7 +112,7 @@ function Postgresql() {
 	const navigate = useNavigate({ from: Route.fullPath });
 	const { data } = api.postgres.one.useQuery({ postgresId });
 	const { data: auth } = api.user.get.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = useScopedPermissions({ serviceId: postgresId });
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: serverIp } = api.settings.getIp.useQuery();
@@ -182,7 +192,9 @@ function Postgresql() {
 											((data?.serverId && isCloud) || !data?.server) && (
 												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
 											)}
-										<TabsTrigger value="backups">Backups</TabsTrigger>
+										{permissions?.backup.read && (
+											<TabsTrigger value="backups">Backups</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="scale">Scale</TabsTrigger>
 										)}
@@ -253,15 +265,17 @@ function Postgresql() {
 											</div>
 										</TabsContent>
 									)}
-									<TabsContent value="backups">
-										<div className="flex flex-col gap-4 pt-2.5">
-											<ShowBackups
-												id={postgresId}
-												databaseType="postgres"
-												backupType="database"
-											/>
-										</div>
-									</TabsContent>
+									{permissions?.backup.read && (
+										<TabsContent value="backups">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowBackups
+													id={postgresId}
+													databaseType="postgres"
+													backupType="database"
+												/>
+											</div>
+										</TabsContent>
+									)}
 									{permissions?.service.create && (
 										<TabsContent value="scale">
 											<div className="pt-2.5">

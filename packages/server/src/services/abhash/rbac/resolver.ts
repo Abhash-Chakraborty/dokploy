@@ -89,7 +89,7 @@ const requireMember = async (userId: string, organizationId: string) => {
 };
 
 // Read only where API access is in question, not on every check.
-const apiKeysOffFor = async (memberId: string) =>
+export const apiKeysOffFor = async (memberId: string) =>
 	!!(
 		await db.query.abhashMemberMeta.findFirst({
 			where: eq(abhashMemberMeta.memberId, memberId),
@@ -97,7 +97,7 @@ const apiKeysOffFor = async (memberId: string) =>
 		})
 	)?.apiKeysOff;
 
-const bindingsOf = async (
+export const bindingsOf = async (
 	row: { userId: string; external: boolean },
 	organizationId: string,
 ) => {
@@ -109,7 +109,7 @@ const bindingsOf = async (
 // Each request builds its own session object, so keying on it caches the
 // member row for one request only: role changes still apply immediately.
 const memberCache = new WeakMap<object, Promise<MemberRow>>();
-const memberFor = (ctx: RbacCtx) => {
+export const memberFor = (ctx: RbacCtx) => {
 	const key = ctx.session as object;
 	const hit = memberCache.get(key);
 	if (hit) return hit;
@@ -159,7 +159,7 @@ export const legacyOverrides = (
  * "Access to API/CLI" switch defaults to off, so it stays with the legacy
  * engine only.
  */
-const overridesOf = (
+export const overridesOf = (
 	row: MemberFields,
 	apiKeysOff: boolean,
 ): Record<string, Set<string>> => ({
@@ -167,7 +167,7 @@ const overridesOf = (
 	api: new Set(apiKeysOff ? [] : ["read"]),
 });
 
-const rolesFor = async (
+export const rolesFor = async (
 	names: string[],
 	row: Pick<MemberFields, "role">,
 	organizationId: string,

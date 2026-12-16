@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useLocalServerOption } from "~/components/dashboard/project/use-local-server-option";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Button } from "~/components/ui/button";
@@ -71,10 +72,7 @@ interface Props {
 
 export const AddApplication = ({ environmentId, projectName }: Props) => {
 	const utils = api.useUtils();
-	const { data: isCloud } = api.settings.isCloud.useQuery();
-	const { data: webServerSettings } =
-		api.settings.getWebServerSettings.useQuery();
-	const showLocalOption = !isCloud && !webServerSettings?.remoteServersOnly;
+	const showLocalOption = useLocalServerOption();
 	const [visible, setVisible] = useState(false);
 	const slug = slugify(projectName);
 	const { data: servers } = api.server.withSSHKey.useQuery();

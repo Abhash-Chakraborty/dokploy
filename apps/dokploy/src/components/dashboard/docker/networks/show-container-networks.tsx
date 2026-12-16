@@ -1,3 +1,4 @@
+import { useContainerConfig } from "~/components/dashboard/docker/use-container-config";
 import { Badge } from "~/components/ui/badge";
 import {
 	Dialog,
@@ -16,11 +17,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
-import { api } from "~/utils/api";
 
 interface Props {
 	containerId: string;
 	serverId?: string;
+	composeId?: string;
 }
 
 interface Network {
@@ -39,16 +40,12 @@ interface Network {
 	DriverOpts: unknown;
 }
 
-export const ShowContainerNetworks = ({ containerId, serverId }: Props) => {
-	const { data } = api.docker.getConfig.useQuery(
-		{
-			containerId,
-			serverId,
-		},
-		{
-			enabled: !!containerId,
-		},
-	);
+export const ShowContainerNetworks = ({
+	containerId,
+	serverId,
+	composeId,
+}: Props) => {
+	const { data } = useContainerConfig({ containerId, serverId, composeId });
 
 	const networks: Record<string, Network> =
 		data?.NetworkSettings?.Networks ?? {};

@@ -115,6 +115,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
@@ -413,8 +414,17 @@ export const Route = createFileRoute(
 			matches,
 			`Environment: ${loaderData?.name} | ${loaderData?.projectName}`,
 		),
-	component: EnvironmentPage,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { environmentId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ environmentId }}>
+			<EnvironmentPage />
+		</PermissionScope>
+	);
+}
 
 function EnvironmentPage() {
 	const utils = api.useUtils();
@@ -422,7 +432,13 @@ function EnvironmentPage() {
 	const [isBulkActionLoading, setIsBulkActionLoading] = useState(false);
 	const { projectId, environmentId } = Route.useParams();
 	const { data: auth } = api.user.get.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = useScopedPermissions({ environmentId });
+	// Creating a service is checked against the project, not the environment.
+	const { data: projectPermissions } = useScopedPermissions({ projectId });
+	const canDeploy = !!permissions?.deployment.create;
+	const canMove = !!permissions?.service.create;
+	const canDelete = !!permissions?.service.delete;
+	const canSelect = canDeploy || canMove || canDelete;
 
 	const { data: environments } = api.environment.byProjectId.useQuery({
 		projectId: projectId,
@@ -509,7 +525,6 @@ function EnvironmentPage() {
 	const { data: currentEnvironment } = api.environment.one.useQuery({
 		environmentId,
 	});
-	const { data: allProjects } = api.project.all.useQuery();
 
 	const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false);
 	const [selectedTargetProject, setSelectedTargetProject] =
@@ -517,11 +532,16 @@ function EnvironmentPage() {
 	const [selectedTargetEnvironment, setSelectedTargetEnvironment] =
 		useState<string>("");
 
-	const { data: selectedProjectEnvironments } =
-		api.environment.byProjectId.useQuery(
-			{ projectId: selectedTargetProject },
-			{ enabled: !!selectedTargetProject },
-		);
+	const { data: moveTargets } = api.serviceScope.createTargets.useQuery(
+		undefined,
+		{ enabled: isMoveDialogOpen },
+	);
+	const allProjects = moveTargets?.filter((project) =>
+		project.environments.some((env) => env.environmentId !== environmentId),
+	);
+	const selectedProjectEnvironments = allProjects?.find(
+		(project) => project.projectId === selectedTargetProject,
+	)?.environments;
 
 	const emptyServices =
 		!currentEnvironment ||
@@ -546,6 +566,7 @@ function EnvironmentPage() {
 	const [serviceToDelete, setServiceToDelete] = useState<Services | null>(null);
 
 	const handleServiceSelect = (serviceId: string, event: React.MouseEvent) => {
+		if (!canSelect) return;
 		event.preventDefault();
 		event.stopPropagation();
 		selection.toggle(serviceId);
@@ -904,7 +925,7 @@ function EnvironmentPage() {
 									environmentName={currentEnvironment.name}
 								/>
 							)}
-							{(permissions?.projectEnvVars.read ||
+							{(projectPermissions?.projectEnvVars.read ||
 								permissions?.environmentEnvVars.read) && (
 								<DropdownMenu>
 									<DropdownMenuTrigger asChild>
@@ -915,12 +936,14 @@ function EnvironmentPage() {
 										</Button>
 									</DropdownMenuTrigger>
 									<DropdownMenuContent align="end" className="w-60">
-										<ProjectEnvironment projectId={projectId} />
+										<PermissionScope scope={{ projectId }}>
+											<ProjectEnvironment projectId={projectId} />
+										</PermissionScope>
 										<EnvironmentVariables environmentId={environmentId} />
 									</DropdownMenuContent>
 								</DropdownMenu>
 							)}
-							{permissions?.service.create && (
+							{projectPermissions?.service.create && (
 								<DropdownMenu>
 									<DropdownMenuTrigger asChild>
 										<Button>
@@ -1263,36 +1286,44 @@ function EnvironmentPage() {
 							noun="service"
 							busy={isBulkActionLoading}
 						>
-							<DialogAction
-								title="Start Services"
-								description={`Are you sure you want to start ${selectedServices.length} services?`}
-								type="default"
-								onClick={handleBulkStart}
-							>
-								<SelectionAction disabled={isBulkActionLoading}>
-									<CheckCircle2 className="size-4" />
-									Start
+							{canDeploy && (
+								<DialogAction
+									title="Start Services"
+									description={`Are you sure you want to start ${selectedServices.length} services?`}
+									type="default"
+									onClick={handleBulkStart}
+								>
+									<SelectionAction disabled={isBulkActionLoading}>
+										<CheckCircle2 className="size-4" />
+										Start
+									</SelectionAction>
+								</DialogAction>
+							)}
+							{canDeploy && (
+								<DialogAction
+									title="Deploy Services"
+									description={`Are you sure you want to deploy ${selectedServices.length} service${selectedServices.length !== 1 ? "s" : ""}? This will redeploy/restart the selected services.`}
+									onClick={handleBulkDeploy}
+									type="default"
+									disabled={
+										selectedServices.length === 0 || isBulkActionLoading
+									}
+								>
+									<SelectionAction disabled={isBulkActionLoading}>
+										<Play className="size-4" />
+										Deploy
+									</SelectionAction>
+								</DialogAction>
+							)}
+							{canMove && (
+								<SelectionAction
+									disabled={isBulkActionLoading}
+									onClick={() => setIsMoveDialogOpen(true)}
+								>
+									<FolderInput className="size-4" />
+									Move
 								</SelectionAction>
-							</DialogAction>
-							<DialogAction
-								title="Deploy Services"
-								description={`Are you sure you want to deploy ${selectedServices.length} service${selectedServices.length !== 1 ? "s" : ""}? This will redeploy/restart the selected services.`}
-								onClick={handleBulkDeploy}
-								type="default"
-								disabled={selectedServices.length === 0 || isBulkActionLoading}
-							>
-								<SelectionAction disabled={isBulkActionLoading}>
-									<Play className="size-4" />
-									Deploy
-								</SelectionAction>
-							</DialogAction>
-							<SelectionAction
-								disabled={isBulkActionLoading}
-								onClick={() => setIsMoveDialogOpen(true)}
-							>
-								<FolderInput className="size-4" />
-								Move
-							</SelectionAction>
+							)}
 							{permissions?.service.delete && (
 								<DuplicateProject
 									environmentId={environmentId}
@@ -1300,17 +1331,19 @@ function EnvironmentPage() {
 									selectedServiceIds={selectedServices}
 								/>
 							)}
-							<DialogAction
-								title="Stop Services"
-								description={`Are you sure you want to stop ${selectedServices.length} services?`}
-								type="destructive"
-								onClick={handleBulkStop}
-							>
-								<SelectionAction tone="danger" disabled={isBulkActionLoading}>
-									<Ban className="size-4" />
-									Stop
-								</SelectionAction>
-							</DialogAction>
+							{canDeploy && (
+								<DialogAction
+									title="Stop Services"
+									description={`Are you sure you want to stop ${selectedServices.length} services?`}
+									type="destructive"
+									onClick={handleBulkStop}
+								>
+									<SelectionAction tone="danger" disabled={isBulkActionLoading}>
+										<Ban className="size-4" />
+										Stop
+									</SelectionAction>
+								</DialogAction>
+							)}
 							{permissions?.service.delete && (
 								<DialogAction
 									title="Delete Services"
@@ -1567,7 +1600,7 @@ function EnvironmentPage() {
 									icon={FolderInput}
 									title="No services yet"
 									description={
-										permissions?.service.create
+										projectPermissions?.service.create
 											? "Add an application, database or compose stack with Create service."
 											: "Services added to this environment show up here."
 									}
@@ -1582,18 +1615,20 @@ function EnvironmentPage() {
 								<div className="flex w-full flex-col pb-6">
 									<div className="flex h-9 items-center gap-4 border-b border-border/60 text-xs font-medium text-muted-foreground">
 										<div className="flex min-w-0 flex-1 items-center gap-3">
-											<span className="flex size-8 shrink-0 items-center justify-center">
-												<Checkbox
-													aria-label="Select all services"
-													checked={headerCheckState(selection)}
-													className="data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary/50 data-[state=indeterminate]:text-primary-foreground"
-													onCheckedChange={() =>
-														selection.allSelected
-															? selection.clear()
-															: selection.selectAll()
-													}
-												/>
-											</span>
+											{canSelect && (
+												<span className="flex size-8 shrink-0 items-center justify-center">
+													<Checkbox
+														aria-label="Select all services"
+														checked={headerCheckState(selection)}
+														className="data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary/50 data-[state=indeterminate]:text-primary-foreground"
+														onCheckedChange={() =>
+															selection.allSelected
+																? selection.clear()
+																: selection.selectAll()
+														}
+													/>
+												</span>
+											)}
 											<span className="truncate">
 												{selectedServices.length > 0
 													? `${selectedServices.length} of ${filteredServices.length} selected`
@@ -1631,7 +1666,7 @@ function EnvironmentPage() {
 																			"flex items-center justify-center transition-opacity",
 																			selection.isSelected(service.id)
 																				? "opacity-0"
-																				: "group-hover:opacity-0",
+																				: canSelect && "group-hover:opacity-0",
 																		)}
 																	>
 																		{service.type === "postgres" && (
@@ -1676,22 +1711,26 @@ function EnvironmentPage() {
 																		)}
 																	</span>
 																	{/* The service icon doubles as the select box, so
-																			selecting never overlaps the title or a
-																			neighbouring card. */}
-																	<span
-																		className={cn(
-																			"absolute inset-0 flex items-center justify-center transition-opacity",
-																			selection.isSelected(service.id)
-																				? "opacity-100"
-																				: "opacity-0 group-hover:opacity-100",
-																		)}
-																	>
-																		<Checkbox
-																			checked={selection.isSelected(service.id)}
-																			aria-label={`Select ${service.name}`}
-																			className="data-[state=checked]:bg-primary"
-																		/>
-																	</span>
+																		selecting never overlaps the title or a
+																		neighbouring card. */}
+																	{canSelect && (
+																		<span
+																			className={cn(
+																				"absolute inset-0 flex items-center justify-center transition-opacity",
+																				selection.isSelected(service.id)
+																					? "opacity-100"
+																					: "opacity-0 group-hover:opacity-100",
+																			)}
+																		>
+																			<Checkbox
+																				checked={selection.isSelected(
+																					service.id,
+																				)}
+																				aria-label={`Select ${service.name}`}
+																				className="data-[state=checked]:bg-primary"
+																			/>
+																		</span>
+																	)}
 																</div>
 																<div className="min-w-0 flex-1">
 																	<div className="flex items-center justify-between gap-2">
@@ -1735,49 +1774,60 @@ function EnvironmentPage() {
 														</div>
 													</Link>
 												</ContextMenuTrigger>
-												{service.type !== "libsql" && (
-													<ContextMenuContent className="w-48">
-														<ContextMenuLabel className="truncate">
-															{service.name}
-														</ContextMenuLabel>
-														<ContextMenuSeparator />
-														<ContextMenuItem
-															className="flex items-center gap-2"
-															onClick={() =>
-																handleServiceAction(service, "start")
-															}
-														>
-															<Play className="size-4" />
-															Start
-														</ContextMenuItem>
-														<ContextMenuItem
-															className="flex items-center gap-2"
-															onClick={() =>
-																handleServiceAction(service, "deploy")
-															}
-														>
-															<RefreshCw className="size-4" />
-															Deploy
-														</ContextMenuItem>
-														<ContextMenuItem
-															className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
-															onClick={() =>
-																handleServiceAction(service, "stop")
-															}
-														>
-															<Ban className="size-4" />
-															Stop
-														</ContextMenuItem>
-														<ContextMenuSeparator />
-														<ContextMenuItem
-															className="flex items-center gap-2 text-red-500 focus:text-red-500"
-															onClick={() => setServiceToDelete(service)}
-														>
-															<Trash2 className="size-4" />
-															Delete
-														</ContextMenuItem>
-													</ContextMenuContent>
-												)}
+												{service.type !== "libsql" &&
+													(canDeploy || canDelete) && (
+														<ContextMenuContent className="w-48">
+															<ContextMenuLabel className="truncate">
+																{service.name}
+															</ContextMenuLabel>
+															<ContextMenuSeparator />
+															{canDeploy && (
+																<ContextMenuItem
+																	className="flex items-center gap-2"
+																	onClick={() =>
+																		handleServiceAction(service, "start")
+																	}
+																>
+																	<Play className="size-4" />
+																	Start
+																</ContextMenuItem>
+															)}
+															{canDeploy && (
+																<ContextMenuItem
+																	className="flex items-center gap-2"
+																	onClick={() =>
+																		handleServiceAction(service, "deploy")
+																	}
+																>
+																	<RefreshCw className="size-4" />
+																	Deploy
+																</ContextMenuItem>
+															)}
+															{canDeploy && (
+																<ContextMenuItem
+																	className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
+																	onClick={() =>
+																		handleServiceAction(service, "stop")
+																	}
+																>
+																	<Ban className="size-4" />
+																	Stop
+																</ContextMenuItem>
+															)}
+															{canDelete && (
+																<>
+																	{canDeploy && <ContextMenuSeparator />}
+																	<ContextMenuItem
+																		className="flex items-center gap-2 text-red-500 focus:text-red-500"
+																		onClick={() => setServiceToDelete(service)}
+																	>
+																		<Trash2 className="size-4" />
+																		Delete
+																	</ContextMenuItem>
+																</>
+															)}
+														</ContextMenuContent>
+													)}
 											</ContextMenu>
 										))}
 									</div>

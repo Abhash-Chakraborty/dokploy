@@ -4,10 +4,9 @@ import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/upkeep")({
 	beforeLoad: async ({ context }) => {
-		const permissions = await context.trpc.user.getPermissions
-			.ensureData()
-			.catch(() => null);
-		if (permissions && !permissions.server.read) {
+		// Every call behind this page is owner/admin-only.
+		const user = await context.trpc.user.get.ensureData().catch(() => null);
+		if (user?.role !== "owner" && user?.role !== "admin") {
 			throw redirect({ to: "/dashboard/home" });
 		}
 	},

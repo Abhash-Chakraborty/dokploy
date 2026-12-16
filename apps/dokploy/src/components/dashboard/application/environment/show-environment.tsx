@@ -38,6 +38,7 @@ import {
 } from "~/components/ui/form";
 import { Switch } from "~/components/ui/switch";
 import { Toggle } from "~/components/ui/toggle";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import type { ServiceType } from "../advanced/show-resources";
 
@@ -54,7 +55,7 @@ interface Props {
 }
 
 export const ShowEnvironment = ({ id, type }: Props) => {
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const canWrite = permissions?.envVars.write ?? false;
 	const queryMap = {
 		compose: () =>

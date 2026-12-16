@@ -212,6 +212,7 @@ export const ShowServers = () => {
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: auth } = api.user.get.useQuery();
+	const canManageAccess = auth?.role === "owner" || auth?.role === "admin";
 	// Probing runs SSH against every server, so the rows render from the
 	// database first and the live columns fill in when the probe returns.
 	const {
@@ -544,7 +545,7 @@ export const ShowServers = () => {
 					.join(" · ");
 
 	const accessButton = (serverId: string, name: string) => {
-		if (isCloud) return <Slot />;
+		if (isCloud || !canManageAccess) return <Slot />;
 		const trigger = (
 			<Button
 				variant="ghost"

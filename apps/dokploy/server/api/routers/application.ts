@@ -50,11 +50,11 @@ import {
 	cleanupStoppedService,
 } from "@dokploy/server/services/abhash/cleanup/service-cleanup";
 import { removeEdgeRoutes } from "@dokploy/server/services/abhash/edge";
+import { assertCanCreateServiceIn } from "@dokploy/server/services/abhash/service-scope";
 import { canEditDeployGitSource } from "@dokploy/server/services/git-provider";
 import {
 	addNewService,
 	assertNoTraefikLabels,
-	checkEnvironmentAccess,
 	checkServiceAccess,
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
@@ -63,7 +63,6 @@ import {
 	isDomainAllowed,
 	previewViolation,
 } from "@dokploy/server/services/permission";
-
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -1194,7 +1193,7 @@ export const applicationRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
-			await checkEnvironmentAccess(ctx, input.targetEnvironmentId, "read");
+			await assertCanCreateServiceIn(ctx, input.targetEnvironmentId);
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});

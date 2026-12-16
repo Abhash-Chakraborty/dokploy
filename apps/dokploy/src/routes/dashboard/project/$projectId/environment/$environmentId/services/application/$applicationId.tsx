@@ -27,6 +27,7 @@ import { ServiceHeader } from "~/components/shared/service-header";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
+import { PermissionScope, useScopedPermissions } from "~/hooks/use-permissions";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
@@ -163,8 +164,17 @@ export const Route = createFileRoute(
 			matches,
 			`Application: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Service,
+	component: ScopedPage,
 });
+
+function ScopedPage() {
+	const { applicationId } = Route.useParams();
+	return (
+		<PermissionScope scope={{ serviceId: applicationId }}>
+			<Service />
+		</PermissionScope>
+	);
+}
 
 function Service() {
 	const { projectId, environmentId, applicationId } = Route.useParams();
@@ -181,7 +191,9 @@ function Service() {
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: serverIp } = api.settings.getIp.useQuery();
 	const { data: auth } = api.user.get.useQuery();
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = useScopedPermissions({
+		serviceId: applicationId,
+	});
 
 	const { data: environments } = api.environment.byProjectId.useQuery({
 		projectId: data?.environment?.project?.projectId || "",
@@ -347,28 +359,28 @@ function Service() {
 													) : (
 														<>
 															{/* {monitoring?.enabledFeatures &&
-																isCloud &&
-																data?.serverId && (
-																	<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
-																		<Label className="text-muted-foreground">
-																			Change Monitoring
-																		</Label>
-																		<Switch
-																			checked={toggleMonitoring}
-																			onCheckedChange={setToggleMonitoring}
-																		/>
-																	</div>
-																)} */}
+															isCloud &&
+															data?.serverId && (
+																<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
+																	<Label className="text-muted-foreground">
+																		Change Monitoring
+																	</Label>
+																	<Switch
+																		checked={toggleMonitoring}
+																		onCheckedChange={setToggleMonitoring}
+																	/>
+																</div>
+															)} */}
 
 															{/* {toggleMonitoring ? (
-																<ContainerPaidMonitoring
-																	appName={data?.appName || ""}
-																	baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																	token={
-																		monitoring?.metricsConfig?.server?.token || ""
-																	}
-																/>
-															) : ( */}
+															<ContainerPaidMonitoring
+																appName={data?.appName || ""}
+																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
+																token={
+																	monitoring?.metricsConfig?.server?.token || ""
+																}
+															/>
+														) : ( */}
 															<div>
 																<ContainerFreeMonitoring
 																	appName={data?.appName || ""}

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { FormActions } from "~/components/shared/layout";
+import { ReadOnlyForm, ReadOnlyNote } from "~/components/shared/read-only";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -33,6 +34,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 
 // Railpack versions from https://github.com/railwayapp/railpack/releases
@@ -220,6 +222,8 @@ const resetData = (data: ApplicationData): AddTemplate => {
 };
 
 export const ShowBuildChooseForm = ({ applicationId }: Props) => {
+	const { data: permissions } = usePermissions();
+	const readOnly = !permissions?.service.create;
 	const { mutateAsync, isPending } =
 		api.application.saveBuildType.useMutation();
 	const { data, refetch } = api.application.one.useQuery(
@@ -307,6 +311,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 				<CardDescription>
 					How the source code is turned into an image.
 				</CardDescription>
+				{readOnly && <ReadOnlyNote />}
 			</CardHeader>
 			<CardContent className="@container">
 				<Form {...form}>
@@ -323,7 +328,8 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 						</a>
 						.
 					</AlertBlock>
-					<form
+					<ReadOnlyForm
+						readOnly={readOnly}
 						onSubmit={form.handleSubmit(onSubmit)}
 						className="flex flex-col gap-4 pt-4"
 					>
@@ -625,7 +631,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 								Save
 							</Button>
 						</FormActions>
-					</form>
+					</ReadOnlyForm>
 				</Form>
 			</CardContent>
 		</Card>

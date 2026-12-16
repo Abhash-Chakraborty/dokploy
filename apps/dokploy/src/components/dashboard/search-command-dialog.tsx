@@ -72,6 +72,11 @@ const SearchCommandDialog = ({
 	const { data: permissions } = api.user.getPermissions.useQuery(undefined, {
 		enabled: !!session,
 	});
+	const { data: auth } = api.user.get.useQuery(undefined, {
+		enabled: !!session,
+	});
+	// Upkeep, Network and Recovery are owner/admin-only on the server.
+	const isAdmin = auth?.role === "owner" || auth?.role === "admin";
 
 	return (
 		<div>
@@ -197,52 +202,64 @@ const SearchCommandDialog = ({
 									<Database className="size-4 text-muted-foreground mr-2" />
 									Database pool
 								</CommandItem>
-								<CommandItem
-									keywords={[
-										"maintenance",
-										"disk",
-										"forecast",
-										"certificates",
-										"right-sizing",
-										"memory",
-									]}
-									onSelect={() => {
-										navigate({ to: "/dashboard/upkeep" });
-										setOpen(false);
-									}}
-								>
-									<Wrench className="size-4 text-muted-foreground mr-2" />
-									Upkeep
-								</CommandItem>
-								<CommandItem
-									keywords={[
-										"mesh",
-										"netbird",
-										"tailscale",
-										"headscale",
-										"acl",
-										"policy",
-										"devices",
-										"vpn",
-									]}
-									onSelect={() => {
-										navigate({ to: "/dashboard/network" });
-										setOpen(false);
-									}}
-								>
-									<Network className="size-4 text-muted-foreground mr-2" />
-									Network
-								</CommandItem>
-								<CommandItem
-									keywords={["restore", "disaster", "drill", "backup", "lost"]}
-									onSelect={() => {
-										navigate({ to: "/dashboard/recovery" });
-										setOpen(false);
-									}}
-								>
-									<LifeBuoy className="size-4 text-muted-foreground mr-2" />
-									Recovery
-								</CommandItem>
+								{isAdmin && (
+									<CommandItem
+										keywords={[
+											"maintenance",
+											"disk",
+											"forecast",
+											"certificates",
+											"right-sizing",
+											"memory",
+										]}
+										onSelect={() => {
+											navigate({ to: "/dashboard/upkeep" });
+											setOpen(false);
+										}}
+									>
+										<Wrench className="size-4 text-muted-foreground mr-2" />
+										Upkeep
+									</CommandItem>
+								)}
+								{isAdmin && (
+									<CommandItem
+										keywords={[
+											"mesh",
+											"netbird",
+											"tailscale",
+											"headscale",
+											"acl",
+											"policy",
+											"devices",
+											"vpn",
+										]}
+										onSelect={() => {
+											navigate({ to: "/dashboard/network" });
+											setOpen(false);
+										}}
+									>
+										<Network className="size-4 text-muted-foreground mr-2" />
+										Network
+									</CommandItem>
+								)}
+								{isAdmin && (
+									<CommandItem
+										keywords={[
+											"restore",
+											"disaster",
+											"drill",
+											"backup",
+											"lost",
+										]}
+										onSelect={() => {
+											navigate({ to: "/dashboard/recovery" });
+											setOpen(false);
+										}}
+									>
+										<LifeBuoy className="size-4 text-muted-foreground mr-2" />
+										Recovery
+									</CommandItem>
+								)}
 							</CommandGroup>
 							<CommandSeparator />
 						</>

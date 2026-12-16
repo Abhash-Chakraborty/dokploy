@@ -53,6 +53,7 @@ import {
 	checkPermission,
 	hasPermission,
 	resolvePermissions,
+	resolveScopedPermissions,
 } from "@dokploy/server/services/permission";
 import {
 	isSensitiveActionAllowed,
@@ -267,6 +268,15 @@ export const userRouter = createTRPCRouter({
 	getPermissions: protectedProcedure.query(async ({ ctx }) => {
 		return resolvePermissions(ctx);
 	}),
+	getScopedPermissions: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.string().min(1).optional(),
+				environmentId: z.string().min(1).optional(),
+				serviceId: z.string().min(1).optional(),
+			}),
+		)
+		.query(async ({ ctx, input }) => resolveScopedPermissions(ctx, input)),
 	listPasskeys: protectedProcedure.query(async ({ ctx }) => {
 		return findPasskeysByUserId(ctx.user.id);
 	}),

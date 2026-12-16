@@ -26,6 +26,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import type { LogLine } from "./utils";
 
@@ -47,7 +48,7 @@ export function AnalyzeLogs({
 	const [open, setOpen] = useState(false);
 	const [aiId, setAiId] = useState<string>("");
 	const [copied, setCopied] = useState(false);
-	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: permissions } = usePermissions();
 	const { data: providers } = api.ai.getEnabledProviders.useQuery(undefined, {
 		enabled: open,
 	});
