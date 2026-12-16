@@ -16,7 +16,10 @@ import {
 	normalizeS3Path,
 } from "../../../utils/backups/utils";
 import { execAsync } from "../../../utils/process/execAsync";
-import { getVolumeServiceAppName } from "../../../utils/volume-backups/backup";
+import {
+	getVolumeServiceAppName,
+	volumeBackupInclude,
+} from "../../../utils/volume-backups/backup";
 import { findBackupById } from "../../backup";
 import { findVolumeBackupById } from "../../volume-backups";
 import { getSetting, setSetting } from "../flags";
@@ -172,7 +175,7 @@ export const measureStorage = async (organizationId: string) => {
 					const bytes = await rcloneSize(
 						getS3Credentials(destination),
 						`:s3:${destination.bucket}/${normalizeS3Path(volume.prefix || "")}${getVolumeServiceAppName(volume)}/`,
-						`${volume.volumeName}-*.{tar,tar.bin}`,
+						volumeBackupInclude(volume.volumeName),
 					);
 					if (bytes === undefined) continue;
 					sample.jobs[job.id] = bytes;

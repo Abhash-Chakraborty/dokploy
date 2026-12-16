@@ -18,7 +18,10 @@ import {
 } from "../../../utils/backups/utils";
 import { execAsync, execAsyncRemote } from "../../../utils/process/execAsync";
 import { runRestoreDrill } from "../../../utils/restore/run-drill";
-import { getVolumeServiceAppName } from "../../../utils/volume-backups/backup";
+import {
+	getVolumeServiceAppName,
+	volumeBackupInclude,
+} from "../../../utils/volume-backups/backup";
 import { type BackupSchedule, findBackupById } from "../../backup";
 import { type Destination, findDestinationById } from "../../destination";
 import { findVolumeBackupById } from "../../volume-backups";
@@ -78,8 +81,7 @@ const backupServerId = (backup: BackupSchedule) =>
 export const volumeServerId = (volumeBackup: VolumeBackup) =>
 	volumeBackup.application?.serverId ?? volumeBackup.compose?.serverId ?? null;
 
-export const volumeBackupInclude = (volumeName: string) =>
-	`${volumeName}-*.{tar,tar.bin,tar.age}`;
+export { volumeBackupInclude };
 
 export const backupTarget = async (backupId: string): Promise<VerifyTarget> => {
 	const backup = await findBackupById(backupId);

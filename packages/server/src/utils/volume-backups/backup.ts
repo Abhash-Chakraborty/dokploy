@@ -55,6 +55,10 @@ export const createRestartSafeBackupCommand = ({
 	${uploadCommand}
 `;
 
+/** Every file a volume backup job writes: plain, rclone-crypt and age. */
+export const volumeBackupInclude = (volumeName: string) =>
+	`${volumeName}-*.{tar,tar.bin,tar.age}`;
+
 export const getVolumeServiceAppName = (
 	volumeBackup: Awaited<ReturnType<typeof findVolumeBackupById>>,
 ): string => {
