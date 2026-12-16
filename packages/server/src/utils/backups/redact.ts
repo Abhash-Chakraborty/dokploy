@@ -14,6 +14,10 @@ const CRYPT_PASSWORD_PATTERN = new RegExp(
 	"g",
 );
 
+// An age secret key, in case one ever reaches an error message. age prints
+// the key it was given when the key is malformed.
+const AGE_SECRET_KEY_PATTERN = /AGE-SECRET-KEY-1[0-9A-Za-z]{20,}/g;
+
 /**
  * Redacts S3 credentials from rclone command strings.
  *
@@ -25,5 +29,6 @@ export const redactRcloneCredentials = (command: string): string => {
 	return command
 		.replace(ACCESS_KEY_PATTERN, '$1"[REDACTED]"')
 		.replace(SECRET_KEY_PATTERN, '$1"[REDACTED]"')
-		.replace(CRYPT_PASSWORD_PATTERN, '$1"[REDACTED]"');
+		.replace(CRYPT_PASSWORD_PATTERN, '$1"[REDACTED]"')
+		.replace(AGE_SECRET_KEY_PATTERN, "[REDACTED]");
 };

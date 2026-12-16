@@ -1,3 +1,8 @@
+import {
+	ageDecryptStage,
+	isSealedBackup,
+	unsealedName,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
 import { quote } from "shell-quote";
 import {
 	getComposeContainerCommand,
@@ -91,7 +96,22 @@ const getMongoSpecificCommand = (
 	// Per restore, so two running at once cannot overwrite each other.
 	const tempDir = "/tmp/dokploy-restore-$(date +%s)-$$";
 	const fileName = backupFile.split("/").pop() || "backup.sql.gz";
-	const decompressedName = fileName.replace(/\.gz$/, "");
+	const gzipName = unsealedName(fileName);
+	const decompressedName = gzipName.replace(/\.gz$/, "");
+	if (isSealedBackup(fileName)) {
+		// The decrypted dump must not outlive the restore, failed or not.
+		return `
+DOKPLOY_RESTORE_DIR="${tempDir}" && \
+trap 'rm -rf "$DOKPLOY_RESTORE_DIR"' EXIT && \
+mkdir -p "$DOKPLOY_RESTORE_DIR" && \
+${rcloneCommand} "$DOKPLOY_RESTORE_DIR" && \
+cd "$DOKPLOY_RESTORE_DIR" && \
+${ageDecryptStage} -o ${quote([gzipName])} ${quote([fileName])} && \
+rm -f ${quote([fileName])} && \
+gunzip -f ${quote([gzipName])} && \
+${restoreCommand} < ${quote([decompressedName])}
+	`;
+	}
 	return `
 rm -rf ${tempDir} && \
 mkdir -p ${tempDir} && \

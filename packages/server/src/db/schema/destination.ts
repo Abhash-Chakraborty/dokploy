@@ -27,6 +27,10 @@ export const destinations = pgTable("destination", {
 	additionalFlags: text("additionalFlags").array(),
 	encryptionEnabled: boolean("encryptionEnabled").notNull().default(false),
 	encryptionKey: encryptedText("encryptionKey"),
+	// age encryption keeps only a public key, so Dokploy can lock backups but
+	// never open them. No recipient here means the master key's.
+	ageEncryption: boolean("ageEncryption").notNull().default(false),
+	ageRecipient: text("ageRecipient"),
 	organizationId: text("organizationId")
 		.notNull()
 		.references(() => organization.id, { onDelete: "cascade" }),

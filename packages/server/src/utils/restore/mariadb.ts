@@ -1,4 +1,11 @@
 import type { apiRestoreBackup } from "@dokploy/server/db/schema";
+import {
+	ageDecryptStage,
+	headCommand,
+	isSealedBackup,
+	requireBackupKey,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
+import { runSealedScript } from "@dokploy/server/services/abhash/backup-crypt/run";
 import type { Destination } from "@dokploy/server/services/destination";
 import type { Mariadb } from "@dokploy/server/services/mariadb";
 import { quote } from "shell-quote";
@@ -15,11 +22,13 @@ export const restoreMariadbBackup = async (
 ) => {
 	try {
 		const { appName, serverId, databaseUser, databasePassword } = mariadb;
+		const sealed = isSealedBackup(backupInput.backupFile);
+		const key = sealed ? requireBackupKey(backupInput.decryptionKey) : null;
 
 		const backupPath = getDownloadRemote(destination, backupInput.backupFile);
 		const rcloneFlags = getRcloneFlags(destination, backupPath);
 
-		const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])} | gunzip`;
+		const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}${sealed ? ` | ${ageDecryptStage}` : ""} | gunzip`;
 
 		const command = getRestoreCommand({
 			appName,
@@ -38,7 +47,14 @@ export const restoreMariadbBackup = async (
 			`Restoring database: ${backupInput.databaseName} from ${backupInput.backupFile}`,
 		);
 
-		if (serverId) {
+		if (key) {
+			await runSealedScript({
+				serverId,
+				script: command,
+				key,
+				head: headCommand(rcloneFlags, backupPath),
+			});
+		} else if (serverId) {
 			await execAsyncRemote(serverId, command);
 		} else {
 			await execAsync(command);

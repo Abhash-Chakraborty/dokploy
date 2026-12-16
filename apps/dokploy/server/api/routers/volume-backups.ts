@@ -20,11 +20,21 @@ import {
 	volumeBackups,
 } from "@dokploy/server/db/schema";
 import {
+	headCommand,
+	isSealedBackup,
+	requireBackupKey,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
+import { runSealedScript } from "@dokploy/server/services/abhash/backup-crypt/run";
+import {
 	findDestinationById,
 	findDestinationByIdForOrganization,
 } from "@dokploy/server/services/destination";
 import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
 import { redactRcloneCredentials } from "@dokploy/server/utils/backups/redact";
+import {
+	getDownloadRemote,
+	getRcloneFlags,
+} from "@dokploy/server/utils/backups/utils";
 import {
 	execAsyncRemote,
 	execAsyncStream,
@@ -374,6 +384,8 @@ export const volumeBackupsRouter = createTRPCRouter({
 				id: z.string().min(1),
 				serviceType: z.enum(["application", "compose"]),
 				serverId: z.string().optional(),
+				// For a sealed (.age) archive; used once, never stored.
+				decryptionKey: z.string().trim().max(200).optional(),
 			}),
 		)
 		.subscription(async ({ input, ctx }) => {
@@ -417,7 +429,25 @@ export const volumeBackupsRouter = createTRPCRouter({
 						emit.next(""); // Empty line
 
 						// Execute the restore command with real-time output
-						if (serverId) {
+						if (isSealedBackup(input.backupFileName)) {
+							const key = requireBackupKey(input.decryptionKey);
+							const remote = getDownloadRemote(
+								destination,
+								input.backupFileName,
+							);
+							emit.next(
+								serverId
+									? `🌐 Executing on remote server: ${serverId}`
+									: "🖥️ Executing on local server",
+							);
+							await runSealedScript({
+								serverId,
+								script: restoreCommand,
+								key,
+								head: headCommand(getRcloneFlags(destination, remote), remote),
+								onData: (data) => emit.next(data),
+							});
+						} else if (serverId) {
 							emit.next(`🌐 Executing on remote server: ${serverId}`);
 							await execAsyncRemote(serverId, restoreCommand, (data) => {
 								emit.next(data);

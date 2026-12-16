@@ -14,6 +14,10 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import {
+	BackupKeyField,
+	isSealedBackupFile,
+} from "~/components/abhash/backups/backup-key-field";
 import { DrawerLogs } from "~/components/shared/drawer-logs";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -67,8 +71,7 @@ import type { ServiceType } from "../../application/advanced/show-resources";
 import { type LogLine, parseLogs } from "../../docker/logs/utils";
 
 type DatabaseType =
-	| Exclude<ServiceType, "application" | "redis">
-	| "web-server";
+	Exclude<ServiceType, "application" | "redis"> | "web-server";
 
 interface Props {
 	id: string;
@@ -231,6 +234,8 @@ export const RestoreBackup = ({
 	const destinationId = form.watch("destinationId");
 	const currentDatabaseType = form.watch("databaseType");
 	const metadata = form.watch("metadata");
+	const [decryptionKey, setDecryptionKey] = useState("");
+	const sealed = isSealedBackupFile(form.watch("backupFile"));
 
 	const debouncedSetSearch = debounce((value: string) => {
 		setDebouncedSearchTerm(value);
@@ -266,6 +271,7 @@ export const RestoreBackup = ({
 			destinationId: form.watch("destinationId"),
 			backupType: backupType,
 			metadata: metadata,
+			decryptionKey: sealed ? decryptionKey : undefined,
 		},
 		{
 			enabled: isDeploying,
@@ -290,6 +296,10 @@ export const RestoreBackup = ({
 	const onSubmit = async (data: z.infer<typeof RestoreBackupSchema>) => {
 		if (backupType === "compose" && !data.databaseType) {
 			toast.error("Please select a database type");
+			return;
+		}
+		if (sealed && !decryptionKey.trim()) {
+			toast.error("This backup is encrypted. Paste its key first.");
 			return;
 		}
 		try {
@@ -494,7 +504,8 @@ export const RestoreBackup = ({
 																	<div className="flex w-full flex-col gap-1">
 																		<div className="flex w-full items-start justify-between gap-2">
 																			<span className="min-w-0 flex-1 break-all font-medium">
-																				{file.Path.endsWith(".bin") && (
+																				{(file.Path.endsWith(".bin") ||
+																					isSealedBackupFile(file.Path)) && (
 																					<Lock className="mr-1.5 inline size-3.5 text-muted-foreground" />
 																				)}
 																				{file.Path}
@@ -802,6 +813,14 @@ export const RestoreBackup = ({
 									/>
 								)}
 							</>
+						)}
+
+						{sealed && (
+							<BackupKeyField
+								id="restore-backup-key"
+								value={decryptionKey}
+								onChange={setDecryptionKey}
+							/>
 						)}
 
 						<DialogFooter>

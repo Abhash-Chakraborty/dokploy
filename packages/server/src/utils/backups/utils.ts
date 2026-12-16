@@ -1,6 +1,10 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import { isEncrypted } from "@dokploy/server/lib/encryption";
 import { logger } from "@dokploy/server/lib/logger";
+import {
+	ageEncryptStage,
+	ensureAgeCommand,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
 import type { Destination } from "@dokploy/server/services/destination";
 import { scheduledJobs, scheduleJob } from "node-schedule";
@@ -72,12 +76,13 @@ export const getBackupFileName = (
 
 // files start with the backup's appName; older ones only with the timestamp or custom name
 export const getBackupFilesInclude = (backup: BackupSchedule) => {
-	if (backup.databaseType === "web-server") return "{*.zip,*.zip.bin}";
+	if (backup.databaseType === "web-server")
+		return "{*.zip,*.zip.bin,*.zip.age}";
 	const date = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T_]*";
 	const legacy = backup.customName
 		? `${date},${backup.customName}-${date}`
 		: date;
-	return `{${backup.appName}-*,${legacy}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin}`;
+	return `{${backup.appName}-*,${legacy}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin,sql.gz.age,bson.gz.age,tar.gz.age}`;
 };
 
 export const normalizeS3Path = (prefix: string) => {
@@ -138,11 +143,12 @@ export const getRcloneFlags = (destination: Destination, remote: string) => {
 	];
 };
 
+// age encryption, when on, replaces rclone crypt for new uploads.
 export const getUploadRemote = (
 	destination: Destination,
 	objectPath: string,
 ) =>
-	destination.encryptionEnabled
+	destination.encryptionEnabled && !destination.ageEncryption
 		? `:crypt:${objectPath}`
 		: `:s3:${destination.bucket}/${objectPath}`;
 
@@ -335,9 +341,13 @@ export const getBackupCommand = (
 	rcloneFlags: string[],
 	rcloneDestination: string,
 	logPath: string,
+	recipient?: string | null,
 ) => {
 	const containerSearch = getContainerSearchCommand(backup);
-	const backupCommand = generateBackupCommand(backup);
+	const dumpCommand = generateBackupCommand(backup);
+	const backupCommand = recipient
+		? `${dumpCommand} | ${ageEncryptStage(recipient)}`
+		: dumpCommand;
 	const rcloneCommand = `rclone rcat ${rcloneFlags.join(" ")} ${quote([rcloneDestination])}`;
 	const rcloneDeleteCommand = `rclone deletefile ${rcloneFlags.join(" ")} ${quote([rcloneDestination])}`;
 
@@ -362,7 +372,7 @@ export const getBackupCommand = (
 	fi;
 
 	echo "[$(date)] Container Up: $CONTAINER_ID" >> ${logPath};
-	echo "[$(date)] Starting backup and upload to S3..." >> ${logPath};
+${recipient ? `	echo "[$(date)] Encrypting with age before upload" >> ${logPath};\n	{\n${ensureAgeCommand}\n	} 2>> ${logPath};\n` : ""}	echo "[$(date)] Starting backup and upload to S3..." >> ${logPath};
 
 	UPLOAD_OUTPUT=$({ ${backupCommand} | ${rcloneCommand}; } 2>&1 >/dev/null) || {
 		echo "[$(date)] ❌ Error: Backup failed" >> ${logPath};

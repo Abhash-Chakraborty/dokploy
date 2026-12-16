@@ -38,6 +38,7 @@ import { execAsync } from "../../../utils/process/execAsync";
 import { restoreWebServerBackup } from "../../../utils/restore/web-server";
 import { getDokployUrl } from "../../admin";
 import type { Destination } from "../../destination";
+import { isAgeIdentity } from "../backup-crypt/age";
 import { RECOVERY_FOLDER } from "../secret-mirror/r2-age";
 import { keyringPath } from "../vault/keyring";
 
@@ -70,13 +71,14 @@ export type KeyBundle = {
 
 export const BUNDLE_SUFFIX = ".keys.age";
 
-/** The bundle sits beside the backup object; encrypted backups end in .bin. */
+/**
+ * The bundle sits beside the backup object; encrypted backups end in .bin
+ * (rclone crypt) or .age.
+ */
 export const bundlePathFor = (backupPath: string) =>
-	`${backupPath.replace(/\.bin$/, "")}${BUNDLE_SUFFIX}`;
+	`${backupPath.replace(/\.(bin|age)$/, "")}${BUNDLE_SUFFIX}`;
 
-const IDENTITY = /^AGE-SECRET-KEY-1[0-9A-Z]{58}$/;
-
-export const isAgeIdentity = (value: string) => IDENTITY.test(value.trim());
+export { isAgeIdentity };
 
 export const sealBundle = async (bundle: KeyBundle, recipient: string) => {
 	const encrypter = new Encrypter();
@@ -290,7 +292,7 @@ export const pairBackups = (
 		objects.filter((o) => o.Path.endsWith(BUNDLE_SUFFIX)).map((o) => o.Path),
 	);
 	return objects
-		.filter((o) => /\.zip(\.bin)?$/.test(o.Path))
+		.filter((o) => /\.zip(\.bin|\.age)?$/.test(o.Path))
 		.filter((o) => !o.Path.startsWith(`${RECOVERY_FOLDER}/`))
 		.map((o) => ({
 			path: o.Path,
@@ -305,7 +307,7 @@ export const listRestorableBackups = async (bucket: BucketInput) => {
 	const destination = asDestination(bucket);
 	try {
 		const { stdout } = await execAsync(
-			`rclone lsjson -R --files-only --no-mimetype --include ${quote(["*.zip"])} --include ${quote(["*.zip.bin"])} --include ${quote([`*${BUNDLE_SUFFIX}`])} --include ${quote([`${RECOVERY_FOLDER}/recovery.json.age`])} ${flags(destination)} ${s3(destination, "")}`,
+			`rclone lsjson -R --files-only --no-mimetype --include ${quote(["*.zip"])} --include ${quote(["*.zip.bin"])} --include ${quote(["*.zip.age"])} --include ${quote([`*${BUNDLE_SUFFIX}`])} --include ${quote([`${RECOVERY_FOLDER}/recovery.json.age`])} ${flags(destination)} ${s3(destination, "")}`,
 			{ timeout: 120_000, maxBuffer: 32 * 1024 * 1024 },
 		);
 		const objects = JSON.parse(stdout || "[]");
@@ -486,6 +488,7 @@ export const startRestore = async (input: {
 				asDestination(input.bucket, bundle.keys.backupEncryptionKey),
 				input.backupPath,
 				emit,
+				input.identity,
 			);
 			const placed = await placeKeys(bundle);
 			emit(`Put back: ${placed.join(", ") || "nothing else was needed"}`);

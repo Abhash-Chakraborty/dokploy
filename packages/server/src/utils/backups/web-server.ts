@@ -1,12 +1,18 @@
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { IS_CLOUD, paths } from "@dokploy/server/constants";
 import {
 	ENCRYPTION_KEY_BACKUP_FILE,
 	exportEncryptionKeys,
 } from "@dokploy/server/lib/encryption";
+import {
+	ageEncryptStage,
+	ensureAgeCommand,
+	sealedObjectPath,
+} from "@dokploy/server/services/abhash/backup-crypt/age";
+import { backupRecipient } from "@dokploy/server/services/abhash/backup-crypt/sealing";
 import { sealBackupKeys } from "@dokploy/server/services/abhash/recovery";
 import { keyringPath } from "@dokploy/server/services/abhash/vault/keyring";
 import type { BackupSchedule } from "@dokploy/server/services/backup";
@@ -56,7 +62,11 @@ export const runWebServerBackup = async (backup: BackupSchedule) => {
 			"zip",
 			"webserver-backup",
 		);
-		const objectPath = `${getBackupFolder(backup)}${backupFileName}`;
+		const recipient = await backupRecipient(destination);
+		const objectPath = sealedObjectPath(
+			`${getBackupFolder(backup)}${backupFileName}`,
+			recipient,
+		);
 		const s3Path = getUploadRemote(destination, objectPath);
 		const rcloneFlags = getRcloneFlags(destination, s3Path);
 
@@ -162,26 +172,38 @@ export const runWebServerBackup = async (backup: BackupSchedule) => {
 			const zipPath = join(tempDir, backupFileName);
 			await execAsync(`unzip -tqq "${zipPath}"`);
 			writeStream.write("Verified backup archive integrity\n");
+			// The checksum and size describe the object as stored, so a sealed
+			// backup can be checked without its key.
+			let uploadPath = zipPath;
+			if (recipient) {
+				uploadPath = `${zipPath}.age`;
+				await execAsync(
+					`${ensureAgeCommand}\n${ageEncryptStage(recipient)} -o ${quote([uploadPath])} ${quote([zipPath])}`,
+					{ shell: "/bin/bash" },
+				);
+				await rm(zipPath, { force: true });
+				writeStream.write("Encrypted the archive with age\n");
+			}
 			const { stdout: checksumOutput } = await execAsync(
-				`sha256sum "${zipPath}"`,
+				`sha256sum ${quote([uploadPath])}`,
 			);
 			const checksum = checksumOutput.trim().split(/\s+/)[0];
 			if (!checksum) throw new Error("Unable to calculate backup checksum");
-			const checksumPath = `${zipPath}.sha256`;
-			await writeFile(checksumPath, `${checksum}  ${backupFileName}\n`);
+			const checksumPath = `${uploadPath}.sha256`;
+			await writeFile(checksumPath, `${checksum}  ${basename(objectPath)}\n`);
 			try {
-				const { size } = await stat(zipPath);
+				const { size } = await stat(uploadPath);
 				computedBackupSize = size;
 				writeStream.write(`Backup size: ${size} bytes\n`);
 			} catch {
 				// If stat fails, keep undefined
 			}
 
-			const uploadCommand = `rclone copyto ${rcloneFlags.join(" ")} ${quote([zipPath, s3Path])}`;
+			const uploadCommand = `rclone copyto ${rcloneFlags.join(" ")} ${quote([uploadPath, s3Path])}`;
 			writeStream.write("Running command to upload backup to S3\n");
 			await execAsync(uploadCommand);
 			await execAsync(
-				`rclone copyto ${rcloneFlags.join(" ")} "${checksumPath}" "${s3Path}.sha256"`,
+				`rclone copyto ${rcloneFlags.join(" ")} ${quote([checksumPath, `${s3Path}.sha256`])}`,
 			);
 			writeStream.write("Uploaded backup to S3 ✅\n");
 			// The backup is safe at this point; a missing key bundle is worth a

@@ -89,3 +89,49 @@ age -d -i key.txt webserver-backup-<date>.zip.keys.age > keys.json
 `keys.json` has `authSecret`, `encryptionKey`, `databaseKeys`,
 `vaultKeyring` and `backupEncryptionKey`. `dokploy-recovery/recovery.json.age`
 has the same keys under `fields`, with the steps in `notes`.
+
+## Encrypting backups with the master key
+
+Backups, S3 storage, the key icon on a destination. "Encrypt with the master
+key" locks every backup to that destination with age before it leaves the
+server: database dumps, compose databases, volume archives and Dokploy's own
+backup. The objects get a `.age` suffix. Dokploy holds only the public key, so
+it can make backups but can't open them.
+
+A destination can use its own key instead, for a project whose backups the
+master key shouldn't open. Paste its public key (`age1…`); the secret half
+stays wherever you keep it.
+
+Servers install the `age` package the first time they need it (Ubuntu and
+Debian ship it). A server that can't install it fails the backup with that
+reason instead of uploading it unencrypted. Existing backups stay as they
+were, and the older rclone encryption (`.bin` files) still restores with its
+stored key.
+
+A restore of a `.age` file asks for the key. It is checked against the file's
+header first, so a wrong key stops before anything is touched, and it never
+lands on disk: it reaches the server on the SSH channel's stdin and age reads
+it from a pipe. To open one by hand:
+
+```sh
+rclone cat :s3:<bucket>/<prefix>/<app>/<file>.sql.gz.age | age -d -i key.txt | gunzip > dump
+```
+
+## Verifying a backup
+
+Each backup has a Verify button. It restores the newest file into something
+that never touches live data and removes it again, pass or fail:
+
+- Postgres, MySQL, MariaDB and MongoDB dumps go into a scratch database next
+  to the live one, which must come back with at least one table or
+  collection.
+- Volume archives go into a new Docker volume. Verify counts the files and
+  runs `PRAGMA integrity_check` on any SQLite file in it.
+- Dokploy's own backup is unpacked in a temp folder and must hold a
+  PostgreSQL dump and the `filesystem` folder.
+
+The result shows next to the backup. Once a month a check that needs no key
+looks at the newest file of every enabled backup: it must exist, be younger
+than its schedule allows, not be empty and, for `.age` files, start with the
+age header. A failure is sent through the backup's usual notifications. The
+check runs on the job engine, so it needs background jobs turned on.

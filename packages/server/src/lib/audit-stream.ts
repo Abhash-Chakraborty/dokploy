@@ -176,6 +176,7 @@ export const redactAuditValue = (
 	if (typeof value === "string") {
 		const text = key && COMMAND_KEY.test(key) ? redactCommand(value) : value;
 		if (text.includes("-----BEGIN")) return "[redacted]";
+		if (/AGE-SECRET-KEY-1[0-9A-Z]{20,}/i.test(text)) return "[redacted]";
 		if (text.length > MAX_STRING_LENGTH) return `[${text.length} chars]`;
 		return redactUrl(text);
 	}

@@ -128,6 +128,20 @@ const COMPANIONS = [".sha256", ".keys.age"];
 const companionOf = (name: string) =>
 	COMPANIONS.find((suffix) => name.endsWith(suffix));
 
+// A bundle is named after the backup without its encryption suffix
+// ("x.zip.keys.age" for "x.zip.age" or "x.zip.bin"), a checksum after the
+// stored object ("x.zip.age.sha256").
+export const companionKept = (companion: string, kept: Set<string>) => {
+	const suffix = companionOf(companion);
+	if (!suffix) return true;
+	const base = companion.slice(0, -suffix.length);
+	if (kept.has(base)) return true;
+	return (
+		suffix === ".keys.age" &&
+		(kept.has(`${base}.age`) || kept.has(`${base}.bin`))
+	);
+};
+
 export const keepLatestNBackups = async (
 	backup: BackupSchedule,
 	serverId?: string | null,
@@ -149,7 +163,7 @@ export const keepLatestNBackups = async (
 		// Web-server backups also write a .sha256 and sealed keys beside each archive.
 		const includes = [getBackupFilesInclude(backup)];
 		if (backup.databaseType === "web-server")
-			includes.push("*.zip.sha256", "*.zip.keys.age");
+			includes.push("*.zip.sha256", "*.zip.age.sha256", "*.zip.keys.age");
 		// sort by server mtime: custom names break lexical order
 		const { stdout } = await run(
 			`rclone lsf ${rcloneFlags.join(" ")} --files-only ${includes.map((include) => `--include ${quote([include])}`).join(" ")} --format "tp" --use-server-modtime ${quote([backupFilesPath])}`,
@@ -178,10 +192,7 @@ export const keepLatestNBackups = async (
 		// Companions go with their backup; ones whose backup is gone are cleared too.
 		const orphanChecksums = files
 			.map((file) => file.name)
-			.filter((name) => {
-				const suffix = companionOf(name);
-				return suffix && !kept.has(name.slice(0, -suffix.length));
-			});
+			.filter((name) => companionOf(name) && !companionKept(name, kept));
 		for (const name of [
 			...backups.filter((name) => !kept.has(name)),
 			...orphanChecksums,

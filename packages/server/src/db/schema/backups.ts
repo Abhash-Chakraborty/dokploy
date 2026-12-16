@@ -242,6 +242,9 @@ export const apiRestoreBackup = z.object({
 	databaseName: z.string().min(1),
 	backupFile: z.string().min(1),
 	destinationId: z.string().min(1),
+	// The age secret key for a sealed (.age) backup. Used for this restore
+	// only: never stored, and redacted from audit logs by its name.
+	decryptionKey: z.string().trim().max(200).optional(),
 	metadata: z
 		.object({
 			serviceName: z.string().optional(),

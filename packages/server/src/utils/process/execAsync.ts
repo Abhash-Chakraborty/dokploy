@@ -209,7 +209,7 @@ const execAsyncRemoteRaw = async (
 ): Promise<{ stdout: string; stderr: string }> => {
 	// Pooled connections with a pinned host key, when the fork's SSH layer
 	// is switched on; otherwise the original one-connection-per-call path.
-	const pooled = await execViaPool(serverId, command, onData);
+	const pooled = await execViaPool(serverId, command, onData, input);
 	if (pooled) return pooled;
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
