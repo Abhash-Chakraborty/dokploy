@@ -35,7 +35,9 @@ export const memoryWait = (
 };
 
 export type CiPlacement =
-	{ target: string; name: string } | { wait: string } | { refuse: string };
+	| { target: string; name: string }
+	| { wait: string }
+	| { refuse: string };
 
 /**
  * The least busy allowed server with a free CI slot, why the job waits, or
@@ -88,7 +90,10 @@ export const pickCiTarget = (input: {
 		: withRoom;
 	if (fitting.length === 0)
 		return {
-			wait: memoryWait(withRoom[0] as CiCandidate, size?.memoryGb ?? 0) as string,
+			wait: memoryWait(
+				withRoom[0] as CiCandidate,
+				size?.memoryGb ?? 0,
+			) as string,
 		};
 	const healthy = fitting.filter((c) => !holdReason(c.pressure));
 	if (healthy.length === 0) {
@@ -223,6 +228,17 @@ export const startVerdict = (input: {
 };
 
 /**
+ * How long a job waits before its next try after a runner didn't start:
+ * 30 s, then doubling up to 10 minutes. A job is never given up for that;
+ * only the queue time limit ends it, as GitHub would keep it queued.
+ */
+export const retryDelayMs = (attempts: number): number =>
+	Math.min(10 * 60_000, 30_000 * 2 ** Math.max(0, attempts - 1));
+
+/** After this many tries without a runner, someone is told (once). */
+export const ALERT_AFTER_TRIES = 3;
+
+/**
  * A slot for a cold launch whose own id another job holds: GitHub gave the
  * runner started for this job to a different job, which still runs there.
  * Reusing the id collides with that runner's network, and the cleanup after
@@ -240,4 +256,3 @@ export const freeSlotFor = (
 	}
 	throw new Error(`No free CI slot for job ${jobId}`);
 };
-
