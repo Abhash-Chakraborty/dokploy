@@ -25,6 +25,31 @@ import {
 
 const KEEP_PER_SERVICE = 20;
 
+// A service is often still starting when its deploy finishes: containers come
+// up, health checks pass, Traefik picks up the route. Captures retry over
+// about four minutes before giving up, so the picture shows the running app.
+export const RETRY_DELAYS_MS = [15_000, 30_000, 45_000, 60_000, 90_000];
+
+const NOT_READY_TITLE =
+	/^(404 page not found|service not found|bad gateway|service unavailable|gateway time-?out|no available server|502|503|504)\b/i;
+
+/** Why a capture looks like the app was not up yet, or null when it was. */
+export const notReadyReason = (summary: {
+	status?: number | null;
+	title?: string;
+	unreachable?: boolean;
+	blank?: boolean;
+}) => {
+	if (summary.unreachable) return "the app did not answer yet";
+	const status = summary.status ?? 0;
+	if (status >= 500) return `the app answered ${status}`;
+	if (status === 404 || status === 429) return `the app answered ${status}`;
+	if (summary.title && NOT_READY_TITLE.test(summary.title.trim()))
+		return `the proxy answered "${summary.title.trim()}"`;
+	if (summary.blank) return "the page was still blank";
+	return null;
+};
+
 export const BLANK_PAGE =
 	'The page stayed blank. It may only draw after sign-in, or need a longer "Wait after load" in preview settings';
 /** Kept on a finished preview whose page asks to sign in, since previews can't sign in. */
@@ -239,12 +264,30 @@ const sweepOrphans = async () => {
 	}
 };
 
-const capture = async (deploymentId: string) => {
+const newerDeployExists = async (deployment: LoadedDeployment) => {
+	const where = deployment.previewDeploymentId
+		? eq(deployments.previewDeploymentId, deployment.previewDeploymentId)
+		: deployment.applicationId
+			? eq(deployments.applicationId, deployment.applicationId)
+			: deployment.composeId
+				? eq(deployments.composeId, deployment.composeId)
+				: null;
+	if (!where) return false;
+	const newest = await db.query.deployments.findFirst({
+		where,
+		columns: { deploymentId: true },
+		orderBy: desc(deployments.createdAt),
+	});
+	return Boolean(newest && newest.deploymentId !== deployment.deploymentId);
+};
+
+const capture = async (deploymentId: string, attempt: number) => {
 	const deployment = await loadDeployment(deploymentId);
 	if (deployment?.status !== "done") return;
 	const scope = scopeOf(deployment);
 	const found = serviceOf(deployment);
 	if (!scope || !found) return;
+	const canRetry = attempt <= RETRY_DELAYS_MS.length;
 
 	const base = {
 		deploymentId,
@@ -264,6 +307,17 @@ const capture = async (deploymentId: string) => {
 			});
 	};
 	const skip = (reason: string) => save({ status: "skipped", error: reason });
+	const retryLater = async (reason: string) => {
+		if (await newerDeployExists(deployment)) {
+			await skip("A newer deploy replaced this one before it was up");
+			return;
+		}
+		await save({
+			status: "pending",
+			error: `Waiting for the app to start: ${reason} (try ${attempt + 1} of ${RETRY_DELAYS_MS.length + 1})`,
+		});
+		scheduleRetry(deploymentId, attempt);
+	};
 
 	const serviceId =
 		deployment.applicationId ??
@@ -303,8 +357,12 @@ const capture = async (deploymentId: string) => {
 	if (targets.length === 0) {
 		if (found.remote)
 			return skip("Previews of services on remote servers need a domain");
-		if (containers === 0) return skip("Nothing is running for this service");
-		return skip("No container of this service listens on a port");
+		const reason =
+			containers === 0
+				? "Nothing is running for this service"
+				: "No container of this service listens on a port";
+		if (canRetry) return retryLater(reason.toLowerCase());
+		return skip(reason);
 	}
 
 	await save({
@@ -316,6 +374,11 @@ const capture = async (deploymentId: string) => {
 	const started = Date.now();
 	try {
 		const shot = await takePreview(targets, settings.settleMs);
+		const notReady = notReadyReason(shot.summary);
+		if (notReady && canRetry) {
+			await retryLater(notReady);
+			return;
+		}
 		if (shot.summary.unreachable) {
 			await save({
 				status: "skipped",
@@ -327,13 +390,15 @@ const capture = async (deploymentId: string) => {
 		if (shot.summary.error || !shot.desktop || !shot.mobile) {
 			throw new Error(shot.summary.error ?? "No preview was taken");
 		}
-		if (shot.summary.blank) {
+		if (notReady) {
 			await save({
 				status: "skipped",
 				url:
 					targets.find((target) => target.url === shot.summary.url)?.label ??
 					null,
-				error: BLANK_PAGE,
+				error: shot.summary.blank
+					? BLANK_PAGE
+					: `No preview: ${notReady} after ${RETRY_DELAYS_MS.length + 1} tries. If the app serves its page on another path, set it in preview settings`,
 				durationMs: Date.now() - started,
 			});
 			return;
@@ -385,6 +450,14 @@ const capture = async (deploymentId: string) => {
 		await prune(scope);
 		await sweepOrphans();
 	} catch (error) {
+		if (canRetry) {
+			await retryLater(
+				error instanceof Error
+					? error.message.slice(0, 200)
+					: "the capture failed",
+			);
+			return;
+		}
 		await save({
 			status: "failed",
 			error:
@@ -398,14 +471,23 @@ const capture = async (deploymentId: string) => {
 let queue: Promise<void> = Promise.resolve();
 const queued = new Set<string>();
 
-export const queuePreviewCapture = (deploymentId: string) => {
+export const queuePreviewCapture = (deploymentId: string, attempt = 1) => {
 	if (queued.has(deploymentId)) return queue;
 	queued.add(deploymentId);
 	queue = queue
-		.then(() => capture(deploymentId))
+		.then(() => capture(deploymentId, attempt))
 		.catch((error) => console.error("Preview capture failed", error))
 		.finally(() => queued.delete(deploymentId));
 	return queue;
+};
+
+// Waits happen outside the queue, so one slow app doesn't hold up other captures.
+const scheduleRetry = (deploymentId: string, attempt: number) => {
+	const delay = RETRY_DELAYS_MS[attempt - 1] ?? 60_000;
+	setTimeout(
+		() => void queuePreviewCapture(deploymentId, attempt + 1),
+		delay,
+	).unref?.();
 };
 
 export const findPreviewByDeployment = (deploymentId: string) =>
@@ -451,9 +533,60 @@ export const latestPreviews = async (serviceIds: string[]) => {
 	return [...seen.values()];
 };
 
-export const previewsForDeployments = (deploymentIds: string[]) =>
-	deploymentIds.length === 0
-		? Promise.resolve([])
-		: db.query.abhashDeploymentPreview.findMany({
-				where: inArray(abhashDeploymentPreview.deploymentId, deploymentIds),
-			});
+type PreviewRowDb = typeof abhashDeploymentPreview.$inferSelect;
+
+/**
+ * Each deployment's capture. When a deploy has no picture of its own (the app
+ * never came up, or the capture failed), `earlier` carries the last good
+ * capture of the same service from before it, so lists keep a picture.
+ */
+export const previewsForDeployments = async (
+	deploymentIds: string[],
+): Promise<(PreviewRowDb & { earlier: PreviewRowDb | null })[]> => {
+	if (deploymentIds.length === 0) return [];
+	const rows = await db.query.abhashDeploymentPreview.findMany({
+		where: inArray(abhashDeploymentPreview.deploymentId, deploymentIds),
+	});
+	const missing = rows.filter(
+		(row) => row.status === "skipped" || row.status === "failed",
+	);
+	const keyOf = (row: PreviewRowDb) =>
+		row.previewDeploymentId ?? row.applicationId ?? row.composeId;
+	const done = new Map<string, PreviewRowDb[]>();
+	if (missing.length > 0) {
+		const ids = [...new Set(missing.map(keyOf).filter(Boolean))] as string[];
+		const candidates = await db
+			.select()
+			.from(abhashDeploymentPreview)
+			.where(
+				and(
+					eq(abhashDeploymentPreview.status, "done"),
+					isNotNull(abhashDeploymentPreview.capturedAt),
+					or(
+						inArray(abhashDeploymentPreview.previewDeploymentId, ids),
+						inArray(abhashDeploymentPreview.applicationId, ids),
+						inArray(abhashDeploymentPreview.composeId, ids),
+					),
+				),
+			)
+			.orderBy(desc(abhashDeploymentPreview.capturedAt));
+		for (const row of candidates) {
+			const key = keyOf(row);
+			if (!key) continue;
+			done.set(key, [...(done.get(key) ?? []), row]);
+		}
+	}
+	return rows.map((row) => {
+		if (row.status !== "skipped" && row.status !== "failed")
+			return { ...row, earlier: null };
+		const key = keyOf(row);
+		const earlier =
+			(key ? done.get(key) : undefined)?.find(
+				(candidate) =>
+					(candidate.previewDeploymentId ?? null) ===
+						(row.previewDeploymentId ?? null) &&
+					candidate.createdAt < row.createdAt,
+			) ?? null;
+		return { ...row, earlier };
+	});
+};

@@ -741,7 +741,7 @@ export const ServerAccess = ({
 }) => (
 	<Sheet>
 		<SheetTrigger asChild>{children}</SheetTrigger>
-		<SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:sm:max-w-xl">
+		<SheetContent className="w-full gap-0 overflow-x-hidden overflow-y-auto data-[side=right]:sm:max-w-xl">
 			<SheetHeader className="pb-2">
 				<SheetTitle>Access · {serverName}</SheetTitle>
 				<SheetDescription>

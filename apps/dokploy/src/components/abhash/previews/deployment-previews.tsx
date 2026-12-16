@@ -12,7 +12,8 @@ type DeploymentLike = {
 };
 
 // A capture starts after the deploy finishes and waits for the site to answer.
-const CAPTURE_WINDOW_MS = 3 * 60 * 1000;
+// Captures retry for about four minutes while the app starts.
+const CAPTURE_WINDOW_MS = 6 * 60 * 1000;
 const MAX_IDS = 200;
 
 export function useDeploymentPreviews(deployments: DeploymentLike[]) {
@@ -75,7 +76,13 @@ export function DeploymentThumb({
 	const provided = useContext(PreviewsContext);
 	const rows = given ?? provided;
 	const row = rows?.get(deploymentId);
-	if (row) return <PreviewThumb row={row} className={className} />;
+	if (row) {
+		const earlier =
+			"earlier" in row && row.earlier
+				? { row: row.earlier as PreviewRow, reason: row.error }
+				: undefined;
+		return <PreviewThumb row={row} earlier={earlier} className={className} />;
+	}
 	if (rows && rows.size > 0) {
 		return (
 			<span

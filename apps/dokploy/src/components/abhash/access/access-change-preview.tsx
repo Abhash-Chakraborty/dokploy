@@ -79,7 +79,7 @@ export const AccessChangePreview = ({
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
 			<SheetTrigger asChild>{children}</SheetTrigger>
-			<SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+			<SheetContent className="w-full overflow-x-hidden overflow-y-auto sm:max-w-xl">
 				<SheetHeader>
 					<SheetTitle>Who this changes</SheetTitle>
 					<SheetDescription>

@@ -28,11 +28,25 @@ export const thumbSize = "h-[35px] w-14";
 export function PreviewThumb({
 	row,
 	className,
+	earlier,
+	note,
 }: {
 	row: PreviewRow | undefined;
 	className?: string;
+	note?: string;
+	/** Shows this capture in place of a deploy that has none, with the reason. */
+	earlier?: { row: PreviewRow; reason: string | null };
 }) {
 	if (!row) return null;
+	if (earlier && row.status !== "done" && row.status !== "pending") {
+		return (
+			<PreviewThumb
+				row={earlier.row}
+				note={`From an earlier deploy. ${earlier.reason ?? "This deploy has no preview."}`}
+				className={cn("opacity-70", className)}
+			/>
+		);
+	}
 
 	if (row.status === "pending" && !row.capturedAt) {
 		return (
@@ -80,7 +94,7 @@ export function PreviewThumb({
 				href={previewSrc(row, "desktop.webp")}
 				target="_blank"
 				rel="noreferrer"
-				aria-label={`Preview of ${previewName(row)}, taken ${takenAgo(row)}`}
+				aria-label={`${note ? "Earlier preview" : "Preview"} of ${previewName(row)}, taken ${takenAgo(row)}`}
 				className={cn(
 					frame,
 					thumbSize,
@@ -108,15 +122,20 @@ export function PreviewThumb({
 					"transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 motion-reduce:transition-opacity",
 				)}
 			>
-				<PreviewCardBody row={row} />
+				<PreviewCardBody row={row} note={note} />
 			</HoverCardContent>
 		</HoverCard>
 	);
 }
 
-function PreviewCardBody({ row }: { row: PreviewRow }) {
+function PreviewCardBody({ row, note }: { row: PreviewRow; note?: string }) {
 	return (
 		<div className="flex flex-col gap-2.5">
+			{note && (
+				<span className="text-xs text-amber-600 dark:text-amber-400">
+					{note}
+				</span>
+			)}
 			<div className="flex items-start gap-2.5">
 				<img
 					src={previewSrc(row, "desktop-thumb.webp")}

@@ -51,7 +51,7 @@ export const MemberAccessSheet = ({
 	return (
 		<Sheet>
 			<SheetTrigger asChild>{children}</SheetTrigger>
-			<SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+			<SheetContent className="w-full overflow-x-hidden overflow-y-auto sm:max-w-xl">
 				<SheetHeader>
 					<SheetTitle>{name || email}</SheetTitle>
 					<SheetDescription>
