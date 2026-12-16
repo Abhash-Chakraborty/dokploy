@@ -333,6 +333,13 @@ const main = async () => {
 	console.log(`Server Started on: http://${HOST}:${PORT}`);
 
 	if (isProd && !IS_CLOUD) {
+		const { sweepHostShells } = await import("./wss/host-shell");
+		const removed = await sweepHostShells();
+		if (removed.length > 0) {
+			console.log(
+				`Removed ${removed.length} host shell(s) left from before the restart`,
+			);
+		}
 		createDefaultMiddlewares();
 		await initializeNetwork();
 		reloadTraefikDynamicConfig();
