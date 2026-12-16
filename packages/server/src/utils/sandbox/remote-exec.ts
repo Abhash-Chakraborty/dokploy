@@ -62,7 +62,7 @@ const connect = async (serverId: string) => {
 		const conn = new Client();
 		conn
 			.once("ready", () => resolve(conn))
-			.once("error", (error) => {
+			.on("error", (error) => {
 				conn.end();
 				reject(new Error(`SSH connection error: ${error.message}`));
 			})

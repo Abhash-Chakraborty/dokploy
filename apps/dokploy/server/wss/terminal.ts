@@ -89,7 +89,7 @@ const tryLogIn = (config: ConnectConfig) =>
 				probe.end();
 				resolve(null);
 			})
-			.once("error", (error) => resolve(error))
+			.on("error", (error) => resolve(error))
 			.connect({ ...config, readyTimeout: 8_000 });
 	});
 

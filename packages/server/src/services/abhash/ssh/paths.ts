@@ -388,7 +388,7 @@ export const dialSsh = (
 		let verifyError: unknown = null;
 		client
 			.once("ready", () => resolve(client))
-			.once("error", (error) => {
+			.on("error", (error) => {
 				client.end();
 				if (verdict === "mismatch") {
 					reject(new HostKeyMismatchError(serverId, host));
