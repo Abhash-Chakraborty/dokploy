@@ -71,7 +71,7 @@ const readRequirements = (target: SshTarget) =>
 						.stderr.on("data", () => {});
 				});
 			})
-			.once("error", fail)
+			.on("error", fail)
 			.connect({
 				host: target.ipAddress,
 				port: 22,

@@ -68,7 +68,7 @@ export const openProcessStream = async (
 					});
 				});
 			})
-			.once("error", (err) => {
+			.on("error", (err) => {
 				conn.end();
 				reject(err);
 			})
