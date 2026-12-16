@@ -9,6 +9,7 @@ import {
 } from "~/components/abhash/deploys/outcome";
 import { OverrideFreezeDialog } from "~/components/abhash/deploys/override-freeze";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { ReadOnlyNote } from "~/components/shared/read-only";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
 import {
@@ -65,6 +66,7 @@ export const ComposeActions = ({ composeId }: Props) => {
 		api.compose.stop.useMutation();
 	return (
 		<div className="flex flex-wrap items-center gap-2">
+			{!canDeploy && <ReadOnlyNote />}
 			<TooltipProvider delayDuration={0} disableHoverableContent={false}>
 				{canDeploy && (
 					<DialogAction

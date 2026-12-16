@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { DrawerLogs } from "~/components/shared/drawer-logs";
 import type { TileSpan } from "~/components/shared/layout";
+import { ReadOnlyNote } from "~/components/shared/read-only";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -82,6 +83,7 @@ export const ShowGeneralMysql = ({ mysqlId, span }: Props) => {
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-center gap-2">
+					{!canDeploy && <ReadOnlyNote />}
 					<TooltipProvider delayDuration={0}>
 						{canDeploy && (
 							<DialogAction

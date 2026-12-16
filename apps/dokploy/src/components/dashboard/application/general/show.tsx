@@ -19,6 +19,7 @@ import { PromoteDialog } from "~/components/abhash/deploys/promote-dialog";
 import { ShowBuildChooseForm } from "~/components/dashboard/application/build/show";
 import { ShowProviderForm } from "~/components/dashboard/application/general/generic/show";
 import { DialogAction } from "~/components/shared/dialog-action";
+import { ReadOnlyNote } from "~/components/shared/read-only";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -98,6 +99,7 @@ export const ShowGeneralApplication = ({ applicationId }: Props) => {
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-center gap-2">
+					{!canDeploy && <ReadOnlyNote />}
 					<TooltipProvider delayDuration={0} disableHoverableContent={false}>
 						{canDeploy && (
 							<DialogAction
