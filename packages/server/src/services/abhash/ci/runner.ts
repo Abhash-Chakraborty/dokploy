@@ -176,6 +176,32 @@ const STICKY_ENV = [
 	`UV_CACHE_DIR=${HOME_CACHE}/uv`,
 ];
 
+/**
+ * Disconnects every container still on a job network (the shared Actions cache
+ * and registry mirror join each one), then removes it. Naming the shared
+ * containers one by one missed the mirror, so `network rm` failed silently and
+ * networks piled up on the host (274 on saits-build, 2026-12-16).
+ */
+const removeNetwork = (network: string) =>
+	[
+		`for c in $(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' ${network} 2>/dev/null); do docker network disconnect -f ${network} "$c" >/dev/null 2>&1 || true; done`,
+		`docker network rm ${network} >/dev/null 2>&1 || true`,
+	].join("\n");
+
+/**
+ * A job that is started again (its first start failed halfway) finds that
+ * attempt's network and daemon. Clear them first, so the retry doesn't fail on
+ * "network with name ... already exists" forever. A runner that is up is
+ * left alone: then the job really is running.
+ */
+const clearFailedStart = (n: ReturnType<typeof ciNames>) =>
+	[
+		`if [ -z "$(docker ps -q --filter name=^${n.runner}$)" ]; then`,
+		`docker rm -f -v ${n.runner} ${n.docker} ${n.debug} >/dev/null 2>&1 || true`,
+		removeNetwork(n.network),
+		"fi",
+	].join("\n");
+
 const createNetwork = (n: ReturnType<typeof ciNames>, flags: string) =>
 	`docker network create ${flags} ${n.network} >/dev/null`;
 
@@ -377,6 +403,7 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 		spec.warmSlot && dind
 			? []
 			: [
+					clearFailedStart(n),
 					createNetwork(n, labels(id, "network")),
 					`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${slot} ${n.work} >/dev/null`,
 					...(dind ? daemon : noDaemon),
@@ -545,8 +572,7 @@ export const teardownScript = (id: string): string => {
 	return [
 		`docker rm -f -v ${n.runner} ${n.docker} ${n.debug} >/dev/null 2>&1 || true`,
 		`for i in 1 2 3 4 5; do docker volume rm ${n.work} >/dev/null 2>&1 && break; docker volume inspect ${n.work} >/dev/null 2>&1 || break; sleep 2; done`,
-		`docker network disconnect -f ${n.network} ${ACTIONS_CACHE_CONTAINER} >/dev/null 2>&1 || true`,
-		`docker network rm ${n.network} >/dev/null 2>&1 || true`,
+		removeNetwork(n.network),
 		/^\d+$/.test(id) ? macTeardownScript(id) : "",
 	]
 		.filter(Boolean)

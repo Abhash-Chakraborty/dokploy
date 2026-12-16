@@ -220,6 +220,31 @@ describe("runner command", () => {
 		expect(down).toContain("docker network rm dokploy-ci-123456");
 	});
 
+	// The shared registry mirror and Actions cache join every job network. If
+	// one stays connected, `network rm` fails silently and the network leaks.
+	it("disconnects whatever is still on the job network before removing it", () => {
+		const down = teardownScript("123456");
+		expect(down).toContain(
+			"docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' dokploy-ci-123456",
+		);
+		expect(down).toContain('docker network disconnect -f dokploy-ci-123456 "$c"');
+		expect(down.indexOf("network disconnect")).toBeLessThan(
+			down.indexOf("docker network rm"),
+		);
+	});
+
+	// A retried job used to fail forever on "network with name ... already exists".
+	it("clears a failed earlier start of the same job before creating its network", () => {
+		const cold = launchRunnerScript({ ...spec, cacheVolume: null });
+		const clear = cold.indexOf("--filter name=^dokploy-ci-123456$");
+		const create = cold.indexOf("docker network create");
+		expect(clear).toBeGreaterThan(-1);
+		expect(clear).toBeLessThan(create);
+		expect(cold.slice(clear, create)).toContain(
+			"docker network rm dokploy-ci-123456",
+		);
+	});
+
 	it("reads which job each CI container belongs to", () => {
 		const found = parseCiContainers(
 			"12 runner\n12 docker\n\n13 docker\nbad x\n",
