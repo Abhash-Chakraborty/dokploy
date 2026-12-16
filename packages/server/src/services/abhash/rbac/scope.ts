@@ -22,7 +22,7 @@ export type Binding = {
 	subjectId: string;
 };
 
-const SERVICE_TABLES = [
+export const SERVICE_TABLES = [
 	["application", "applicationId"],
 	["compose", "composeId"],
 	["postgres", "postgresId"],
@@ -156,11 +156,17 @@ export type Visibility = {
  * that resource; one that inherits also shows everything inside it; an
  * organization binding shows every project. `seesAllServers` and
  * `seesAllGitProviders` come from the member's effective permissions.
+ * Seeing all servers leaves out reserved ones unless `includeReserved`
+ * (owners and admins); a server binding shows its server either way.
  */
 export const visibilityOf = async (
 	bindings: Binding[],
 	organizationId: string,
-	opts: { seesAllServers: boolean; seesAllGitProviders: boolean },
+	opts: {
+		seesAllServers: boolean;
+		seesAllGitProviders: boolean;
+		includeReserved?: boolean;
+	},
 ): Promise<Visibility> => {
 	const projects = new Set<string>();
 	const environments = new Set<string>();
@@ -220,9 +226,11 @@ export const visibilityOf = async (
 	if (opts.seesAllServers) {
 		const rows = await db.query.server.findMany({
 			where: eq(server.organizationId, organizationId),
-			columns: { serverId: true },
+			columns: { serverId: true, reserved: true },
 		});
-		for (const r of rows) servers.add(r.serverId);
+		for (const r of rows) {
+			if (!r.reserved || opts.includeReserved) servers.add(r.serverId);
+		}
 	}
 	if (opts.seesAllGitProviders) {
 		const rows = await db.query.gitProvider.findMany({

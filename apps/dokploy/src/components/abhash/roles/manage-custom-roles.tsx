@@ -175,7 +175,11 @@ const RoleDialog = ({
 					<DialogTitle>{initial ? "Edit role" : "Create role"}</DialogTitle>
 					<DialogDescription>
 						A role grants actions on resources. Which projects and services a
-						member can reach is set per member.
+						member can reach is set per member. Granted on a project,
+						environment or service, only the rights on projects, services, their
+						env vars, backups and schedules apply. Server and git provider read
+						apply when it is granted on all projects, and the rest only as a
+						member's organization role.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="flex flex-col gap-2">

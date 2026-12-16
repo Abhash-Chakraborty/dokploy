@@ -48,6 +48,8 @@ export const server = pgTable("server", {
 		.notNull()
 		.default(sql`ARRAY[]::text[]`),
 	buildsConcurrency: integer("buildsConcurrency").notNull().default(1),
+	// Organization-wide grants skip it: only admins and explicit server grants reach it.
+	reserved: boolean("reserved").notNull().default(false),
 	createdAt: text("createdAt").notNull(),
 	organizationId: text("organizationId")
 		.notNull()

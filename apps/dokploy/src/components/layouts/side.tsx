@@ -162,6 +162,8 @@ type EnabledOpts = {
 	auth?: AuthQueryOutput;
 	permissions?: PermissionsOutput;
 	isCloud: boolean;
+	/** Holds a grant on at least one server, which shows it read-only. */
+	grantedServers?: boolean;
 };
 
 type SingleNavItem = {
@@ -336,7 +338,8 @@ const MENU: Menu = {
 					title: "Servers",
 					url: "/dashboard/servers",
 					icon: Server,
-					isEnabled: ({ permissions }) => !!permissions?.server.read,
+					isEnabled: ({ permissions, grantedServers }) =>
+						!!permissions?.server.read || !!grantedServers,
 				},
 				{
 					title: "Docker",
@@ -666,6 +669,7 @@ export function createMenuForAuthUser(opts: {
 	auth?: AuthQueryOutput;
 	permissions?: PermissionsOutput;
 	isCloud: boolean;
+	grantedServers?: boolean;
 	whitelabeling?: {
 		docsUrl?: string | null;
 		supportUrl?: string | null;
@@ -685,6 +689,7 @@ export function createMenuForAuthUser(opts: {
 						auth: opts.auth,
 						permissions: opts.permissions,
 						isCloud: opts.isCloud,
+						grantedServers: opts.grantedServers,
 					}),
 		) as T[];
 	const filterNavigation = (items: readonly NavItem[]): NavItem[] =>
@@ -1346,12 +1351,17 @@ export default function Page({ children, aside }: Props) {
 	});
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const { data: grantedServers } = api.server.granted.useQuery(undefined, {
+		enabled: !!permissions && !permissions.server.read,
+		staleTime: 60_000,
+	});
 
 	const { home: filteredHome, settings: filteredSettings } =
 		createMenuForAuthUser({
 			auth,
 			permissions,
 			isCloud: !!isCloud,
+			grantedServers: !!grantedServers?.length,
 			whitelabeling,
 		});
 

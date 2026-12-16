@@ -1,6 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { GrantedServers } from "~/components/abhash/servers/granted-servers";
 import { ShowServers } from "~/components/dashboard/settings/servers/show-servers";
 import { pageTitle } from "~/lib/head";
+import { api } from "~/utils/api";
 
 export const Route = createFileRoute("/dashboard/servers")({
 	validateSearch: (
@@ -15,7 +17,12 @@ export const Route = createFileRoute("/dashboard/servers")({
 			.ensureData()
 			.catch(() => null);
 		if (permissions && !permissions.server.read) {
-			throw redirect({ to: "/dashboard/home" });
+			const granted = await context.trpc.server.granted
+				.ensureData()
+				.catch(() => []);
+			if (granted.length === 0) {
+				throw redirect({ to: "/dashboard/home" });
+			}
 		}
 	},
 	loader: async ({ context }) => {
@@ -26,5 +33,7 @@ export const Route = createFileRoute("/dashboard/servers")({
 });
 
 function Page() {
+	const { data: permissions } = api.user.getPermissions.useQuery();
+	if (permissions && !permissions.server.read) return <GrantedServers />;
 	return <ShowServers />;
 }

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { PublicAddressField } from "~/components/abhash/dns/public-address-field";
 import { EdgeForwardingSwitch } from "~/components/abhash/edge/edge-forwarding-switch";
+import { ReservedServerSwitch } from "~/components/abhash/servers/reserved";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Button } from "~/components/ui/button";
@@ -368,6 +369,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 				</form>
 				{serverId && <PublicAddressField serverId={serverId} />}
 				{serverId && <EdgeForwardingSwitch serverId={serverId} />}
+				{serverId && <ReservedServerSwitch serverId={serverId} />}
 
 				<DialogFooter>
 					<Button

@@ -330,6 +330,7 @@ export const getAccessibleServerIds = async (session: {
 		where: eq(server.organizationId, activeOrganizationId),
 		columns: {
 			serverId: true,
+			reserved: true,
 		},
 	});
 
@@ -348,10 +349,68 @@ export const getAccessibleServerIds = async (session: {
 	const licensed = await isEntitled(activeOrganizationId);
 
 	if (!licensed) {
-		return new Set(allOrgServers.map((s) => s.serverId));
+		const granted = new Set(memberRecord?.accessedServers ?? []);
+		return new Set(
+			allOrgServers
+				.filter((s) => !s.reserved || granted.has(s.serverId))
+				.map((s) => s.serverId),
+		);
 	}
 
 	return new Set(memberRecord?.accessedServers ?? []);
+};
+
+/**
+ * Servers a member was granted one by one (a server grant, directly or
+ * through a team), which they may see read-only. Empty for owners and admins,
+ * who see every server anyway.
+ */
+export const getGrantedServerIds = async (session: {
+	userId: string;
+	activeOrganizationId: string;
+}): Promise<Set<string>> => {
+	const { userId, activeOrganizationId } = session;
+	if (await rbacV2Enabled()) {
+		return rbacV2.serverGrantIds(userId, activeOrganizationId);
+	}
+	const memberRecord = await db.query.member.findFirst({
+		where: and(
+			eq(member.userId, userId),
+			eq(member.organizationId, activeOrganizationId),
+		),
+		columns: { accessedServers: true, role: true },
+	});
+	if (
+		!memberRecord ||
+		memberRecord.role === "owner" ||
+		memberRecord.role === "admin" ||
+		!(await isEntitled(activeOrganizationId))
+	) {
+		return new Set();
+	}
+	return new Set(memberRecord.accessedServers ?? []);
+};
+
+/**
+ * Refuses a reserved server the member may not use. Unlike assertServerAccess
+ * it lets every other server through, for paths that never checked servers.
+ */
+export const assertReservedServerAccess = async (
+	session: { userId: string; activeOrganizationId: string },
+	serverId?: string | null,
+) => {
+	if (!serverId) return;
+	const row = await db.query.server.findFirst({
+		where: eq(server.serverId, serverId),
+		columns: { reserved: true, name: true },
+	});
+	if (!row?.reserved) return;
+	if (!(await getAccessibleServerIds(session)).has(serverId)) {
+		throw new TRPCError({
+			code: "UNAUTHORIZED",
+			message: `${row.name} is reserved. Only admins and people granted this server can deploy to it.`,
+		});
+	}
 };
 
 export const assertServerAccess = async (
