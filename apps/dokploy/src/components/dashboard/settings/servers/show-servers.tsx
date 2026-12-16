@@ -8,6 +8,7 @@ import {
 	Eraser,
 	LifeBuoy,
 	LockKeyhole,
+	MoreHorizontal,
 	PackagePlus,
 	Pencil,
 	RotateCcw,
@@ -19,7 +20,14 @@ import {
 	Trash2,
 	Wrench,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import {
+	type ComponentProps,
+	lazy,
+	type ReactNode,
+	Suspense,
+	useMemo,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import {
 	AcceptHostKey,
@@ -46,6 +54,13 @@ import { ListSkeleton } from "~/components/shared/skeletons";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "~/components/ui/dropdown-menu";
 import { Input } from "~/components/ui/input";
 import {
 	Select,
@@ -132,6 +147,56 @@ const iconButton = "size-8 text-muted-foreground hover:text-foreground";
 // when a row does not offer it.
 const Slot = ({ children }: { children?: ReactNode }) =>
 	children ? <>{children}</> : <span aria-hidden className="size-8" />;
+
+// Opens a dialog from a menu row: the dialog's trigger passes its click
+// handler and ref through these props, and preventDefault keeps the menu from
+// closing before the dialog mounts.
+const MenuEntry = ({
+	icon: Icon,
+	label,
+	danger,
+	className,
+	...props
+}: Omit<ComponentProps<typeof DropdownMenuItem>, "children"> & {
+	icon: typeof Terminal;
+	label: string;
+	danger?: boolean;
+}) => (
+	<DropdownMenuItem
+		{...props}
+		onSelect={(e) => e.preventDefault()}
+		variant={danger ? "destructive" : "default"}
+		className={className}
+	>
+		<Icon className="size-4" />
+		{label}
+	</DropdownMenuItem>
+);
+
+const MoreMenu = ({
+	name,
+	children,
+}: {
+	name: string;
+	children: ReactNode;
+}) => (
+	<DropdownMenu>
+		<DropdownMenuTrigger asChild>
+			<Button
+				variant="ghost"
+				size="icon"
+				className={iconButton}
+				aria-label={`More actions for ${name}`}
+				title="More actions"
+			>
+				<MoreHorizontal className="size-4" />
+			</Button>
+		</DropdownMenuTrigger>
+		<DropdownMenuContent align="end" className="w-64">
+			{children}
+		</DropdownMenuContent>
+	</DropdownMenu>
+);
 
 const ServerMetaLine = ({
 	health,
@@ -545,102 +610,50 @@ export const ShowServers = () => {
 					.filter(Boolean)
 					.join(" · ");
 
-	const accessButton = (serverId: string, name: string) => {
-		if (isCloud || !canManageAccess) return <Slot />;
-		const trigger = (
-			<Button
-				variant="ghost"
-				size="icon"
-				className={iconButton}
-				title="Access: exposure, users, rescue, commands"
-			>
-				<ShieldCheck className="size-4" />
-			</Button>
-		);
-		return (
-			// A tooltip here stayed open over the panel it opens.
-			<Suspense fallback={trigger}>
+	const accessEntry = (serverId: string, name: string) =>
+		isCloud || !canManageAccess ? null : (
+			<Suspense fallback={null}>
 				<ServerAccess serverId={serverId} serverName={name}>
-					{trigger}
+					<MenuEntry
+						icon={ShieldCheck}
+						label="Access: users, exposure, rescue"
+					/>
 				</ServerAccess>
 			</Suspense>
 		);
-	};
 
-	const adoptButton = (server: string, show: boolean) => (
-		<Slot>
-			{show && permissions?.service.create && (
-				<RowAction label="Adopt containers started outside Dokploy">
-					<Button variant="ghost" size="icon" className={iconButton} asChild>
-						<Link to="/dashboard/adopt" search={{ server }}>
-							<PackagePlus className="size-4" />
-						</Link>
-					</Button>
-				</RowAction>
-			)}
-		</Slot>
+	const adoptEntry = (server: string, show: boolean) =>
+		show && permissions?.service.create ? (
+			<DropdownMenuItem asChild>
+				<Link to="/dashboard/adopt" search={{ server }}>
+					<PackagePlus className="size-4" />
+					Adopt containers
+				</Link>
+			</DropdownMenuItem>
+		) : null;
+
+	const cleanupEntry = (serverId: string | null, name: string) => (
+		<ServerCleanup serverId={serverId} serverName={name}>
+			<MenuEntry icon={Eraser} label="Cleanup: disk, caches, volumes" />
+		</ServerCleanup>
 	);
 
-	const cleanupButton = (serverId: string | null, name: string) => (
-		<RowAction label="Cleanup: disk, caches and leftover volumes">
-			<span>
-				<ServerCleanup serverId={serverId} serverName={name}>
-					<Button
-						variant="ghost"
-						size="icon"
-						className={iconButton}
-						aria-label={`Cleanup on ${name}`}
-					>
-						<Eraser className="size-4" />
-					</Button>
-				</ServerCleanup>
-			</span>
+	const terminalLink = (
+		<RowAction label="Terminal">
+			<Button variant="ghost" size="icon" className={iconButton} asChild>
+				<Link to="/dashboard/terminals">
+					<Terminal className="size-4" />
+				</Link>
+			</Button>
 		</RowAction>
 	);
 
 	const serverActions = (server: ServerRecord) => {
 		const isBuildServer = server.serverType === "build";
 		if (server.serverStatus !== "active") return null;
+		const canDelete = permissions?.server.delete && !server.isCloudServer;
 		return (
 			<>
-				{accessButton(server.serverId, server.name)}
-				{adoptButton(
-					server.serverId,
-					!!server.sshKeyId && server.serverType !== "build",
-				)}
-				<Slot>
-					{server.sshKeyId && permissions?.server.read && (
-						<RowAction label="Security: firewall, Fail2ban, SSH, updates">
-							<span>
-								<ShowServerSecurity serverId={server.serverId}>
-									<Button variant="ghost" size="icon" className={iconButton}>
-										<LockKeyhole className="size-4" />
-									</Button>
-								</ShowServerSecurity>
-							</span>
-						</RowAction>
-					)}
-				</Slot>
-				<Slot>
-					<RowAction
-						label={
-							provisioned.get(server.serverId)
-								? "Re-run setup"
-								: "Set up server"
-						}
-					>
-						<span>
-							<SetupServer
-								serverId={server.serverId}
-								alreadyProvisioned={provisioned.get(server.serverId) ?? false}
-							>
-								<Button variant="ghost" size="icon" className={iconButton}>
-									<Settings2 className="size-4" />
-								</Button>
-							</SetupServer>
-						</span>
-					</RowAction>
-				</Slot>
 				<Slot>
 					{server.sshKeyId && permissions?.server.terminal && (
 						<RowAction label="Terminal">
@@ -650,7 +663,12 @@ export const ShowServers = () => {
 									asButton
 									defaultOpen={terminal === server.serverId}
 								>
-									<Button variant="ghost" size="icon" className={iconButton}>
+									<Button
+										variant="ghost"
+										size="icon"
+										className={iconButton}
+										aria-label={`Terminal on ${server.name}`}
+									>
 										<Terminal className="size-4" />
 									</Button>
 								</TerminalModal>
@@ -658,89 +676,84 @@ export const ShowServers = () => {
 						</RowAction>
 					)}
 				</Slot>
-				<Slot>
-					{isAdmin &&
-						server.sshKeyId &&
-						cleanupButton(server.serverId, server.name)}
-				</Slot>
-				{isAdmin && !isCloud && (
-					<RowAction label="Apply baseline: swarm, firewall, SSH hardening">
-						<Button
-							variant="ghost"
-							size="icon"
-							className={iconButton}
-							onClick={() => applyBaseline(server.serverId)}
-						>
-							<BaselineIcon className="size-4" />
-						</Button>
-					</RowAction>
-				)}
-				<Slot>
-					<RowAction label="Edit">
-						<span>
-							<HandleServers serverId={server.serverId}>
-								<Button variant="ghost" size="icon" className={iconButton}>
-									<Pencil className="size-4" />
-								</Button>
-							</HandleServers>
-						</span>
-					</RowAction>
-				</Slot>
-				<Slot>
-					{server.sshKeyId && !isBuildServer && (
-						<RowAction label="Web server actions">
-							<span>
-								<ShowServerActions serverId={server.serverId}>
-									<Button variant="ghost" size="icon" className={iconButton}>
-										<Activity className="size-4" />
-									</Button>
-								</ShowServerActions>
-							</span>
-						</RowAction>
-					)}
-				</Slot>
-				<Slot>
-					{server.sshKeyId && !isBuildServer && (
-						<RowAction label="Move all services">
-							<span>
-								<MoveAllServices
-									serverId={server.serverId}
-									serverName={server.name}
-								>
-									<Button variant="ghost" size="icon" className={iconButton}>
-										<ArrowRightLeft className="size-4" />
-									</Button>
-								</MoveAllServices>
-							</span>
-						</RowAction>
-					)}
-				</Slot>
+				<RowAction label="Edit">
+					<span>
+						<HandleServers serverId={server.serverId}>
+							<Button
+								variant="ghost"
+								size="icon"
+								className={iconButton}
+								aria-label={`Edit ${server.name}`}
+							>
+								<Pencil className="size-4" />
+							</Button>
+						</HandleServers>
+					</span>
+				</RowAction>
 				{isCloud && server.sshKeyId && !isBuildServer && (
 					<ShowMonitoringModal
 						url={`http://${server.ipAddress}:${server?.metricsConfig?.server?.port}/metrics`}
 						token={server?.metricsConfig?.server?.token}
 					/>
 				)}
-				<Slot>
-					{permissions?.server.delete && !server.isCloudServer ? (
-						<RowAction label="Delete">
-							<span>
-								<DeleteServerModal
-									serverId={server.serverId}
-									serverName={server.name}
-								>
-									<Button
-										variant="ghost"
-										size="icon"
-										className={cn(iconButton, "hover:text-destructive")}
-									>
-										<Trash2 className="size-4" />
-									</Button>
-								</DeleteServerModal>
-							</span>
-						</RowAction>
-					) : null}
-				</Slot>
+				<MoreMenu name={server.name}>
+					{accessEntry(server.serverId, server.name)}
+					{server.sshKeyId && permissions?.server.read && (
+						<ShowServerSecurity serverId={server.serverId}>
+							<MenuEntry
+								icon={LockKeyhole}
+								label="Security: firewall, Fail2ban, SSH"
+							/>
+						</ShowServerSecurity>
+					)}
+					<SetupServer
+						serverId={server.serverId}
+						alreadyProvisioned={provisioned.get(server.serverId) ?? false}
+					>
+						<MenuEntry
+							icon={Settings2}
+							label={
+								provisioned.get(server.serverId)
+									? "Re-run setup"
+									: "Set up server"
+							}
+						/>
+					</SetupServer>
+					{isAdmin && !isCloud && (
+						<DropdownMenuItem onSelect={() => applyBaseline(server.serverId)}>
+							<BaselineIcon className="size-4" />
+							Apply baseline: swarm, firewall, SSH
+						</DropdownMenuItem>
+					)}
+					{isAdmin &&
+						server.sshKeyId &&
+						cleanupEntry(server.serverId, server.name)}
+					{server.sshKeyId && !isBuildServer && (
+						<ShowServerActions serverId={server.serverId}>
+							<MenuEntry icon={Activity} label="Web server actions" />
+						</ShowServerActions>
+					)}
+					{server.sshKeyId && !isBuildServer && (
+						<MoveAllServices
+							serverId={server.serverId}
+							serverName={server.name}
+						>
+							<MenuEntry icon={ArrowRightLeft} label="Move all services" />
+						</MoveAllServices>
+					)}
+					{adoptEntry(server.serverId, !!server.sshKeyId && !isBuildServer)}
+					{canDelete && (
+						<>
+							<DropdownMenuSeparator />
+							<DeleteServerModal
+								serverId={server.serverId}
+								serverName={server.name}
+							>
+								<MenuEntry icon={Trash2} label="Delete server" danger />
+							</DeleteServerModal>
+						</>
+					)}
+				</MoreMenu>
 			</>
 		);
 	};
@@ -989,32 +1002,21 @@ export const ShowServers = () => {
 										{logCell("local", "Dokploy host")}
 										<TableCell>
 											<div className="flex justify-end gap-0.5">
-												{accessButton("local", "Dokploy host")}
-												{adoptButton("local", true)}
-												<Slot />
-												<Slot />
 												<Slot>
-													{permissions?.server.terminal && (
-														<RowAction label="Terminal">
-															<Button
-																variant="ghost"
-																size="icon"
-																className={iconButton}
-																asChild
-															>
-																<Link to="/dashboard/terminals">
-																	<Terminal className="size-4" />
-																</Link>
-															</Button>
-														</RowAction>
-													)}
-												</Slot>
-												<Slot>
-													{isAdmin && cleanupButton(null, "Dokploy host")}
+													{permissions?.server.terminal && terminalLink}
 												</Slot>
 												<Slot />
-												<Slot />
-												<Slot />
+												{(canManageAccess && !isCloud) ||
+												permissions?.service.create ||
+												isAdmin ? (
+													<MoreMenu name="Dokploy host">
+														{accessEntry("local", "Dokploy host")}
+														{isAdmin && cleanupEntry(null, "Dokploy host")}
+														{adoptEntry("local", true)}
+													</MoreMenu>
+												) : (
+													<Slot />
+												)}
 											</div>
 										</TableCell>
 									</TableRow>
