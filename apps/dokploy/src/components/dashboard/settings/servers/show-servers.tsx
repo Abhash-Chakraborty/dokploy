@@ -506,8 +506,8 @@ export const ShowServers = () => {
 					}
 				/>
 				<div className="flex min-w-0 flex-col">
-					<span className="flex min-w-0 items-center gap-2">
-						<span className="truncate font-medium">{name}</span>
+					<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+						<span className="max-w-full truncate font-medium">{name}</span>
 						{badge}
 					</span>
 					<span
