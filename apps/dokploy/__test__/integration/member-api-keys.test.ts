@@ -13,7 +13,10 @@ import {
 } from "@dokploy/server/db/schema";
 import { auth, validateRequest } from "@dokploy/server/lib/auth";
 import { setSetting } from "@dokploy/server/services/abhash/flags";
-import { switchRbacV2 } from "@dokploy/server/services/abhash/rbac";
+import {
+	grantMirrored,
+	switchRbacV2,
+} from "@dokploy/server/services/abhash/rbac";
 import { suspendUser } from "@dokploy/server/services/abhash/suspension";
 import {
 	addNewService,
@@ -299,16 +302,20 @@ describe("stale legacy lists", () => {
 			})
 			.where(eq(member.id, devMemberId));
 
-	it("creating a service no longer writes the lists, only a grant", async () => {
+	it("creating a service writes neither the lists nor a grant the project already gives", async () => {
 		await addNewService(ctxFor(devId), svc(P.gis, 0));
 		expect((await listsOf()).services).toEqual([]);
 		const grants = await db.query.abhashRoleBinding.findMany({
 			where: and(
 				eq(abhashRoleBinding.subjectId, devId),
-				eq(abhashRoleBinding.source, "legacy"),
+				eq(abhashRoleBinding.scopeType, "service"),
 			),
 		});
-		expect(grants.map((g) => g.scopeId)).toEqual([svc(P.gis, 0)]);
+		expect(grants).toEqual([]);
+		// The grant older versions left behind, which the cleanup below keeps.
+		await grantMirrored(orgId, devId, [
+			{ scopeType: "service", scopeId: svc(P.gis, 0) },
+		]);
 	});
 
 	it("the cleanup keeps only what a grant backs, and is idempotent", async () => {

@@ -125,10 +125,14 @@ type Grant = RouterOutputs["access"]["bindings"]["list"][number];
 // so one is stored only because every grant carries one.
 const SERVER_GRANT_ROLE = "viewer";
 
-// Dokploy adds these when someone creates a project, environment or service:
-// their organization role, on that one item.
+// Dokploy adds these when a member creates a project, environment or service.
+// Older ones carry their organization role ("@org") on that one item; newer
+// ones make them admin of a project they created, or copy the role that let
+// them create inside someone else's.
 const isCreatorGrant = (g: Grant) =>
-	g.source === "legacy" && g.role === "@org" && g.createdBy === g.subjectId;
+	g.subjectType === "user" && g.createdBy === g.subjectId;
+const isOrgRoleCreatorGrant = (g: Grant) =>
+	isCreatorGrant(g) && g.role === "@org";
 
 /** The scopes that contain each environment and service. */
 const useParents = (scopes: Scopes | undefined) =>
@@ -177,7 +181,7 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 	const isServer = scopeType === "server";
 	const roleLabel = (g: Grant) => {
 		if (g.scopeType === "server") return "Can deploy to";
-		if (isCreatorGrant(g)) return "Created by them";
+		if (isOrgRoleCreatorGrant(g)) return "Created by them";
 		if (g.role === "@org") return "Organization role";
 		return roles?.find((r) => r.role === g.role)?.label ?? g.role;
 	};
@@ -187,7 +191,7 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 	const covered = useMemo(() => {
 		const wide = new Set(
 			(grants ?? [])
-				.filter((g) => g.inherit && !isCreatorGrant(g))
+				.filter((g) => g.inherit)
 				.map((g) => `${g.scopeType}:${g.scopeId}`),
 		);
 		return new Set(
@@ -270,7 +274,9 @@ export const GrantsEditor = ({ subjectType, subjectId, canEdit }: Props) => {
 												? " · this item only"
 												: ""}
 											{creator
-												? " · their organization role, on this item only"
+												? isOrgRoleCreatorGrant(g)
+													? " · their organization role, on this item only"
+													: " · they created it"
 												: g.source !== "manual"
 													? ` · from ${g.source}`
 													: ""}

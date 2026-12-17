@@ -209,6 +209,28 @@ describe("permission flags (the bug)", () => {
 		expect(flags.service.create).toBe(false);
 	});
 
+	it("allow creating a project when the organization role grants it", async () => {
+		state.customRoles = {
+			"member-projects": { project: ["create"], service: ["read"] },
+		};
+		state.member = memberRow("member-projects");
+		state.bindings = [binding("project-admin", "project", "p1")];
+		const flags = await permission.resolvePermissions(ctx());
+		expect(flags.project.create).toBe(true);
+		expect(
+			await outcome(() => permission.checkProjectAccess(ctx(), "create")),
+		).toBe("allow");
+	});
+
+	it("deny creating a project to a plain member, as the server does", async () => {
+		state.bindings = [binding("project-admin", "project", "p1")];
+		const flags = await permission.resolvePermissions(ctx());
+		expect(flags.project.create).toBe(false);
+		expect(
+			await outcome(() => permission.checkProjectAccess(ctx(), "create")),
+		).toBe("deny");
+	});
+
 	it("keep organization-level rights on the organization role", async () => {
 		state.member = memberRow("member", { canAccessToDocker: true });
 		state.bindings = [binding("project-admin", "project", "p1")];

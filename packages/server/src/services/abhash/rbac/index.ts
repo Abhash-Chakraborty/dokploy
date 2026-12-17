@@ -407,3 +407,61 @@ export {
 	withoutScopedRights,
 } from "./scoped";
 export type { RbacCtx, ScopeRef };
+
+type Writer = Pick<typeof db, "query" | "insert" | "update" | "delete">;
+
+/**
+ * Pins a member's "@org" grants to the role they hold now. Call it before
+ * changing that role: "@org" means "whatever my organization role is", so a
+ * new role would otherwise change what they can do on every project,
+ * environment and service those grants cover, usually widening it. The
+ * organization role then decides only organization-wide rights. Grants of
+ * owners and admins are left alone: they never applied to them.
+ */
+export const pinOrgBindings = async (
+	organizationId: string,
+	userId: string,
+	currentRole: string,
+	tx: Writer = db,
+): Promise<number> => {
+	if (currentRole === "owner" || currentRole === "admin") return 0;
+	if (!(await rbacV2Enabled())) return 0;
+	const where = and(
+		eq(abhashRoleBinding.organizationId, organizationId),
+		eq(abhashRoleBinding.subjectType, "user"),
+		eq(abhashRoleBinding.subjectId, userId),
+		eq(abhashRoleBinding.role, ORG_ROLE),
+	);
+	const rows = await tx.query.abhashRoleBinding.findMany({ where });
+	if (rows.length === 0) return 0;
+	await tx
+		.insert(abhashRoleBinding)
+		.values(
+			rows.map(({ id: _id, createdAt: _at, ...row }) => ({
+				...row,
+				role: currentRole,
+				source: "manual" as const,
+			})),
+		)
+		.onConflictDoNothing();
+	await tx.delete(abhashRoleBinding).where(where);
+	return rows.length;
+};
+
+/** Keeps grants of a renamed custom role pointing at it. */
+export const renameRoleInBindings = async (
+	organizationId: string,
+	from: string,
+	to: string,
+	tx: Writer = db,
+) => {
+	await tx
+		.update(abhashRoleBinding)
+		.set({ role: to })
+		.where(
+			and(
+				eq(abhashRoleBinding.organizationId, organizationId),
+				eq(abhashRoleBinding.role, from),
+			),
+		);
+};
