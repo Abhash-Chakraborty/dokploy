@@ -111,4 +111,5 @@ export type AuditResourceType =
 	| "approval"
 	| "sandbox"
 	| "telemetryProvider"
-	| "ai";
+	| "ai"
+	| "devopsAccess";

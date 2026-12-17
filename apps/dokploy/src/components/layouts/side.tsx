@@ -427,6 +427,14 @@ const MENU: Menu = {
 						!isCloud && (isAdmin(auth) || !!permissions?.api.read),
 				},
 				{
+					title: "DevOps access",
+					url: "/dashboard/settings/devops",
+					description:
+						"Who may use terminals, network rules and platform settings.",
+					icon: ShieldCheck,
+					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
+				},
+				{
 					title: "Audit log",
 					url: "/dashboard/settings/audit-logs",
 					description: "Who changed what, and when.",

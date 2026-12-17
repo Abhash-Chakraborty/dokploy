@@ -1863,6 +1863,13 @@
       "when": 1797636773310,
       "tag": "0265_abhash_reserved_servers",
       "breakpoints": true
+    },
+    {
+      "idx": 266,
+      "version": "7",
+      "when": 1797640000000,
+      "tag": "0266_abhash_devops_access",
+      "breakpoints": true
     }
   ]
 }

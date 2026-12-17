@@ -108,6 +108,44 @@ export const notifyApiKeyCreated = async (
 		],
 	});
 
+const minutesText = (minutes: number | null) =>
+	minutes === null
+		? "Until removed"
+		: minutes < 60
+			? `${minutes} minutes`
+			: `${minutes / 60} hour${minutes === 60 ? "" : "s"}`;
+
+export const notifyDevopsRequested = async (
+	organizationId: string,
+	request: { email: string; areas: string[]; minutes: number; reason: string },
+) =>
+	sendFactsNotification(organizationId, {
+		title: `${request.email} asks for DevOps access`,
+		event: "devops-access-requested",
+		facts: [
+			{ name: "Member", value: request.email },
+			{ name: "Areas", value: request.areas.join(", ") },
+			{ name: "For", value: minutesText(request.minutes) },
+			{ name: "Reason", value: request.reason },
+			...(await link("/dashboard/settings/devops")),
+		],
+	});
+
+export const notifyDevopsGranted = async (
+	organizationId: string,
+	grant: { email: string; areas: string[]; minutes: number | null; by: string },
+) =>
+	sendFactsNotification(organizationId, {
+		title: `${grant.email} has DevOps access`,
+		event: "devops-access-granted",
+		facts: [
+			{ name: "Member", value: grant.email },
+			{ name: "Areas", value: grant.areas.join(", ") },
+			{ name: "For", value: minutesText(grant.minutes) },
+			{ name: "Granted by", value: grant.by },
+		],
+	});
+
 const organizationsOf = async (userId: string) =>
 	(
 		await db.query.member.findMany({

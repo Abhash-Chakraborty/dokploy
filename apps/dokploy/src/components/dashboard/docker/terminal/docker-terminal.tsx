@@ -7,6 +7,7 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { useTheme } from "next-themes";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { attachTerminalKeys } from "~/lib/terminal-keyboard";
+import { api } from "~/utils/api";
 
 interface Props {
 	id: string;
@@ -28,6 +29,7 @@ export const DockerTerminal: React.FC<Props> = ({
 	const termRef = useRef(null);
 	const [activeWay, setActiveWay] = React.useState<string | undefined>("bash");
 	const { resolvedTheme } = useTheme();
+	const { client } = api.useUtils();
 	useEffect(() => {
 		if (!containerId || containerId === PLACEHOLDER_CONTAINER_ID) {
 			return;
@@ -44,7 +46,7 @@ export const DockerTerminal: React.FC<Props> = ({
 		// terminal in the first place — dodges a known xterm.js dispose race
 		// (xtermjs/xterm.js#5011) where a deferred internal callback outlives
 		// term.dispose() and reads renderer state that's already gone.
-		const frame = requestAnimationFrame(() => {
+		const open = () => {
 			if (cancelled) return;
 
 			const container = document.getElementById(id);
@@ -103,6 +105,15 @@ export const DockerTerminal: React.FC<Props> = ({
 			if (termRef.current) {
 				resizeObserver.observe(termRef.current);
 			}
+		};
+		const frame = requestAnimationFrame(() => {
+			// A container outside a service page is a DevOps shell, which wants
+			// a recent "confirm it's you" that only a tRPC call can ask for.
+			if (serviceId) return open();
+			void client.devops.unlock
+				.mutate({ area: "shell" })
+				.catch(() => undefined)
+				.finally(open);
 		});
 
 		return () => {
@@ -113,7 +124,7 @@ export const DockerTerminal: React.FC<Props> = ({
 			detachKeys?.();
 			term?.dispose();
 		};
-	}, [containerId, activeWay, id]);
+	}, [containerId, activeWay, id, serviceId, client]);
 
 	const hasContainer =
 		!!containerId && containerId !== PLACEHOLDER_CONTAINER_ID;

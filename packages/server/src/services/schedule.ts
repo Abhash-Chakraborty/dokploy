@@ -12,6 +12,7 @@ import type {
 import { type Schedule, schedules } from "../db/schema/schedule";
 import { encodeBase64 } from "../utils/docker/utils";
 import { execAsync, execAsyncRemote } from "../utils/process/execAsync";
+import { assertDevops } from "./abhash/devops";
 import { findMemberByUserId } from "./permission";
 import { findServerById } from "./server";
 
@@ -22,7 +23,11 @@ export type ScheduleExtended = Awaited<ReturnType<typeof findScheduleById>>;
 // request is also tied to a service. Attaching an accessible applicationId must
 // not downgrade this to a service-access check.
 export const assertHostScheduleAccess = async (
-	ctx: { user: { id: string }; session: { activeOrganizationId: string } },
+	ctx: {
+		user: { id: string };
+		session: { activeOrganizationId: string; id?: string };
+		actor?: { keyId?: string };
+	},
 	scheduleType: Schedule["scheduleType"] | null | undefined,
 	serverId: string | null | undefined,
 ) => {
@@ -45,6 +50,17 @@ export const assertHostScheduleAccess = async (
 			message: "Only owners and admins can manage server-level schedules.",
 		});
 	}
+
+	// A host schedule runs its command as a shell on that host.
+	await assertDevops(
+		{
+			userId: ctx.user.id,
+			organizationId: ctx.session.activeOrganizationId,
+			sessionId: ctx.session.id,
+			viaKey: !!ctx.actor?.keyId,
+		},
+		"shell",
+	);
 
 	if (scheduleType === "server" && serverId) {
 		const targetServer = await findServerById(serverId);

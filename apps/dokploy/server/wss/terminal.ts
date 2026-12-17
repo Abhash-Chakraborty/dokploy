@@ -16,7 +16,7 @@ import { keyCheckedTarget } from "@dokploy/server/services/abhash/ssh/pool";
 import { Client, type ClientCallback, type ConnectConfig } from "ssh2";
 import { WebSocketServer } from "ws";
 import { getDockerHost } from "../utils/docker";
-import { canAccessTerminalOverWss } from "./authorize";
+import { canAccessTerminalOverWss, devopsShellDenial } from "./authorize";
 import { openHostShellThroughDocker } from "./host-shell";
 
 import { hasPlanOverWss, needsTwoFactorOverWss } from "./plan";
@@ -146,6 +146,12 @@ export const setupTerminalWebSocketServer = (
 
 			if (!(await canAccessTerminalOverWss(user, session, serverId))) {
 				ws.close(4003, "Not authorized");
+				return;
+			}
+			const devopsDenial = await devopsShellDenial(user, session, req);
+			if (devopsDenial) {
+				say(`${devopsDenial}\n`);
+				ws.close(4003, "DevOps access needed");
 				return;
 			}
 

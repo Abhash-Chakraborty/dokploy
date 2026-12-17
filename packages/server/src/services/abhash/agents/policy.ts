@@ -64,6 +64,7 @@ export const AGENT_FORBIDDEN = [
 	// Members, teams, roles and grants: who may do what is a person's call.
 	"access.*",
 	"customRole.*",
+	"devops.*",
 	"organization.updateMemberRole",
 	"organization.removeMember",
 	"organization.create",

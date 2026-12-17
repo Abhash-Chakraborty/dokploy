@@ -26,6 +26,10 @@ import {
 	redactSecrets,
 	resolveActor,
 } from "@dokploy/server/services/abhash/agents";
+import {
+	assertDevops,
+	devopsAreaOf,
+} from "@dokploy/server/services/abhash/devops";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
 import { maskEnvInRows } from "@dokploy/server/services/abhash/secrets/env-mask";
 import {
@@ -294,7 +298,28 @@ const twoFactorGate = t.middleware(async ({ ctx, path, next }) => {
 	return next();
 });
 
-const gatedProcedure = planProcedure.use(twoFactorGate);
+/**
+ * The DevOps areas (shells, network rules, the platform itself, access and
+ * secrets) need the owner, a DevOps mark or an approved grant on top of the
+ * role, and never pass for an API key or agent.
+ */
+const abhashDevopsGuard = t.middleware(async ({ ctx, path, type, next }) => {
+	if (!ctx.session || !ctx.user) return next();
+	const area = devopsAreaOf(path, type);
+	if (!area) return next();
+	await assertDevops(
+		{
+			userId: ctx.user.id,
+			organizationId: ctx.session.activeOrganizationId,
+			sessionId: (ctx.session as { id?: string }).id,
+			viaKey: !!ctx.actor?.keyId || !!ctx.req?.headers?.["x-api-key"],
+		},
+		area,
+	);
+	return next();
+});
+
+const gatedProcedure = planProcedure.use(twoFactorGate).use(abhashDevopsGuard);
 
 /**
  * Public (unauthenticated) procedure

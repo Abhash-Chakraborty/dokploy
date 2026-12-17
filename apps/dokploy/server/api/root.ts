@@ -16,6 +16,7 @@ import { abhashCloudflareCacheRouter } from "./routers/abhash/cloudflare-cache";
 import { abhashComposeHelpRouter } from "./routers/abhash/compose-help";
 import { abhashCustomRoleRouter } from "./routers/abhash/custom-role";
 import { abhashDeploysRouter } from "./routers/abhash/deploys";
+import { abhashDevopsRouter } from "./routers/abhash/devops";
 import { abhashDnsRouter } from "./routers/abhash/dns";
 import { abhashEnginesRouter } from "./routers/abhash/engines";
 import { abhashEnvToolsRouter } from "./routers/abhash/env-tools";
@@ -185,6 +186,7 @@ export const appRouter = createTRPCRouter({
 	cloudflareTunnel: cloudflareTunnelRouter,
 	whitelabeling: abhashWhitelabelingRouter,
 	customRole: abhashCustomRoleRouter,
+	devops: abhashDevopsRouter,
 	secrets: abhashSecretsRouter,
 	envTools: abhashEnvToolsRouter,
 	access: abhashAccessRouter,

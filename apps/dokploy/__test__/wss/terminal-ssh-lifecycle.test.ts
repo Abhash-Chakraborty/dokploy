@@ -55,6 +55,7 @@ vi.mock("@dokploy/server", () => ({
 }));
 vi.mock("@/server/wss/authorize", () => ({
 	canAccessTerminalOverWss: vi.fn(async () => true),
+	devopsShellDenial: vi.fn(async () => null),
 	canAccessDockerOverWss: vi.fn(async () => true),
 	isCiContainerName: (id: string) => id.startsWith("dokploy-ci-"),
 	canShellIntoCiContainerOverWss: vi.fn(async () => true),

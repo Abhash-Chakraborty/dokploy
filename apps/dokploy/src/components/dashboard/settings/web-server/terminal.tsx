@@ -11,14 +11,12 @@ import {
 	copySelection,
 	pasteClipboard,
 } from "~/lib/terminal-keyboard";
+import { api as trpc } from "~/utils/api";
 
 const RESIZE_MESSAGE_PREFIX = "\u0000dokploy-resize:";
 
 export type TerminalConnectionStatus =
-	| "connecting"
-	| "connected"
-	| "disconnected"
-	| "error";
+	"connecting" | "connected" | "disconnected" | "error";
 
 export type TerminalHandle = {
 	copy: () => Promise<boolean>;
@@ -93,6 +91,7 @@ export const Terminal: React.FC<Props> = ({
 }) => {
 	const termRef = useRef<HTMLDivElement>(null);
 	const api = useRef<TerminalHandle | null>(null);
+	const { client } = trpc.useUtils();
 	const live = useRef({ copyOnSelect, onSizeChange });
 	live.current = { copyOnSelect, onSizeChange };
 
@@ -289,14 +288,24 @@ export const Terminal: React.FC<Props> = ({
 		// never builds an xterm whose deferred refresh outlives dispose()
 		// (xtermjs/xterm.js#5011).
 		let stop: (() => void) | undefined;
+		let cancelled = false;
 		const frame = requestAnimationFrame(() => {
-			stop = start();
+			// Shells are DevOps-only and want a recent "confirm it's you",
+			// which only a tRPC call can ask for. Without access the socket
+			// itself explains why it closed.
+			void client.devops.unlock
+				.mutate({ area: "shell" })
+				.catch(() => undefined)
+				.finally(() => {
+					if (!cancelled) stop = start();
+				});
 		});
 		return () => {
+			cancelled = true;
 			cancelAnimationFrame(frame);
 			stop?.();
 		};
-	}, [id, onStatusChange, serverId, asRoot]);
+	}, [id, onStatusChange, serverId, asRoot, client]);
 
 	return (
 		<div className="h-full min-h-0 w-full overflow-hidden py-3 pr-1 pl-4">

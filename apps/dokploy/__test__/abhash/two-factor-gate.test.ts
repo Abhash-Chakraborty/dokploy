@@ -72,6 +72,11 @@ vi.mock(
 	() => ({ notifyRoleChanged: async () => undefined }),
 );
 vi.mock("@dokploy/server/lib/auth", () => ({ validateRequest: vi.fn() }));
+// The DevOps gate has its own tests; here only the owner-only rule matters.
+vi.mock("@dokploy/server/services/abhash/devops", () => ({
+	assertDevops: async () => undefined,
+	devopsAreaOf: () => null,
+}));
 const audit = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/server/api/utils/audit", () => ({ audit }));
 
