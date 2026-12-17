@@ -621,6 +621,7 @@ export const handleWorkflowJob = async (
 		githubId,
 		repo,
 		runId: workflowJob.run_id,
+		sha: workflowJob.head_sha ?? null,
 		workflow: workflowJob.workflow_name ?? null,
 		name: workflowJob.name ?? null,
 		branch: workflowJob.head_branch ?? null,
