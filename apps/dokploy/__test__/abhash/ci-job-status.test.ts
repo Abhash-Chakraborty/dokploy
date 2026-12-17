@@ -33,7 +33,7 @@ const job = (over: Partial<CiJob> = {}): CiJob => ({
 describe("jobStatusReport", () => {
 	it("posts pending when a job is queued", () => {
 		expect(jobStatusReport(undefined, job())).toEqual({
-			context: "Dokploy · CI / check",
+			context: "SAITS Deploy · CI / check",
 			state: "pending",
 			description: "Waiting for a Dokploy runner",
 		});
@@ -103,10 +103,10 @@ describe("jobStatusReport", () => {
 describe("jobStatusContext", () => {
 	it("falls back to the job name or a plain label", () => {
 		expect(jobStatusContext({ workflow: null, name: "build" })).toBe(
-			"Dokploy · build",
+			"SAITS Deploy · build",
 		);
 		expect(jobStatusContext({ workflow: null, name: null })).toBe(
-			"Dokploy · job",
+			"SAITS Deploy · job",
 		);
 	});
 });

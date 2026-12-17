@@ -48,7 +48,7 @@ const REPORTED: Partial<
 };
 
 export const jobStatusContext = (job: Pick<CiJob, "workflow" | "name">) =>
-	`Dokploy · ${[job.workflow, job.name].filter(Boolean).join(" / ") || "job"}`;
+	`SAITS Deploy · ${[job.workflow, job.name].filter(Boolean).join(" / ") || "job"}`;
 
 /** What to post for a job whose status changed, or null when nothing should be posted. */
 export const jobStatusReport = (
