@@ -1,5 +1,6 @@
 import { db } from "@dokploy/server/db";
 import { notifications } from "@dokploy/server/db/schema";
+import { queueInbox } from "@dokploy/server/services/abhash/inbox";
 import { format } from "date-fns";
 import { channelsFor } from "./scope";
 import {
@@ -45,6 +46,15 @@ export const sendScheduleFailureNotifications = async ({
 	const title = `Schedule failed: ${scheduleName}`;
 	const shortOutput = output.slice(-SHORT_LIMIT);
 	const where = projectName ? `${projectName} / ${serviceName}` : serviceName;
+	queueInbox(organizationId, "scheduleFailure", {
+		title,
+		facts: [
+			{ name: "Service", value: where },
+			{ name: "Output", value: output.slice(-300) },
+		],
+		projectIds: projectId ? [projectId] : [],
+		link: scheduleLink,
+	});
 
 	const notificationList = await db.query.notifications.findMany({
 		where: channelsFor(

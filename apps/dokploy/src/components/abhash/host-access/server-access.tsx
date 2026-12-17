@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { DevopsGate } from "~/components/abhash/devops/devops-request";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { SectionHeader } from "~/components/shared/page-header";
@@ -740,7 +741,9 @@ export const ServerAccess = ({
 	children: ReactNode;
 }) => (
 	<Sheet>
-		<SheetTrigger asChild>{children}</SheetTrigger>
+		<DevopsGate area="shell">
+			<SheetTrigger asChild>{children}</SheetTrigger>
+		</DevopsGate>
 		<SheetContent className="w-full gap-0 overflow-x-hidden overflow-y-auto data-[side=right]:sm:max-w-xl">
 			<SheetHeader className="pb-2">
 				<SheetTitle>Access · {serverName}</SheetTitle>

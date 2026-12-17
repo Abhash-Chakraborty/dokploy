@@ -1,5 +1,6 @@
 import { db } from "@dokploy/server/db";
 import { notifications } from "@dokploy/server/db/schema";
+import { queueInbox } from "@dokploy/server/services/abhash/inbox";
 import { channelsFor } from "./scope";
 import {
 	sendCustomNotification,
@@ -52,6 +53,12 @@ export const sendContainerHealthNotifications = async (
 		...(alert.url ? [{ name: "Open", value: alert.url }] : []),
 	];
 	const plain = facts.map((f) => `${f.name}: ${f.value}`).join("\n");
+	queueInbox(organizationId, "containerHealth", {
+		title,
+		facts,
+		projectIds: alert.projectId ? [alert.projectId] : [],
+		link: alert.url,
+	});
 
 	const list = await db.query.notifications.findMany({
 		where: channelsFor(

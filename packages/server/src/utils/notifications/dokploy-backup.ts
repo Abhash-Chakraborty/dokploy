@@ -1,5 +1,6 @@
 import { db } from "@dokploy/server/db";
 import { notifications } from "@dokploy/server/db/schema";
+import { queueInboxEverywhere } from "@dokploy/server/services/abhash/inbox";
 import { format } from "date-fns";
 import { channelHasEvent } from "./scope";
 import {
@@ -28,6 +29,12 @@ export const sendDokployBackupNotifications = async ({
 	errorMessage?: string;
 	backupSize?: string;
 }) => {
+	if (type === "error") {
+		queueInboxEverywhere("dokployBackup", {
+			title: "Dokploy backup failed",
+			facts: [{ name: "Error", value: (errorMessage ?? "").slice(0, 500) }],
+		});
+	}
 	const date = new Date();
 	const unixDate = ~~(Number(date) / 1000);
 	const notificationList = await db.query.notifications.findMany({

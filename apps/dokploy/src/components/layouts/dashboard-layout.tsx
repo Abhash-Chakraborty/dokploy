@@ -2,6 +2,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
 import { api } from "~/utils/api";
 import { useWhitelabeling } from "~/utils/hooks/use-whitelabeling";
+import { DevopsPageBanner } from "../abhash/devops/devops-request";
 import { AssistantProvider } from "../assistant/assistant-context";
 import { useHubSpotChat } from "../shared/analytics";
 import { RouteErrorBoundary } from "../shared/route-error-boundary";
@@ -74,7 +75,10 @@ export const DashboardLayout = ({ children, metaName }: Props) => {
 					</Suspense>
 				}
 			>
-				<RouteErrorBoundary>{children}</RouteErrorBoundary>
+				<RouteErrorBoundary>
+					<DevopsPageBanner />
+					{children}
+				</RouteErrorBoundary>
 			</Page>
 			{haveRootAccess === true && (
 				<Suspense>

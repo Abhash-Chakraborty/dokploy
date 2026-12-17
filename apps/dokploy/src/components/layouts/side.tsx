@@ -63,6 +63,11 @@ import {
 import { lazy, Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
+import { DevopsLockIcon } from "~/components/abhash/devops/devops-request";
+import {
+	InboxList,
+	useInbox,
+} from "~/components/abhash/notifications/inbox-list";
 import { TruncateTooltip } from "~/components/shared/truncate-tooltip";
 import {
 	Breadcrumb,
@@ -179,6 +184,8 @@ type SingleNavItem = {
 	/** Shown on hover, so a page's purpose is legible without opening it. */
 	description?: string;
 	isEnabled?: (opts: EnabledOpts) => boolean;
+	/** Shows a lock for people who don't hold this DevOps area. */
+	devopsArea?: "shell";
 };
 
 // NavItem type
@@ -371,6 +378,7 @@ const MENU: Menu = {
 					icon: SquareTerminal,
 					// Same permission the terminal WebSocket enforces.
 					isEnabled: ({ permissions }) => !!permissions?.server.terminal,
+					devopsArea: "shell",
 				},
 			],
 		},
@@ -825,6 +833,8 @@ function SidebarLogo() {
 		{ enabled: isCloud === false },
 	);
 	const pendingCount = (invitations?.length ?? 0) + (ownershipTransfer ? 1 : 0);
+	const { data: inbox } = useInbox();
+	const bellCount = pendingCount + (inbox?.unread ?? 0);
 
 	const [_activeTeam, setActiveTeam] = useState<
 		typeof activeOrganization | null
@@ -1072,9 +1082,9 @@ function SidebarLogo() {
 									variant="ghost"
 									size="icon"
 									aria-label={
-										pendingCount > 0
-											? `Invitations (${pendingCount} pending)`
-											: "Invitations"
+										bellCount > 0
+											? `Notifications (${bellCount} new)`
+											: "Notifications"
 									}
 									className={cn(
 										"relative",
@@ -1082,9 +1092,9 @@ function SidebarLogo() {
 									)}
 								>
 									<Bell className="size-4" />
-									{pendingCount > 0 && (
-										<span className="absolute top-0 right-0 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-medium text-primary-foreground tabular-nums">
-											{pendingCount}
+									{bellCount > 0 && (
+										<span className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground tabular-nums">
+											{bellCount > 99 ? "99+" : bellCount}
 										</span>
 									)}
 								</Button>
@@ -1092,9 +1102,12 @@ function SidebarLogo() {
 							<DropdownMenuContent
 								align="start"
 								side={"right"}
-								className="w-80"
+								className="max-h-[75dvh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto"
 							>
-								<DropdownMenuLabel>Pending invitations</DropdownMenuLabel>
+								<InboxList />
+								{pendingCount > 0 && (
+									<DropdownMenuLabel>Invitations</DropdownMenuLabel>
+								)}
 								<div className="flex flex-col gap-2">
 									{ownershipTransfer && (
 										<DropdownMenuItem
@@ -1117,60 +1130,61 @@ function SidebarLogo() {
 											</Link>
 										</DropdownMenuItem>
 									)}
-									{invitations && invitations.length > 0 ? (
-										invitations.map((invitation) => (
-											<div key={invitation.id} className="flex flex-col gap-2">
-												<DropdownMenuItem
-													className="flex flex-col items-start gap-1 p-3"
-													onSelect={(e) => e.preventDefault()}
+									{invitations && invitations.length > 0
+										? invitations.map((invitation) => (
+												<div
+													key={invitation.id}
+													className="flex flex-col gap-2"
 												>
-													<div className="font-medium">
-														{invitation?.organization?.name}
-													</div>
-													<div className="text-xs text-muted-foreground">
-														Expires:{" "}
-														{new Date(invitation.expiresAt).toLocaleString()}
-													</div>
-													<div className="text-xs text-muted-foreground">
-														Role: {invitation.role}
-													</div>
-												</DropdownMenuItem>
-												<DialogAction
-													title="Accept the invitation?"
-													description="Are you sure you want to accept this invitation?"
-													type="default"
-													onClick={async () => {
-														const { error } =
-															await authClient.organization.acceptInvitation({
-																invitationId: invitation.id,
-															});
-
-														if (error) {
-															toast.error(
-																error.message || "Error accepting invitation",
-															);
-														} else {
-															toast.success("Invitation accepted successfully");
-															await refetchInvitations();
-															await refetch();
-														}
-													}}
-												>
-													<Button
-														size="sm"
-														variant="secondary"
-														className="mx-3 mb-1 self-start"
+													<DropdownMenuItem
+														className="flex flex-col items-start gap-1 p-3"
+														onSelect={(e) => e.preventDefault()}
 													>
-														Accept invitation
-													</Button>
-												</DialogAction>
-											</div>
-										))
-									) : pendingCount === 0 ? (
-										<DropdownMenuItem disabled>
-											No pending invitations
-										</DropdownMenuItem>
-									) : null}
+														<div className="font-medium">
+															{invitation?.organization?.name}
+														</div>
+														<div className="text-xs text-muted-foreground">
+															Expires:{" "}
+															{new Date(invitation.expiresAt).toLocaleString()}
+														</div>
+														<div className="text-xs text-muted-foreground">
+															Role: {invitation.role}
+														</div>
+													</DropdownMenuItem>
+													<DialogAction
+														title="Accept the invitation?"
+														description="Are you sure you want to accept this invitation?"
+														type="default"
+														onClick={async () => {
+															const { error } =
+																await authClient.organization.acceptInvitation({
+																	invitationId: invitation.id,
+																});
+
+															if (error) {
+																toast.error(
+																	error.message || "Error accepting invitation",
+																);
+															} else {
+																toast.success(
+																	"Invitation accepted successfully",
+																);
+																await refetchInvitations();
+																await refetch();
+															}
+														}}
+													>
+														<Button
+															size="sm"
+															variant="secondary"
+															className="mx-3 mb-1 self-start"
+														>
+															Accept invitation
+														</Button>
+													</DialogAction>
+												</div>
+											))
+										: null}
 								</div>
 							</DropdownMenuContent>
 						</DropdownMenu>
@@ -1210,6 +1224,7 @@ function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
 					<Link to={item.url} data-agent-id={agentId(item.title)}>
 						{item.icon && <item.icon />}
 						<span>{item.title}</span>
+						{item.devopsArea && <DevopsLockIcon area={item.devopsArea} />}
 					</Link>
 				</SidebarMenuButton>
 			</SidebarMenuItem>
@@ -1245,6 +1260,7 @@ function NavEntry({ item, pathname }: { item: NavItem; pathname: string }) {
 										data-agent-id={agentId(sub.title)}
 									>
 										<span>{sub.title}</span>
+										{sub.devopsArea && <DevopsLockIcon area={sub.devopsArea} />}
 									</Link>
 								</SidebarMenuSubButton>
 							</SidebarMenuSubItem>

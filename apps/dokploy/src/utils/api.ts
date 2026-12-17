@@ -13,6 +13,7 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { observable } from "@trpc/server/observable";
 import superjson from "superjson";
 import type { AppRouter } from "@/server/api/root";
+import { askForDevopsAccess, devopsAreaOfError } from "~/lib/devops-access";
 import {
 	isSensitiveVerificationError,
 	requestSensitiveVerification,
@@ -70,6 +71,10 @@ const sensitiveActionLink: TRPCLink<AppRouter> =
 				complete: () => observer.complete(),
 				error: async (error) => {
 					if (isTwoFactorSetupError(error)) redirectToTwoFactorSetup();
+					const devopsArea = devopsAreaOfError(error);
+					if (devopsArea && op.type !== "subscription") {
+						askForDevopsAccess(devopsArea, op.type === "mutation");
+					}
 					if (
 						op.type === "subscription" ||
 						!isSensitiveVerificationError(error)

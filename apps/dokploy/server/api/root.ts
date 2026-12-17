@@ -26,6 +26,7 @@ import { abhashForwardAuthRouter } from "./routers/abhash/forward-auth";
 import { abhashGithubHubRouter } from "./routers/abhash/github-hub";
 import { abhashHardcodedKeysRouter } from "./routers/abhash/hardcoded-keys";
 import { abhashHostAccessRouter } from "./routers/abhash/host-access";
+import { abhashInboxRouter } from "./routers/abhash/inbox";
 import { abhashJobsRouter } from "./routers/abhash/jobs";
 import { abhashLicenseKeyRouter } from "./routers/abhash/license-key";
 import { abhashLiveRouter } from "./routers/abhash/live";
@@ -187,6 +188,7 @@ export const appRouter = createTRPCRouter({
 	whitelabeling: abhashWhitelabelingRouter,
 	customRole: abhashCustomRoleRouter,
 	devops: abhashDevopsRouter,
+	inbox: abhashInboxRouter,
 	secrets: abhashSecretsRouter,
 	envTools: abhashEnvToolsRouter,
 	access: abhashAccessRouter,

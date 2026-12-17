@@ -10,6 +10,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	DevopsGate,
+	DevopsLockIcon,
+} from "~/components/abhash/devops/devops-request";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
@@ -198,18 +202,21 @@ export const FilesExplorerModal = ({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogTrigger asChild>
-				{asDropdownItem ? (
-					<DropdownMenuItem
-						className="w-full cursor-pointer space-x-3"
-						onSelect={(e) => e.preventDefault()}
-					>
-						{children}
-					</DropdownMenuItem>
-				) : (
-					children
-				)}
-			</DialogTrigger>
+			<DevopsGate area="shell">
+				<DialogTrigger asChild>
+					{asDropdownItem ? (
+						<DropdownMenuItem
+							className="w-full cursor-pointer space-x-3"
+							onSelect={(e) => e.preventDefault()}
+						>
+							{children}
+							<DevopsLockIcon area="shell" />
+						</DropdownMenuItem>
+					) : (
+						children
+					)}
+				</DialogTrigger>
+			</DevopsGate>
 			<DialogContent className="sm:max-w-6xl">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">

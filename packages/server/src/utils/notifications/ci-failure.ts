@@ -1,5 +1,6 @@
 import { db } from "@dokploy/server/db";
 import { notifications } from "@dokploy/server/db/schema";
+import { queueInbox } from "@dokploy/server/services/abhash/inbox";
 import { format } from "date-fns";
 import { channelsFor } from "./scope";
 import {
@@ -90,6 +91,11 @@ export const ciAlertText = (alert: CiAlert) => {
 export const sendCiAlert = async (alert: CiAlert) => {
 	const date = new Date();
 	const { title, fields } = ciAlertText(alert);
+	queueInbox(
+		alert.organizationId,
+		alert.kind === "failed" ? "ciFailure" : "ciFailingRepeatedly",
+		{ title, facts: fields, projectIds: alert.projectIds, link: alert.link },
+	);
 	const plain = fields.map((f) => `${f.name}: ${f.value}`).join("\n");
 	for (const n of await channelsForAlert(alert)) {
 		const {

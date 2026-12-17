@@ -13,6 +13,7 @@ export * from "./abhash-engines";
 export * from "./abhash-firewall";
 export * from "./abhash-fleet";
 export * from "./abhash-forward-auth";
+export * from "./abhash-inbox";
 export * from "./abhash-jobs";
 export * from "./abhash-mesh";
 export * from "./abhash-middleware";

@@ -1,4 +1,8 @@
 import { lazy, Suspense, useState } from "react";
+import {
+	DevopsGate,
+	DevopsLockIcon,
+} from "~/components/abhash/devops/devops-request";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -49,14 +53,30 @@ export const DockerTerminalModal = ({
 	};
 	return (
 		<Dialog open={mainDialogOpen} onOpenChange={handleMainDialogOpenChange}>
-			<DialogTrigger asChild>
-				<DropdownMenuItem
-					className="w-full cursor-pointer space-x-3"
-					onSelect={(e) => e.preventDefault()}
-				>
-					{children}
-				</DropdownMenuItem>
-			</DialogTrigger>
+			{/* A service's own containers stay open to its team; any container is DevOps-only. */}
+			{serviceId ? (
+				<DialogTrigger asChild>
+					<DropdownMenuItem
+						className="w-full cursor-pointer space-x-3"
+						onSelect={(e) => e.preventDefault()}
+					>
+						{children}
+						{!serviceId && <DevopsLockIcon area="shell" />}
+					</DropdownMenuItem>
+				</DialogTrigger>
+			) : (
+				<DevopsGate area="shell">
+					<DialogTrigger asChild>
+						<DropdownMenuItem
+							className="w-full cursor-pointer space-x-3"
+							onSelect={(e) => e.preventDefault()}
+						>
+							{children}
+							{!serviceId && <DevopsLockIcon area="shell" />}
+						</DropdownMenuItem>
+					</DialogTrigger>
+				</DevopsGate>
+			)}
 			<DialogContent
 				className="sm:max-w-7xl"
 				onEscapeKeyDown={(event) => event.preventDefault()}

@@ -2,17 +2,24 @@ import { db } from "@dokploy/server/db";
 import { member } from "@dokploy/server/db/schema";
 import {
 	ALL_AREAS,
+	areaLabels,
 	assertDevops,
 	DEVOPS_AREAS,
+	DEVOPS_PAGE,
 	DURATIONS,
 	decideDevopsAccess,
 	devopsAccessOf,
+	durationLabel,
 	endDevopsAccess,
 	findDevopsAccess,
 	grantDevopsAccess,
 	listDevopsAccess,
 	requestDevopsAccess,
 } from "@dokploy/server/services/abhash/devops";
+import {
+	pushInbox,
+	settleInboxRef,
+} from "@dokploy/server/services/abhash/inbox";
 import {
 	notifyDevopsGranted,
 	notifyDevopsRequested,
@@ -83,6 +90,18 @@ export const abhashDevopsRouter = createTRPCRouter({
 				});
 			}
 			const orgId = ctx.session.activeOrganizationId;
+			const waiting = (await listDevopsAccess(orgId)).find(
+				(r) =>
+					r.userId === ctx.user.id &&
+					r.status === "pending" &&
+					input.areas.every((a) => r.areas.includes(a)),
+			);
+			if (waiting) {
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: "You already asked for this. It is waiting for the owner.",
+				});
+			}
 			const row = await requestDevopsAccess({
 				organizationId: orgId,
 				userId: ctx.user.id,
@@ -104,6 +123,22 @@ export const abhashDevopsRouter = createTRPCRouter({
 				minutes: input.minutes,
 				reason: input.reason,
 			}).catch(() => 0);
+			await pushInbox(
+				orgId,
+				{ owner: true },
+				{
+					event: "devops-access-requested",
+					title: `${ctx.user.email} asks for DevOps access`,
+					facts: [
+						{ name: "Areas", value: areaLabels(input.areas) },
+						{ name: "For", value: durationLabel(input.minutes) },
+						{ name: "Why", value: input.reason },
+					],
+					severity: "warning",
+					link: DEVOPS_PAGE,
+					ref: row.id,
+				},
+			);
 			return row;
 		}),
 
@@ -157,6 +192,31 @@ export const abhashDevopsRouter = createTRPCRouter({
 					minutes: row.minutes,
 				},
 			});
+			await settleInboxRef(orgId, row.id);
+			await pushInbox(
+				orgId,
+				{ userIds: [row.userId] },
+				{
+					event:
+						row.status === "active"
+							? "devops-access-granted"
+							: "devops-access-denied",
+					title:
+						row.status === "active"
+							? "Your DevOps access was approved"
+							: "Your DevOps access request was declined",
+					facts: [
+						{ name: "Areas", value: areaLabels(row.areas) },
+						...(row.status === "active"
+							? [{ name: "For", value: durationLabel(row.minutes) }]
+							: []),
+						{ name: "By", value: ctx.user.email },
+					],
+					severity: row.status === "active" ? "info" : "warning",
+					link: DEVOPS_PAGE,
+					ref: row.id,
+				},
+			);
 			if (row.status === "active") {
 				await notifyDevopsGranted(orgId, {
 					email: await emailOf(orgId, row.userId),
@@ -197,6 +257,21 @@ export const abhashDevopsRouter = createTRPCRouter({
 					minutes: input.minutes,
 				},
 			});
+			await pushInbox(
+				orgId,
+				{ userIds: [input.userId] },
+				{
+					event: "devops-access-granted",
+					title: "You were given DevOps access",
+					facts: [
+						{ name: "Areas", value: areaLabels(input.areas) },
+						{ name: "For", value: durationLabel(input.minutes) },
+						{ name: "By", value: ctx.user.email },
+					],
+					link: DEVOPS_PAGE,
+					ref: row.id,
+				},
+			);
 			await notifyDevopsGranted(orgId, {
 				email,
 				areas: input.areas.map((a) => DEVOPS_AREAS[a].label),
@@ -222,6 +297,27 @@ export const abhashDevopsRouter = createTRPCRouter({
 				resourceId: row.id,
 				metadata: { status: row.status },
 			});
+			await settleInboxRef(orgId, row.id);
+			if (row.userId !== ctx.user.id) {
+				await pushInbox(
+					orgId,
+					{ userIds: [row.userId] },
+					{
+						event: "devops-access-ended",
+						title:
+							row.status === "denied"
+								? "Your DevOps access request was declined"
+								: "Your DevOps access was ended",
+						facts: [
+							{ name: "Areas", value: areaLabels(row.areas) },
+							{ name: "By", value: ctx.user.email },
+						],
+						severity: "warning",
+						link: DEVOPS_PAGE,
+						ref: row.id,
+					},
+				);
+			}
 			return row;
 		}),
 });

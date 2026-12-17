@@ -1,5 +1,9 @@
 import type React from "react";
 import { useEffect, useState } from "react";
+import {
+	DevopsGate,
+	DevopsLockIcon,
+} from "~/components/abhash/devops/devops-request";
 import { TerminalView } from "~/components/shared/terminal-view";
 import {
 	Dialog,
@@ -40,17 +44,22 @@ export const TerminalModal = ({
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			{asButton ? (
-				<DialogTrigger asChild>{children}</DialogTrigger>
+				<DevopsGate area="shell">
+					<DialogTrigger asChild>{children}</DialogTrigger>
+				</DevopsGate>
 			) : (
-				<DropdownMenuItem
-					className="w-full cursor-pointer space-x-3"
-					onSelect={(e) => {
-						e.preventDefault();
-						setIsOpen(true);
-					}}
-				>
-					{children}
-				</DropdownMenuItem>
+				<DevopsGate area="shell">
+					<DropdownMenuItem
+						className="w-full cursor-pointer space-x-3"
+						onSelect={(e) => {
+							e.preventDefault();
+							setIsOpen(true);
+						}}
+					>
+						{children}
+						<DevopsLockIcon area="shell" />
+					</DropdownMenuItem>
+				</DevopsGate>
 			)}
 			<DialogContent
 				className="sm:max-w-7xl"

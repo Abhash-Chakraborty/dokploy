@@ -1,3 +1,4 @@
+import { queueInbox } from "@dokploy/server/services/abhash/inbox";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db";
 import { notifications } from "../../db/schema";
@@ -32,6 +33,14 @@ export const sendServerThresholdNotifications = async (
 	organizationId: string,
 	payload: ServerThresholdPayload,
 ) => {
+	queueInbox(organizationId, "serverThreshold", {
+		title: `${payload.Type} high on ${payload.ServerName}`,
+		facts: [
+			{ name: "Server", value: payload.ServerName },
+			{ name: "Now", value: `${Math.round(payload.Value)}%` },
+			{ name: "Limit", value: `${payload.Threshold}%` },
+		],
+	});
 	const date = new Date(payload.Timestamp);
 	const unixDate = ~~(Number(date) / 1000);
 

@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
+import { DevopsAskDialog } from "~/components/abhash/devops/devops-request";
 import { SearchCommand } from "~/components/dashboard/search-command";
 import { Analytics } from "~/components/shared/analytics";
 import { ErrorPage } from "~/components/shared/error-page";
@@ -41,6 +42,7 @@ const Providers = ({ children }: { children: ReactNode }) => {
 				<Toaster richColors />
 				<SearchCommand />
 				<SensitiveActionDialog />
+				<DevopsAskDialog />
 				{children}
 			</ThemeProvider>
 		</TooltipProvider>

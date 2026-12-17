@@ -76,6 +76,7 @@ vi.mock("@dokploy/server/lib/auth", () => ({ validateRequest: vi.fn() }));
 vi.mock("@dokploy/server/services/abhash/devops", () => ({
 	assertDevops: async () => undefined,
 	devopsAreaOf: () => null,
+	devopsAreaOfError: () => null,
 }));
 const audit = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/server/api/utils/audit", () => ({ audit }));
