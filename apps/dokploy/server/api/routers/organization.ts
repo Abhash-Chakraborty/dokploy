@@ -24,6 +24,7 @@ import {
 	validateInviteGrants,
 } from "@dokploy/server/services/abhash/invite-grants";
 import { notifyRoleChanged } from "@dokploy/server/services/abhash/notifications/security-events";
+import { pinOrgBindings } from "@dokploy/server/services/abhash/rbac";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, exists } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -730,11 +731,18 @@ export const organizationRouter = createTRPCRouter({
 				}
 			}
 
-			// Update the target member's role
-			await db
-				.update(member)
-				.set({ role: input.role })
-				.where(eq(member.id, input.memberId));
+			await db.transaction(async (tx) => {
+				await pinOrgBindings(
+					target.organizationId,
+					target.userId,
+					target.role,
+					tx,
+				);
+				await tx
+					.update(member)
+					.set({ role: input.role })
+					.where(eq(member.id, input.memberId));
+			});
 
 			await audit(ctx, {
 				action: "update",

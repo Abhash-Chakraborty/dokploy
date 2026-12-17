@@ -5,6 +5,7 @@ import {
 	organizationRole,
 } from "@dokploy/server/db/schema";
 import { statements } from "@dokploy/server/lib/access-control";
+import { renameRoleInBindings } from "@dokploy/server/services/abhash/rbac";
 import { TRPCError } from "@trpc/server";
 import { and, count, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -226,6 +227,7 @@ export const abhashCustomRoleRouter = createTRPCRouter({
 					permission: JSON.stringify(permissions),
 				});
 				if (newName !== input.roleName) {
+					await renameRoleInBindings(orgId, input.roleName, newName, tx);
 					await tx
 						.update(member)
 						.set({ role: newName })

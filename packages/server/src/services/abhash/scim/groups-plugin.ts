@@ -15,6 +15,7 @@ import {
 	user,
 } from "../../../db/schema";
 import { isFlagEnabled } from "../flags";
+import { pinOrgBindings } from "../rbac";
 import { verifyScimBearer } from "./tokens";
 
 const GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group";
@@ -216,6 +217,7 @@ export const syncScimRoles = async (
 			if (!custom) role = "member";
 		}
 		if (role !== row.role) {
+			await pinOrgBindings(organizationId, row.userId, row.role);
 			await db.update(member).set({ role }).where(eq(member.id, row.id));
 			await db
 				.insert(abhashMemberMeta)
