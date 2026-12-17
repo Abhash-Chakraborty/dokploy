@@ -11,7 +11,7 @@ export const Route = createFileRoute("/dashboard/settings/agents")({
 		const member = await context.trpc.user.get.ensureData();
 		// Service accounts and the assistant's rules are owner/admin-only,
 		// custom roles included; everyone else sees only their own keys.
-		if (member.role !== "owner" && member.role !== "admin") {
+		if (member?.role !== "owner" && member?.role !== "admin") {
 			await context.trpc.user.getPermissions.prefetch();
 			return;
 		}
