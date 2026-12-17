@@ -243,6 +243,23 @@ export const NOTIFY_EVENTS = [
 		legacy: "none",
 	},
 	{
+		key: "devops-access-requested",
+		label: "DevOps access requested",
+		group: "access",
+		description:
+			"Someone asked for terminals, network, platform or access rights, and is waiting for you.",
+		scope: "org",
+		legacy: "all",
+	},
+	{
+		key: "devops-access-granted",
+		label: "DevOps access granted",
+		group: "access",
+		description: "Someone got DevOps access, for a while or for good.",
+		scope: "org",
+		legacy: "all",
+	},
+	{
 		key: "external-access-ending",
 		label: "External member access ends soon",
 		group: "access",

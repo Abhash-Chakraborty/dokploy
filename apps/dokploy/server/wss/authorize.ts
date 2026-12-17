@@ -1,4 +1,6 @@
+import type http from "node:http";
 import { getAccessibleServerIds } from "@dokploy/server";
+import { devopsDenialOverWss } from "@dokploy/server/services/abhash/devops";
 import { rbacV2Enabled } from "@dokploy/server/services/abhash/rbac";
 import {
 	checkServiceAccess,
@@ -8,7 +10,32 @@ import {
 } from "@dokploy/server/services/permission";
 
 type WssUser = { id: string } | null | undefined;
-type WssSession = { activeOrganizationId?: string | null } | null | undefined;
+type WssSession =
+	| { id?: string | null; activeOrganizationId?: string | null }
+	| null
+	| undefined;
+
+/**
+ * Why a shell on a server, the host or an arbitrary container is refused, or
+ * null when this person may open it: the owner, a DevOps mark or an approved
+ * grant, confirmed recently, and never an API key.
+ */
+export const devopsShellDenial = async (
+	user: WssUser,
+	session: WssSession,
+	req: http.IncomingMessage,
+): Promise<string | null> => {
+	if (!user || !session?.activeOrganizationId) return "Not authorized";
+	return devopsDenialOverWss(
+		{
+			userId: user.id,
+			organizationId: session.activeOrganizationId,
+			sessionId: session.id ?? null,
+			viaKey: !!req.headers["x-api-key"],
+		},
+		"shell",
+	);
+};
 
 const buildCtx = (user: { id: string }, activeOrganizationId: string) => ({
 	user: { id: user.id },

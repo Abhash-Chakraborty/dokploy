@@ -7,6 +7,7 @@ import { WebSocketServer } from "ws";
 import {
 	canAccessDockerOverWss,
 	canShellIntoCiContainerOverWss,
+	devopsShellDenial,
 	isCiContainerName,
 } from "./authorize";
 import { containerBelongsToService } from "./container-ownership";
@@ -98,6 +99,16 @@ export const setupDockerContainerTerminalWebSocketServer = (
 		) {
 			ws.close(4003, "Not authorized");
 			return;
+		}
+		// Opened from a service page, the service grant decides. Without one
+		// it is any container on the server, the panel's own included.
+		if (!serviceId) {
+			const devopsDenial = await devopsShellDenial(user, session, req);
+			if (devopsDenial) {
+				ws.send(`${devopsDenial}\r\n`);
+				ws.close(4003, "DevOps access needed");
+				return;
+			}
 		}
 		if (
 			serviceId &&

@@ -63,6 +63,7 @@ import { Route as DashboardSettingsDefaultsRouteImport } from './routes/dashboar
 import { Route as DashboardSettingsDeploymentsRouteImport } from './routes/dashboard/settings/deployments'
 import { Route as DashboardSettingsDestinationsRouteImport } from './routes/dashboard/settings/destinations'
 import { Route as DashboardSettingsDevicesRouteImport } from './routes/dashboard/settings/devices'
+import { Route as DashboardSettingsDevopsRouteImport } from './routes/dashboard/settings/devops'
 import { Route as DashboardSettingsEnginesRouteImport } from './routes/dashboard/settings/engines'
 import { Route as DashboardSettingsFirewallRouteImport } from './routes/dashboard/settings/firewall'
 import { Route as DashboardSettingsGitProvidersRouteImport } from './routes/dashboard/settings/git-providers'
@@ -386,6 +387,11 @@ const DashboardSettingsDevicesRoute =
     path: '/settings/devices',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSettingsDevopsRoute = DashboardSettingsDevopsRouteImport.update({
+  id: '/settings/devops',
+  path: '/settings/devops',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardSettingsEnginesRoute =
   DashboardSettingsEnginesRouteImport.update({
     id: '/settings/engines',
@@ -678,6 +684,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/devices': typeof DashboardSettingsDevicesRoute
+  '/dashboard/settings/devops': typeof DashboardSettingsDevopsRoute
   '/dashboard/settings/engines': typeof DashboardSettingsEnginesRoute
   '/dashboard/settings/firewall': typeof DashboardSettingsFirewallRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
@@ -772,6 +779,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/devices': typeof DashboardSettingsDevicesRoute
+  '/dashboard/settings/devops': typeof DashboardSettingsDevopsRoute
   '/dashboard/settings/engines': typeof DashboardSettingsEnginesRoute
   '/dashboard/settings/firewall': typeof DashboardSettingsFirewallRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
@@ -867,6 +875,7 @@ export interface FileRoutesById {
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/devices': typeof DashboardSettingsDevicesRoute
+  '/dashboard/settings/devops': typeof DashboardSettingsDevopsRoute
   '/dashboard/settings/engines': typeof DashboardSettingsEnginesRoute
   '/dashboard/settings/firewall': typeof DashboardSettingsFirewallRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
@@ -963,6 +972,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/devices'
+    | '/dashboard/settings/devops'
     | '/dashboard/settings/engines'
     | '/dashboard/settings/firewall'
     | '/dashboard/settings/git-providers'
@@ -1057,6 +1067,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/devices'
+    | '/dashboard/settings/devops'
     | '/dashboard/settings/engines'
     | '/dashboard/settings/firewall'
     | '/dashboard/settings/git-providers'
@@ -1151,6 +1162,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/devices'
+    | '/dashboard/settings/devops'
     | '/dashboard/settings/engines'
     | '/dashboard/settings/firewall'
     | '/dashboard/settings/git-providers'
@@ -1587,6 +1599,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsDevicesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/settings/devops': {
+      id: '/dashboard/settings/devops'
+      path: '/settings/devops'
+      fullPath: '/dashboard/settings/devops'
+      preLoaderRoute: typeof DashboardSettingsDevopsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings/engines': {
       id: '/dashboard/settings/engines'
       path: '/settings/engines'
@@ -1898,6 +1917,7 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsDeploymentsRoute: typeof DashboardSettingsDeploymentsRoute
   DashboardSettingsDestinationsRoute: typeof DashboardSettingsDestinationsRoute
   DashboardSettingsDevicesRoute: typeof DashboardSettingsDevicesRoute
+  DashboardSettingsDevopsRoute: typeof DashboardSettingsDevopsRoute
   DashboardSettingsEnginesRoute: typeof DashboardSettingsEnginesRoute
   DashboardSettingsFirewallRoute: typeof DashboardSettingsFirewallRoute
   DashboardSettingsGitProvidersRoute: typeof DashboardSettingsGitProvidersRoute
@@ -1982,6 +2002,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsDeploymentsRoute: DashboardSettingsDeploymentsRoute,
   DashboardSettingsDestinationsRoute: DashboardSettingsDestinationsRoute,
   DashboardSettingsDevicesRoute: DashboardSettingsDevicesRoute,
+  DashboardSettingsDevopsRoute: DashboardSettingsDevopsRoute,
   DashboardSettingsEnginesRoute: DashboardSettingsEnginesRoute,
   DashboardSettingsFirewallRoute: DashboardSettingsFirewallRoute,
   DashboardSettingsGitProvidersRoute: DashboardSettingsGitProvidersRoute,

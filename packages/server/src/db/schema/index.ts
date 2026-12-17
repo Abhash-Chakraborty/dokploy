@@ -8,6 +8,7 @@ export * from "./abhash-blue-green";
 export * from "./abhash-ci";
 export * from "./abhash-cleanup";
 export * from "./abhash-deploys";
+export * from "./abhash-devops";
 export * from "./abhash-engines";
 export * from "./abhash-firewall";
 export * from "./abhash-fleet";
