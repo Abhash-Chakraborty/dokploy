@@ -1,5 +1,6 @@
 import { getSetting, setSetting } from "../flags";
 import { ACTIVE_STATUSES, type CiJobStatus } from "./decide";
+import { announceJobStatusChanges } from "./job-status";
 import { RUNNER_GONE_REASON } from "./placement";
 
 export type CiJob = {
@@ -9,6 +10,8 @@ export type CiJob = {
 	githubId: string;
 	repo: string;
 	runId: number;
+	/** The commit the job runs on; statuses for the job are posted to it. */
+	sha?: string | null;
 	workflow: string | null;
 	name: string | null;
 	branch: string | null;
@@ -54,11 +57,13 @@ const read = async (): Promise<CiJob[]> => {
 const write = <T>(change: (jobs: CiJob[]) => { jobs: CiJob[]; result: T }) => {
 	const next = (shared.__abhashCiJobsWrite ?? Promise.resolve()).then(
 		async () => {
-			const { jobs, result } = change(await read());
+			const before = await read();
+			const { jobs, result } = change(before);
 			const kept = [...jobs]
 				.sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))
 				.slice(0, KEEP);
 			await setSetting(KEY, kept);
+			announceJobStatusChanges(before, kept);
 			return result;
 		},
 	);
