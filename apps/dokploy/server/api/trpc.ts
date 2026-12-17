@@ -29,6 +29,7 @@ import {
 import {
 	assertDevops,
 	devopsAreaOf,
+	devopsAreaOfError,
 } from "@dokploy/server/services/abhash/devops";
 import { isEntitled } from "@dokploy/server/services/abhash/entitlements";
 import { maskEnvInRows } from "@dokploy/server/services/abhash/secrets/env-mask";
@@ -166,6 +167,7 @@ const t = initTRPC
 					...shape.data,
 					zodError:
 						error.cause instanceof ZodError ? error.cause.flatten() : null,
+					devopsArea: devopsAreaOfError(error.cause),
 				},
 			};
 		},

@@ -13,6 +13,7 @@ import {
 	SENSITIVE_VERIFICATION_REQUIRED,
 } from "../../sensitive-action";
 import { matchesPattern } from "../agents/policy";
+import { pushInbox } from "../inbox";
 
 export type { DevopsArea };
 
@@ -232,6 +233,22 @@ export type DevopsCaller = {
 const deny = (message: string) => new TRPCError({ code: "FORBIDDEN", message });
 
 /**
+ * The cause of a refusal the person can fix by asking for access. The API
+ * passes the area on, so the dashboard can open the request form for it.
+ */
+export class DevopsAccessNeeded extends Error {
+	constructor(readonly area: DevopsArea) {
+		super(`DevOps access needed: ${area}`);
+		this.name = "DevopsAccessNeeded";
+	}
+}
+
+export const devopsAreaOfError = (cause: unknown): DevopsArea | null =>
+	cause instanceof Error && cause.name === "DevopsAccessNeeded"
+		? (cause as DevopsAccessNeeded).area
+		: null;
+
+/**
  * Lets the call through only for a person, in the dashboard, who holds the
  * area: the owner, someone with a DevOps mark, or someone with an approved
  * grant that has not expired. Anyone but the owner also confirms it is them
@@ -251,9 +268,11 @@ export const assertDevops = async (
 	}
 	const access = await devopsAccessOf(caller.organizationId, caller.userId);
 	if (!access.areas.includes(area)) {
-		throw deny(
-			`${label} needs DevOps access. Ask for it under Settings › DevOps access.`,
-		);
+		throw new TRPCError({
+			code: "FORBIDDEN",
+			message: `${label} needs DevOps access. Ask the owner for it.`,
+			cause: new DevopsAccessNeeded(area),
+		});
 	}
 	if (!caller.sessionId) throw deny(`${label} needs a signed-in session.`);
 	const row = await db.query.session.findFirst({
@@ -291,6 +310,18 @@ export const devopsDenialOverWss = async (
 
 export const DURATIONS = [30, 60, 240, 1440] as const;
 
+export const DEVOPS_PAGE = "/dashboard/settings/devops";
+
+export const areaLabels = (areas: DevopsArea[]) =>
+	areas.map((a) => DEVOPS_AREAS[a]?.label ?? a).join(", ");
+
+export const durationLabel = (minutes: number | null) => {
+	if (minutes === null) return "Until removed";
+	if (minutes < 60) return `${minutes} minutes`;
+	if (minutes < 1440) return `${minutes / 60} hour${minutes === 60 ? "" : "s"}`;
+	return `${minutes / 1440} day${minutes === 1440 ? "" : "s"}`;
+};
+
 const usersById = async (ids: string[]) => {
 	if (ids.length === 0) return new Map<string, string>();
 	const rows = await db.query.user.findMany({
@@ -300,9 +331,9 @@ const usersById = async (ids: string[]) => {
 	return new Map(rows.map((r) => [r.id, r.email]));
 };
 
-/** Ends grants whose time is up, so the list shows them as ended. */
+/** Ends grants whose time is up, so the list shows them as ended, and tells the people who had them. */
 export const expireDevopsAccess = async () => {
-	await db
+	const ended = await db
 		.update(abhashDevopsAccess)
 		.set({ status: "ended" })
 		.where(
@@ -310,7 +341,21 @@ export const expireDevopsAccess = async () => {
 				eq(abhashDevopsAccess.status, "active"),
 				lte(abhashDevopsAccess.expiresAt, new Date()),
 			),
+		)
+		.returning();
+	for (const row of ended) {
+		await pushInbox(
+			row.organizationId,
+			{ userIds: [row.userId] },
+			{
+				event: "devops-access-ended",
+				title: "Your DevOps access has ended",
+				facts: [{ name: "Areas", value: areaLabels(row.areas) }],
+				link: DEVOPS_PAGE,
+				ref: row.id,
+			},
 		);
+	}
 };
 
 export const listDevopsAccess = async (organizationId: string) => {

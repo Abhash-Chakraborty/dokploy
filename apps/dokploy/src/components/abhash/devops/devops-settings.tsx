@@ -1,12 +1,11 @@
 import { formatDistanceToNow } from "date-fns";
 import { ShieldCheck } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Bento, EmptyState, Tile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import {
 	Select,
@@ -15,19 +14,18 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
-import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
+import {
+	type Area,
+	AreaPicker,
+	DURATIONS,
+	DurationSelect,
+	FOREVER,
+	RequestForm,
+	useAreaLabels,
+} from "./devops-request";
 
-type Area = RouterOutputs["devops"]["areas"][number]["key"];
 type Row = RouterOutputs["devops"]["list"][number];
-
-const DURATIONS = [
-	{ minutes: 30, label: "30 minutes" },
-	{ minutes: 60, label: "1 hour" },
-	{ minutes: 240, label: "4 hours" },
-	{ minutes: 1440, label: "1 day" },
-];
-const FOREVER = "forever";
 
 const fail = (error: { message: string }) => toast.error(error.message);
 
@@ -47,133 +45,15 @@ const STATUS: Record<
 	ended: { label: "Ended", variant: "secondary" },
 };
 
-const AreaPicker = ({
-	value,
-	onChange,
-}: {
-	value: Area[];
-	onChange: (areas: Area[]) => void;
-}) => {
-	const { data: areas } = api.devops.areas.useQuery();
-	const prefix = useId();
-	return (
-		<div className="flex flex-col gap-2">
-			{areas?.map((area) => (
-				<div key={area.key} className="flex items-start gap-3">
-					<Checkbox
-						id={`${prefix}-${area.key}`}
-						className="mt-0.5"
-						checked={value.includes(area.key)}
-						onCheckedChange={(on) =>
-							onChange(
-								on
-									? [...value, area.key]
-									: value.filter((key) => key !== area.key),
-							)
-						}
-					/>
-					<label
-						htmlFor={`${prefix}-${area.key}`}
-						className="flex flex-col gap-0.5"
-					>
-						<span className="text-sm font-medium">{area.label}</span>
-						<span className="text-[13px] text-muted-foreground">
-							{area.description}
-						</span>
-					</label>
-				</div>
-			))}
-		</div>
-	);
-};
-
-const DurationSelect = ({
-	value,
-	onChange,
-	allowForever = false,
-}: {
-	value: string;
-	onChange: (value: string) => void;
-	allowForever?: boolean;
-}) => (
-	<Select value={value} onValueChange={onChange}>
-		<SelectTrigger className="w-44">
-			<SelectValue />
-		</SelectTrigger>
-		<SelectContent>
-			{DURATIONS.map((d) => (
-				<SelectItem key={d.minutes} value={String(d.minutes)}>
-					{d.label}
-				</SelectItem>
-			))}
-			{allowForever && (
-				<SelectItem value={FOREVER}>Until removed (DevOps mark)</SelectItem>
-			)}
-		</SelectContent>
-	</Select>
+const RequestTile = () => (
+	<Tile
+		span={6}
+		title="Ask for access"
+		description="The owner gets a notification and decides. Once approved, you confirm it's you when you start, and it closes by itself when the time is up. You can also ask right where something is locked."
+	>
+		<RequestForm footer={(submit) => <div>{submit}</div>} />
+	</Tile>
 );
-
-const useAreaLabels = () => {
-	const { data: areas } = api.devops.areas.useQuery();
-	return (keys: Area[]) =>
-		keys
-			.map((key) => areas?.find((a) => a.key === key)?.label ?? key)
-			.join(", ");
-};
-
-const RequestTile = () => {
-	const utils = api.useUtils();
-	const request = api.devops.request.useMutation();
-	const [areas, setAreas] = useState<Area[]>([]);
-	const [minutes, setMinutes] = useState("60");
-	const [reason, setReason] = useState("");
-
-	return (
-		<Tile
-			span={6}
-			title="Ask for access"
-			description="The owner gets a notification and decides. Once approved, you confirm it's you when you start, and it closes by itself when the time is up."
-			footer={
-				<Button
-					disabled={areas.length === 0 || reason.trim().length < 3}
-					isLoading={request.isPending}
-					onClick={async () => {
-						await request
-							.mutateAsync({
-								areas,
-								minutes: Number(minutes),
-								reason: reason.trim(),
-							})
-							.then(async () => {
-								toast.success("Request sent");
-								setAreas([]);
-								setReason("");
-								await utils.devops.mine.invalidate();
-							})
-							.catch(fail);
-					}}
-				>
-					Send request
-				</Button>
-			}
-		>
-			<AreaPicker value={areas} onChange={setAreas} />
-			<div className="flex flex-col gap-1.5">
-				<Label>For how long</Label>
-				<DurationSelect value={minutes} onChange={setMinutes} />
-			</div>
-			<div className="flex flex-col gap-1.5">
-				<Label htmlFor="devops-reason">Why</Label>
-				<Textarea
-					id="devops-reason"
-					value={reason}
-					onChange={(e) => setReason(e.target.value)}
-					placeholder="GIS worker is stuck on lastos-prod, I want to read its logs on the host."
-				/>
-			</div>
-		</Tile>
-	);
-};
 
 const MineTile = () => {
 	const { data: mine } = api.devops.mine.useQuery();

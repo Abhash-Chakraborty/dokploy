@@ -21,6 +21,16 @@ export type NotifyEventDefinition = {
 	 * none (events that are new and opt-in).
 	 */
 	legacy?: "all" | "none" | { column: string };
+	/**
+	 * Also put in the bell's inbox: for owners and admins, or for everyone
+	 * who can open the project. Routine successes stay out so the inbox only
+	 * holds what someone should look at.
+	 */
+	inbox?: {
+		audience: "admins" | "project";
+		severity: "info" | "warning" | "critical";
+		link: string;
+	};
 };
 
 export const NOTIFY_EVENT_GROUPS: { key: NotifyEventGroup; label: string }[] = [
@@ -48,6 +58,11 @@ export const NOTIFY_EVENTS = [
 		group: "deploys",
 		description: "A build or deploy failed.",
 		scope: "project",
+		inbox: {
+			audience: "project",
+			severity: "warning",
+			link: "/dashboard/deployments",
+		},
 		column: true,
 	},
 	{
@@ -56,6 +71,11 @@ export const NOTIFY_EVENTS = [
 		group: "deploys",
 		description: "A container keeps restarting or fails its health check.",
 		scope: "project",
+		inbox: {
+			audience: "project",
+			severity: "critical",
+			link: "/dashboard/system-health",
+		},
 		column: true,
 	},
 	{
@@ -64,6 +84,11 @@ export const NOTIFY_EVENTS = [
 		group: "deploys",
 		description: "A scheduled job exited with an error.",
 		scope: "project",
+		inbox: {
+			audience: "project",
+			severity: "warning",
+			link: "/dashboard/schedules",
+		},
 		column: true,
 	},
 	{
@@ -72,6 +97,11 @@ export const NOTIFY_EVENTS = [
 		group: "backups",
 		description: "A database backup finished or failed.",
 		scope: "project",
+		inbox: {
+			audience: "project",
+			severity: "warning",
+			link: "/dashboard/backups",
+		},
 		column: true,
 	},
 	{
@@ -80,6 +110,11 @@ export const NOTIFY_EVENTS = [
 		group: "backups",
 		description: "A volume backup finished or failed.",
 		scope: "project",
+		inbox: {
+			audience: "project",
+			severity: "warning",
+			link: "/dashboard/backups",
+		},
 		column: true,
 	},
 	{
@@ -88,6 +123,11 @@ export const NOTIFY_EVENTS = [
 		group: "backups",
 		description: "Dokploy's own backup finished or failed.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "critical",
+			link: "/dashboard/settings/backups",
+		},
 		column: true,
 	},
 	{
@@ -96,6 +136,11 @@ export const NOTIFY_EVENTS = [
 		group: "backups",
 		description: "Restoring Dokploy's latest backup in a test run failed.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "critical",
+			link: "/dashboard/recovery",
+		},
 		legacy: { column: "dokployBackup" },
 	},
 	{
@@ -120,6 +165,11 @@ export const NOTIFY_EVENTS = [
 		group: "servers",
 		description: "A server went over its CPU or memory threshold.",
 		scope: "server",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/monitoring",
+		},
 		column: true,
 	},
 	{
@@ -128,6 +178,11 @@ export const NOTIFY_EVENTS = [
 		group: "servers",
 		description: "A server's disk stayed over the limit after cleanup.",
 		scope: "server",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/upkeep",
+		},
 		legacy: { column: "serverThreshold" },
 	},
 	{
@@ -136,6 +191,11 @@ export const NOTIFY_EVENTS = [
 		group: "servers",
 		description: "Dokploy can no longer reach a server over SSH.",
 		scope: "server",
+		inbox: {
+			audience: "admins",
+			severity: "critical",
+			link: "/dashboard/servers",
+		},
 		legacy: "none",
 	},
 	{
@@ -144,6 +204,7 @@ export const NOTIFY_EVENTS = [
 		group: "servers",
 		description: "A weekly summary of disk, updates and memory sizing.",
 		scope: "org",
+		inbox: { audience: "admins", severity: "info", link: "/dashboard/upkeep" },
 		legacy: { column: "serverThreshold" },
 	},
 	{
@@ -152,6 +213,11 @@ export const NOTIFY_EVENTS = [
 		group: "security",
 		description: "The security baseline was applied to your servers.",
 		scope: "server",
+		inbox: {
+			audience: "admins",
+			severity: "info",
+			link: "/dashboard/settings/security",
+		},
 		legacy: "all",
 	},
 	{
@@ -160,6 +226,11 @@ export const NOTIFY_EVENTS = [
 		group: "security",
 		description: "Someone changed SSH, the firewall or fail2ban on a server.",
 		scope: "server",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/settings/security",
+		},
 		legacy: "all",
 	},
 	{
@@ -168,6 +239,11 @@ export const NOTIFY_EVENTS = [
 		group: "security",
 		description: "A server's firewall no longer matches what Dokploy applied.",
 		scope: "server",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/settings/firewall",
+		},
 		legacy: "none",
 	},
 	{
@@ -176,6 +252,11 @@ export const NOTIFY_EVENTS = [
 		group: "security",
 		description: "New firewall rules were applied to a server.",
 		scope: "server",
+		inbox: {
+			audience: "admins",
+			severity: "info",
+			link: "/dashboard/settings/firewall",
+		},
 		legacy: "none",
 	},
 	{
@@ -184,6 +265,11 @@ export const NOTIFY_EVENTS = [
 		group: "security",
 		description: "A push added a key or token to a repository.",
 		scope: "project",
+		inbox: {
+			audience: "project",
+			severity: "critical",
+			link: "/dashboard/settings/security",
+		},
 		legacy: "all",
 	},
 	{
@@ -192,6 +278,11 @@ export const NOTIFY_EVENTS = [
 		group: "security",
 		description: "A pushed GitHub workflow can be abused to run code.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "critical",
+			link: "/dashboard/settings/security",
+		},
 		legacy: "none",
 	},
 	{
@@ -200,6 +291,11 @@ export const NOTIFY_EVENTS = [
 		group: "security",
 		description: "A policy file pushed to a repository was not applied.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/settings/secure-network",
+		},
 		legacy: "all",
 	},
 	{
@@ -216,6 +312,11 @@ export const NOTIFY_EVENTS = [
 		group: "access",
 		description: "Five wrong passwords in ten minutes for one email or IP.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/settings/audit-logs",
+		},
 		legacy: "none",
 	},
 	{
@@ -224,6 +325,11 @@ export const NOTIFY_EVENTS = [
 		group: "access",
 		description: "A member got a new role, including a new admin or owner.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "info",
+			link: "/dashboard/settings/users",
+		},
 		legacy: "none",
 	},
 	{
@@ -232,6 +338,11 @@ export const NOTIFY_EVENTS = [
 		group: "access",
 		description: "A member turned off two-factor authentication.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/settings/users",
+		},
 		legacy: "none",
 	},
 	{
@@ -240,6 +351,11 @@ export const NOTIFY_EVENTS = [
 		group: "access",
 		description: "A member created a new API key.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "info",
+			link: "/dashboard/settings/agents",
+		},
 		legacy: "none",
 	},
 	{
@@ -266,6 +382,11 @@ export const NOTIFY_EVENTS = [
 		description:
 			"An external member's end date is three days away, or has passed and they were suspended.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/settings/users",
+		},
 		legacy: "all",
 	},
 	{
@@ -274,6 +395,7 @@ export const NOTIFY_EVENTS = [
 		group: "ci",
 		description: "A CI run on a Dokploy runner failed.",
 		scope: "project",
+		inbox: { audience: "project", severity: "warning", link: "/dashboard/ci" },
 		column: true,
 	},
 	{
@@ -282,6 +404,7 @@ export const NOTIFY_EVENTS = [
 		group: "ci",
 		description: "The same workflow failed several times in a row.",
 		scope: "project",
+		inbox: { audience: "project", severity: "warning", link: "/dashboard/ci" },
 		column: true,
 	},
 	{
@@ -290,6 +413,11 @@ export const NOTIFY_EVENTS = [
 		group: "vault",
 		description: "A vault secret is about to expire or has expired.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/vault",
+		},
 		legacy: "all",
 	},
 	{
@@ -298,6 +426,7 @@ export const NOTIFY_EVENTS = [
 		group: "vault",
 		description: "A vault secret is due to be rotated.",
 		scope: "org",
+		inbox: { audience: "admins", severity: "info", link: "/dashboard/vault" },
 		legacy: "all",
 	},
 	{
@@ -307,6 +436,11 @@ export const NOTIFY_EVENTS = [
 		description:
 			"Dokploy could not write secrets or recovery keys to a secret provider such as 1Password, or it works again.",
 		scope: "org",
+		inbox: {
+			audience: "admins",
+			severity: "warning",
+			link: "/dashboard/vault",
+		},
 		legacy: "all",
 	},
 ] as const satisfies readonly NotifyEventDefinition[];

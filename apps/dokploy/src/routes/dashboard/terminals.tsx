@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
+import { DevopsLocked } from "~/components/abhash/devops/devops-request";
 import { PageHeader } from "~/components/shared/page-header";
 import { TerminalView } from "~/components/shared/terminal-view";
 import { pageTitle } from "~/lib/head";
@@ -29,11 +30,13 @@ function Terminals() {
 				description="A shell on this server or on a connected server."
 				className="shrink-0"
 			/>
-			<TerminalView
-				serverId={serverId}
-				onServerChange={setServerId}
-				fillHeight
-			/>
+			<DevopsLocked area="shell">
+				<TerminalView
+					serverId={serverId}
+					onServerChange={setServerId}
+					fillHeight
+				/>
+			</DevopsLocked>
 		</div>
 	);
 }

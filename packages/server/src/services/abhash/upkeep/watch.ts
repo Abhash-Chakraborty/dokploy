@@ -1,6 +1,8 @@
 import { scheduleJob } from "node-schedule";
 import { IS_CLOUD } from "../../../constants";
 import { runExternalExpiry } from "../access-rules/externals";
+import { expireDevopsAccess } from "../devops";
+import { pruneInbox } from "../inbox";
 import { getPlatformDefaults } from "../platform-defaults";
 import { notifyDrillFailure, runRecoveryDrill } from "./recovery";
 import { sendUpkeepDigest } from "./report";
@@ -13,8 +15,9 @@ const organizations = async () => [
 ];
 
 /**
- * Samples every 30 minutes, external members' end dates hourly, the digest
- * on Mondays, the recovery drill on Sundays.
+ * Samples every 30 minutes, external members' end dates hourly, ended DevOps
+ * access every 5 minutes, old inbox items nightly, the digest on Mondays,
+ * the recovery drill on Sundays.
  */
 export const startUpkeepWatch = () => {
 	if (started) return;
@@ -30,6 +33,14 @@ export const startUpkeepWatch = () => {
 		void runExternalExpiry().catch((error) =>
 			console.error("[access] external expiry check failed:", error),
 		);
+	});
+	scheduleJob("devops-expiry", "*/5 * * * *", () => {
+		void expireDevopsAccess().catch((error) =>
+			console.error("[devops] expiry check failed:", error),
+		);
+	});
+	scheduleJob("inbox-prune", "15 3 * * *", () => {
+		void pruneInbox().catch(() => undefined);
 	});
 	scheduleJob("upkeep-digest", "0 8 * * 1", async () => {
 		for (const organizationId of await organizations().catch(() => [])) {

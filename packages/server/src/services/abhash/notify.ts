@@ -15,6 +15,7 @@ import {
 	sendTeamsNotification,
 	sendTelegramNotification,
 } from "../../utils/notifications/utils";
+import { inboxForEvent } from "./inbox";
 import type { NotifyEventKey } from "./notifications/catalog";
 import { channelHearsEvent, loadChannelChoices } from "./notifications/rules";
 
@@ -61,6 +62,13 @@ export const sendFactsNotification = async (
 	message: FactsMessage,
 ): Promise<number> => {
 	const { title, facts } = message;
+	if (!message.test && message.event !== "test") {
+		await inboxForEvent(organizationId, message.event, {
+			title,
+			facts,
+			projectIds: message.projectIds,
+		});
+	}
 	const plain = facts.map((f) => `${f.name}: ${f.value}`).join("\n");
 	const list = await db.query.notifications.findMany({
 		where: and(
