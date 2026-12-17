@@ -17,8 +17,8 @@ export const ShowApiKeys = ({ span = 6 }: { span?: TileSpan }) => {
 	return (
 		<Tile
 			span={span}
-			title="API and CLI keys"
-			description="Keys for the Dokploy API and CLI. Each key acts as you."
+			title="Your keys"
+			description="For AI tools, scripts and the Dokploy CLI. Each key acts as you, with exactly your access."
 			actions={
 				<>
 					<Button variant="ghost" asChild>

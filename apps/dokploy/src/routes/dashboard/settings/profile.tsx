@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ShowApiKeys } from "~/components/dashboard/settings/api/show-api-keys";
 import { LinkingAccount } from "~/components/dashboard/settings/linking-account/linking-account";
 import { TransferOwnership } from "~/components/dashboard/settings/ownership/transfer-ownership";
 import { DeleteAccount } from "~/components/dashboard/settings/profile/delete-account";
@@ -21,14 +20,12 @@ export const Route = createFileRoute("/dashboard/settings/profile")({
 });
 
 function Page() {
-	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: user } = api.user.get.useQuery();
 
 	const sections = [
 		isCloud && "linking",
 		user?.isInstanceOwner && "ownership",
-		permissions?.api.read && "api",
 		"delete",
 	].filter(Boolean);
 	// An odd tile out would sit alone at half width; the last one takes the row.
@@ -43,7 +40,6 @@ function Page() {
 				{user?.isInstanceOwner && (
 					<TransferOwnership span={spanOf("ownership")} />
 				)}
-				{permissions?.api.read && <ShowApiKeys span={spanOf("api")} />}
 				<DeleteAccount span={spanOf("delete")} />
 			</Bento>
 		</PageContainer>

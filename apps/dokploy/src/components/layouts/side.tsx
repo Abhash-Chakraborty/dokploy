@@ -421,9 +421,10 @@ const MENU: Menu = {
 					title: "Agents",
 					url: "/dashboard/settings/agents",
 					description:
-						"The assistant's rules, and service accounts with scoped API keys.",
+						"Connect AI tools and scripts with your own keys. Admins also manage service accounts.",
 					icon: Bot,
-					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
+					isEnabled: ({ isCloud, auth, permissions }) =>
+						!isCloud && (isAdmin(auth) || !!permissions?.api.read),
 				},
 				{
 					title: "Audit log",

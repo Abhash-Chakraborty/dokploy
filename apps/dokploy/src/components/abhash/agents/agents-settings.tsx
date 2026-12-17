@@ -2,6 +2,7 @@ import { formatDistanceToNow } from "date-fns";
 import { Bot, Check, Copy, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ShowApiKeys } from "~/components/dashboard/settings/api/show-api-keys";
 import { DialogAction } from "~/components/shared/dialog-action";
 import {
 	Bento,
@@ -383,7 +384,38 @@ const Approvals = () => {
 	);
 };
 
+/**
+ * One place to connect AI tools and scripts. Everyone gets their own keys,
+ * which act as them with exactly their access. Owners and admins also run the
+ * assistant's rules and service accounts: separate identities with their own
+ * role, which a member must not be able to mint, since an account they create
+ * could hold more than they do and outlive them.
+ */
 export const AgentsSettings = () => {
+	const { data: me } = api.user.get.useQuery();
+	const { data: permissions } = api.user.getPermissions.useQuery();
+	const admin = me?.role === "owner" || me?.role === "admin";
+
+	return (
+		<PageContainer>
+			<PageHeader
+				title="Agents"
+				description={
+					admin
+						? "Your own keys for AI tools and scripts, the assistant's rules, and service accounts with scoped keys."
+						: "Connect Claude Code, Codex, Cursor or a script with your own key. It can do what you can, nothing more."
+				}
+				actions={admin ? <AgentDialog /> : undefined}
+			/>
+			<Bento>
+				{permissions?.api.read && <ShowApiKeys span={12} />}
+				{admin && <AdminSections />}
+			</Bento>
+		</PageContainer>
+	);
+};
+
+const AdminSections = () => {
 	const utils = api.useUtils();
 	const { data: agents } = api.agents.list.useQuery();
 	const update = api.agents.update.useMutation();
@@ -391,139 +423,129 @@ export const AgentsSettings = () => {
 	const revoke = api.agents.revokeKey.useMutation();
 
 	return (
-		<PageContainer>
-			<PageHeader
-				title="Agents"
-				description="The assistant's rules, and service accounts with scoped keys. Neither sees secret values."
-				actions={<AgentDialog />}
-			/>
+		<>
+			<Approvals />
+			<AssistantPolicyTiles />
+			<AssistantActivity />
 
-			<Bento>
-				<Approvals />
-				<AssistantPolicyTiles />
-				<AssistantActivity />
+			{!agents &&
+				[0, 1, 2].map((tile) => <TileSkeleton key={tile} span={4} lines={3} />)}
 
-				{!agents &&
-					[0, 1, 2].map((tile) => (
-						<TileSkeleton key={tile} span={4} lines={3} />
-					))}
+			{agents?.length === 0 && (
+				<EmptyState
+					icon={Bot}
+					title="No agents yet"
+					description="Create an agent to give a script or an AI tool its own keys, with limits you set."
+				/>
+			)}
 
-				{agents?.length === 0 && (
-					<EmptyState
-						icon={Bot}
-						title="No agents yet"
-						description="Create an agent to give a script or an AI tool its own keys, with limits you set."
-					/>
-				)}
-
-				{agents?.map((agent) => (
-					<Tile
-						key={agent.id}
-						span={4}
-						title={
-							<span className="flex min-w-0 items-center gap-2">
-								<span className="truncate">{agent.name}</span>
-								<Badge variant="secondary">
-									{agent.role === "admin" ? "Admin" : "Member"}
-								</Badge>
-								{!agent.enabled && <Badge variant="orange">paused</Badge>}
-							</span>
-						}
-						description={agent.description || "No description"}
-						footer={
-							<>
-								<NewKey agent={agent} />
-								<Button
-									variant="ghost"
-									size="sm"
+			{agents?.map((agent) => (
+				<Tile
+					key={agent.id}
+					span={4}
+					title={
+						<span className="flex min-w-0 items-center gap-2">
+							<span className="truncate">{agent.name}</span>
+							<Badge variant="secondary">
+								{agent.role === "admin" ? "Admin" : "Member"}
+							</Badge>
+							{!agent.enabled && <Badge variant="orange">paused</Badge>}
+						</span>
+					}
+					description={agent.description || "No description"}
+					footer={
+						<>
+							<NewKey agent={agent} />
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={async () => {
+									await update
+										.mutateAsync({ id: agent.id, enabled: !agent.enabled })
+										.then(async () => {
+											await utils.agents.list.invalidate();
+										})
+										.catch(fail);
+								}}
+							>
+								{agent.enabled ? "Pause" : "Resume"}
+							</Button>
+							<div className="ml-auto flex items-center gap-1">
+								<AgentDialog agent={agent} />
+								<DialogAction
+									title={`Delete ${agent.name}?`}
+									description="Its keys stop working immediately."
+									type="destructive"
 									onClick={async () => {
-										await update
-											.mutateAsync({ id: agent.id, enabled: !agent.enabled })
+										await remove
+											.mutateAsync({ id: agent.id })
 											.then(async () => {
+												toast.success(`${agent.name} deleted`);
 												await utils.agents.list.invalidate();
 											})
 											.catch(fail);
 									}}
 								>
-									{agent.enabled ? "Pause" : "Resume"}
-								</Button>
-								<div className="ml-auto flex items-center gap-1">
-									<AgentDialog agent={agent} />
-									<DialogAction
-										title={`Delete ${agent.name}?`}
-										description="Its keys stop working immediately."
-										type="destructive"
+									<Button
+										variant="ghost"
+										size="icon"
+										className="size-8 text-muted-foreground hover:text-destructive"
+										aria-label={`Delete ${agent.name}`}
+									>
+										<Trash2 className="size-4" />
+									</Button>
+								</DialogAction>
+							</div>
+						</>
+					}
+				>
+					{agent.keys.length === 0 ? (
+						<p className="text-[13px] text-muted-foreground">No keys yet.</p>
+					) : (
+						<ul className="flex flex-col divide-y divide-border/50 text-xs text-muted-foreground">
+							{agent.keys.map((key) => (
+								<li
+									key={key.id}
+									className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-1.5 first:pt-0"
+								>
+									<div className="flex min-w-0 flex-col gap-0.5">
+										<span className="flex min-w-0 items-center gap-2">
+											<code className="shrink-0 font-mono">{key.start}…</code>
+											<span className="truncate text-foreground">
+												{key.name}
+											</span>
+										</span>
+										<span className="truncate">
+											{key.rateLimitEnabled
+												? `${key.rateLimitMax}/min`
+												: "no rate limit"}
+											{" · "}
+											{key.lastRequest
+												? `used ${formatDistanceToNow(new Date(key.lastRequest), { addSuffix: true })}`
+												: "never used"}
+										</span>
+									</div>
+									<Button
+										variant="danger"
+										size="xs"
 										onClick={async () => {
-											await remove
-												.mutateAsync({ id: agent.id })
+											await revoke
+												.mutateAsync({ agentId: agent.id, keyId: key.id })
 												.then(async () => {
-													toast.success(`${agent.name} deleted`);
+													toast.success("Key revoked");
 													await utils.agents.list.invalidate();
 												})
 												.catch(fail);
 										}}
 									>
-										<Button
-											variant="ghost"
-											size="icon"
-											className="size-8 text-muted-foreground hover:text-destructive"
-											aria-label={`Delete ${agent.name}`}
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									</DialogAction>
-								</div>
-							</>
-						}
-					>
-						{agent.keys.length === 0 ? (
-							<p className="text-[13px] text-muted-foreground">No keys yet.</p>
-						) : (
-							<ul className="flex flex-col divide-y divide-border/50 text-xs text-muted-foreground">
-								{agent.keys.map((key) => (
-									<li
-										key={key.id}
-										className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-1.5 first:pt-0"
-									>
-										<div className="flex min-w-0 flex-col gap-0.5">
-											<span className="flex min-w-0 items-center gap-2">
-												<code className="shrink-0 font-mono">{key.start}…</code>
-												<span className="truncate text-foreground">
-													{key.name}
-												</span>
-											</span>
-											<span className="truncate">
-												{key.rateLimitEnabled
-													? `${key.rateLimitMax}/min`
-													: "no rate limit"}
-												{" · "}
-												{key.lastRequest
-													? `used ${formatDistanceToNow(new Date(key.lastRequest), { addSuffix: true })}`
-													: "never used"}
-											</span>
-										</div>
-										<Button
-											variant="danger"
-											size="xs"
-											onClick={async () => {
-												await revoke
-													.mutateAsync({ agentId: agent.id, keyId: key.id })
-													.then(async () => {
-														toast.success("Key revoked");
-														await utils.agents.list.invalidate();
-													})
-													.catch(fail);
-											}}
-										>
-											Revoke
-										</Button>
-									</li>
-								))}
-							</ul>
-						)}
-					</Tile>
-				))}
-			</Bento>
-		</PageContainer>
+										Revoke
+									</Button>
+								</li>
+							))}
+						</ul>
+					)}
+				</Tile>
+			))}
+		</>
 	);
 };
