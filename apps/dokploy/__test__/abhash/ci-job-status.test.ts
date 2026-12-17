@@ -86,6 +86,15 @@ describe("jobStatusReport", () => {
 		expect(jobStatusReport(undefined, job({ status: "skipped" }))).toBeNull();
 	});
 
+	it("clears the pending status when a queued job is skipped", () => {
+		expect(
+			jobStatusReport(job({ status: "queued" }), job({ status: "skipped" })),
+		).toMatchObject({ state: "success", description: "Skipped" });
+		expect(
+			jobStatusReport(job({ status: "waiting" }), job({ status: "skipped" })),
+		).toBeNull();
+	});
+
 	it("posts nothing for older records without a commit", () => {
 		expect(jobStatusReport(undefined, job({ sha: undefined }))).toBeNull();
 	});

@@ -23,7 +23,7 @@ const took = (job: CiJob): string => {
 };
 
 // Starting and waiting are short steps between queued and running, so they
-// would only add noise to the pull request. Skipped jobs never ran here.
+// would only add noise to the pull request.
 const REPORTED: Partial<
 	Record<CiJobStatus, { state: CommitState; text: (job: CiJob) => string }>
 > = {
@@ -38,6 +38,9 @@ const REPORTED: Partial<
 	timed_out: { state: "failure", text: () => "Timed out" },
 	cancelled: { state: "error", text: () => "Cancelled" },
 	expired: { state: "error", text: () => "No runner was free in time" },
+	// A job can be skipped after it was queued, and a commit status has no
+	// neutral state, so success is the only way to clear the pending one.
+	skipped: { state: "success", text: () => "Skipped" },
 	error: {
 		state: "error",
 		text: (job) => job.reason ?? "Dokploy couldn't run this job",
@@ -56,6 +59,12 @@ export const jobStatusReport = (
 	if (!job.sha) return null;
 	const reported = REPORTED[job.status];
 	if (!reported) return null;
+	// Skipped jobs only need a status when one is already showing.
+	if (
+		job.status === "skipped" &&
+		(!previous || !REPORTED[previous.status] || previous.status === "skipped")
+	)
+		return null;
 	return {
 		context: jobStatusContext(job),
 		state: reported.state,
@@ -81,6 +90,27 @@ const post = async (job: CiJob, report: JobStatusReport) => {
 	});
 };
 
+// GitHub keeps whichever status arrives last, so posts for one job are chained
+// to keep a slow "running" from landing after "passed".
+const shared = globalThis as unknown as {
+	__abhashCiStatusChains?: Map<string, Promise<void>>;
+};
+const chains = (shared.__abhashCiStatusChains ??= new Map());
+
+const enqueue = (job: CiJob, report: JobStatusReport) => {
+	const next: Promise<void> = (chains.get(job.id) ?? Promise.resolve())
+		.then(() => post(job, report))
+		.catch((error: unknown) =>
+			console.warn(
+				`[ci] status for ${job.repo} job ${job.id}: ${error instanceof Error ? error.message : String(error)}`,
+			),
+		)
+		.finally(() => {
+			if (chains.get(job.id) === next) chains.delete(job.id);
+		});
+	chains.set(job.id, next);
+};
+
 /**
  * Posts a commit status through the GitHub App for every job whose status
  * changed, so Dokploy-run jobs show up on the pull request under the app's
@@ -91,10 +121,6 @@ export const announceJobStatusChanges = (before: CiJob[], after: CiJob[]) => {
 	for (const job of after) {
 		const report = jobStatusReport(previous.get(job.id), job);
 		if (!report) continue;
-		void post(job, report).catch((error) =>
-			console.warn(
-				`[ci] status for ${job.repo} job ${job.id}: ${error instanceof Error ? error.message : String(error)}`,
-			),
-		);
+		enqueue(job, report);
 	}
 };
