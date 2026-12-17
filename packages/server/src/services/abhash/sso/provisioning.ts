@@ -17,6 +17,7 @@ import { applyInviteExternal } from "../access-rules/invite-external";
 import { createAuditLog } from "../audit-log";
 import { isFlagEnabled } from "../flags";
 import { applyInviteGrants } from "../invite-grants";
+import { pinOrgBindings } from "../rbac";
 
 const deny = (message: string) => new APIError("FORBIDDEN", { message });
 
@@ -207,6 +208,7 @@ export const syncSsoUser = async (data: {
 		let desired = await safeRole(mapped ?? provider.defaultRole, orgId);
 		if (desired === "admin" && provider.maxRole !== "admin") desired = "member";
 		if (desired !== row.role) {
+			await pinOrgBindings(orgId, row.userId, row.role);
 			await db
 				.update(member)
 				.set({ role: desired })

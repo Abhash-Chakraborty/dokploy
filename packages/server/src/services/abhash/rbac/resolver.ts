@@ -17,7 +17,13 @@ import {
 	clampExternalRole,
 	hasEnded,
 } from "../access-rules/clamp";
-import { loadRole, ORG_ROLE, roleGrants, SCOPED_RESOURCES } from "./roles";
+import {
+	CREATOR_ROLE,
+	loadRole,
+	ORG_ROLE,
+	roleGrants,
+	SCOPED_RESOURCES,
+} from "./roles";
 import {
 	ancestry,
 	applicableBindings,
@@ -371,7 +377,9 @@ export const noteSecretAccess = async (
  * come only from role bindings (an "@org" binding stands for the organization
  * role), because a scoped check never consults the organization role
  * directly: a member with no binding that grants an action cannot do it
- * anywhere, so the flag must say so.
+ * anywhere, so the flag must say so. The exception is creating a project:
+ * there is no scope to bind it to, so the server checks it against the
+ * organization role as well (checkProjectAccess), and the flag follows.
  */
 export const flagsFrom = (input: {
 	privileged: boolean;
@@ -387,7 +395,11 @@ export const flagsFrom = (input: {
 			result[resource][action] =
 				(input.privileged && enterpriseOnlyResources.has(resource)) ||
 				grantedBy(
-					scoped ? input.bindingRoles : input.orgRoles,
+					!scoped
+						? input.orgRoles
+						: resource === "project" && action === "create"
+							? [...input.orgRoles, ...input.bindingRoles]
+							: input.bindingRoles,
 					input.overrides,
 					resource,
 					action,
@@ -500,25 +512,56 @@ export const serverGrantIds = async (
 	);
 };
 
-/** Records that the creator of a resource can reach it, as the legacy lists do. */
+/**
+ * Lets a member reach what they created. A new project is theirs to run, so
+ * they become its project admin. Inside an existing project they keep the
+ * access that let them create the environment or service: nothing new when
+ * an inherited grant already reaches it, otherwise the roles they hold on its
+ * parents. Never a fresh "@org" grant: that follows the organization role, so
+ * a later role change would silently widen it. Owners and admins reach
+ * everything already.
+ */
 export const grantCreator = async (
 	ctx: RbacCtx,
 	scopeType: BindingScope,
 	scopeId: string,
 ) => {
+	const orgId = ctx.session.activeOrganizationId;
+	const row = await memberFor(ctx);
+	if (isPrivileged(row)) return;
+	const grant = (role: string, inherit: boolean) => ({
+		organizationId: orgId,
+		subjectType: "user" as const,
+		subjectId: ctx.user.id,
+		role,
+		scopeType,
+		scopeId,
+		inherit,
+		source: role === ORG_ROLE ? ("legacy" as const) : ("manual" as const),
+		createdBy: ctx.user.id,
+	});
+	if (scopeType === "project") {
+		await db
+			.insert(abhashRoleBinding)
+			.values(grant(CREATOR_ROLE, true))
+			.onConflictDoNothing();
+		return;
+	}
+	const chain = await ancestry({ type: scopeType, id: scopeId });
+	const bindings = await bindingsOf(row, orgId);
+	if (applicableBindings(bindings, chain).length > 0) return;
+	const parents = chain.slice(1).filter((ref) => ref.type !== "organization");
+	const roles = new Set(
+		bindings
+			.filter((b) =>
+				parents.some((p) => p.type === b.scopeType && p.id === b.scopeId),
+			)
+			.map((b) => b.role),
+	);
+	if (roles.size === 0) return;
 	await db
 		.insert(abhashRoleBinding)
-		.values({
-			organizationId: ctx.session.activeOrganizationId,
-			subjectType: "user",
-			subjectId: ctx.user.id,
-			role: ORG_ROLE,
-			scopeType,
-			scopeId,
-			inherit: false,
-			source: "legacy",
-			createdBy: ctx.user.id,
-		})
+		.values([...roles].map((role) => grant(role, false)))
 		.onConflictDoNothing();
 };
 

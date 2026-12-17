@@ -13,8 +13,14 @@ vi.mock("@dokploy/server/services/sensitive-action", () => ({
 	SENSITIVE_VERIFICATION_REQUIRED: "SENSITIVE_VERIFICATION_REQUIRED",
 }));
 
-vi.mock("@dokploy/server/db", () => ({
-	db: {
+vi.mock("@dokploy/server/services/abhash/rbac", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	pinOrgBindings: vi.fn(async () => 0),
+}));
+
+vi.mock("@dokploy/server/db", () => {
+	const db = {
+		transaction: async (fn: (tx: unknown) => unknown) => fn(db),
 		query: {
 			abhashMemberExternal: { findFirst: async () => undefined },
 			member: { findFirst: mocks.memberFindFirst },
@@ -28,8 +34,9 @@ vi.mock("@dokploy/server/db", () => ({
 				return { where: () => Promise.resolve() };
 			},
 		})),
-	},
-}));
+	};
+	return { db };
+});
 
 vi.mock("@dokploy/server/index", () => ({ IS_CLOUD: false }));
 

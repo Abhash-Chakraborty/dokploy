@@ -132,6 +132,9 @@ export const scopeAdminRole = pick({
 	tag: ["read"],
 });
 
+/** What a member gets on a project they create. */
+export const CREATOR_ROLE = "project-admin";
+
 export const BINDING_ROLES = {
 	viewer: { role: viewerRole, label: "Viewer" },
 	deployer: { role: deployerRole, label: "Deployer" },

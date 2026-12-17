@@ -10,6 +10,7 @@ import {
 	user,
 } from "../../../db/schema";
 import { createApiKey } from "../../user";
+import { pinOrgBindings } from "../rbac";
 import { forgetAgentCache } from "./actor";
 import { forgetKeyPolicy } from "./policy";
 
@@ -135,6 +136,16 @@ export const updateAgent = async (
 				.where(eq(user.id, agent.userId));
 		}
 		if (role) {
+			const current = await tx.query.member.findFirst({
+				where: and(
+					eq(member.userId, agent.userId),
+					eq(member.organizationId, organizationId),
+				),
+				columns: { role: true },
+			});
+			if (current && current.role !== role) {
+				await pinOrgBindings(organizationId, agent.userId, current.role, tx);
+			}
 			await tx
 				.update(member)
 				.set({ role } as never)
