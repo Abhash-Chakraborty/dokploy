@@ -492,6 +492,9 @@ const ProjectActions = ({
 }) => {
 	const { data: permissions } = useScopedPermissions({ projectId });
 	const canEdit = !!permissions?.projectEnvVars.write;
+	const canReadVars = !!permissions?.projectEnvVars.read;
+	const canDeleteHere = canDelete && !!permissions?.project.delete;
+	if (!canReadVars && !canEdit && !canExport && !canDeleteHere) return null;
 	return (
 		<PermissionScope scope={{ projectId }}>
 			<DropdownMenu>
@@ -506,7 +509,7 @@ const ProjectActions = ({
 					{canExport && (
 						<ExportProject projectId={projectId} environments={environments} />
 					)}
-					{canDelete && permissions?.project.delete && (
+					{canDeleteHere && (
 						<AlertDialog>
 							<AlertDialogTrigger asChild>
 								<DropdownMenuItem
