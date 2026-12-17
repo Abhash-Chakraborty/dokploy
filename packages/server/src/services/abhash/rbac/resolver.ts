@@ -371,7 +371,9 @@ export const noteSecretAccess = async (
  * come only from role bindings (an "@org" binding stands for the organization
  * role), because a scoped check never consults the organization role
  * directly: a member with no binding that grants an action cannot do it
- * anywhere, so the flag must say so.
+ * anywhere, so the flag must say so. The exception is creating a project:
+ * there is no scope to bind it to, so the server checks it against the
+ * organization role as well (checkProjectAccess), and the flag follows.
  */
 export const flagsFrom = (input: {
 	privileged: boolean;
@@ -387,7 +389,11 @@ export const flagsFrom = (input: {
 			result[resource][action] =
 				(input.privileged && enterpriseOnlyResources.has(resource)) ||
 				grantedBy(
-					scoped ? input.bindingRoles : input.orgRoles,
+					!scoped
+						? input.orgRoles
+						: resource === "project" && action === "create"
+							? [...input.orgRoles, ...input.bindingRoles]
+							: input.bindingRoles,
 					input.overrides,
 					resource,
 					action,
