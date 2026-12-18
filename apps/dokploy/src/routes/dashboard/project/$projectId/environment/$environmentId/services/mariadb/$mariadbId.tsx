@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { ShowGeneralMariadb } from "~/components/dashboard/mariadb/general/show-general-mariadb";
 import { UpdateMariadb } from "~/components/dashboard/mariadb/update-mariadb";
@@ -151,6 +152,14 @@ function Mariadb() {
 										id={mariadbId}
 										type="mariadb"
 										serverId={data?.serverId}
+									/>
+								)}
+								{permissions?.service.create && permissions?.service.delete && (
+									<RenameService
+										id={mariadbId}
+										type="mariadb"
+										appName={data?.appName}
+										name={data?.name}
 									/>
 								)}
 								{permissions?.service.delete && (

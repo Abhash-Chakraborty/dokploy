@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { ShowGeneralMongo } from "~/components/dashboard/mongo/general/show-general-mongo";
 import { UpdateMongo } from "~/components/dashboard/mongo/update-mongo";
@@ -151,6 +152,14 @@ function Mongo() {
 										id={mongoId}
 										type="mongo"
 										serverId={data?.serverId}
+									/>
+								)}
+								{permissions?.service.create && permissions?.service.delete && (
+									<RenameService
+										id={mongoId}
+										type="mongo"
+										appName={data?.appName}
+										name={data?.name}
 									/>
 								)}
 								{permissions?.service.delete && (

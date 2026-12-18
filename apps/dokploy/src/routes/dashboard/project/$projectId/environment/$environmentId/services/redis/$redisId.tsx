@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { ShowGeneralRedis } from "~/components/dashboard/redis/general/show-general-redis";
 import { UpdateRedis } from "~/components/dashboard/redis/update-redis";
@@ -146,6 +147,14 @@ function Redis() {
 										id={redisId}
 										type="redis"
 										serverId={data?.serverId}
+									/>
+								)}
+								{permissions?.service.create && permissions?.service.delete && (
+									<RenameService
+										id={redisId}
+										type="redis"
+										appName={data?.appName}
+										name={data?.name}
 									/>
 								)}
 								{permissions?.service.delete && (

@@ -37,7 +37,7 @@ export const renameBeforeFirstDeploy = (
 		throw new TRPCError({
 			code: "CONFLICT",
 			message:
-				"The app name can only change before the first deploy: it names the containers and volumes on the server",
+				"The app name can only change here before the first deploy. On a deployed stack use Rename app name, which moves its containers and volumes",
 		});
 	}
 	return next;

@@ -10,6 +10,7 @@ import { CiDeployCard } from "~/components/abhash/ci/ci-deploy";
 import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { AddCommandCompose } from "~/components/dashboard/compose/advanced/add-command";
 import { IsolatedDeploymentTab } from "~/components/dashboard/compose/advanced/add-isolation";
@@ -220,6 +221,15 @@ function Service() {
 											serverId={data?.serverId}
 										/>
 									)}
+									{permissions?.service.create &&
+										permissions?.service.delete && (
+											<RenameService
+												id={composeId}
+												type="compose"
+												appName={data?.appName}
+												name={data?.name}
+											/>
+										)}
 									{permissions?.service.delete && (
 										<DeleteService id={composeId} type="compose" />
 									)}

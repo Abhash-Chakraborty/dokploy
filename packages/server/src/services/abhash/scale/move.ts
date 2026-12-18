@@ -465,7 +465,7 @@ const ENGINE_PORTS: Record<MoveEngine, number> = {
 	libsql: 8080,
 };
 
-const organizationServices = async (organizationId: string) => {
+export const organizationServices = async (organizationId: string) => {
 	const apps = await db.query.applications.findMany({
 		columns: { applicationId: true, name: true, serverId: true, env: true },
 		with: {

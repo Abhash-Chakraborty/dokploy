@@ -11,6 +11,7 @@ import { CiDeployCard } from "~/components/abhash/ci/ci-deploy";
 import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { ShowHighAvailability } from "~/components/dashboard/application/advanced/cluster/show-high-availability";
 import { AddCommand } from "~/components/dashboard/application/advanced/general/add-command";
 import { ShowGeneralApplication } from "~/components/dashboard/application/general/show";
@@ -236,6 +237,14 @@ function Service() {
 										id={applicationId}
 										type="application"
 										serverId={data?.serverId}
+									/>
+								)}
+								{permissions?.service.create && permissions?.service.delete && (
+									<RenameService
+										id={applicationId}
+										type="application"
+										appName={data?.appName}
+										name={data?.name}
 									/>
 								)}
 								{permissions?.service.delete && (
