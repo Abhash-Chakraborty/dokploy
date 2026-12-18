@@ -79,47 +79,53 @@ export const abhashRenameRouter = createTRPCRouter({
 	}),
 
 	/** The same rename with a live log, for the dashboard. */
-	start: protectedProcedure.input(runInput).subscription(async function* ({
-		ctx,
-		input,
-		signal,
-	}) {
-		await checkServicePermissionAndAccess(ctx, input.serviceId, {
-			service: [...RIGHTS.service],
-			deployment: [...RIGHTS.deployment],
-		});
-		const queue: string[] = [];
-		let done = false;
-		const log = (line: string) => queue.push(line);
-		const { updateReferences, keepAlias, ...rest } = input;
-		renameService(
-			{ ...rest, organizationId: ctx.session.activeOrganizationId },
-			{ updateReferences, keepAlias },
-			log,
-		)
-			.then(async (result) => {
-				await audit(ctx, {
-					action: "update",
-					resourceType: "service",
-					resourceId: input.serviceId,
-					resourceName: result.to,
-					metadata: { renamedFrom: result.from },
-				});
-				log("Rename completed");
-			})
-			.catch((error) => {
-				log(
-					`Rename failed: ${error instanceof Error ? error.message : String(error)}`,
-				);
-			})
-			.finally(() => {
-				done = true;
+	start: protectedProcedure
+		.meta({
+			openapi: {
+				path: "/rename/start",
+				method: "POST",
+				override: true,
+				enabled: false,
+			},
+		})
+		.input(runInput)
+		.subscription(async function* ({ ctx, input, signal }) {
+			await checkServicePermissionAndAccess(ctx, input.serviceId, {
+				service: [...RIGHTS.service],
+				deployment: [...RIGHTS.deployment],
 			});
-		while (!done || queue.length > 0) {
-			const next = queue.shift();
-			if (next !== undefined) yield next;
-			else await new Promise((r) => setTimeout(r, 50));
-			if (signal?.aborted) return;
-		}
-	}),
+			const queue: string[] = [];
+			let done = false;
+			const log = (line: string) => queue.push(line);
+			const { updateReferences, keepAlias, ...rest } = input;
+			renameService(
+				{ ...rest, organizationId: ctx.session.activeOrganizationId },
+				{ updateReferences, keepAlias },
+				log,
+			)
+				.then(async (result) => {
+					await audit(ctx, {
+						action: "update",
+						resourceType: "service",
+						resourceId: input.serviceId,
+						resourceName: result.to,
+						metadata: { renamedFrom: result.from },
+					});
+					log("Rename completed");
+				})
+				.catch((error) => {
+					log(
+						`Rename failed: ${error instanceof Error ? error.message : String(error)}`,
+					);
+				})
+				.finally(() => {
+					done = true;
+				});
+			while (!done || queue.length > 0) {
+				const next = queue.shift();
+				if (next !== undefined) yield next;
+				else await new Promise((r) => setTimeout(r, 50));
+				if (signal?.aborted) return;
+			}
+		}),
 });
