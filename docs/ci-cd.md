@@ -139,6 +139,12 @@ Set **Warm runners** to keep that many runners started on each CI server, with t
 
 A warm runner doesn't know which repository comes next, so its Docker daemon starts with an empty layer cache. For a repository that builds big images without `cache-from: type=gha`, turn off **Use warm runners** in its **Limits**, and its jobs start cold with their own layer cache.
 
+### Caches per repository
+
+Each repository keeps a home cache (`~/.cache`: npm, pnpm, Yarn, Go, Bun, pip and uv) and a tool cache (`_tool`, where `setup-node`, `setup-python` and similar actions unpack). Jobs of the same repository share the home cache. The tool cache isn't safe to share, because those actions unpack into it without a lock, so a repository has up to 8 copies and each job takes one that no running job holds. Past 8 jobs at once, a job unpacks into its own workspace.
+
+The job's Docker daemon sees both caches at the same paths as the runner, so `docker run -v ~/.cache/tool:/tool` mounts what the job downloaded, as it does on GitHub's runners. Warm runners start their daemon before the repository is known, so there only the runner has them.
+
 ### Limits per repository
 
 **Limits** on a repository row sets:

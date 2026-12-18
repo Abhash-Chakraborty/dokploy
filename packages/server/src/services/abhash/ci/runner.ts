@@ -87,6 +87,25 @@ export const stickyVolumes = (
 	home: `${cacheVolume}-home`,
 });
 
+/**
+ * Tool caches one repository can have at once. setup-python, setup-node and
+ * friends unpack into the tool cache without a lock, so two jobs writing the
+ * same one corrupt it. Each job takes the first copy no running container
+ * holds; past the pool a job unpacks into its own workspace.
+ */
+export const TOOL_CACHE_POOL = 8;
+
+export const toolCacheVolumes = (cacheVolume: string): string[] => {
+	const first = stickyVolumes(cacheVolume).tools;
+	return [
+		first,
+		...Array.from(
+			{ length: TOOL_CACHE_POOL - 1 },
+			(_, i) => `${first}-${i + 2}`,
+		),
+	];
+};
+
 /** One cache volume per repository; the hash keeps "a/b-c" and "a-b/c" apart. */
 export const cacheVolumeName = (repo: string): string => {
 	const lower = repo.toLowerCase();
@@ -365,7 +384,10 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 	const id = { id: slot, repo: spec.repo };
 	const jit = quoteForShell(`ACTIONS_RUNNER_JITCONFIG=${spec.jitConfig}`);
 	const patch = `[ -n "$ACTIONS_RESULTS_URL" ] && { sed -i ${quoteForShell(RESULTS_URL_PATCH)} bin/Runner.Worker.dll 2>/dev/null || true; }`;
-	const runnerCommand = `${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
+	// The image leaves /home/runner group-writable; GitHub's runners don't, and
+	// scripts that check their home's permissions (ssh, restic, tony-backup) refuse it.
+	const homeMode = "sudo -n chmod go-w /home/runner 2>/dev/null || true; ";
+	const runnerCommand = `${homeMode}${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
 	// Package and tool caches take concurrent jobs, so they don't depend on
 	// whether this job got the repository's Docker cache.
 	const stickyBase =
@@ -393,6 +415,7 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 			cap,
 			"-e DOCKER_TLS_CERTDIR=",
 			`-v ${n.work}:${WORK_DIR}`,
+			sticky ? "$sticky_mounts" : "",
 			cacheVolume ? "$data_root" : "",
 			quoteForShell(spec.dockerImage),
 			DIND_ARGS,
@@ -416,20 +439,26 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 					`docker volume create --label ${CI_LABEL}=1 --label ${CI_JOB_LABEL}=${slot} ${n.work} >/dev/null`,
 					...(dind ? daemon : noDaemon),
 				];
+	// The home cache (npm, pnpm, pip, ...) is safe to share; the tool cache
+	// is not, so each job takes a free copy from the pool.
+	const pickSticky = sticky
+		? [
+				`docker volume create --label ${CI_PART_LABEL}=home ${repoLabel} ${sticky.home} >/dev/null`,
+				`tools=; for t in ${toolCacheVolumes(stickyBase as string).join(" ")}; do [ -z "$(docker ps -q --filter volume=$t)" ] && { tools=$t; break; }; done`,
+				`[ -n "$tools" ] && docker volume create --label ${CI_PART_LABEL}=tools ${repoLabel} "$tools" >/dev/null`,
+				`docker run --rm --user 0 --entrypoint chown -v ${sticky.home}:/h ${quoteForShell(spec.runnerImage)} ${RUNNER_UID}:${RUNNER_UID} /h >/dev/null`,
+				`[ -n "$tools" ] && docker run --rm --user 0 --entrypoint chown -v "$tools":/t ${quoteForShell(spec.runnerImage)} ${RUNNER_UID}:${RUNNER_UID} /t >/dev/null`,
+				`sticky_mounts="-v ${sticky.home}:${HOME_CACHE}"; [ -n "$tools" ] && sticky_mounts="$sticky_mounts -v $tools:${TOOL_DIR}"`,
+			].join("\n")
+		: "";
 	return [
 		"set -e",
-		...cold,
+		...(cold.length > 0 ? [pickSticky, ...cold] : cold),
 		spec.actionsCache
 			? `( ${ensureActionsCacheScript(spec.actionsCache.maxGb).replaceAll("\n", "\n  ")}\n) >/dev/null 2>&1 || true`
 			: "",
 		spec.actionsCache ? connectActionsCache(n.network) : "",
-		sticky
-			? [
-					`docker volume create --label ${CI_PART_LABEL}=tools ${repoLabel} ${sticky.tools} >/dev/null`,
-					`docker volume create --label ${CI_PART_LABEL}=home ${repoLabel} ${sticky.home} >/dev/null`,
-					`docker run --rm --user 0 --entrypoint chown -v ${sticky.tools}:/t -v ${sticky.home}:/h ${quoteForShell(spec.runnerImage)} ${RUNNER_UID}:${RUNNER_UID} /t /h >/dev/null`,
-				].join("\n")
-			: "",
+		cold.length > 0 ? "" : pickSticky,
 		'envf=$(mktemp); trap \'rm -f "$envf"\' EXIT; chmod 600 "$envf"',
 		`printf '%s\\n' ${jit} > "$envf"`,
 		spec.actionsCache
@@ -448,11 +477,7 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 			spec.actionsCache ? "$cache_env" : "",
 			`-v ${n.work}:${WORK_DIR}`,
 			sticky
-				? [
-						`-v ${sticky.tools}:${TOOL_DIR}`,
-						`-v ${sticky.home}:${HOME_CACHE}`,
-						...STICKY_ENV.map((e) => `-e ${e}`),
-					].join(" ")
+				? ["$sticky_mounts", ...STICKY_ENV.map((e) => `-e ${e}`)].join(" ")
 				: "",
 			quoteForShell(spec.runnerImage),
 			`bash -c ${quoteForShell(runnerCommand)}`,
@@ -653,19 +678,21 @@ for v in $(docker volume ls -q --filter label=${CI_CACHE_LABEL}=1); do
   [ -n "$(docker ps -aq --filter volume="$v")" ] && { echo "cache $v busy"; continue; }
   set -- $(docker run --rm -v "$v":/c:ro --entrypoint sh ${quoteForShell(input.helperImage)} -c ${quoteForShell(probe)} 2>/dev/null | tr '\\n' ' ')
   used=\${1:-0}; kb=\${2:-0}
-  if [ -n "$(docker ps -aq --filter volume="$v-tools")$(docker ps -aq --filter volume="$v-home")" ]; then echo "cache $v $kb busy"; continue; fi
+  parts="$v-home $v-tools"; i=2; while [ $i -le ${TOOL_CACHE_POOL} ]; do parts="$parts $v-tools-$i"; i=$((i + 1)); done
+  held=; for p in $parts; do [ -n "$(docker ps -aq --filter volume="$p")" ] && held=1; done
+  if [ -n "$held" ]; then echo "cache $v $kb busy"; continue; fi
   sticky=0
-  for p in tools home; do
-    docker volume inspect "$v-$p" >/dev/null 2>&1 || continue
-    k=$(docker run --rm -v "$v-$p":/c:ro --entrypoint du ${quoteForShell(input.helperImage)} -sk /c 2>/dev/null | cut -f1)
+  for p in $parts; do
+    docker volume inspect "$p" >/dev/null 2>&1 || continue
+    k=$(docker run --rm -v "$p":/c:ro --entrypoint du ${quoteForShell(input.helperImage)} -sk /c 2>/dev/null | cut -f1)
     sticky=$((sticky + \${k:-0}))
   done
   if [ $((now - used)) -gt ${ageSeconds} ] || [ "$kb" -gt ${maxKb} ]; then
     docker volume rm "$v" >/dev/null 2>&1 && removed=$((removed + 1))
-    docker volume rm "$v-tools" "$v-home" >/dev/null 2>&1 || true
+    docker volume rm $parts >/dev/null 2>&1 || true
     echo "cache $v $((kb + sticky)) removed"
   elif [ "$sticky" -gt ${maxKb} ]; then
-    docker volume rm "$v-tools" "$v-home" >/dev/null 2>&1 || true
+    docker volume rm $parts >/dev/null 2>&1 || true
     echo "cache $v $kb trimmed"
   else
     echo "cache $v $((kb + sticky)) kept"
@@ -678,7 +705,9 @@ echo "Removed $removed CI caches"
 /** Removes one repository's cache and sticky volumes unless a job uses them. */
 export const clearCacheScript = (volume: string): string => {
 	const sticky = stickyVolumes(volume);
-	const all = [volume, sticky.tools, sticky.home].map(quoteForShell);
+	const all = [volume, sticky.home, ...toolCacheVolumes(volume)].map(
+		quoteForShell,
+	);
 	return [
 		`found=; busy=; for v in ${all.join(" ")}; do docker volume inspect "$v" >/dev/null 2>&1 || continue; found=1; [ -n "$(docker ps -aq --filter volume="$v")" ] && busy=1; done`,
 		`if [ -z "$found" ]; then echo missing; elif [ -n "$busy" ]; then echo busy; else for v in ${all.join(" ")}; do docker volume rm "$v" >/dev/null 2>&1 || true; done; echo removed; fi`,

@@ -69,10 +69,14 @@ export type Decision =
 	| { kind: "started"; runnerName: string | null }
 	| { kind: "finished"; status: CiJobStatus; runnerName: string | null };
 
-export const wantsDokployRunner = (labels: string[] | undefined): boolean => {
-	const set = new Set((labels ?? []).map((l) => l.toLowerCase()));
-	return RUNNER_LABELS.every((l) => set.has(l));
-};
+/**
+ * A job is ours when it asks for the dokploy label. GitHub matches a job to any
+ * runner whose labels include all of the job's, so `runs-on: dokploy` (often
+ * from `${{ vars.CI_RUNNER || 'dokploy' }}`) fits our runners without
+ * self-hosted.
+ */
+export const wantsDokployRunner = (labels: string[] | undefined): boolean =>
+	(labels ?? []).some((l) => l.toLowerCase() === "dokploy");
 
 export const conclusionStatus = (conclusion?: string | null): CiJobStatus => {
 	switch (conclusion) {

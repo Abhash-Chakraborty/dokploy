@@ -22,6 +22,7 @@ import {
 	parseCiSlots,
 	stickyVolumes,
 	teardownScript,
+	toolCacheVolumes,
 	warmSlotId,
 	warmSlotScript,
 } from "@dokploy/server/services/abhash/ci/runner";
@@ -270,8 +271,9 @@ describe("warm runners", () => {
 		expect(script).toContain("--label com.abhash.ci.for=42");
 		expect(script).not.toContain(":/var/lib/docker");
 		expect(script).toContain(
-			`${stickyVolumes(cacheVolumeName("acme/web")).tools}:/home/runner/_work/_tool`,
+			`for t in ${toolCacheVolumes(cacheVolumeName("acme/web")).join(" ")};`,
 		);
+		expect(script).toContain("-v $tools:/home/runner/_work/_tool");
 	});
 });
 
