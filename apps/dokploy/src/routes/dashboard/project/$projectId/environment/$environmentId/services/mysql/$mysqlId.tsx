@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { ShowGeneralMysql } from "~/components/dashboard/mysql/general/show-general-mysql";
 import { UpdateMysql } from "~/components/dashboard/mysql/update-mysql";
@@ -153,6 +154,15 @@ function MySql() {
 											serverId={data?.serverId}
 										/>
 									)}
+									{permissions?.service.create &&
+										permissions?.service.delete && (
+											<RenameService
+												id={mysqlId}
+												type="mysql"
+												appName={data?.appName}
+												name={data?.name}
+											/>
+										)}
 									{permissions?.service.delete && (
 										<DeleteService id={mysqlId} type="mysql" />
 									)}

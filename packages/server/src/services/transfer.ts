@@ -70,7 +70,10 @@ export type TransferServiceInput = z.infer<typeof apiTransferService> & {
 type Logger = (line: string) => void;
 type ServiceStatus = "idle" | "running" | "done" | "error";
 
-const findService = async (serviceType: ServiceType, serviceId: string) => {
+export const findService = async (
+	serviceType: ServiceType,
+	serviceId: string,
+) => {
 	switch (serviceType) {
 		case "application":
 			return await findApplicationById(serviceId);
@@ -91,16 +94,17 @@ const findService = async (serviceType: ServiceType, serviceId: string) => {
 	}
 };
 
-type TransferableService = Awaited<ReturnType<typeof findService>>;
+export type TransferableService = Awaited<ReturnType<typeof findService>>;
 type ApplicationService = Awaited<ReturnType<typeof findApplicationById>>;
 type ComposeService = Awaited<ReturnType<typeof findComposeById>>;
 
-const isApplication = (
+export const isApplication = (
 	service: TransferableService,
 ): service is ApplicationService => "applicationId" in service;
 
-const isCompose = (service: TransferableService): service is ComposeService =>
-	"composeId" in service;
+export const isCompose = (
+	service: TransferableService,
+): service is ComposeService => "composeId" in service;
 
 const updateServer = async (
 	serviceType: ServiceType,
@@ -127,7 +131,7 @@ const updateServer = async (
 	}
 };
 
-const updateStatus = async (
+export const updateStatus = async (
 	serviceType: ServiceType,
 	serviceId: string,
 	status: ServiceStatus,

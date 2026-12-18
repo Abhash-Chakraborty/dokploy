@@ -38,6 +38,7 @@ import { abhashNotificationRulesRouter } from "./routers/abhash/notification-rul
 import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults";
 import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashRecoveryRouter } from "./routers/abhash/recovery";
+import { abhashRenameRouter } from "./routers/abhash/rename";
 import { abhashScaleRouter } from "./routers/abhash/scale";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecretMirrorRouter } from "./routers/abhash/secret-mirror";
@@ -198,6 +199,7 @@ export const appRouter = createTRPCRouter({
 	auditLog: abhashAuditLogRouter,
 	abhashJobs: abhashJobsRouter,
 	assistant: abhashAssistantRouter,
+	rename: abhashRenameRouter,
 	scale: abhashScaleRouter,
 	blueGreen: abhashBlueGreenRouter,
 	deploys: abhashDeploysRouter,

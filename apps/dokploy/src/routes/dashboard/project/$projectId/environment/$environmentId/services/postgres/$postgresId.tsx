@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { ShowGeneralPostgres } from "~/components/dashboard/postgres/general/show-general-postgres";
 import { UpdatePostgres } from "~/components/dashboard/postgres/update-postgres";
@@ -150,6 +151,14 @@ function Postgresql() {
 										id={postgresId}
 										type="postgres"
 										serverId={data?.serverId}
+									/>
+								)}
+								{permissions?.service.create && permissions?.service.delete && (
+									<RenameService
+										id={postgresId}
+										type="postgres"
+										appName={data?.appName}
+										name={data?.name}
 									/>
 								)}
 								{permissions?.service.delete && (

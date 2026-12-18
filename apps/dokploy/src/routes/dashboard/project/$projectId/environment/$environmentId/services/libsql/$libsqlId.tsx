@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { RenameService } from "~/components/abhash/rename/rename-service";
 import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import { ShowGeneralLibsql } from "~/components/dashboard/libsql/general/show-general-libsql";
 import { UpdateLibsql } from "~/components/dashboard/libsql/update-libsql";
@@ -136,6 +137,14 @@ function Libsql() {
 										id={libsqlId}
 										type="libsql"
 										serverId={data?.serverId}
+									/>
+								)}
+								{permissions?.service.create && permissions?.service.delete && (
+									<RenameService
+										id={libsqlId}
+										type="libsql"
+										appName={data?.appName}
+										name={data?.name}
 									/>
 								)}
 								{permissions?.service.delete && (
