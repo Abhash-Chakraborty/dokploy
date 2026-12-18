@@ -39,8 +39,28 @@ export const memoryWait = (
 
 export type CiPlacement =
 	| { target: string; name: string }
-	| { wait: string }
+	/** `backfill`: a smaller job could still start while this one waits. */
+	| { wait: string; backfill?: boolean }
 	| { refuse: string };
+
+/** How long a later, smaller job may start while an earlier one waits for memory. */
+export const BACKFILL_GRACE_MS = 15 * 60_000;
+
+/**
+ * After a job had to wait: look at the next job, or stop. Smaller jobs may
+ * pass one that waits for memory, but only for a while, so a big job isn't
+ * starved: past the grace period the queue drains until it fits.
+ */
+export const afterWait = (input: {
+	backfill: boolean;
+	firstWaitingQueuedAt: string;
+	now?: number;
+}): "next" | "stop" => {
+	if (!input.backfill) return "stop";
+	const waited =
+		(input.now ?? Date.now()) - Date.parse(input.firstWaitingQueuedAt);
+	return waited > BACKFILL_GRACE_MS ? "stop" : "next";
+};
 
 /**
  * The least busy allowed server with a free CI slot, why the job waits, or
@@ -97,6 +117,7 @@ export const pickCiTarget = (input: {
 				withRoom[0] as CiCandidate,
 				size?.memoryGb ?? 0,
 			) as string,
+			backfill: true,
 		};
 	const healthy = fitting.filter((c) => !holdReason(c.pressure));
 	if (healthy.length === 0) {

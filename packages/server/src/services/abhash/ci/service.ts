@@ -39,6 +39,7 @@ import { maskLiveLog } from "./log-store";
 import { macLaunchScript, macSweepScript } from "./mac-runner";
 import {
 	ALERT_AFTER_TRIES,
+	afterWait,
 	type CiCandidate,
 	FINISHED_FIRST_REASON,
 	freeSlotFor,
@@ -503,6 +504,8 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 	const queued = (await listCiJobs(organizationId))
 		.filter((j) => j.status === "queued")
 		.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+	// The oldest job that had to wait this pass; smaller jobs may pass it for a while.
+	let firstWaitingQueuedAt: string | null = null;
 	for (const job of queued) {
 		step(`job ${job.id}: checking`);
 		if (!settings.enabled) {
@@ -580,8 +583,17 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 		if ("wait" in choice) {
 			if (job.reason !== choice.wait)
 				await patchCiJob(job.id, { reason: choice.wait });
-			// First in, first out: a later job must not take the slot this one waits for.
-			break;
+			firstWaitingQueuedAt ??= job.queuedAt;
+			// Out of slots, nothing else fits either. Waiting for memory, a
+			// smaller job may go first until the oldest waiter's grace runs out.
+			if (
+				afterWait({
+					backfill: choice.backfill === true,
+					firstWaitingQueuedAt,
+				}) === "stop"
+			)
+				break;
+			continue;
 		}
 		step(`job ${job.id}: starting a runner on ${choice.name}`);
 		await launch(job, choice, settings, repoSettings, size, step);
