@@ -84,6 +84,14 @@ describe("tool cache pool", () => {
 		expect(pick(warm, []).split("|")[0]).toBe(pool[0]);
 	});
 
+	it("makes the runner's home not group-writable, as on GitHub's runners", () => {
+		const runner = script.split("\n").find((l) => l.includes("--env-file"));
+		expect(runner).toContain("chmod go-w /home/runner");
+		expect(runner).toMatch(
+			/chmod go-w \/home\/runner[^;]*\|\| true;.*exec \.\/run\.sh/,
+		);
+	});
+
 	it("clears and prunes every copy", () => {
 		const clear = clearCacheScript(cacheVolume);
 		for (const v of pool) expect(clear).toContain(`'${v}'`);

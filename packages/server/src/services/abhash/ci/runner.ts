@@ -384,7 +384,10 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 	const id = { id: slot, repo: spec.repo };
 	const jit = quoteForShell(`ACTIONS_RUNNER_JITCONFIG=${spec.jitConfig}`);
 	const patch = `[ -n "$ACTIONS_RESULTS_URL" ] && { sed -i ${quoteForShell(RESULTS_URL_PATCH)} bin/Runner.Worker.dll 2>/dev/null || true; }`;
-	const runnerCommand = `${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
+	// The image leaves /home/runner group-writable; GitHub's runners don't, and
+	// scripts that check their home's permissions (ssh, restic, tony-backup) refuse it.
+	const homeMode = "sudo -n chmod go-w /home/runner 2>/dev/null || true; ";
+	const runnerCommand = `${homeMode}${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
 	// Package and tool caches take concurrent jobs, so they don't depend on
 	// whether this job got the repository's Docker cache.
 	const stickyBase =
