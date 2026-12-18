@@ -132,8 +132,16 @@ export type RunnerSpec = {
 	kvm?: boolean;
 };
 
+/**
+ * A job reserves `memoryGb` when Dokploy counts what fits on a server, but its
+ * container may use this much more before it is killed. Jobs average well
+ * under their reservation, so one job peaking (turbo running lint, typecheck,
+ * tests and the build at once) doesn't fail while the others stay small.
+ */
+export const CI_MEMORY_HEADROOM_GB = 1;
+
 const limits = (spec: Pick<RunnerSpec, "cpus" | "memoryGb">) => {
-	const memory = `${Math.max(256, Math.round(spec.memoryGb * 1024))}m`;
+	const memory = `${Math.max(256, Math.round((spec.memoryGb + CI_MEMORY_HEADROOM_GB) * 1024))}m`;
 	// Equal swap and memory limits mean no swap, so a runaway build is killed
 	// instead of thrashing the host.
 	return `--cpus ${Number(spec.cpus.toFixed(2))} --memory ${memory} --memory-swap ${memory} --pids-limit 4096`;

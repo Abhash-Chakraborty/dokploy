@@ -162,11 +162,11 @@ describe("runner command", () => {
 		.split("\n")
 		.filter((l) => l.startsWith("docker run -d"));
 
-	it("caps CPU and memory on both containers, with no swap", () => {
+	it("caps CPU and memory (reservation + 1 GB headroom) on both containers, with no swap", () => {
 		expect(runLines).toHaveLength(2);
 		for (const line of runLines) {
 			expect(line).toContain("--cpus 2");
-			expect(line).toContain("--memory 4096m --memory-swap 4096m");
+			expect(line).toContain("--memory 5120m --memory-swap 5120m");
 			expect(line).toContain("--rm");
 			expect(line).toContain("--label com.abhash.ci=1");
 			expect(line).toContain("--label com.abhash.ci.job=123456");
@@ -227,7 +227,9 @@ describe("runner command", () => {
 		expect(down).toContain(
 			"docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' dokploy-ci-123456",
 		);
-		expect(down).toContain('docker network disconnect -f dokploy-ci-123456 "$c"');
+		expect(down).toContain(
+			'docker network disconnect -f dokploy-ci-123456 "$c"',
+		);
 		expect(down.indexOf("network disconnect")).toBeLessThan(
 			down.indexOf("docker network rm"),
 		);
