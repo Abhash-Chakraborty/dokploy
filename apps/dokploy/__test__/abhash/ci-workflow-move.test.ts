@@ -491,7 +491,7 @@ describe("runner isolation", () => {
 		expect(script).not.toContain("DOCKER_HOST");
 		expect(script).not.toContain(":/var/lib/docker");
 		expect(script).toContain("docker network create");
-		expect(script).toContain("--memory 4096m --memory-swap 4096m");
+		expect(script).toContain("--memory 5120m --memory-swap 5120m");
 		shellCheck(script);
 	});
 });
