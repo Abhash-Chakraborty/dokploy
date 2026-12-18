@@ -461,7 +461,7 @@ describe("memory a server promises to CI jobs", () => {
 			size: big,
 		});
 		expect(choice).toEqual({
-			wait: "Waiting for memory: saits-build has 24 of 24 GB promised to running jobs, this job needs 8 GB",
+			wait: "Waiting for memory: saits-build has 24 of 27 GB promised to running jobs, this job needs 8 GB",
 		});
 	});
 
