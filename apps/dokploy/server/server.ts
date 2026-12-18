@@ -41,6 +41,7 @@ import {
 	DOCUMENT_PROPS_ENDPOINT,
 	type DocumentProps,
 } from "../src/lib/endpoints";
+import { isBrandRequest, serveBrandAsset } from "./brand";
 import { hstsHeader } from "./hsts";
 import { sendJson } from "./http";
 import { createStartBridge } from "./start-bridge";
@@ -295,6 +296,10 @@ const main = async () => {
 				const url = new URL(req.url ?? "/", "http://localhost");
 				if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
 					await handleApi(req, res, url);
+					return;
+				}
+				if (isBrandRequest(url.pathname)) {
+					serveBrandAsset(req, res, url);
 					return;
 				}
 				await handleUi(req, res, url);
