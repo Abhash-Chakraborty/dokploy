@@ -86,7 +86,7 @@ Add a size label next to `dokploy` to give a job more room:
 
 | Label | CPU and memory |
 | --- | --- |
-| `dokploy-2cpu` | 2 CPUs, 4 GB |
+| `dokploy-2cpu` | 2 CPUs, 3 GB |
 | `dokploy-4cpu` | 4 CPUs, 8 GB |
 | `dokploy-8cpu` | 8 CPUs, 16 GB |
 | `dokploy-arm` or `arm64` | Only a server with an arm64 CPU |

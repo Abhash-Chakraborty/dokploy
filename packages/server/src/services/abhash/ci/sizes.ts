@@ -1,7 +1,7 @@
 export type CiArch = "x64" | "arm64";
 
 export const SIZE_LABELS: Record<string, { cpus: number; memoryGb: number }> = {
-	"dokploy-2cpu": { cpus: 2, memoryGb: 4 },
+	"dokploy-2cpu": { cpus: 2, memoryGb: 3 },
 	"dokploy-4cpu": { cpus: 4, memoryGb: 8 },
 	"dokploy-8cpu": { cpus: 8, memoryGb: 16 },
 };

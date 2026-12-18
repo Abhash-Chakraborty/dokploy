@@ -16,8 +16,11 @@ export type CiCandidate = {
  * Share of a server's memory CI jobs may promise between them. The rest is
  * for Dokploy, its database and whatever else runs there: four 8 GB jobs on
  * a 31 GB server swapped until Playwright shards hit their timeout (15.12).
+ * The build servers run little besides CI, so 90% goes to jobs: on a 31 GB
+ * server that is 27 GB, nine 3 GB jobs. Jobs use far less than they promise
+ * (1-1.5 GB each on 18.12), so the rest still covers Dokploy.
  */
-export const CI_MEMORY_SHARE = 0.8;
+export const CI_MEMORY_SHARE = 0.9;
 
 /** Why a job doesn't fit next to the jobs running there, or null. */
 export const memoryWait = (
