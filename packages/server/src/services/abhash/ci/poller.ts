@@ -37,6 +37,7 @@ import {
 } from "./poll";
 import { handleWorkflowJob } from "./service";
 import { getCiRepos, getCiSettings, repoKey } from "./settings";
+import { runPassWithWatchdog, type Step } from "./watchdog";
 
 // GitHub REST docs, "Best practices for using the REST API": poll on a fixed
 // schedule, send If-None-Match (a 304 doesn't count against the rate limit),
@@ -645,9 +646,11 @@ const pollCiDeploys = async () => {
 };
 
 /** One pass over every organization that runs CI and asked for polling. */
-export const pollCiJobs = async (): Promise<void> => {
+export const pollCiJobs = async (step: Step = () => {}): Promise<void> => {
+	step("reading the job list");
 	const jobs = await listCiJobs();
 	for (const organizationId of await organizationsWithCi()) {
+		step(`reconciling ${organizationId} with GitHub`);
 		const settings = await getCiSettings(organizationId);
 		if (settings.enabled)
 			await reconcileOrganization(organizationId).catch((e) =>
@@ -679,6 +682,7 @@ export const pollCiJobs = async (): Promise<void> => {
 				continue;
 			}
 			try {
+				step(`polling ${row.repo}`);
 				const provider = await providerById(githubId);
 				if (!provider) throw new Error("The GitHub connection is gone");
 				await pollRepo(provider, row.repo);
@@ -704,6 +708,7 @@ export const pollCiJobs = async (): Promise<void> => {
 			repos: repos.length,
 		});
 	}
+	step("checking deploy rules");
 	await pollCiDeploys().catch((error) =>
 		console.error(`[ci] deploy rules failed: ${describe(error)}`),
 	);
@@ -716,13 +721,22 @@ export const pollCiJobs = async (): Promise<void> => {
 		if (now - at > ETAG_TTL_MS) lastChecked.delete(id);
 };
 
+/**
+ * One step of a poll pass may take this long. GitHub calls give up after five
+ * minutes, so anything longer is a call that will never return; the pass is
+ * dropped and polling goes on instead of stopping for good.
+ */
+const POLL_STEP_LIMIT_MS = 6 * 60_000;
+
 /** Polls every few seconds; a pass never overlaps the one before it. */
 export const startCiPoller = (): void => {
 	if (shared.__abhashCiPoller) return;
 	shared.__abhashCiPoller = true;
 	const loop = async () => {
 		try {
-			await pollCiJobs();
+			await runPassWithWatchdog("GitHub poller", POLL_STEP_LIMIT_MS, (step) =>
+				pollCiJobs(step),
+			);
 		} catch (error) {
 			console.error("[ci] polling GitHub failed", error);
 		}

@@ -310,6 +310,17 @@ const execAsyncRemoteRaw = async (
 					);
 				}
 			})
+			.on("close", () => {
+				// The connection went away before the work ended, without an error
+				// event: fail now instead of leaving the caller waiting forever.
+				// Does nothing once the promise has settled.
+				reject(
+					new ExecError("SSH connection closed before the command finished", {
+						command,
+						serverId,
+					}),
+				);
+			})
 			.connect({
 				...target,
 				port: server.port,
@@ -393,6 +404,21 @@ const writeFileRemoteRaw = async (
 						remotePath,
 						serverId,
 						originalError: err,
+					}),
+				);
+			})
+			.on("close", () => {
+				// The connection went away before the work ended, without an error
+				// event: fail now instead of leaving the caller waiting forever.
+				// Does nothing once the promise has settled.
+				const error = new Error(
+					"SSH connection closed before the file was written",
+				);
+				reject(
+					new WriteFileRemoteError(error.message, {
+						remotePath,
+						serverId,
+						originalError: error,
 					}),
 				);
 			})
