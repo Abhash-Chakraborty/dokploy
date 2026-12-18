@@ -30,6 +30,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { api } from "~/utils/api";
+import { BrandImages } from "./brand-images";
 
 const optionalUrl = z
 	.string()
@@ -140,7 +141,8 @@ const SECTIONS: {
 		title: "Images",
 		span: 8,
 		toggles: ["dualModeBranding"],
-		description: "Absolute URLs, or paths served from this instance.",
+		description:
+			"Absolute URLs. Upload your own under Brand images below and paste the link.",
 		fields: [
 			{
 				name: "logoUrl",
@@ -399,6 +401,7 @@ export const WhitelabelingForm = () => {
 									)}
 								</Tile>
 							))}
+							<BrandImages />
 							<Tile
 								span={12}
 								title="Custom CSS"
