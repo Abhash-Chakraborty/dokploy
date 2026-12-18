@@ -98,7 +98,7 @@ Add a size label next to `dokploy` to give a job more room:
 runs-on: [self-hosted, dokploy, dokploy-4cpu, dokploy-arm]
 ```
 
-The runner and its Docker daemon each get that limit. Without a size label a job gets the CPU and memory set on the Runners tab. Dokploy reads each server's CPU count, memory and architecture once an hour. A job asking for a size no allowed server has (8 CPUs on 4-core servers, or arm64 when every server is x64) is skipped at once, and its row in Recent jobs says why. A job whose size fits but whose server is busy waits in the queue.
+The runner and its Docker daemon each get that limit. Without a size label a job gets the CPU and memory set on the Runners tab. Dokploy reads each server's CPU count, memory and architecture once an hour. A job asking for a size no allowed server has (8 CPUs on 4-core servers, or arm64 when every server is x64) is skipped at once, and its row in Recent jobs says why. A job whose size fits but whose server is busy waits in the queue. Jobs start in the order they were queued, with one exception: while a big job waits for memory, smaller jobs that fit may start first, for up to 15 minutes. After that the queue lets running jobs finish until the big one fits.
 
 ### Android
 
