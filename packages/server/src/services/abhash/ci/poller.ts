@@ -37,6 +37,7 @@ import {
 } from "./poll";
 import { handleWorkflowJob } from "./service";
 import { getCiRepos, getCiSettings, repoKey } from "./settings";
+import { runPassWithWatchdog, StalePassError, type Step } from "./watchdog";
 
 // GitHub REST docs, "Best practices for using the REST API": poll on a fixed
 // schedule, send If-None-Match (a 304 doesn't count against the rate limit),
@@ -520,7 +521,11 @@ const reportGithubDeployment = async (input: {
 };
 
 /** Deploys one service if its workflow succeeded for a newer commit. */
-const checkDeployRule = async (organizationId: string, rule: CiDeployRule) => {
+const checkDeployRule = async (
+	organizationId: string,
+	rule: CiDeployRule,
+	step: Step,
+) => {
 	const service = await findCiDeployService(rule.serviceType, rule.serviceId);
 	const fail = (message: string) =>
 		updateCiDeployRule(organizationId, rule.serviceType, rule.serviceId, (r) =>
@@ -581,14 +586,26 @@ const checkDeployRule = async (organizationId: string, rule: CiDeployRule) => {
 	);
 	if (!claimed) return;
 	const since = Date.now();
+	// A pass given up by the watchdog must not deploy an older run over the
+	// one a newer pass has claimed since.
+	const stillOurs = async () => {
+		step(`deploying ${tag} to ${rule.serviceType} ${rule.serviceId}`);
+		const current = (await getCiDeployRules(organizationId)).find(
+			(r) =>
+				r.serviceType === rule.serviceType && r.serviceId === rule.serviceId,
+		);
+		return current?.lastRunId === run.id;
+	};
 	try {
 		if (rule.envVar) {
 			const fresh = await findCiDeployService(rule.serviceType, rule.serviceId);
+			if (!(await stillOurs())) return;
 			await writeServiceEnv(
 				service,
 				setEnvValue(fresh?.env ?? service.env, rule.envVar, tag),
 			);
 		}
+		if (!(await stillOurs())) return;
 		const outcome = await enqueueCiDeploy({
 			serviceType: rule.serviceType,
 			serviceId: rule.serviceId,
@@ -623,12 +640,13 @@ const checkDeployRule = async (organizationId: string, rule: CiDeployRule) => {
 			since,
 		}).catch(() => {});
 	} catch (error) {
+		if (error instanceof StalePassError) throw error;
 		await fail(`Deploying ${tag} failed: ${describe(error)}`);
 	}
 };
 
 /** Every "deploy when CI passes" rule, each checked every 15 s. */
-const pollCiDeploys = async () => {
+const pollCiDeploys = async (step: Step) => {
 	for (const organizationId of await organizationsWithCiDeploy()) {
 		for (const rule of await getCiDeployRules(organizationId)) {
 			if (!rule.enabled) continue;
@@ -636,7 +654,9 @@ const pollCiDeploys = async () => {
 			if (Date.now() - (deployChecked.get(key) ?? 0) < DEPLOY_CHECK_MS)
 				continue;
 			deployChecked.set(key, Date.now());
-			await checkDeployRule(organizationId, rule).catch((error) => {
+			step(`checking the deploy rule for ${key}`);
+			await checkDeployRule(organizationId, rule, step).catch((error) => {
+				if (error instanceof StalePassError) throw error;
 				if (error instanceof Paused) return;
 				console.error(`[ci] deploy rule for ${key} failed: ${describe(error)}`);
 			});
@@ -645,14 +665,17 @@ const pollCiDeploys = async () => {
 };
 
 /** One pass over every organization that runs CI and asked for polling. */
-export const pollCiJobs = async (): Promise<void> => {
+export const pollCiJobs = async (step: Step = () => {}): Promise<void> => {
+	step("reading the job list");
 	const jobs = await listCiJobs();
 	for (const organizationId of await organizationsWithCi()) {
+		step(`reconciling ${organizationId} with GitHub`);
 		const settings = await getCiSettings(organizationId);
 		if (settings.enabled)
-			await reconcileOrganization(organizationId).catch((e) =>
-				console.error(`[ci] reconciling with GitHub failed: ${describe(e)}`),
-			);
+			await reconcileOrganization(organizationId).catch((e) => {
+				if (e instanceof StalePassError) throw e;
+				console.error(`[ci] reconciling with GitHub failed: ${describe(e)}`);
+			});
 		if (!settings.enabled || !settings.pollGithub) {
 			statusByOrg.delete(organizationId);
 			continue;
@@ -678,6 +701,9 @@ export const pollCiJobs = async (): Promise<void> => {
 				error ??= state.lastError;
 				continue;
 			}
+			// Outside the try: a pass given up by the watchdog is not a GitHub
+			// failure and must not put a healthy repository into backoff.
+			step(`polling ${row.repo}`);
 			try {
 				const provider = await providerById(githubId);
 				if (!provider) throw new Error("The GitHub connection is gone");
@@ -685,6 +711,7 @@ export const pollCiJobs = async (): Promise<void> => {
 				state.failures = 0;
 				state.lastError = null;
 			} catch (e) {
+				if (e instanceof StalePassError) throw e;
 				if (e instanceof Paused) {
 					paused.set(githubId, e.until);
 				} else {
@@ -704,9 +731,11 @@ export const pollCiJobs = async (): Promise<void> => {
 			repos: repos.length,
 		});
 	}
-	await pollCiDeploys().catch((error) =>
-		console.error(`[ci] deploy rules failed: ${describe(error)}`),
-	);
+	step("checking deploy rules");
+	await pollCiDeploys(step).catch((error) => {
+		if (error instanceof StalePassError) throw error;
+		console.error(`[ci] deploy rules failed: ${describe(error)}`);
+	});
 	const now = Date.now();
 	for (const [key, entry] of etags)
 		if (now - entry.at > ETAG_TTL_MS) etags.delete(key);
@@ -716,13 +745,22 @@ export const pollCiJobs = async (): Promise<void> => {
 		if (now - at > ETAG_TTL_MS) lastChecked.delete(id);
 };
 
+/**
+ * One step of a poll pass may take this long. GitHub calls give up after five
+ * minutes, so anything longer is a call that will never return; the pass is
+ * dropped and polling goes on instead of stopping for good.
+ */
+const POLL_STEP_LIMIT_MS = 6 * 60_000;
+
 /** Polls every few seconds; a pass never overlaps the one before it. */
 export const startCiPoller = (): void => {
 	if (shared.__abhashCiPoller) return;
 	shared.__abhashCiPoller = true;
 	const loop = async () => {
 		try {
-			await pollCiJobs();
+			await runPassWithWatchdog("GitHub poller", POLL_STEP_LIMIT_MS, (step) =>
+				pollCiJobs(step),
+			);
 		} catch (error) {
 			console.error("[ci] polling GitHub failed", error);
 		}
