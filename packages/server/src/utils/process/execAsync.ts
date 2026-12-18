@@ -219,6 +219,9 @@ const execAsyncRemoteRaw = async (
 	let stderr = "";
 	return new Promise((resolve, reject) => {
 		const conn = new Client();
+		// Set once the server reported the command's exit status; the stream's
+		// own close then settles the promise with the real result.
+		let exitRecorded = false;
 
 		sleep(1000);
 		conn
@@ -236,6 +239,9 @@ const execAsyncRemoteRaw = async (
 						return;
 					}
 					stream
+						.once("exit", () => {
+							exitRecorded = true;
+						})
 						.on("close", (code: number, _signal: string) => {
 							conn.end();
 							if (code === 0) {
@@ -314,6 +320,7 @@ const execAsyncRemoteRaw = async (
 				// The connection went away before the work ended, without an error
 				// event: fail now instead of leaving the caller waiting forever.
 				// Does nothing once the promise has settled.
+				if (exitRecorded) return;
 				reject(
 					new ExecError("SSH connection closed before the command finished", {
 						command,

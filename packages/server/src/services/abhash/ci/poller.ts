@@ -37,7 +37,7 @@ import {
 } from "./poll";
 import { handleWorkflowJob } from "./service";
 import { getCiRepos, getCiSettings, repoKey } from "./settings";
-import { runPassWithWatchdog, type Step } from "./watchdog";
+import { runPassWithWatchdog, StalePassError, type Step } from "./watchdog";
 
 // GitHub REST docs, "Best practices for using the REST API": poll on a fixed
 // schedule, send If-None-Match (a 304 doesn't count against the rate limit),
@@ -521,7 +521,11 @@ const reportGithubDeployment = async (input: {
 };
 
 /** Deploys one service if its workflow succeeded for a newer commit. */
-const checkDeployRule = async (organizationId: string, rule: CiDeployRule) => {
+const checkDeployRule = async (
+	organizationId: string,
+	rule: CiDeployRule,
+	step: Step,
+) => {
 	const service = await findCiDeployService(rule.serviceType, rule.serviceId);
 	const fail = (message: string) =>
 		updateCiDeployRule(organizationId, rule.serviceType, rule.serviceId, (r) =>
@@ -582,14 +586,26 @@ const checkDeployRule = async (organizationId: string, rule: CiDeployRule) => {
 	);
 	if (!claimed) return;
 	const since = Date.now();
+	// A pass given up by the watchdog must not deploy an older run over the
+	// one a newer pass has claimed since.
+	const stillOurs = async () => {
+		step(`deploying ${tag} to ${rule.serviceType} ${rule.serviceId}`);
+		const current = (await getCiDeployRules(organizationId)).find(
+			(r) =>
+				r.serviceType === rule.serviceType && r.serviceId === rule.serviceId,
+		);
+		return current?.lastRunId === run.id;
+	};
 	try {
 		if (rule.envVar) {
 			const fresh = await findCiDeployService(rule.serviceType, rule.serviceId);
+			if (!(await stillOurs())) return;
 			await writeServiceEnv(
 				service,
 				setEnvValue(fresh?.env ?? service.env, rule.envVar, tag),
 			);
 		}
+		if (!(await stillOurs())) return;
 		const outcome = await enqueueCiDeploy({
 			serviceType: rule.serviceType,
 			serviceId: rule.serviceId,
@@ -624,12 +640,13 @@ const checkDeployRule = async (organizationId: string, rule: CiDeployRule) => {
 			since,
 		}).catch(() => {});
 	} catch (error) {
+		if (error instanceof StalePassError) throw error;
 		await fail(`Deploying ${tag} failed: ${describe(error)}`);
 	}
 };
 
 /** Every "deploy when CI passes" rule, each checked every 15 s. */
-const pollCiDeploys = async () => {
+const pollCiDeploys = async (step: Step) => {
 	for (const organizationId of await organizationsWithCiDeploy()) {
 		for (const rule of await getCiDeployRules(organizationId)) {
 			if (!rule.enabled) continue;
@@ -637,7 +654,9 @@ const pollCiDeploys = async () => {
 			if (Date.now() - (deployChecked.get(key) ?? 0) < DEPLOY_CHECK_MS)
 				continue;
 			deployChecked.set(key, Date.now());
-			await checkDeployRule(organizationId, rule).catch((error) => {
+			step(`checking the deploy rule for ${key}`);
+			await checkDeployRule(organizationId, rule, step).catch((error) => {
+				if (error instanceof StalePassError) throw error;
 				if (error instanceof Paused) return;
 				console.error(`[ci] deploy rule for ${key} failed: ${describe(error)}`);
 			});
@@ -653,9 +672,10 @@ export const pollCiJobs = async (step: Step = () => {}): Promise<void> => {
 		step(`reconciling ${organizationId} with GitHub`);
 		const settings = await getCiSettings(organizationId);
 		if (settings.enabled)
-			await reconcileOrganization(organizationId).catch((e) =>
-				console.error(`[ci] reconciling with GitHub failed: ${describe(e)}`),
-			);
+			await reconcileOrganization(organizationId).catch((e) => {
+				if (e instanceof StalePassError) throw e;
+				console.error(`[ci] reconciling with GitHub failed: ${describe(e)}`);
+			});
 		if (!settings.enabled || !settings.pollGithub) {
 			statusByOrg.delete(organizationId);
 			continue;
@@ -681,14 +701,17 @@ export const pollCiJobs = async (step: Step = () => {}): Promise<void> => {
 				error ??= state.lastError;
 				continue;
 			}
+			// Outside the try: a pass given up by the watchdog is not a GitHub
+			// failure and must not put a healthy repository into backoff.
+			step(`polling ${row.repo}`);
 			try {
-				step(`polling ${row.repo}`);
 				const provider = await providerById(githubId);
 				if (!provider) throw new Error("The GitHub connection is gone");
 				await pollRepo(provider, row.repo);
 				state.failures = 0;
 				state.lastError = null;
 			} catch (e) {
+				if (e instanceof StalePassError) throw e;
 				if (e instanceof Paused) {
 					paused.set(githubId, e.until);
 				} else {
@@ -709,9 +732,10 @@ export const pollCiJobs = async (step: Step = () => {}): Promise<void> => {
 		});
 	}
 	step("checking deploy rules");
-	await pollCiDeploys().catch((error) =>
-		console.error(`[ci] deploy rules failed: ${describe(error)}`),
-	);
+	await pollCiDeploys(step).catch((error) => {
+		if (error instanceof StalePassError) throw error;
+		console.error(`[ci] deploy rules failed: ${describe(error)}`);
+	});
 	const now = Date.now();
 	for (const [key, entry] of etags)
 		if (now - entry.at > ETAG_TTL_MS) etags.delete(key);

@@ -88,7 +88,7 @@ import {
 	type ServerShape,
 	SHAPE_PROBE,
 } from "./sizes";
-import { runPassWithWatchdog, type Step } from "./watchdog";
+import { runPassWithWatchdog, StalePassError, type Step } from "./watchdog";
 
 /** Back in the queue after a runner didn't start, with a wait before the next try. */
 const requeueAfterFailedStart = (
@@ -262,6 +262,7 @@ const launch = async (
 	settings: CiSettings,
 	repoSettings: CiRepoSettings,
 	size: CiSize,
+	step: Step,
 ) => {
 	const attempt = job.attempts + 1;
 	const runnerName = `dokploy-${job.id}-${attempt}`;
@@ -306,19 +307,27 @@ const launch = async (
 				attempt,
 				takenSlots((await listCiJobs()).filter((j) => j.id !== job.id)),
 			);
-	await patchCiJob(job.id, {
-		status: "starting",
-		// Overwritten once the runner runs; until then it dates the launch.
-		launchedAt: new Date().toISOString(),
-		target: placement.target,
-		targetName: placement.name,
-		runnerName,
-		cacheVolume,
-		slot: warmSlot ?? coldSlot,
-		attempts: attempt,
-		reason: null,
-		retryAfter: null,
-	});
+	// A pass given up by the watchdog stops here, and the claim only takes a
+	// job that is still queued, so a late pass never overwrites a newer one.
+	step(`job ${job.id}: claiming a runner slot`);
+	const claimed = await patchCiJob(job.id, (j) =>
+		j.status !== "queued"
+			? null
+			: {
+					status: "starting",
+					// Overwritten once the runner runs; until then it dates the launch.
+					launchedAt: new Date().toISOString(),
+					target: placement.target,
+					targetName: placement.name,
+					runnerName,
+					cacheVolume,
+					slot: warmSlot ?? coldSlot,
+					attempts: attempt,
+					reason: null,
+					retryAfter: null,
+				},
+	);
+	if (!claimed) return;
 	try {
 		const provider = await providerById(job.githubId);
 		if (!provider)
@@ -329,6 +338,7 @@ const launch = async (
 			labels: [...new Set([...RUNNER_LABELS, ...size.labels])],
 		});
 		const { cleanup } = await getPlatformDefaults();
+		step(`job ${job.id}: starting the runner on ${placement.name}`);
 		await launchWithin(
 			placement.target,
 			mac
@@ -385,6 +395,7 @@ const launch = async (
 					`[ci] alert for job ${job.id} failed: ${describe(alertError)}`,
 				),
 			);
+		if (error instanceof StalePassError) throw error;
 	}
 };
 
@@ -395,11 +406,13 @@ const launch = async (
 const replenishWarmPool = async (
 	organizationId: string,
 	settings: CiSettings,
+	step: Step,
 ) => {
 	const jobs = await listCiJobs();
 	const taken = takenSlots(jobs);
 	for (const target of settings.servers) {
 		try {
+			step(`warm runners on ${target}: listing`);
 			const { stdout } = await runOn(target, listCiContainersScript());
 			const idle = idleWarmSlots(parseCiSlots(stdout), organizationId, taken);
 			const delta = warmPoolDelta({
@@ -409,9 +422,12 @@ const replenishWarmPool = async (
 					.length,
 				maxPerServer: settings.maxPerServer,
 			});
-			for (const slot of idle.slice(0, Math.max(0, -delta)))
+			for (const slot of idle.slice(0, Math.max(0, -delta))) {
+				step(`warm runners on ${target}: removing ${slot}`);
 				await runOn(target, teardownScript(slot));
+			}
 			for (let i = 0; i < Math.min(delta, WARM_STARTS_PER_PASS); i++) {
+				step(`warm runners on ${target}: starting one`);
 				const slot = warmSlotId();
 				try {
 					await runOn(
@@ -430,6 +446,7 @@ const replenishWarmPool = async (
 				}
 			}
 		} catch (error) {
+			if (error instanceof StalePassError) throw error;
 			console.error(
 				`[ci] warm runners on ${target} failed: ${describe(error)}`,
 			);
@@ -567,11 +584,11 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 			break;
 		}
 		step(`job ${job.id}: starting a runner on ${choice.name}`);
-		await launch(job, choice, settings, repoSettings, size);
+		await launch(job, choice, settings, repoSettings, size, step);
 	}
 	if (settings.warmRunners > 0) {
 		step("topping up warm runners");
-		await replenishWarmPool(organizationId, settings);
+		await replenishWarmPool(organizationId, settings, step);
 	}
 };
 
