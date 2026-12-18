@@ -55,8 +55,25 @@ describe("workflow_job decision", () => {
 		).toBe("queue");
 	});
 
+	it("takes runs-on: dokploy without self-hosted, which GitHub also gives our runners", () => {
+		for (const labels of [["dokploy"], ["Dokploy", "dokploy-4cpu"]]) {
+			expect(
+				decideWorkflowJob({
+					payload: queued(labels),
+					settings: on,
+					repo: noForks,
+					fromFork: false,
+				}).kind,
+			).toBe("queue");
+		}
+	});
+
 	it("ignores jobs meant for other runners", () => {
-		for (const labels of [["ubuntu-latest"], ["self-hosted"], ["dokploy"]]) {
+		for (const labels of [
+			["ubuntu-latest"],
+			["self-hosted"],
+			["self-hosted", "coolify"],
+		]) {
 			expect(
 				decideWorkflowJob({
 					payload: queued(labels),
