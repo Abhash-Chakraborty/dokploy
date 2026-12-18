@@ -195,8 +195,19 @@ describe("runner command", () => {
 		expect(script).not.toMatch(/\/var\/run\/docker/);
 		const runner = runLines.find((l) => l.includes("actions-runner"));
 		expect(runner).toContain("-e DOCKER_HOST=tcp://docker:2375");
-		expect(runner).toContain("--network dokploy-ci-123456");
+		expect(runner).toContain(`--network container:${ciNames("123456").docker}`);
 		expect(runner).not.toContain("--privileged");
+	});
+
+	it("runs the runner in its daemon's network, so published ports answer on localhost", () => {
+		const runner = runLines.find((l) => l.includes("actions-runner")) ?? "";
+		expect(runner).toMatch(/--network container:dokploy-ci-123456\S* /);
+		expect(runner).not.toContain("--network dokploy-ci-123456 ");
+		const noDaemon = launchRunnerScript({ ...spec, dind: false })
+			.split("\n")
+			.find((l) => l.includes("actions-runner") && l.includes("--name"));
+		expect(noDaemon).toContain(`--network ${ciNames("123456").network}`);
+		expect(noDaemon).not.toContain("container:");
 	});
 
 	it("keeps the JIT config off the runner's command line", () => {

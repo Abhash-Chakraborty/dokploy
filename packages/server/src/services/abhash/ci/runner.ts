@@ -466,7 +466,10 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 			: "",
 		[
 			`docker run -d --rm --name ${n.runner}`,
-			`--network ${n.network}`,
+			// In the daemon's network namespace, as on GitHub's runners and the old
+			// self-hosted ones: ports that job containers publish answer on localhost
+			// (compose stacks, `services:` with ports, health checks on *.localhost).
+			dind ? `--network container:${n.docker}` : `--network ${n.network}`,
 			runtime,
 			labels(id, "runner"),
 			`--label ${CI_LABEL}.for=${spec.jobId}`,
