@@ -26,6 +26,7 @@ Requests, approvals, grants and endings are in the audit log. Requests and grant
 
 ## What people without access see
 
+- **Settings > DevOps access** is in everyone's sidebar. Members ask for access there and see their own requests and grants.
 - Terminal and file-browser buttons, and server access, show a lock. Pressing one opens a short form to ask the owner, with the area already picked.
 - The Terminal page shows the same form instead of a shell.
 - Pages where some changes are locked (firewall, Traefik, servers, members and others) show a line saying so, with an **Ask for access** button.

@@ -64,6 +64,8 @@ jobs:
       - run: docker build -t app .
 ```
 
+A repository doesn't need adding by hand. Once a minute Dokploy looks at the repositories its GitHub Apps can see that were pushed in the last day and aren't on the list yet. When one has a queued job for a Dokploy runner, Dokploy adds it with that GitHub connection and picks the job up on the next poll. The server log says `[ci] added <repo>`. Adding a repository yourself still works and is the way to set its options.
+
 Each job gets a fresh runner container and its own Docker daemon. Both are removed when the job ends. The host's Docker socket is never shared with a job.
 
 GitHub hands an idle runner any queued job its labels match, so with matrix jobs or several workflows at once a runner often runs a different job than the one it was started for. The row of the job it runs takes the runner, and the job it was started for gets another runner. If GitHub still lists a job as queued a minute after Dokploy closed its row because another runner took it, its runner went idle or its runner disappeared, the job goes back in the queue.

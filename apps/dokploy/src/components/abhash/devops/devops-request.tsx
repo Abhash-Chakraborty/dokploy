@@ -205,7 +205,7 @@ export const RequestForm = ({
 					id={reasonId}
 					value={reason}
 					onChange={(e) => setReason(e.target.value)}
-					placeholder="GIS worker is stuck on lastos-prod, I want to read its logs on the host."
+					placeholder="A worker is stuck and I need to read its logs on the server."
 				/>
 			</div>
 			{footer(submit)}

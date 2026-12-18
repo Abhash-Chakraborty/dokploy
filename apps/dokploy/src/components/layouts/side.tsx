@@ -438,9 +438,10 @@ const MENU: Menu = {
 					title: "DevOps access",
 					url: "/dashboard/settings/devops",
 					description:
-						"Who may use terminals, network rules and platform settings.",
+						"Ask for, or grant, access to terminals, network rules and platform settings.",
 					icon: ShieldCheck,
-					isEnabled: ({ isCloud, auth }) => !isCloud && isAdmin(auth),
+					// Members ask for access here, so everyone sees the page.
+					isEnabled: ({ isCloud }) => !isCloud,
 				},
 				{
 					title: "Audit log",

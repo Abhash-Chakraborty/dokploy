@@ -3,8 +3,12 @@ import { and, asc, eq, like, ne } from "drizzle-orm";
 import { Octokit } from "octokit";
 import { db } from "../../../db";
 import { abhashCiJob, abhashSettings, github } from "../../../db/schema";
-import { deriveGithubApiUrl } from "../../../utils/providers/github";
-import { ACTIVE_STATUSES } from "./decide";
+import {
+	deriveGithubApiUrl,
+	haveGithubRequirements,
+} from "../../../utils/providers/github";
+import { installationRepos } from "../github/hub";
+import { ACTIVE_STATUSES, wantsDokployRunner } from "./decide";
 import {
 	type CiDeployRule,
 	type CiDeployService,
@@ -21,6 +25,7 @@ import {
 	updateCiDeployRule,
 	writeServiceEnv,
 } from "./deploy-on-ci";
+import { DISCOVER_EVERY_MS, discoverCandidates } from "./discover";
 import { type CiJob, listCiJobs, patchCiJob } from "./jobs";
 import { TAKEN_REASON } from "./placement";
 import {
@@ -36,7 +41,13 @@ import {
 	shouldListRunJobs,
 } from "./poll";
 import { handleWorkflowJob } from "./service";
-import { getCiRepos, getCiSettings, repoKey } from "./settings";
+import {
+	type CiRepoSettings,
+	getCiRepos,
+	getCiSettings,
+	repoKey,
+	updateCiRepo,
+} from "./settings";
 import { runPassWithWatchdog, StalePassError, type Step } from "./watchdog";
 
 // GitHub REST docs, "Best practices for using the REST API": poll on a fixed
@@ -428,6 +439,90 @@ const reconcileOrganization = async (organizationId: string) => {
 	}
 };
 
+const discoveredAt = new Map<string, number>();
+
+/**
+ * Registers repositories that queue jobs for Dokploy runners but were never
+ * added under CI, so a new repository's jobs don't wait for an admin. Only
+ * repositories pushed in the last day are asked about, and the run listing
+ * goes through the ETag cache, so an unchanged answer costs no rate limit.
+ */
+const discoverRepos = async (
+	organizationId: string,
+	registered: CiRepoSettings[],
+): Promise<void> => {
+	if (Date.now() - (discoveredAt.get(organizationId) ?? 0) < DISCOVER_EVERY_MS)
+		return;
+	discoveredAt.set(organizationId, Date.now());
+	const providers = (
+		await db.query.github.findMany({ with: { gitProvider: true } })
+	).filter(
+		(p) =>
+			p.gitProvider.organizationId === organizationId &&
+			haveGithubRequirements(p),
+	);
+	const known = registered.map((r) => r.repo);
+	for (const provider of providers) {
+		const githubId = provider.githubId;
+		if ((paused.get(githubId) ?? 0) > Date.now()) continue;
+		const repos = await installationRepos(provider).catch(() => []);
+		const client = clientFor(provider);
+		for (const repo of discoverCandidates(repos, known, Date.now())) {
+			try {
+				const runs = await get<{ workflow_runs?: ApiRun[] }>(
+					githubId,
+					client,
+					"GET /repos/{owner}/{repo}/actions/runs",
+					{
+						owner: repo.owner,
+						repo: repo.name,
+						status: "queued",
+						per_page: 10,
+					},
+				);
+				let wanted = false;
+				for (const run of runs.workflow_runs ?? []) {
+					const data = await get<{ jobs?: ApiJob[] }>(
+						githubId,
+						client,
+						"GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs",
+						{
+							owner: repo.owner,
+							repo: repo.name,
+							run_id: run.id,
+							filter: "latest",
+							per_page: 100,
+						},
+					);
+					wanted = (data.jobs ?? []).some(
+						(j) => j.status === "queued" && wantsDokployRunner(j.labels),
+					);
+					if (wanted) break;
+				}
+				if (!wanted) continue;
+				await updateCiRepo(
+					organizationId,
+					repo.fullName,
+					(current) => ({ ...current, githubId: current.githubId ?? githubId }),
+					"ci-discovery",
+				);
+				known.push(repo.fullName);
+				console.log(
+					`[ci] added ${repo.fullName}: it queued jobs for Dokploy runners`,
+				);
+			} catch (error) {
+				if (error instanceof Paused) {
+					paused.set(githubId, error.until);
+					break;
+				}
+				console.error(
+					`[ci] checking ${repo.fullName} for Dokploy jobs failed: ${describe(error)}`,
+				);
+			}
+		}
+	}
+};
+
 /** The GitHub connection a repository's jobs come through. */
 const githubIdFor = (
 	row: { repo: string; githubId: string | null },
@@ -680,6 +775,15 @@ export const pollCiJobs = async (step: Step = () => {}): Promise<void> => {
 			statusByOrg.delete(organizationId);
 			continue;
 		}
+		step(`looking for new repositories in ${organizationId}`);
+		await discoverRepos(organizationId, await getCiRepos(organizationId)).catch(
+			(e) => {
+				if (e instanceof StalePassError) throw e;
+				console.error(
+					`[ci] looking for new repositories failed: ${describe(e)}`,
+				);
+			},
+		);
 		const repos = await getCiRepos(organizationId);
 		let error: string | null = null;
 		for (const row of repos) {
