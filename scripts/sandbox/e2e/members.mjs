@@ -43,6 +43,23 @@ const dev = await addMember("dev", "member");
 const dev2 = await addMember("dev2", "member");
 const created = [admin, admin2, dev, dev2];
 
+// Managing members is in the DevOps "Access and secrets" area: admins need
+// the owner's grant and a fresh confirmation, as they would in the dashboard.
+for (const person of [admin, admin2]) {
+	const granted = await trpc(
+		"devops.grant",
+		{ userId: person.userId, areas: ["access"], minutes: null },
+		owner,
+	);
+	assert.ok(granted.ok, granted.error);
+	const confirmed = await trpc(
+		"sensitiveAction.verifyPassword",
+		{ password },
+		person.cookie,
+	);
+	assert.ok(confirmed.ok, confirmed.error);
+}
+
 const memberRow = async (memberId) => {
 	const list = await q("access.members.list", null, owner);
 	assert.ok(list.ok, list.error);

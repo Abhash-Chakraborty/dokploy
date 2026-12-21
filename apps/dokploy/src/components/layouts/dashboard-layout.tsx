@@ -49,10 +49,13 @@ export const DashboardLayout = ({ children, metaName }: Props) => {
 	useHubSpotChat(isChatEnabled);
 
 	const { data: onboardingStatus } = api.project.onboardingStatus.useQuery();
+	// The first-run guide leaves Settings reachable: an owner sets up members,
+	// sign-in and servers before there is a project. A missing plan still blocks.
 	const shouldRedirectToOnboarding =
 		pathname !== "/dashboard/home" &&
 		!PAGES_WITHOUT_PLAN.includes(pathname) &&
-		(onboardingStatus?.shouldShowOnboarding === true ||
+		((onboardingStatus?.shouldShowOnboarding === true &&
+			!pathname.startsWith("/dashboard/settings/")) ||
 			onboardingStatus?.requiresPlan === true);
 
 	useEffect(() => {
