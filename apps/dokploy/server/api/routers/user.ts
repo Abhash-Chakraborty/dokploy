@@ -205,6 +205,8 @@ export const userRouter = createTRPCRouter({
 
 			return memberResult;
 		}),
+	/** Signed in at all, even with no organization yet (an invitation to accept). */
+	signedIn: publicProcedure.query(({ ctx }) => !!ctx.user),
 	session: publicProcedure.query(async ({ ctx }) => {
 		if (!ctx.user || !ctx.session?.activeOrganizationId) {
 			return null;

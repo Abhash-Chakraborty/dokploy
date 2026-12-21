@@ -345,6 +345,18 @@ const main = async () => {
 				`Removed ${removed.length} host shell(s) left from before the restart`,
 			);
 		}
+		const { repairRemovedMembers } = await import(
+			"@dokploy/server/services/abhash/account-recovery"
+		);
+		await repairRemovedMembers()
+			.then((repaired) => {
+				if (Object.values(repaired).some((n) => n > 0)) {
+					console.log("Cleaned up after removed members", repaired);
+				}
+			})
+			.catch((error) =>
+				console.error("Cleaning up after removed members failed", error),
+			);
 		createDefaultMiddlewares();
 		await initializeNetwork();
 		reloadTraefikDynamicConfig();

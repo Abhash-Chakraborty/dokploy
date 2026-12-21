@@ -4,6 +4,7 @@ import { MoreHorizontal, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useScopeNames } from "~/components/abhash/access/grants-editor";
+import { LeftoverAccountActions } from "~/components/abhash/access/sign-in-recovery";
 import type { InviteResultInput } from "~/components/abhash/invites/invite-result";
 import { InviteResultDialog } from "~/components/abhash/invites/invite-result-dialog";
 import { EmptyState, SectionHeader } from "~/components/shared/layout";
@@ -15,6 +16,7 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuLabel,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import {
@@ -111,6 +113,11 @@ export const ShowInvitations = () => {
 																{describeAccess(invitation.access)}
 															</p>
 														)}
+														{invitation.account === "leftover" && (
+															<p className="truncate text-xs text-amber-600 dark:text-amber-400">
+																Has an old account with no organization
+															</p>
+														)}
 													</TableCell>
 													<TableCell>
 														<Badge
@@ -158,7 +165,7 @@ export const ShowInvitations = () => {
 																	<MoreHorizontal className="h-4 w-4" />
 																</Button>
 															</DropdownMenuTrigger>
-															<DropdownMenuContent align="end">
+															<DropdownMenuContent align="end" className="w-64">
 																<DropdownMenuLabel>Actions</DropdownMenuLabel>
 																{!isExpired && (
 																	<>
@@ -222,6 +229,19 @@ export const ShowInvitations = () => {
 																		)}
 																	</>
 																)}
+																{invitation.account === "leftover" &&
+																	(me?.role === "owner" ||
+																		me?.role === "admin") && (
+																		<>
+																			<DropdownMenuSeparator />
+																			<LeftoverAccountActions
+																				invitationId={invitation.id}
+																				email={invitation.email}
+																				onChanged={refetch}
+																			/>
+																			<DropdownMenuSeparator />
+																		</>
+																	)}
 																<DropdownMenuItem
 																	className="w-full cursor-pointer"
 																	onSelect={async () => {

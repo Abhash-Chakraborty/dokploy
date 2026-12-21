@@ -94,6 +94,14 @@ export const Route = createFileRoute("/invitation")({
 		) {
 			throw redirect({ to: "/" });
 		}
+		if (invitation.userAlreadyExists) {
+			if (await context.trpc.user.signedIn.fetch().catch(() => false)) {
+				throw redirect({
+					to: "/accept-invitation/$acceptInvitation",
+					params: { acceptInvitation: token },
+				});
+			}
+		}
 		const isCloud = await context.trpc.settings.isCloud.fetch();
 		return {
 			token,
@@ -186,8 +194,14 @@ const Invitation = () => {
 					description="You already have an account with this email. Sign in to accept the invitation."
 				/>
 				<Button asChild className="w-full">
-					<Link to="/">Sign in</Link>
+					<Link to="/" search={{ invitation: token }}>
+						Sign in
+					</Link>
 				</Button>
+				<p className="text-sm text-muted-foreground">
+					Lost your password or two-factor app? Ask the person who invited you
+					to reset your sign-in.
+				</p>
 			</>
 		);
 	}

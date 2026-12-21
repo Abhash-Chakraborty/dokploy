@@ -30,6 +30,15 @@ import {
 	setExternal,
 } from "@dokploy/server/services/abhash/access-rules/externals";
 import {
+	assertAccountOnlyHere,
+	createPasswordResetToken,
+	deleteAccountWithoutOrganization,
+	findLeftoverAccount,
+	otherMemberships,
+	resetSecondFactors,
+	signOutEverywhere,
+} from "@dokploy/server/services/abhash/account-recovery";
+import {
 	isFlagEnabled,
 	setSetting,
 } from "@dokploy/server/services/abhash/flags";
@@ -61,6 +70,7 @@ import {
 	secondFactorsOf,
 	setTwoFactorRequired,
 } from "@dokploy/server/services/abhash/two-factor-gate";
+import { transferGitProvidersToOrganizationOwner } from "@dokploy/server/services/git-provider";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -826,6 +836,8 @@ const membersRouter = createTRPCRouter({
 			// Removing only the membership would leave the agent and its keys behind.
 			await refuseAgent(row.userId, "removed here (delete it instead)");
 			const orgId = ctx.session.activeOrganizationId;
+			// better-auth's own removeMember does this in a hook this path skips.
+			await transferGitProvidersToOrganizationOwner(row.userId, orgId);
 			await db.transaction(async (tx) => {
 				const orgTeams = tx
 					.select({ id: abhashTeam.id })
@@ -860,13 +872,125 @@ const membersRouter = createTRPCRouter({
 						),
 					);
 			});
+			// An account in no organization can only sign in to an empty
+			// dashboard, and a new invitation to it would ask for its old
+			// password and two-factor, so it goes too.
+			let accountDeleted = false;
+			let accountError: string | null = null;
+			if ((await otherMemberships(row.userId, orgId)).length === 0) {
+				await deleteAccountWithoutOrganization(row.userId)
+					.then(() => {
+						accountDeleted = true;
+					})
+					.catch((error: Error) => {
+						console.error(
+							"Deleting the removed member's account failed",
+							error,
+						);
+						accountError = error.message;
+					});
+			}
 			await audit(ctx, {
 				action: "delete",
 				resourceType: "user",
 				resourceId: row.userId,
-				metadata: { removedFromOrganization: orgId },
+				metadata: { removedFromOrganization: orgId, accountDeleted },
 			});
-			return true;
+			return { accountDeleted, accountError };
+		}),
+
+	/** Removes their authenticator app (and passkeys when asked) and signs them out. */
+	resetTwoFactor: adminProcedure
+		.use(requireSensitiveVerification)
+		.input(z.object({ memberId: z.string(), passkeys: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			const row = await targetMember(ctx, { memberId: input.memberId });
+			await refuseAgent(row.userId, "given a sign-in reset");
+			await assertAccountOnlyHere(row.userId, ctx.session.activeOrganizationId);
+			const result = await resetSecondFactors(row.userId, {
+				passkeys: input.passkeys,
+			});
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: row.userId,
+				metadata: { twoFactorReset: result },
+			});
+			return result;
+		}),
+
+	/** A one-time link to /reset-password the admin hands over, valid for 24 hours. */
+	passwordResetLink: adminProcedure
+		.use(requireSensitiveVerification)
+		.input(z.object({ memberId: z.string(), signOut: z.boolean() }))
+		.mutation(async ({ ctx, input }) => {
+			const row = await targetMember(ctx, { memberId: input.memberId });
+			await refuseAgent(row.userId, "given a password reset");
+			await assertAccountOnlyHere(row.userId, ctx.session.activeOrganizationId);
+			const link = await createPasswordResetToken(row.userId);
+			if (input.signOut) await signOutEverywhere(row.userId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: row.userId,
+				metadata: { passwordResetLink: true, signedOut: input.signOut },
+			});
+			return link;
+		}),
+
+	signOutEverywhere: adminProcedure
+		.input(z.object({ memberId: z.string() }))
+		.mutation(async ({ ctx, input }) => {
+			const row = await targetMember(ctx, { memberId: input.memberId });
+			await refuseAgent(row.userId, "signed out (pause it instead)");
+			const sessions = await signOutEverywhere(row.userId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: row.userId,
+				metadata: { signedOutSessions: sessions },
+			});
+			return { sessions };
+		}),
+
+	/**
+	 * For a pending invitation whose email already has an account in no
+	 * organization: delete that account so the invite creates a fresh one, or
+	 * reset its sign-in so they can use it again.
+	 */
+	leftoverAccount: adminProcedure
+		.use(requireSensitiveVerification)
+		.input(
+			z.object({
+				invitationId: z.string(),
+				action: z.enum(["delete", "reset"]),
+			}),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const account = await findLeftoverAccount({
+				invitationId: input.invitationId,
+				organizationId: ctx.session.activeOrganizationId,
+			});
+			await refuseAgent(account.id, "changed from an invitation");
+			if (input.action === "delete") {
+				await deleteAccountWithoutOrganization(account.id);
+				await audit(ctx, {
+					action: "delete",
+					resourceType: "user",
+					resourceId: account.id,
+					metadata: { leftoverAccountDeleted: true },
+				});
+				return { deleted: true as const };
+			}
+			await resetSecondFactors(account.id, { passkeys: true });
+			const link = await createPasswordResetToken(account.id);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "user",
+				resourceId: account.id,
+				metadata: { leftoverAccountReset: true },
+			});
+			return { deleted: false as const, ...link };
 		}),
 
 	/** Hands the organization to another member; the old owner becomes an admin. */
