@@ -26,7 +26,7 @@ import {
 import { notifyRoleChanged } from "@dokploy/server/services/abhash/notifications/security-events";
 import { pinOrgBindings } from "@dokploy/server/services/abhash/rbac";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, exists } from "drizzle-orm";
+import { and, desc, eq, exists, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
@@ -574,14 +574,50 @@ export const organizationRouter = createTRPCRouter({
 			orderBy: [desc(invitation.status), desc(invitation.expiresAt)],
 		});
 		const pending = rows.filter((r) => r.status === "pending").map((r) => r.id);
-		const [grants, externals] = await Promise.all([
+		const pendingEmails = [
+			...new Set(
+				rows.filter((r) => r.status === "pending").map((r) => r.email),
+			),
+		];
+		const [grants, externals, accounts] = await Promise.all([
 			inviteGrantsFor(pending),
 			inviteExternalsFor(pending),
+			pendingEmails.length
+				? db.query.user.findMany({
+						where: inArray(user.email, pendingEmails),
+						columns: { id: true, email: true },
+					})
+				: Promise.resolve([]),
 		]);
+		const withMembership = new Set(
+			accounts.length
+				? (
+						await db
+							.selectDistinct({ userId: member.userId })
+							.from(member)
+							.where(
+								inArray(
+									member.userId,
+									accounts.map((a) => a.id),
+								),
+							)
+					).map((m) => m.userId)
+				: [],
+		);
+		const accountByEmail = new Map(
+			accounts.map((a) => [
+				a.email,
+				withMembership.has(a.id) ? ("member" as const) : ("leftover" as const),
+			]),
+		);
 		return rows.map((r) => ({
 			...r,
 			access: grants.get(r.id) ?? null,
 			external: externals.get(r.id) ?? null,
+			// "leftover": an account with no organization; the invite asks it to
+			// sign in with its old password and two-factor.
+			account:
+				r.status === "pending" ? (accountByEmail.get(r.email) ?? null) : null,
 		}));
 	}),
 	removeInvitation: withPermission("member", "create")

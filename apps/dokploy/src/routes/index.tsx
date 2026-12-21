@@ -60,17 +60,31 @@ type LoginForm = z.infer<typeof LoginSchema>;
 export const Route = createFileRoute("/")({
 	validateSearch: (
 		search: Record<string, unknown>,
-	): { error?: string; error_description?: string } => ({
+	): { error?: string; error_description?: string; invitation?: string } => ({
+		invitation:
+			typeof search.invitation === "string" &&
+			/^[\w-]{1,128}$/.test(search.invitation)
+				? search.invitation
+				: undefined,
 		error: typeof search.error === "string" ? search.error : undefined,
 		error_description:
 			typeof search.error_description === "string"
 				? search.error_description
 				: undefined,
 	}),
-	beforeLoad: async ({ context }) => {
+	beforeLoad: async ({ context, search }) => {
 		const isCloud = await context.trpc.settings.isCloud.fetch();
 		if (!isCloud && !(await context.trpc.settings.isAdminPresent.fetch())) {
 			throw redirect({ to: "/register" });
+		}
+		if (
+			search.invitation &&
+			(await context.trpc.user.signedIn.fetch().catch(() => false))
+		) {
+			throw redirect({
+				to: "/accept-invitation/$acceptInvitation",
+				params: { acceptInvitation: search.invitation },
+			});
 		}
 		const session = await context.trpc.user.session.fetch().catch(() => null);
 		if (session) {
@@ -103,8 +117,11 @@ function LoginPage() {
 
 function Home() {
 	const { IS_CLOUD, socialProviders } = Route.useLoaderData();
-	const { error: queryError, error_description: queryErrorDescription } =
-		Route.useSearch();
+	const {
+		error: queryError,
+		error_description: queryErrorDescription,
+		invitation: invitationId,
+	} = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
 	const { config: whitelabeling } = useWhitelabelingPublic();
 	const { data: authMethods } = api.settings.getAuthMethods.useQuery();
@@ -166,7 +183,11 @@ function Home() {
 	// A full page load rather than a client navigation, so the dashboard starts
 	// from the freshly set session cookie instead of racing it (the 2FA hang).
 	const goToDashboard = () => {
-		window.location.assign("/dashboard/home");
+		window.location.assign(
+			invitationId
+				? `/accept-invitation/${encodeURIComponent(invitationId)}`
+				: "/dashboard/home",
+		);
 	};
 
 	const onSubmit = async (values: LoginForm) => {

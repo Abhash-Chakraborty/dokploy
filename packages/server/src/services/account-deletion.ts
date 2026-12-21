@@ -128,7 +128,10 @@ export const consumeAccountDeletionCode = async (
 	return { requestedAt: row.createdAt };
 };
 
-export const deleteUserAccountData = async (userId: string) => {
+export const deleteUserAccountData = async (
+	userId: string,
+	options: { keepInvitations?: boolean } = {},
+) => {
 	// The owned organizations go away by FK cascade, which skips deleteOrganization's agent cleanup.
 	const ownedOrganizations = await db.query.organization.findMany({
 		where: eq(organization.ownerId, userId),
@@ -171,7 +174,9 @@ export const deleteUserAccountData = async (userId: string) => {
 			.set({ userEmail: ANONYMIZED_EMAIL })
 			.where(eq(auditLog.userId, userId));
 
-		await tx.delete(invitation).where(eq(invitation.email, target.email));
+		if (!options.keepInvitations) {
+			await tx.delete(invitation).where(eq(invitation.email, target.email));
+		}
 
 		await tx.delete(user).where(eq(user.id, userId));
 

@@ -49,6 +49,7 @@ import { api } from "~/utils/api";
 import { EmailDomainsTile } from "./email-domains-tile";
 import { ExternalDialog } from "./external-dialog";
 import { MemberAccessSheet } from "./member-access-sheet";
+import { MemberSignInItems } from "./sign-in-recovery";
 
 const ROLE_VARIANT: Record<string, "default" | "secondary" | "outline"> = {
 	owner: "default",
@@ -590,6 +591,21 @@ export const MembersTab = () => {
 																		</DropdownMenuItem>
 																	</DialogAction>
 																)}
+																{isAdmin &&
+																	(isOwnerMe || m.role !== "admin") && (
+																		<>
+																			<DropdownMenuSeparator />
+																			<MemberSignInItems
+																				memberId={m.memberId}
+																				label={label}
+																				hasAuthenticator={
+																					!!m.user.twoFactorEnabled
+																				}
+																				hasPasskey={m.hasPasskey}
+																				onChanged={refresh}
+																			/>
+																		</>
+																	)}
 																<DropdownMenuSeparator />
 																{suspended ? (
 																	<DropdownMenuItem
@@ -636,14 +652,28 @@ export const MembersTab = () => {
 																{canRemove && (
 																	<DialogAction
 																		title={`Remove ${label}?`}
-																		description="They lose access to this organization. Their account is kept if they belong to other organizations."
+																		description="They lose access to this organization. If they belong to no other organization, their account is deleted too, so a new invitation starts them fresh."
 																		type="destructive"
 																		onClick={async () => {
 																			await removeMember
 																				.mutateAsync({ memberId: m.memberId })
-																				.then(async () => {
+																				.then(async (result) => {
 																					await refresh();
-																					toast.success("Member removed");
+																					if (result.accountError) {
+																						toast.warning(
+																							"Member removed, but their account could not be deleted",
+																							{
+																								description:
+																									result.accountError,
+																							},
+																						);
+																					} else {
+																						toast.success(
+																							result.accountDeleted
+																								? "Member removed and their account deleted"
+																								: "Member removed; their account stays for their other organizations",
+																						);
+																					}
 																				})
 																				.catch((error: Error) =>
 																					toast.error(error.message),
