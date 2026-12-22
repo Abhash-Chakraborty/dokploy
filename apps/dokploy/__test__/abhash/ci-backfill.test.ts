@@ -15,14 +15,14 @@ describe("queue backfill", () => {
 		).toBe("next");
 	});
 
-	it("stops passing once the waiting job's grace is over, so it isn't starved", () => {
+	it("sets the waiting job's memory aside once its grace is over, so it isn't starved", () => {
 		expect(
 			afterWait({
 				backfill: true,
 				firstWaitingQueuedAt: ago(BACKFILL_GRACE_MS + 1000),
 				now,
 			}),
-		).toBe("stop");
+		).toBe("reserve");
 	});
 
 	it("stops at once when every slot is taken", () => {

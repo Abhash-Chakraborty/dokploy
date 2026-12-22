@@ -277,7 +277,9 @@ describe("runner start", () => {
 
 	it("trims the cache after the runner started, keeping tagged images", () => {
 		const runner = lines.findIndex((l) => l.includes("--name dokploy-ci-42 "));
-		const trim = lines.findIndex((l) => l.includes("docker exec -d"));
+		const trim = lines.findIndex(
+			(l) => l.includes("docker exec -d") && l.includes("data_root"),
+		);
 		expect(runner).toBeGreaterThan(-1);
 		expect(trim).toBeGreaterThan(runner);
 		expect(script).not.toContain("image prune --all");

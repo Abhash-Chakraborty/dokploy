@@ -590,6 +590,8 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 		.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
 	// The oldest job that had to wait this pass; smaller jobs may pass it for a while.
 	let firstWaitingQueuedAt: string | null = null;
+	// Memory set aside for the oldest job that waited past its grace.
+	let heldGb = 0;
 	let profiles: MemoryProfiles | null = null;
 	for (const job of queued) {
 		step(`job ${job.id}: checking`);
@@ -662,10 +664,12 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 				c.shape?.memoryGb && c.pressure
 					? c.shape.memoryGb * (1 - c.pressure.memPercent / 100)
 					: null;
+			const reservedGb =
+				here.reduce((sum, j) => sum + plannedGb(j, settings), 0) + heldGb;
 			return {
 				...c,
-				reservedGb: here.reduce((sum, j) => sum + plannedGb(j, settings), 0),
-				availableGb: freeGb === null ? null : freeGb - rampingGb,
+				reservedGb,
+				availableGb: freeGb === null ? null : freeGb - rampingGb - heldGb,
 			};
 		});
 		const choice = pickCiTarget({
@@ -692,14 +696,14 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 				await patchCiJob(job.id, { reason: choice.wait });
 			firstWaitingQueuedAt ??= job.queuedAt;
 			// Out of slots, nothing else fits either. Waiting for memory, a
-			// smaller job may go first until the oldest waiter's grace runs out.
-			if (
-				afterWait({
-					backfill: choice.backfill === true,
-					firstWaitingQueuedAt,
-				}) === "stop"
-			)
-				break;
+			// smaller job may go first; once the oldest waiter's grace is over,
+			// only into the memory left beside its share.
+			const next = afterWait({
+				backfill: choice.backfill === true,
+				firstWaitingQueuedAt,
+			});
+			if (next === "stop") break;
+			if (next === "reserve" && heldGb === 0) heldGb = plan.gb;
 			continue;
 		}
 		step(`job ${job.id}: starting a runner on ${choice.name}`);
