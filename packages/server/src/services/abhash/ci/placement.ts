@@ -8,8 +8,13 @@ export type CiCandidate = {
 	pressure: Pressure | null;
 	running: number;
 	shape?: ServerShape | null;
-	/** Memory the jobs running there asked for, in GB. */
+	/** Memory planned for the jobs running there, in GB. */
 	reservedGb?: number;
+	/**
+	 * Memory free there right now, in GB, less what jobs started in the last
+	 * minutes will still take; null when unknown.
+	 */
+	availableGb?: number | null;
 };
 
 /**
@@ -22,9 +27,20 @@ export type CiCandidate = {
  */
 export const CI_MEMORY_SHARE = 0.9;
 
-/** Why a job doesn't fit next to the jobs running there, or null. */
+/** Memory left free next to a new job, for Dokploy and builds on the server. */
+export const CI_FREE_FLOOR_GB = 2;
+
+const gb = (n: number) => `${Math.round(n * 10) / 10} GB`;
+
+/**
+ * Why a job doesn't fit next to the jobs running there, or null. `askGb` is
+ * what the job is planned to use at its peak, not its size label. Two checks:
+ * the planned peaks of all jobs stay within the CI share, and the memory
+ * free right now covers this job's peak, so something else using memory on
+ * the server (a deploy build) holds jobs back too.
+ */
 export const memoryWait = (
-	c: Pick<CiCandidate, "name" | "shape" | "reservedGb">,
+	c: Pick<CiCandidate, "name" | "shape" | "reservedGb" | "availableGb">,
 	askGb: number,
 ): string | null => {
 	const total = c.shape?.memoryGb;
@@ -32,10 +48,28 @@ export const memoryWait = (
 	// Unknown size, or nothing running: a job bigger than the share may still run alone.
 	if (!total || reserved === 0) return null;
 	const budget = Math.floor(total * CI_MEMORY_SHARE);
-	return reserved + askGb > budget
-		? `Waiting for memory: ${c.name} has ${reserved} of ${budget} GB promised to running jobs, this job needs ${askGb} GB`
-		: null;
+	if (reserved + askGb > budget)
+		return `Waiting for memory: jobs running on ${c.name} may use ${gb(reserved)} of ${budget} GB at their peak, this job up to ${gb(askGb)}`;
+	const free = c.availableGb;
+	if (free !== null && free !== undefined && free - askGb < CI_FREE_FLOOR_GB)
+		return `Waiting for memory: ${c.name} has ${gb(Math.max(0, free))} free right now, this job may use up to ${gb(askGb)}`;
+	return null;
 };
+
+/**
+ * Load per core above which no further job starts next to running ones.
+ * CPU limits are ceilings, not reservations: jobs share the cores, and a
+ * job alone may use them all. Past this, more jobs only make each slower.
+ */
+export const CI_LOAD_LIMIT = 1.5;
+
+/** Why the server's CPUs are too busy for one more job, or null. */
+export const cpuWait = (
+	c: Pick<CiCandidate, "name" | "pressure" | "running">,
+): string | null =>
+	c.running > 0 && c.pressure && c.pressure.loadPerCore > CI_LOAD_LIMIT
+		? `Waiting for CPU: ${c.name} has a load of ${Math.round(c.pressure.loadPerCore * 10) / 10} per core`
+		: null;
 
 export type CiPlacement =
 	| { target: string; name: string }
@@ -70,6 +104,10 @@ export const pickCiTarget = (input: {
 	candidates: CiCandidate[];
 	maxPerServer: number;
 	maxTotal: number;
+	/** A server to take when it fits: one with this repository's warm daemon. */
+	prefer?: string | null;
+	/** Memory the job is planned with; the size label's when not given. */
+	planGb?: number | null;
 	size?:
 		| (Pick<CiSize, "cpus" | "memoryGb" | "arch" | "label"> &
 				Partial<Pick<CiSize, "platform">>)
@@ -108,15 +146,12 @@ export const pickCiTarget = (input: {
 					? "Every server that fits this size is running as many jobs as it may"
 					: "Every CI server is running as many jobs as it may",
 		};
-	const fitting = size
-		? withRoom.filter((c) => !memoryWait(c, size.memoryGb))
-		: withRoom;
+	const askGb = input.planGb ?? size?.memoryGb ?? null;
+	const fitting =
+		askGb !== null ? withRoom.filter((c) => !memoryWait(c, askGb)) : withRoom;
 	if (fitting.length === 0)
 		return {
-			wait: memoryWait(
-				withRoom[0] as CiCandidate,
-				size?.memoryGb ?? 0,
-			) as string,
+			wait: memoryWait(withRoom[0] as CiCandidate, askGb ?? 0) as string,
 			backfill: true,
 		};
 	const healthy = fitting.filter((c) => !holdReason(c.pressure));
@@ -126,7 +161,14 @@ export const pickCiTarget = (input: {
 			wait: `Waiting for room: ${first.name}: ${holdReason(first.pressure)}`,
 		};
 	}
-	const best = healthy
+	const cool = healthy.filter((c) => !cpuWait(c));
+	if (cool.length === 0)
+		return { wait: cpuWait(healthy[0] as CiCandidate) as string };
+	const preferred = input.prefer
+		? cool.find((c) => c.id === input.prefer)
+		: undefined;
+	if (preferred) return { target: preferred.id, name: preferred.name };
+	const best = cool
 		.map((c) => ({ c, score: busyScore(c.pressure, c.running) }))
 		.sort((a, b) => a.score - b.score)[0]?.c as CiCandidate;
 	return { target: best.id, name: best.name };

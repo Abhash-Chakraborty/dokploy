@@ -16,6 +16,8 @@ const WORK_DIR = "/home/runner/_work";
 const TOOL_DIR = `${WORK_DIR}/_tool`;
 const HOME_CACHE = "/home/runner/.cache";
 const LAST_USED = ".dokploy-last-used";
+/** Where the runner leaves its container's peak memory when it exits. */
+const PEAK_FILE = `${WORK_DIR}/.dokploy-mem-peak`;
 
 /**
  * falcondev-oss/github-actions-cache-server (MIT), which speaks the v2 cache
@@ -136,6 +138,12 @@ export type RunnerSpec = {
 	/** A warm runner's id whose network and Docker daemon the job takes. */
 	warmSlot?: string | null;
 	/**
+	 * A finished job's slot of the same repository, parked with its Docker
+	 * daemon, network and caches still up: only the runner starts, and the
+	 * daemon is resized to this job's limits.
+	 */
+	reuseSlot?: string | null;
+	/**
 	 * Where a cold launch puts its runner when the job's own id is taken: a
 	 * runner started for this job may run another job there (GitHub hands a
 	 * runner any queued job with matching labels).
@@ -159,8 +167,11 @@ export type RunnerSpec = {
  */
 export const CI_MEMORY_HEADROOM_GB = 1;
 
+const memoryLimit = (spec: Pick<RunnerSpec, "memoryGb">) =>
+	`${Math.max(256, Math.round((spec.memoryGb + CI_MEMORY_HEADROOM_GB) * 1024))}m`;
+
 const limits = (spec: Pick<RunnerSpec, "cpus" | "memoryGb">) => {
-	const memory = `${Math.max(256, Math.round((spec.memoryGb + CI_MEMORY_HEADROOM_GB) * 1024))}m`;
+	const memory = memoryLimit(spec);
 	// Equal swap and memory limits mean no swap, so a runaway build is killed
 	// instead of thrashing the host.
 	return `--cpus ${Number(spec.cpus.toFixed(2))} --memory ${memory} --memory-swap ${memory} --pids-limit 4096`;
@@ -373,7 +384,9 @@ export const cacheTrimScript = (policy: CleanupPolicy): string =>
  */
 export const launchRunnerScript = (spec: RunnerSpec): string => {
 	const dind = spec.dind ?? true;
-	const slot = (dind ? spec.warmSlot : null) ?? spec.slot ?? spec.jobId;
+	const reuse = dind ? (spec.reuseSlot ?? null) : null;
+	const slot =
+		reuse ?? (dind ? spec.warmSlot : null) ?? spec.slot ?? spec.jobId;
 	assertSlot(spec.jobId);
 	assertSlot(slot);
 	const n = ciNames(slot);
@@ -387,7 +400,10 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 	// The image leaves /home/runner group-writable; GitHub's runners don't, and
 	// scripts that check their home's permissions (ssh, restic, tony-backup) refuse it.
 	const homeMode = "sudo -n chmod go-w /home/runner 2>/dev/null || true; ";
-	const runnerCommand = `${homeMode}${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; exec ./run.sh --jitconfig "$c"`;
+	// The runner isn't exec'd: once it exits, the shell writes the container's
+	// peak memory into the workspace, where Dokploy reads it to plan the next
+	// run of this job. Signals still reach the runner.
+	const runnerCommand = `${homeMode}${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; ./run.sh --jitconfig "$c" & p=$!; trap 'kill -TERM $p 2>/dev/null' TERM INT; wait $p; rc=$?; while kill -0 $p 2>/dev/null; do wait $p; rc=$?; done; cat /sys/fs/cgroup/memory.peak > ${PEAK_FILE} 2>/dev/null; exit $rc`;
 	// Package and tool caches take concurrent jobs, so they don't depend on
 	// whether this job got the repository's Docker cache.
 	const stickyBase =
@@ -431,7 +447,7 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 		`docker run --rm --user 0 --entrypoint chown -v ${n.work}:${WORK_DIR} ${quoteForShell(spec.runnerImage)} ${RUNNER_UID}:${RUNNER_UID} ${WORK_DIR} >/dev/null`,
 	];
 	const cold =
-		spec.warmSlot && dind
+		(spec.warmSlot || reuse) && dind
 			? []
 			: [
 					clearFailedStart(n),
@@ -451,14 +467,30 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 				`sticky_mounts="-v ${sticky.home}:${HOME_CACHE}"; [ -n "$tools" ] && sticky_mounts="$sticky_mounts -v $tools:${TOOL_DIR}"`,
 			].join("\n")
 		: "";
+	// A parked daemon already has a tool cache mounted; the runner takes the
+	// same one, so paths a job bind-mounts from it resolve in the daemon.
+	const reuseSteps = reuse
+		? [
+				`docker exec ${n.docker} docker info >/dev/null 2>&1 || { echo "The parked Docker daemon is gone" >&2; exit 1; }`,
+				`docker update --cpus ${Number(spec.cpus.toFixed(2))} --memory ${memoryLimit(spec)} --memory-swap ${memoryLimit(spec)} ${n.docker} >/dev/null 2>&1 || true`,
+				sticky
+					? [
+							`tools=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "${TOOL_DIR}"}}{{.Name}}{{end}}{{end}}' ${n.docker})`,
+							`sticky_mounts="-v ${sticky.home}:${HOME_CACHE}"; [ -n "$tools" ] && sticky_mounts="$sticky_mounts -v $tools:${TOOL_DIR}"`,
+						].join("\n")
+					: "",
+				`docker rm -f ${n.runner} >/dev/null 2>&1 || true`,
+			]
+		: [];
 	return [
 		"set -e",
+		...reuseSteps,
 		...(cold.length > 0 ? [pickSticky, ...cold] : cold),
 		spec.actionsCache
 			? `( ${ensureActionsCacheScript(spec.actionsCache.maxGb).replaceAll("\n", "\n  ")}\n) >/dev/null 2>&1 || true`
 			: "",
 		spec.actionsCache ? connectActionsCache(n.network) : "",
-		cold.length > 0 ? "" : pickSticky,
+		cold.length > 0 || reuse ? "" : pickSticky,
 		'envf=$(mktemp); trap \'rm -f "$envf"\' EXIT; chmod 600 "$envf"',
 		`printf '%s\\n' ${jit} > "$envf"`,
 		spec.actionsCache
@@ -599,6 +631,44 @@ export const liveLogScript = (slot: string): string => {
 		`docker logs --tail 200 ${n.runner} 2>&1 || true`,
 		`echo ${quoteForShell(LIVE_LOG_MARK)}`,
 		`docker exec ${n.runner} sh -c ${quoteForShell(pages)} 2>/dev/null | tail -n 1500 || true`,
+	].join("\n");
+};
+
+/**
+ * Prints a finished job's peak memory in bytes: the runner's, then its
+ * Docker daemon's (which holds every container the job started). The runner
+ * is read live while it still runs, else from the file it left on exit.
+ */
+export const peakScript = (slot: string): string => {
+	const n = ciNames(slot);
+	return [
+		"r=; i=0",
+		`while [ -z "$r" ] && [ "$i" -lt 3 ]; do r=$(docker exec ${n.runner} cat /sys/fs/cgroup/memory.peak 2>/dev/null || docker exec ${n.docker} cat ${PEAK_FILE} 2>/dev/null || true); [ -z "$r" ] && sleep 1; i=$((i+1)); done`,
+		`d=$(docker exec ${n.docker} cat /sys/fs/cgroup/memory.peak 2>/dev/null || true)`,
+		'echo "${r:-0} ${d:-0}"',
+	].join("\n");
+};
+
+/**
+ * Readies a finished job's slot for the next job of the same repository:
+ * the runner goes, the containers and networks the job started inside its
+ * daemon go, and the workspace is emptied, while the daemon keeps its
+ * images, build cache and named volumes as the repository cache does.
+ * Prints "parked" when the daemon is still healthy.
+ */
+export const parkScript = (slot: string): string => {
+	const n = ciNames(slot);
+	const inside = [
+		'ids=$(docker ps -aq); [ -n "$ids" ] && docker rm -f -v $ids >/dev/null 2>&1',
+		"docker network prune -f >/dev/null 2>&1",
+		"docker volume prune -f >/dev/null 2>&1",
+		`find ${WORK_DIR} -mindepth 1 -maxdepth 1 ! -name _tool -exec rm -rf {} + 2>/dev/null`,
+		"true",
+	].join("; ");
+	return [
+		`docker rm -f -v ${n.runner} ${n.debug} >/dev/null 2>&1 || true`,
+		`docker exec ${n.docker} sh -c ${quoteForShell(inside)} >/dev/null 2>&1 || true`,
+		`docker exec ${n.docker} docker info >/dev/null 2>&1 && echo parked || true`,
 	].join("\n");
 };
 

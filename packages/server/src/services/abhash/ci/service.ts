@@ -38,6 +38,14 @@ import {
 import { maskLiveLog } from "./log-store";
 import { macLaunchScript, macSweepScript } from "./mac-runner";
 import {
+	getMemoryProfiles,
+	type MemoryProfiles,
+	parsePeak,
+	planMemoryGb,
+	profileKey,
+	recordPeak,
+} from "./memory-profile";
+import {
 	ALERT_AFTER_TRIES,
 	afterWait,
 	type CiCandidate,
@@ -66,10 +74,12 @@ import {
 	listCiContainersScript,
 	listCiLeftoversScript,
 	liveLogScript,
+	parkScript,
 	parseCacheReport,
 	parseCiContainers,
 	parseCiLeftovers,
 	parseCiSlots,
+	peakScript,
 	pullImagesScript,
 	teardownScript,
 	warmSlotId,
@@ -121,6 +131,19 @@ const slotOf = (job: Pick<CiJob, "id" | "slot">) => job.slot ?? job.id;
 
 const isKept = (job: Pick<CiJob, "keptUntil">, now = Date.now()) =>
 	!!job.keptUntil && Date.parse(job.keptUntil) > now;
+
+const isParked = (job: Pick<CiJob, "parkedUntil">, now = Date.now()) =>
+	!!job.parkedUntil && Date.parse(job.parkedUntil) > now;
+
+/** Memory planned for a job at its peak: what it used before, else a guess. */
+const plannedGb = (job: CiJob, settings: CiSettings) =>
+	job.planGb ?? jobSize(job, settings).memoryGb;
+
+/**
+ * Jobs started this recently may not have reached their peak yet, so the
+ * free-memory check counts them at their plan instead of what they use now.
+ */
+const RAMP_UP_MS = 3 * 60_000;
 
 const runOn = (target: string, script: string) =>
 	target === HOST_TARGET ? execAsync(script) : execAsyncRemote(target, script);
@@ -241,8 +264,32 @@ export const ciCandidates = async (
 /** Slots no job record holds: neither running, starting nor kept for debugging. */
 const takenSlots = (jobs: CiJob[]) =>
 	new Set(
-		jobs.filter((j) => isActive(j.status) || isKept(j)).map((j) => slotOf(j)),
+		jobs
+			.filter((j) => isActive(j.status) || isKept(j) || !!j.parkedUntil)
+			.map((j) => slotOf(j)),
 	);
+
+/**
+ * A finished job of the same repository whose Docker daemon is parked on
+ * this server and may be taken over, newest first.
+ */
+const parkedFor = (
+	jobs: CiJob[],
+	job: Pick<CiJob, "organizationId" | "repo">,
+	target?: string,
+): CiJob | null =>
+	jobs
+		.filter(
+			(j) =>
+				isParked(j) &&
+				j.organizationId === job.organizationId &&
+				repoKey(j.repo) === repoKey(job.repo) &&
+				!!j.target &&
+				(!target || j.target === target),
+		)
+		.sort((a, b) =>
+			(b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""),
+		)[0] ?? null;
 
 const findWarmSlot = async (
 	target: string,
@@ -264,6 +311,7 @@ const launch = async (
 	repoSettings: CiRepoSettings,
 	size: CiSize,
 	step: Step,
+	planGb: number,
 ) => {
 	const attempt = job.attempts + 1;
 	const runnerName = `dokploy-${job.id}-${attempt}`;
@@ -283,15 +331,30 @@ const launch = async (
 				await getServerShape(placement.target),
 				placement.name,
 			);
+	// The newest parked daemon of this repository on this server: the job
+	// takes it over, with its images, build cache and the repository cache
+	// it may hold, instead of starting a daemon of its own.
+	const parked =
+		!mac && choice.dind && !choice.runtime && settings.reuseMinutes > 0
+			? parkedFor(await listCiJobs(), job, placement.target)
+			: null;
+	const reused = parked
+		? await patchCiJob(parked.id, (j) =>
+				isParked(j) ? { parkedUntil: null } : null,
+			)
+		: null;
+	const reuseSlot = reused ? slotOf(reused) : null;
 	// Two Docker daemons can't share one data root, so a second job of the
 	// same repository on the same server starts without the cache.
-	const cacheVolume =
-		!mac && choice.dind && settings.cache && !repoSettings.noCache && !busy
+	const cacheVolume = reused
+		? (reused.cacheVolume ?? null)
+		: !mac && choice.dind && settings.cache && !repoSettings.noCache && !busy
 			? volume
 			: null;
 	// A warm runner was started at the default size with plain Docker, so
 	// only those jobs take one.
 	const warmSlot =
+		!reuseSlot &&
 		settings.warmRunners > 0 &&
 		repoSettings.warm &&
 		!size.label &&
@@ -301,13 +364,14 @@ const launch = async (
 					() => null,
 				)
 			: null;
-	const coldSlot = warmSlot
-		? null
-		: freeSlotFor(
-				job.id,
-				attempt,
-				takenSlots((await listCiJobs()).filter((j) => j.id !== job.id)),
-			);
+	const coldSlot =
+		warmSlot || reuseSlot
+			? null
+			: freeSlotFor(
+					job.id,
+					attempt,
+					takenSlots((await listCiJobs()).filter((j) => j.id !== job.id)),
+				);
 	// A pass given up by the watchdog stops here, and the claim only takes a
 	// job that is still queued, so a late pass never overwrites a newer one.
 	step(`job ${job.id}: claiming a runner slot`);
@@ -322,13 +386,23 @@ const launch = async (
 					targetName: placement.name,
 					runnerName,
 					cacheVolume,
-					slot: warmSlot ?? coldSlot,
+					slot: reuseSlot ?? warmSlot ?? coldSlot,
 					attempts: attempt,
 					reason: null,
 					retryAfter: null,
+					planGb,
 				},
 	);
-	if (!claimed) return;
+	if (!claimed) {
+		// The parked daemon was taken for nothing; it goes back to waiting.
+		if (reused)
+			await patchCiJob(reused.id, {
+				parkedUntil: new Date(
+					Date.now() + settings.reuseMinutes * 60_000,
+				).toISOString(),
+			});
+		return;
+	}
 	try {
 		const provider = await providerById(job.githubId);
 		if (!provider)
@@ -357,6 +431,7 @@ const launch = async (
 							settings.cache && !repoSettings.noCache ? volume : null,
 						policy: cleanup,
 						warmSlot,
+						reuseSlot,
 						slot: coldSlot,
 						actionsCache: settings.actionsCache
 							? { maxGb: settings.actionsCacheGb }
@@ -381,14 +456,23 @@ const launch = async (
 		if (holder && holder.status !== "starting") return;
 		await teardown({
 			id: job.id,
-			slot: warmSlot ?? coldSlot,
+			slot: reuseSlot ?? warmSlot ?? coldSlot,
 			target: placement.target,
 		});
 		const reason = describe(error);
 		// Never given up: GitHub keeps the job queued, so Dokploy keeps trying,
-		// later each time, while the jobs behind it go first.
+		// later each time, while the jobs behind it go first. A parked daemon
+		// that turned out dead costs no wait: the next try starts a fresh one.
 		const requeued = await patchCiJobByRunner(runnerName, (j) =>
-			j.status !== "starting" ? null : requeueAfterFailedStart(j, reason),
+			j.status !== "starting"
+				? null
+				: reuseSlot
+					? {
+							...requeueAfterFailedStart(j, reason),
+							reason: `Starting a fresh runner: the parked one failed (${reason})`,
+							retryAfter: null,
+						}
+					: requeueAfterFailedStart(j, reason),
 		);
 		if (requeued?.attempts === ALERT_AFTER_TRIES)
 			await alertRunnerNeverStarted(requeued, reason).catch((alertError) =>
@@ -506,6 +590,7 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 		.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
 	// The oldest job that had to wait this pass; smaller jobs may pass it for a while.
 	let firstWaitingQueuedAt: string | null = null;
+	let profiles: MemoryProfiles | null = null;
 	for (const job of queued) {
 		step(`job ${job.id}: checking`);
 		if (!settings.enabled) {
@@ -557,20 +642,42 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 			continue;
 		}
 		const size = jobSize(job, settings);
+		profiles ??= await getMemoryProfiles(organizationId).catch(() => ({}));
+		const plan = planMemoryGb(
+			profiles[profileKey(job.repo, job.name)],
+			size.memoryGb,
+		);
 		step(`job ${job.id}: probing the CI servers`);
+		const now = Date.now();
 		const candidates = (
 			await ciCandidates(organizationId, settings, all, size.platform)
-		).map((c) => ({
-			...c,
-			reservedGb: all
-				.filter((j) => isActive(j.status) && j.target === c.id)
-				.reduce((sum, j) => sum + jobSize(j, settings).memoryGb, 0),
-		}));
+		).map((c) => {
+			const here = all.filter((j) => isActive(j.status) && j.target === c.id);
+			const rampingGb = here
+				.filter(
+					(j) => !j.launchedAt || now - Date.parse(j.launchedAt) < RAMP_UP_MS,
+				)
+				.reduce((sum, j) => sum + plannedGb(j, settings), 0);
+			const freeGb =
+				c.shape?.memoryGb && c.pressure
+					? c.shape.memoryGb * (1 - c.pressure.memPercent / 100)
+					: null;
+			return {
+				...c,
+				reservedGb: here.reduce((sum, j) => sum + plannedGb(j, settings), 0),
+				availableGb: freeGb === null ? null : freeGb - rampingGb,
+			};
+		});
 		const choice = pickCiTarget({
 			candidates,
 			maxPerServer: settings.maxPerServer,
 			maxTotal: settings.maxTotal,
 			size,
+			planGb: plan.gb,
+			prefer:
+				settings.reuseMinutes > 0
+					? (parkedFor(all, job)?.target ?? null)
+					: null,
 		});
 		if ("refuse" in choice) {
 			await patchCiJob(job.id, {
@@ -596,7 +703,7 @@ const pumpOnce = async (organizationId: string, step: Step) => {
 			continue;
 		}
 		step(`job ${job.id}: starting a runner on ${choice.name}`);
-		await launch(job, choice, settings, repoSettings, size, step);
+		await launch(job, choice, settings, repoSettings, size, step, plan.gb);
 	}
 	if (settings.warmRunners > 0) {
 		step("topping up warm runners");
@@ -767,23 +874,30 @@ export const handleWorkflowJob = async (
 			// runner the sweep found gone still takes GitHub's result: with
 			// polling, the result can land after the sweep.
 			if (ran && (isActive(ran.status) || runnerGone(ran))) {
+				// What the job used goes into the plan for its next run.
+				if (isActive(ran.status) && jobSize(ran, settings).platform !== "macos")
+					await learnPeak(ran, workflowJob.name ?? ran.name);
 				const keptUntil =
 					decision.status === "failed" &&
 					isActive(ran.status) &&
 					settings.keepFailedMinutes > 0
 						? await keepForDebug(ran, settings)
 						: null;
+				// Otherwise its daemon stays warm for the next job of the repository.
+				const parkedUntil =
+					!keptUntil && isActive(ran.status) ? await park(ran, settings) : null;
 				await patchCiJob(ran.id, (j) => ({
 					// A job the sweep already stopped keeps the reason it gave.
 					status: j.status === "timed_out" ? j.status : decision.status,
 					reason: j.status === "timed_out" ? j.reason : null,
 					finishedAt: now,
 					keptUntil,
+					parkedUntil,
 					workflow: workflowJob.workflow_name ?? ran.workflow,
 					name: workflowJob.name ?? ran.name,
 					url: workflowJob.html_url ?? ran.url,
 				}));
-				if (!keptUntil) await teardown(ran);
+				if (!keptUntil && !parkedUntil) await teardown(ran);
 			}
 			const asked = await findCiJob(jobId);
 			if (asked && asked.id !== ran?.id) {
@@ -967,6 +1081,19 @@ export const sweepCiJobs = async (): Promise<void> => {
 		await patchCiJob(job.id, { keptUntil: null });
 	}
 
+	// Parked daemons nobody took within the reuse window go. The record is
+	// cleared first, so a launch taking the daemon right now wins or loses
+	// cleanly.
+	for (const job of jobs) {
+		if (!job.parkedUntil) continue;
+		const settings = await settingsFor(job.organizationId);
+		if (settings.reuseMinutes > 0 && isParked(job, now)) continue;
+		const released = await patchCiJob(job.id, (j) =>
+			j.parkedUntil === job.parkedUntil ? { parkedUntil: null } : null,
+		);
+		if (released) await teardown(job);
+	}
+
 	await removeOrphans().catch((error) =>
 		console.error(`[ci] orphan cleanup failed: ${describe(error)}`),
 	);
@@ -1141,6 +1268,41 @@ export const clearRepoCache = async (
 		busy: results.filter((r) => r === "busy").length,
 		unreachable: results.filter((r) => r === "unreachable").length,
 	};
+};
+
+/** Reads a finished job's peak memory and stores it for its next run. */
+const learnPeak = async (job: CiJob, name: string | null) => {
+	if (!job.target) return;
+	try {
+		const { stdout } = await runOn(job.target, peakScript(slotOf(job)));
+		const peak = parsePeak(stdout);
+		if (peak !== null)
+			await recordPeak(job.organizationId, profileKey(job.repo, name), peak);
+	} catch (error) {
+		console.error(
+			`[ci] reading job ${job.id}'s memory failed: ${describe(error)}`,
+		);
+	}
+};
+
+/**
+ * Cleans a finished job's Docker daemon and keeps it for the next job of
+ * the same repository; when that is off or fails, null and it goes.
+ */
+const park = async (
+	job: CiJob,
+	settings: CiSettings,
+): Promise<string | null> => {
+	if (!job.target || settings.reuseMinutes <= 0 || !usesDaemon(job, settings))
+		return null;
+	try {
+		const { stdout } = await runOn(job.target, parkScript(slotOf(job)));
+		if (!stdout.includes("parked")) return null;
+		return new Date(Date.now() + settings.reuseMinutes * 60_000).toISOString();
+	} catch (error) {
+		console.error(`[ci] parking job ${job.id} failed: ${describe(error)}`);
+		return null;
+	}
 };
 
 const keepForDebug = async (

@@ -88,7 +88,7 @@ describe("tool cache pool", () => {
 		const runner = script.split("\n").find((l) => l.includes("--env-file"));
 		expect(runner).toContain("chmod go-w /home/runner");
 		expect(runner).toMatch(
-			/chmod go-w \/home\/runner[^;]*\|\| true;.*exec \.\/run\.sh/,
+			/chmod go-w \/home\/runner[^;]*\|\| true;.*\.\/run\.sh --jitconfig/,
 		);
 	});
 

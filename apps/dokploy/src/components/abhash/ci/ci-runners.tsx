@@ -437,6 +437,15 @@ const RunnerSettings = () => {
 					onChange={(warmRunners) => set({ warmRunners })}
 				/>
 				<NumberField
+					id="ci-reuse"
+					label="Reuse finished runners"
+					unit="minutes"
+					hint="A finished job's Docker daemon stays warm, cleaned, and the next job of the same repository takes it over. 0 removes it at once."
+					min={0}
+					value={draft.reuseMinutes}
+					onChange={(reuseMinutes) => set({ reuseMinutes })}
+				/>
+				<NumberField
 					id="ci-keep-failed"
 					label="Keep failed jobs"
 					unit="minutes"
