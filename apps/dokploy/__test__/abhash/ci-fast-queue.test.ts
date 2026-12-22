@@ -11,6 +11,7 @@ import {
 } from "@dokploy/server/services/abhash/ci/placement";
 import {
 	launchRunnerScript,
+	memSamplerScript,
 	parkScript,
 	peakScript,
 } from "@dokploy/server/services/abhash/ci/runner";
@@ -172,14 +173,36 @@ describe("reusing a finished job's daemon", () => {
 		expect(script).not.toMatch(/for t in .*docker ps -q --filter volume/);
 	});
 
-	it("records the runner's peak memory when it exits", () => {
+	it("measures real memory, not page cache, and leaves it when the runner exits", () => {
 		const script = launchRunnerScript(spec);
+		expect(script).not.toContain("memory.peak");
+		expect(memSamplerScript()).toContain("/^(anon|shmem|kernel) /");
 		expect(script).toContain(
-			"cat /sys/fs/cgroup/memory.peak > /home/runner/_work/.dokploy-mem-peak",
+			"cat /tmp/dokploy-mem-max > /home/runner/_work/.dokploy-mem-peak",
 		);
 		expect(peakScript("42")).toContain(
-			"docker exec dokploy-ci-42-docker cat /sys/fs/cgroup/memory.peak",
+			"docker exec dokploy-ci-42-docker cat /tmp/dokploy-mem-max",
 		);
+	});
+
+	it("starts the daemon's sampler afresh for every job, reused daemons too", () => {
+		for (const script of [
+			launchRunnerScript(spec),
+			launchRunnerScript({ ...spec, reuseSlot: "41" }),
+		]) {
+			const sampler = script
+				.split("\n")
+				.findIndex(
+					(l) =>
+						l.startsWith("docker exec -d") && l.includes("dokploy-mem.pid"),
+				);
+			const runner = script
+				.split("\n")
+				.findIndex((l) => /^docker run -d --rm --name dokploy-ci-4\d /.test(l));
+			expect(sampler).toBeGreaterThan(-1);
+			expect(sampler).toBeLessThan(runner);
+		}
+		expect(memSamplerScript()).toMatch(/^kill \$\(cat \/tmp\/dokploy-mem\.pid/);
 	});
 
 	it("cleans the daemon and workspace but keeps the caches when parking", () => {

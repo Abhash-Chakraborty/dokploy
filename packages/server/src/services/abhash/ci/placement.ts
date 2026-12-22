@@ -82,18 +82,21 @@ export const BACKFILL_GRACE_MS = 15 * 60_000;
 
 /**
  * After a job had to wait: look at the next job, or stop. Smaller jobs may
- * pass one that waits for memory, but only for a while, so a big job isn't
- * starved: past the grace period the queue drains until it fits.
+ * pass one that waits for memory. Past the grace period they still may,
+ * but only into the memory left once the waiting job's share is set aside
+ * ("reserve"), so it starts as soon as running jobs end and isn't starved.
+ * Stopping the whole queue instead ran one job at a time behind a big one
+ * (22.12).
  */
 export const afterWait = (input: {
 	backfill: boolean;
 	firstWaitingQueuedAt: string;
 	now?: number;
-}): "next" | "stop" => {
+}): "next" | "reserve" | "stop" => {
 	if (!input.backfill) return "stop";
 	const waited =
 		(input.now ?? Date.now()) - Date.parse(input.firstWaitingQueuedAt);
-	return waited > BACKFILL_GRACE_MS ? "stop" : "next";
+	return waited > BACKFILL_GRACE_MS ? "reserve" : "next";
 };
 
 /**

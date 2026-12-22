@@ -18,6 +18,31 @@ const HOME_CACHE = "/home/runner/.cache";
 const LAST_USED = ".dokploy-last-used";
 /** Where the runner leaves its container's peak memory when it exits. */
 const PEAK_FILE = `${WORK_DIR}/.dokploy-mem-peak`;
+/** Where a container's memory sampler keeps the highest value it saw. */
+const MEM_MAX_FILE = "/tmp/dokploy-mem-max";
+const MEM_PID_FILE = "/tmp/dokploy-mem.pid";
+
+/**
+ * Memory a container really needs: anonymous memory, shared memory and the
+ * kernel's own. Not memory.peak: that counts page cache too, which the
+ * kernel hands back under pressure. An e2e job "peaked" at 17 GB that way
+ * while it needed 2.7 GB, and the queue planned it at its full size (22.12).
+ */
+const MEM_NOW =
+	"awk '/^(anon|shmem|kernel) /{t+=$2} END{printf \"%.0f\", t}' /sys/fs/cgroup/memory.stat 2>/dev/null";
+
+/**
+ * A loop that samples MEM_NOW every two seconds and keeps the highest
+ * value. A new sampler stops the previous one and starts from zero, so a
+ * reused daemon measures each job on its own.
+ */
+export const memSamplerScript = (): string =>
+	[
+		`kill $(cat ${MEM_PID_FILE} 2>/dev/null) 2>/dev/null`,
+		`echo $$ > ${MEM_PID_FILE}`,
+		`m=0; echo 0 > ${MEM_MAX_FILE}`,
+		`while :; do s=$(${MEM_NOW}); if [ "\${s:-0}" -gt "$m" ]; then m=$s; echo $m > ${MEM_MAX_FILE}; fi; sleep 2; done`,
+	].join("; ");
 
 /**
  * falcondev-oss/github-actions-cache-server (MIT), which speaks the v2 cache
@@ -403,7 +428,7 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 	// The runner isn't exec'd: once it exits, the shell writes the container's
 	// peak memory into the workspace, where Dokploy reads it to plan the next
 	// run of this job. Signals still reach the runner.
-	const runnerCommand = `${homeMode}${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; ./run.sh --jitconfig "$c" & p=$!; trap 'kill -TERM $p 2>/dev/null' TERM INT; wait $p; rc=$?; while kill -0 $p 2>/dev/null; do wait $p; rc=$?; done; cat /sys/fs/cgroup/memory.peak > ${PEAK_FILE} 2>/dev/null; exit $rc`;
+	const runnerCommand = `${homeMode}${spec.actionsCache ? `${patch}; ` : ""}c="$ACTIONS_RUNNER_JITCONFIG"; unset ACTIONS_RUNNER_JITCONFIG; ( ${memSamplerScript()} ) >/dev/null 2>&1 & ./run.sh --jitconfig "$c" & p=$!; trap 'kill -TERM $p 2>/dev/null' TERM INT; wait $p; rc=$?; while kill -0 $p 2>/dev/null; do wait $p; rc=$?; done; cat ${MEM_MAX_FILE} > ${PEAK_FILE} 2>/dev/null; exit $rc`;
 	// Package and tool caches take concurrent jobs, so they don't depend on
 	// whether this job got the repository's Docker cache.
 	const stickyBase =
@@ -495,6 +520,10 @@ export const launchRunnerScript = (spec: RunnerSpec): string => {
 		`printf '%s\\n' ${jit} > "$envf"`,
 		spec.actionsCache
 			? `cache_env=; [ -n "$cache_ok" ] && cache_env="-e ACTIONS_RESULTS_URL=${ACTIONS_CACHE_URL} -e ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}"`
+			: "",
+		// Measures this job's use of its Docker daemon, from zero.
+		dind
+			? `docker exec -d ${n.docker} sh -c ${quoteForShell(memSamplerScript())} >/dev/null 2>&1 || true`
 			: "",
 		[
 			`docker run -d --rm --name ${n.runner}`,
@@ -643,8 +672,8 @@ export const peakScript = (slot: string): string => {
 	const n = ciNames(slot);
 	return [
 		"r=; i=0",
-		`while [ -z "$r" ] && [ "$i" -lt 3 ]; do r=$(docker exec ${n.runner} cat /sys/fs/cgroup/memory.peak 2>/dev/null || docker exec ${n.docker} cat ${PEAK_FILE} 2>/dev/null || true); [ -z "$r" ] && sleep 1; i=$((i+1)); done`,
-		`d=$(docker exec ${n.docker} cat /sys/fs/cgroup/memory.peak 2>/dev/null || true)`,
+		`while [ -z "$r" ] && [ "$i" -lt 3 ]; do r=$(docker exec ${n.runner} cat ${MEM_MAX_FILE} 2>/dev/null || docker exec ${n.docker} cat ${PEAK_FILE} 2>/dev/null || true); [ -z "$r" ] && sleep 1; i=$((i+1)); done`,
+		`d=$(docker exec ${n.docker} cat ${MEM_MAX_FILE} 2>/dev/null || true)`,
 		'echo "${r:-0} ${d:-0}"',
 	].join("\n");
 };
