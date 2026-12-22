@@ -215,6 +215,11 @@ export const CICD_TOOLS: McpTool[] = [
 					description:
 						"Runners kept started on each CI server, 0 to 16. Jobs at the default size take one when ready.",
 				},
+				reuseMinutes: {
+					type: "number",
+					description:
+						"Minutes a finished job's Docker daemon stays warm for the next job of the same repository, 0 to 120. 0 removes it at once.",
+				},
 				keepFailedMinutes: {
 					type: "number",
 					description:
@@ -249,6 +254,7 @@ export const CICD_TOOLS: McpTool[] = [
 				"timeoutMinutes",
 				"actionsCacheGb",
 				"warmRunners",
+				"reuseMinutes",
 				"keepFailedMinutes",
 			]) {
 				const v = maybeNumber(args[key]);

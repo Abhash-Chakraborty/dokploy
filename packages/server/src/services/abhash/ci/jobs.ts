@@ -26,6 +26,14 @@ export type CiJob = {
 	/** A failed job's workspace stays until then for debugging. */
 	keptUntil?: string | null;
 	/**
+	 * A finished job's Docker daemon stays warm until then, cleaned, for the
+	 * next job of the same repository, which takes it over instead of
+	 * starting a new one.
+	 */
+	parkedUntil?: string | null;
+	/** Memory the queue planned for this job at its peak, in GB. */
+	planGb?: number | null;
+	/**
 	 * A job whose runner didn't start waits until then for its next try, so
 	 * it never holds up the jobs queued behind it.
 	 */
@@ -141,6 +149,7 @@ const runnerFields = (
 	| "startedAt"
 	| "keptUntil"
 	| "finishedAt"
+	| "planGb"
 > => ({
 	status: job.status,
 	reason: job.reason,
@@ -155,6 +164,8 @@ const runnerFields = (
 	startedAt: job.startedAt,
 	keptUntil: job.keptUntil ?? null,
 	finishedAt: job.finishedAt,
+	// The memory planned on that server belongs to the runner's daemon.
+	planGb: job.planGb ?? null,
 });
 
 const holdsRunner = (job: CiJob) =>
@@ -193,6 +204,7 @@ export const moveRunner = (
 				startedAt: null,
 				keptUntil: null,
 				finishedAt: null,
+				planGb: null,
 			};
 	const next = jobs.map((j) =>
 		j.id === holder.id ? left : j.id === moved.id ? moved : j,

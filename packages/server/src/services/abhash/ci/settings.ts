@@ -31,6 +31,11 @@ export const ciSettingsSchema = z.object({
 	actionsCacheGb: z.number().int().min(1).max(2000).default(10),
 	/** Runners kept started and waiting on each CI server. */
 	warmRunners: z.number().int().min(0).max(16).default(0),
+	/**
+	 * How long a finished job's Docker daemon stays warm for the next job of
+	 * the same repository; 0 removes it at once.
+	 */
+	reuseMinutes: z.number().int().min(0).max(120).default(10),
 	/** How long a failed job's workspace stays for debugging; 0 removes it at once. */
 	keepFailedMinutes: z
 		.number()
