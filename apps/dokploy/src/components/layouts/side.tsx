@@ -64,10 +64,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
 import { DevopsLockIcon } from "~/components/abhash/devops/devops-request";
-import {
-	InboxList,
-	useInbox,
-} from "~/components/abhash/notifications/inbox-list";
+import { NotificationBell } from "~/components/abhash/notifications/notification-bell";
 import { TruncateTooltip } from "~/components/shared/truncate-tooltip";
 import {
 	Breadcrumb,
@@ -89,13 +86,6 @@ import {
 	CommandItem,
 	CommandList,
 } from "~/components/ui/command";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
 import {
 	Popover,
 	PopoverContent,
@@ -827,16 +817,6 @@ function SidebarLogo() {
 	const isCollapsed = state === "collapsed" && !isMobile;
 	const { data: activeOrganization } = api.organization.active.useQuery();
 
-	const { data: invitations, refetch: refetchInvitations } =
-		api.user.getInvitations.useQuery();
-	const { data: ownershipTransfer } = api.ownershipTransfer.incoming.useQuery(
-		undefined,
-		{ enabled: isCloud === false },
-	);
-	const pendingCount = (invitations?.length ?? 0) + (ownershipTransfer ? 1 : 0);
-	const { data: inbox } = useInbox();
-	const bellCount = pendingCount + (inbox?.unread ?? 0);
-
 	const [_activeTeam, setActiveTeam] = useState<
 		typeof activeOrganization | null
 	>(null);
@@ -1077,118 +1057,7 @@ function SidebarLogo() {
 
 					{/* Notification Bell */}
 					<SidebarMenuItem className={cn(isCollapsed && "flex justify-center")}>
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label={
-										bellCount > 0
-											? `Notifications (${bellCount} new)`
-											: "Notifications"
-									}
-									className={cn(
-										"relative",
-										isCollapsed && "h-8 w-8 p-1.5 mx-auto",
-									)}
-								>
-									<Bell className="size-4" />
-									{bellCount > 0 && (
-										<span className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground tabular-nums">
-											{bellCount > 99 ? "99+" : bellCount}
-										</span>
-									)}
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent
-								align="start"
-								side={"right"}
-								className="max-h-[75dvh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto"
-							>
-								<InboxList />
-								{pendingCount > 0 && (
-									<DropdownMenuLabel>Invitations</DropdownMenuLabel>
-								)}
-								<div className="flex flex-col gap-2">
-									{ownershipTransfer && (
-										<DropdownMenuItem
-											asChild
-											className="flex flex-col items-start gap-1 p-3"
-										>
-											<Link to="/ownership-transfer">
-												<div className="font-medium">
-													Instance ownership transfer
-												</div>
-												<div className="text-xs text-muted-foreground break-words">
-													From: {ownershipTransfer.fromUser.email}
-												</div>
-												<div className="text-xs text-muted-foreground">
-													Expires:{" "}
-													{new Date(
-														ownershipTransfer.expiresAt,
-													).toLocaleString()}
-												</div>
-											</Link>
-										</DropdownMenuItem>
-									)}
-									{invitations && invitations.length > 0
-										? invitations.map((invitation) => (
-												<div
-													key={invitation.id}
-													className="flex flex-col gap-2"
-												>
-													<DropdownMenuItem
-														className="flex flex-col items-start gap-1 p-3"
-														onSelect={(e) => e.preventDefault()}
-													>
-														<div className="font-medium">
-															{invitation?.organization?.name}
-														</div>
-														<div className="text-xs text-muted-foreground">
-															Expires:{" "}
-															{new Date(invitation.expiresAt).toLocaleString()}
-														</div>
-														<div className="text-xs text-muted-foreground">
-															Role: {invitation.role}
-														</div>
-													</DropdownMenuItem>
-													<DialogAction
-														title="Accept the invitation?"
-														description="Are you sure you want to accept this invitation?"
-														type="default"
-														onClick={async () => {
-															const { error } =
-																await authClient.organization.acceptInvitation({
-																	invitationId: invitation.id,
-																});
-
-															if (error) {
-																toast.error(
-																	error.message || "Error accepting invitation",
-																);
-															} else {
-																toast.success(
-																	"Invitation accepted successfully",
-																);
-																await refetchInvitations();
-																await refetch();
-															}
-														}}
-													>
-														<Button
-															size="sm"
-															variant="secondary"
-															className="mx-3 mb-1 self-start"
-														>
-															Accept invitation
-														</Button>
-													</DialogAction>
-												</div>
-											))
-										: null}
-								</div>
-							</DropdownMenuContent>
-						</DropdownMenu>
+						<NotificationBell isCollapsed={isCollapsed} onJoined={refetch} />
 					</SidebarMenuItem>
 				</SidebarMenu>
 			)}
