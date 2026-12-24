@@ -39,6 +39,7 @@ import { abhashPlatformDefaultsRouter } from "./routers/abhash/platform-defaults
 import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashRecoveryRouter } from "./routers/abhash/recovery";
 import { abhashRenameRouter } from "./routers/abhash/rename";
+import { abhashRequestsRouter } from "./routers/abhash/requests";
 import { abhashScaleRouter } from "./routers/abhash/scale";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecretMirrorRouter } from "./routers/abhash/secret-mirror";
@@ -165,6 +166,7 @@ export const appRouter = createTRPCRouter({
 	backupCrypt: abhashBackupCryptRouter,
 	localTerminal: abhashLocalTerminalRouter,
 	abhashLogs: abhashLogsRouter,
+	accessLog: abhashRequestsRouter,
 	githubHub: abhashGithubHubRouter,
 	hardcodedKeys: abhashHardcodedKeysRouter,
 	cloudflareCache: abhashCloudflareCacheRouter,

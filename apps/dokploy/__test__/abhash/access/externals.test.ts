@@ -176,6 +176,8 @@ const externalRow = (patch: Partial<ExternalRow> = {}): ExternalRow => ({
 });
 
 beforeEach(() => {
+	// The end dates below are relative to this day, not to the real one.
+	vi.useFakeTimers({ now, toFake: ["Date"] });
 	state.member = memberRow("member");
 	state.memberships = [{ id: "m-ext", role: "member" }];
 	state.bindings = [];
