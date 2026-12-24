@@ -51,6 +51,7 @@ import {
 	TableRow,
 } from "~/components/ui/table";
 import { api } from "~/utils/api";
+import { useDebounce } from "~/utils/hooks/use-debounce";
 import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
 import { columns, getStatusColor } from "./columns";
 import type { LogEntry } from "./show-requests";
@@ -84,17 +85,18 @@ export const priorities = [
 	},
 ];
 
+type Status = "info" | "success" | "redirect" | "client" | "server";
+
 export interface RequestsTableProps {
-	dateRange?: {
-		from: Date | undefined;
-		to: Date | undefined;
-	};
+	serverId: string | null;
+	range: { start: string; end: string };
 }
 
-export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
+export const RequestsTable = ({ serverId, range }: RequestsTableProps) => {
 	const refreshMs = useRefreshInterval("logsSeconds");
 	const [statusFilter, setStatusFilter] = useState<string[]>([]);
 	const [search, setSearch] = useState("");
+	const host = useDebounce(search.trim(), 400);
 	const [selectedRow, setSelectedRow] = useState<LogEntry>();
 	const [sorting, setSorting] = useState<SortingState>([]);
 	const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
@@ -110,23 +112,26 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 		isLoading,
 		isError,
 		error,
-	} = api.settings.readStatsLogs.useQuery(
+	} = api.accessLog.rows.useQuery(
 		{
-			sort: sorting[0],
-			page: pagination,
-			search,
-			status: statusFilter,
-			dateRange: dateRange
-				? {
-						start: dateRange.from?.toISOString(),
-						end: dateRange.to?.toISOString(),
-					}
-				: undefined,
+			serverId,
+			...range,
+			sort: sorting[0] as
+				| { id: "time" | "RequestPath"; desc: boolean }
+				| undefined,
+			pageIndex: pagination.pageIndex,
+			pageSize: pagination.pageSize,
+			host: host || undefined,
+			status: statusFilter as Status[],
 		},
 		{
 			refetchInterval: refreshMs,
+			placeholderData: (previous) => previous,
 		},
 	);
+
+	const toFirstPage = () =>
+		setPagination((current) => ({ ...current, pageIndex: 0 }));
 
 	const pageCount = useMemo(() => {
 		if (statsLogs?.totalCount) {
@@ -197,12 +202,18 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 							<Input
 								placeholder="Filter by hostname..."
 								value={search}
-								onChange={(event) => setSearch(event.target.value)}
+								onChange={(event) => {
+									setSearch(event.target.value);
+									toFirstPage();
+								}}
 								className="md:max-w-sm"
 							/>
 							<DataTableFacetedFilter
 								value={statusFilter}
-								setValue={setStatusFilter}
+								setValue={(next) => {
+									setStatusFilter(next);
+									toFirstPage();
+								}}
 								title="Status"
 								options={priorities}
 							/>
@@ -315,7 +326,11 @@ export const RequestsTable = ({ dateRange }: RequestsTableProps) => {
 										(pagination.pageIndex + 1) * pagination.pageSize,
 										statsLogs.totalCount,
 									)}{" "}
-									of {statsLogs.totalCount} entries
+									of{" "}
+									{statsLogs.capped
+										? `the newest ${statsLogs.totalCount.toLocaleString()}`
+										: statsLogs.totalCount.toLocaleString()}{" "}
+									requests
 								</span>
 							) : (
 								<span />

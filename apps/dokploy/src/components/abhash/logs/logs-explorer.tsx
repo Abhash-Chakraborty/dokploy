@@ -23,6 +23,7 @@ import { useDebounce } from "~/utils/hooks/use-debounce";
 type Level = "debug" | "info" | "warn" | "error";
 type Line = RouterOutputs["abhashLogs"]["server"]["lines"][number];
 type Service = RouterOutputs["abhashLogs"]["services"][number];
+type Recent = RouterOutputs["abhashLogs"]["recent"][number];
 
 const LEVELS: { value: Level | "all"; label: string }[] = [
 	{ value: "all", label: "All levels" },
@@ -135,10 +136,10 @@ const LogLines = ({
 	</div>
 );
 
-const useFilters = () => {
+const useFilters = (initialWindow: Window = "24h") => {
 	const [text, setText] = useState("");
 	const [level, setLevel] = useState<Level | "all">("all");
-	const [window, setWindow] = useState<Window>("24h");
+	const [window, setWindow] = useState<Window>(initialWindow);
 	const debounced = useDebounce(text.trim(), 400);
 	// Rounded to the minute so the query key holds still between renders.
 	const since = useMemo(() => {
@@ -282,8 +283,57 @@ const NoMatches = () => (
 	/>
 );
 
+const statusVariant = (status: string | null) => {
+	if (status === "error") return "red";
+	if (status === "done") return "green";
+	return "outline";
+};
+
+const RecentDeployments = ({
+	rows,
+	onPick,
+}: {
+	rows: Recent[];
+	onPick: (serviceId: string) => void;
+}) => (
+	<Section
+		title="Latest deployments"
+		description="Open one to read its output, or pick a service above."
+	>
+		<ul className="divide-y rounded-lg border">
+			{rows.map((row) => (
+				<li key={row.deploymentId}>
+					<button
+						type="button"
+						onClick={() => onPick(row.serviceId)}
+						className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60"
+					>
+						<span className="min-w-0 flex-1">
+							<span className="block truncate text-sm font-medium">
+								{row.service}
+							</span>
+							<span className="block truncate text-xs text-muted-foreground">
+								{row.project} · {row.title}
+							</span>
+						</span>
+						<span className="shrink-0 text-xs text-muted-foreground">
+							{formatDistanceToNow(new Date(row.createdAt), {
+								addSuffix: true,
+							})}
+						</span>
+						<Badge variant={statusVariant(row.status)}>
+							{row.status ?? "unknown"}
+						</Badge>
+					</button>
+				</li>
+			))}
+		</ul>
+	</Section>
+);
+
 const DeploymentLogs = ({ services }: { services: Service[] }) => {
-	const filters = useFilters();
+	const filters = useFilters("30d");
+	const recent = api.abhashLogs.recent.useQuery();
 	const buildable = services.filter(
 		(service) => service.kind === "application" || service.kind === "compose",
 	);
@@ -307,7 +357,11 @@ const DeploymentLogs = ({ services }: { services: Service[] }) => {
 					onChange={setServiceId}
 				/>
 			</FilterBar>
-			{!service ? (
+			{!service && recent.isPending ? (
+				<ListSkeleton rowHeight={48} columns={2} />
+			) : !service && recent.data?.length ? (
+				<RecentDeployments rows={recent.data} onPick={setServiceId} />
+			) : !service ? (
 				<EmptyState
 					icon={FileSearch}
 					title="Pick an application or compose service"
@@ -325,15 +379,7 @@ const DeploymentLogs = ({ services }: { services: Service[] }) => {
 							title={group.title}
 							description={`${formatDistanceToNow(new Date(group.createdAt), { addSuffix: true })} · ${group.matched} matching ${group.matched === 1 ? "line" : "lines"}`}
 							actions={
-								<Badge
-									variant={
-										group.status === "error"
-											? "red"
-											: group.status === "done"
-												? "green"
-												: "outline"
-									}
-								>
+								<Badge variant={statusVariant(group.status)}>
 									{group.status ?? "unknown"}
 								</Badge>
 							}
@@ -348,8 +394,11 @@ const DeploymentLogs = ({ services }: { services: Service[] }) => {
 };
 
 const ContainerLogs = ({ services }: { services: Service[] }) => {
-	const filters = useFilters();
-	const [serviceId, setServiceId] = useState("");
+	const filters = useFilters("all");
+	const recent = api.abhashLogs.recent.useQuery();
+	const [picked, setServiceId] = useState("");
+	// Opens on the service deployed last, so the tab never starts empty.
+	const serviceId = picked || (recent.data?.[0]?.serviceId ?? "");
 	const service = services.find((entry) => entry.id === serviceId);
 	const { data, isFetching, isPending } = api.abhashLogs.containers.useQuery(
 		{
@@ -369,7 +418,9 @@ const ContainerLogs = ({ services }: { services: Service[] }) => {
 					onChange={setServiceId}
 				/>
 			</FilterBar>
-			{!service ? (
+			{!service && recent.isPending ? (
+				<ListSkeleton rowHeight={24} columns={1} />
+			) : !service ? (
 				<EmptyState
 					icon={FileSearch}
 					title="Pick a service"

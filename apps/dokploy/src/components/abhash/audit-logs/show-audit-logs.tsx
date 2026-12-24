@@ -23,59 +23,44 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
 
-const ACTION_OPTIONS = [
-	"all",
-	"create",
-	"update",
-	"delete",
-	"deploy",
-	"cancel",
-	"redeploy",
-	"login",
-	"logout",
-	"restore",
-	"run",
-	"start",
-	"stop",
-	"reload",
-	"rebuild",
-	"move",
-] as const;
+type Actor = RouterOutputs["auditLog"]["list"]["rows"][number]["actor"];
 
-const RESOURCE_OPTIONS = [
-	"all",
-	"project",
-	"service",
-	"environment",
-	"deployment",
-	"user",
-	"domain",
-	"registry",
-	"server",
-	"settings",
-	"schedule",
-	"backup",
-	"volumeBackup",
-	"docker",
-	"organization",
-	"application",
-	"compose",
-] as const;
+const actorDetail = (actor: Actor) => {
+	if (actor.kind === "agent") {
+		return actor.owner
+			? `Agent of ${actor.owner.name}`
+			: "Agent, owner no longer known";
+	}
+	if (actor.kind === "apiKey") return `Through API key "${actor.keyName}"`;
+	if (actor.kind === "system") return "Automatic";
+	return null;
+};
 
 // Every action the audit log actually records maps to one of the translucent
 // variants; the grey fallback is for a type added later that nobody has
 // classified yet.
 const actionVariant = (action: string) => {
-	if (["delete", "cancel", "stop"].includes(action)) return "red";
+	if (["delete", "cancel", "stop", "suspend"].includes(action)) return "red";
 	if (
-		["create", "deploy", "redeploy", "start", "run", "restore"].includes(action)
+		[
+			"create",
+			"deploy",
+			"redeploy",
+			"start",
+			"run",
+			"restore",
+			"import",
+			"reactivate",
+		].includes(action)
 	) {
 		return "green";
 	}
-	if (["update", "move", "reload", "rebuild"].includes(action)) return "blue";
-	if (["login", "logout"].includes(action)) return "orange";
+	if (["update", "move", "reload", "rebuild", "rotate"].includes(action))
+		return "blue";
+	if (["login", "logout", "reveal", "export", "download"].includes(action))
+		return "orange";
 	return "blank";
 };
 
@@ -94,6 +79,7 @@ export const ShowAbhashAuditLogs = () => {
 	const [search, setSearch] = useState("");
 	const [action, setAction] = useState("all");
 	const [resourceType, setResourceType] = useState("all");
+	const [userId, setUserId] = useState("all");
 	const limit = 25;
 
 	const queryInput = useMemo(
@@ -103,19 +89,24 @@ export const ShowAbhashAuditLogs = () => {
 			search: search || undefined,
 			action,
 			resourceType,
+			userId: userId === "all" ? undefined : userId,
 		}),
-		[page, search, action, resourceType],
+		[page, search, action, resourceType, userId],
 	);
 
 	const logs = api.auditLog.list.useQuery(queryInput, {
 		placeholderData: (previous) => previous,
 	});
 	const summary = api.auditLog.summary.useQuery();
+	const people = api.auditLog.people.useQuery();
 
 	const exportCsv = () => {
 		const rows = logs.data?.rows ?? [];
 		const header = [
 			"createdAt",
+			"who",
+			"agentOwner",
+			"apiKey",
 			"userEmail",
 			"userRole",
 			"action",
@@ -129,7 +120,14 @@ export const ShowAbhashAuditLogs = () => {
 			...rows.map((row) =>
 				header
 					.map((key) => {
-						const value = row[key as keyof typeof row];
+						const value =
+							key === "who"
+								? row.actor.name
+								: key === "agentOwner"
+									? row.actor.owner?.email
+									: key === "apiKey"
+										? row.actor.keyName
+										: row[key as keyof typeof row];
 						return `"${String(value ?? "").replaceAll('"', '""')}"`;
 					})
 					.join(","),
@@ -160,6 +158,7 @@ export const ShowAbhashAuditLogs = () => {
 							onClick={() => {
 								void logs.refetch();
 								void summary.refetch();
+								void people.refetch();
 							}}
 						>
 							<RefreshCw className="size-4" />
@@ -219,7 +218,10 @@ export const ShowAbhashAuditLogs = () => {
 						logs.data ? logs.data.total : <Skeleton className="my-1 h-6 w-12" />
 					}
 					hint={
-						search || action !== "all" || resourceType !== "all"
+						search ||
+						action !== "all" ||
+						resourceType !== "all" ||
+						userId !== "all"
 							? "Filtered"
 							: "All events"
 					}
@@ -227,13 +229,13 @@ export const ShowAbhashAuditLogs = () => {
 			</Bento>
 
 			<div className="flex flex-col gap-3">
-				<div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_180px_220px]">
+				<div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_240px_160px_180px]">
 					<div className="relative">
 						<Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 						<Input
 							className="pl-9"
 							aria-label="Search the audit log"
-							placeholder="Search user, action, resource, metadata..."
+							placeholder="Search resource, address, metadata..."
 							value={search}
 							onChange={(event) => {
 								setPage(1);
@@ -241,6 +243,27 @@ export const ShowAbhashAuditLogs = () => {
 							}}
 						/>
 					</div>
+					<Select
+						value={userId}
+						onValueChange={(value) => {
+							setPage(1);
+							setUserId(value);
+						}}
+					>
+						<SelectTrigger aria-label="Person or agent">
+							<SelectValue placeholder="Everyone" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">Everyone</SelectItem>
+							{(people.data ?? []).map((entry) => (
+								<SelectItem key={entry.userId} value={entry.userId}>
+									{entry.actor.kind === "agent"
+										? `${entry.actor.name} (agent)`
+										: entry.actor.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 					<Select
 						value={action}
 						onValueChange={(value) => {
@@ -252,9 +275,10 @@ export const ShowAbhashAuditLogs = () => {
 							<SelectValue placeholder="Action" />
 						</SelectTrigger>
 						<SelectContent>
-							{ACTION_OPTIONS.map((item) => (
+							<SelectItem value="all">All actions</SelectItem>
+							{(summary.data?.actions ?? []).map(({ action: item }) => (
 								<SelectItem key={item} value={item}>
-									{item === "all" ? "All actions" : item}
+									{item}
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -270,9 +294,10 @@ export const ShowAbhashAuditLogs = () => {
 							<SelectValue placeholder="Resource" />
 						</SelectTrigger>
 						<SelectContent>
-							{RESOURCE_OPTIONS.map((item) => (
+							<SelectItem value="all">All resources</SelectItem>
+							{(summary.data?.resources ?? []).map(({ resourceType: item }) => (
 								<SelectItem key={item} value={item}>
-									{item === "all" ? "All resources" : item}
+									{item}
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -292,7 +317,7 @@ export const ShowAbhashAuditLogs = () => {
 						<TableHeader>
 							<TableRow className="hover:bg-transparent">
 								<TableHead className="w-[150px] pl-0">Time</TableHead>
-								<TableHead>User</TableHead>
+								<TableHead>Who</TableHead>
 								<TableHead>Action</TableHead>
 								<TableHead>Resource</TableHead>
 								<TableHead className="w-full pr-0">Metadata</TableHead>
@@ -337,11 +362,17 @@ export const ShowAbhashAuditLogs = () => {
 												})}
 											</TableCell>
 											<TableCell className="align-top">
-												<div className="text-sm font-medium">
-													{row.userEmail}
+												<div
+													className="text-sm font-medium"
+													title={row.actor.email ?? undefined}
+												>
+													{row.actor.name}
 												</div>
-												<div className="text-xs text-muted-foreground">
-													{row.userRole}
+												<div
+													className="text-xs text-muted-foreground"
+													title={row.actor.owner?.email}
+												>
+													{actorDetail(row.actor) ?? row.userRole}
 												</div>
 											</TableCell>
 											<TableCell className="align-top">

@@ -18,7 +18,7 @@ import {
 import { findDeploymentOwnerById } from "@dokploy/server/services/deployment";
 import { checkServiceAccess } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
+import { desc, eq, isNotNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "@/server/api/utils/audit";
 import { assertDeploymentAccess } from "@/server/api/utils/deployment-access";
@@ -160,6 +160,65 @@ export const abhashLogsRouter = createTRPCRouter({
 				limit: Math.min(input.limit, 200),
 			});
 		}),
+
+	/** The newest deployments of every service the caller may open. */
+	recent: withPermission("deployment", "read").query(async ({ ctx }) => {
+		const organizationId = ctx.session.activeOrganizationId;
+		const service = {
+			columns: { name: true },
+			with: { environment: withProject },
+		} as const;
+		const rows = await db.query.deployments.findMany({
+			columns: {
+				deploymentId: true,
+				title: true,
+				status: true,
+				createdAt: true,
+				applicationId: true,
+				composeId: true,
+			},
+			where: or(
+				isNotNull(deployments.applicationId),
+				isNotNull(deployments.composeId),
+			),
+			with: { application: service, compose: service },
+			orderBy: desc(deployments.createdAt),
+			limit: 200,
+		});
+		const privileged = ctx.user.role === "owner" || ctx.user.role === "admin";
+		const access = new Map<string, Promise<boolean>>();
+		const mayOpen = (id: string) => {
+			if (privileged) return true;
+			let pending = access.get(id);
+			if (!pending) {
+				pending = checkServiceAccess(ctx, id, "read").then(
+					() => true,
+					() => false,
+				);
+				access.set(id, pending);
+			}
+			return pending;
+		};
+		const recent = [];
+		for (const row of rows) {
+			const owner = row.application ?? row.compose;
+			const serviceId = row.applicationId ?? row.composeId;
+			if (!owner || !serviceId) continue;
+			if (owner.environment.project.organizationId !== organizationId) continue;
+			if (!(await mayOpen(serviceId))) continue;
+			recent.push({
+				deploymentId: row.deploymentId,
+				title: row.title,
+				status: row.status,
+				createdAt: row.createdAt,
+				serviceId,
+				service: owner.name,
+				project: owner.environment.project.name,
+			});
+			if (recent.length === 25) break;
+		}
+		return recent;
+	}),
 
 	/** One deployment's state, for agents that wait on a deploy. */
 	deploymentStatus: protectedProcedure

@@ -5,14 +5,9 @@ import {
 	ChartTooltip,
 	ChartTooltipContent,
 } from "~/components/ui/chart";
-import { api } from "~/utils/api";
-import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
 
 export interface RequestDistributionChartProps {
-	dateRange?: {
-		from: Date | undefined;
-		to: Date | undefined;
-	};
+	data: { hour: string; count: number }[];
 }
 
 const chartConfig = {
@@ -26,23 +21,8 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export const RequestDistributionChart = ({
-	dateRange,
+	data,
 }: RequestDistributionChartProps) => {
-	const refreshMs = useRefreshInterval("logsSeconds");
-	const { data: stats } = api.settings.readStats.useQuery(
-		{
-			dateRange: dateRange
-				? {
-						start: dateRange.from?.toISOString(),
-						end: dateRange.to?.toISOString(),
-					}
-				: undefined,
-		},
-		{
-			refetchInterval: refreshMs,
-		},
-	);
-
 	return (
 		<ChartContainer
 			config={chartConfig}
@@ -50,7 +30,7 @@ export const RequestDistributionChart = ({
 		>
 			<AreaChart
 				accessibilityLayer
-				data={stats || []}
+				data={data}
 				margin={{
 					top: 10,
 					left: 12,

@@ -1,4 +1,8 @@
 import { auditLog } from "@dokploy/server/db/schema";
+import {
+	listAuditActors,
+	withActors,
+} from "@dokploy/server/services/abhash/audit-actors";
 import { and, desc, eq, gte, ilike, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createTRPCRouter, withPermission } from "../../trpc";
@@ -10,6 +14,7 @@ const listInput = z.object({
 	action: z.string().optional(),
 	resourceType: z.string().optional(),
 	userEmail: z.string().trim().max(160).optional(),
+	userId: z.string().max(100).optional(),
 });
 
 const buildWhere = (
@@ -24,6 +29,10 @@ const buildWhere = (
 
 	if (input.resourceType && input.resourceType !== "all") {
 		filters.push(eq(auditLog.resourceType, input.resourceType));
+	}
+
+	if (input.userId) {
+		filters.push(eq(auditLog.userId, input.userId));
 	}
 
 	if (input.userEmail) {
@@ -65,7 +74,7 @@ export const abhashAuditLogRouter = createTRPCRouter({
 				.limit(100);
 
 			return {
-				rows,
+				rows: await withActors(ctx.session.activeOrganizationId, rows),
 				page: 1,
 				limit: 100,
 				total: rows.length,
@@ -97,13 +106,17 @@ export const abhashAuditLogRouter = createTRPCRouter({
 			const total = totalRows[0]?.count ?? 0;
 
 			return {
-				rows,
+				rows: await withActors(ctx.session.activeOrganizationId, rows),
 				page: input.page,
 				limit: input.limit,
 				total,
 				totalPages: Math.max(1, Math.ceil(total / input.limit)),
 			};
 		}),
+
+	people: withPermission("auditLog", "read").query(({ ctx }) =>
+		listAuditActors(ctx.session.activeOrganizationId),
+	),
 
 	summary: withPermission("auditLog", "read").query(async ({ ctx }) => {
 		const organizationId = ctx.session.activeOrganizationId;
@@ -128,7 +141,7 @@ export const abhashAuditLogRouter = createTRPCRouter({
 				.where(orgFilter)
 				.groupBy(auditLog.action)
 				.orderBy(sql`count(*) desc`)
-				.limit(12),
+				.limit(100),
 			ctx.db
 				.select({
 					resourceType: auditLog.resourceType,
@@ -138,7 +151,7 @@ export const abhashAuditLogRouter = createTRPCRouter({
 				.where(orgFilter)
 				.groupBy(auditLog.resourceType)
 				.orderBy(sql`count(*) desc`)
-				.limit(12),
+				.limit(100),
 		]);
 
 		return {

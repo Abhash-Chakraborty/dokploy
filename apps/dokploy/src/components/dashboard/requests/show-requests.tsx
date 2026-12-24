@@ -1,6 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { AlertCircle, Calendar as CalendarIcon } from "lucide-react";
+import { AlertCircle, ServerIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -10,95 +9,107 @@ import {
 } from "~/components/dashboard/analytics/observe-ui";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Bento, EmptyState, SPAN, Tile } from "~/components/shared/layout";
+import { Bento, EmptyState, Tile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { ListSkeleton } from "~/components/shared/skeletons";
 import { Button } from "~/components/ui/button";
-import { Calendar } from "~/components/ui/calendar";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import { cn } from "~/lib/utils";
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "~/components/ui/select";
 import { api, type RouterOutputs } from "~/utils/api";
-import { useRefreshInterval } from "~/utils/hooks/use-platform-defaults";
 import { RequestDistributionChart } from "./request-distribution-chart";
 import { RequestsTable } from "./requests-table";
 
-export type LogEntry = NonNullable<
-	RouterOutputs["settings"]["readStatsLogs"]["data"]
->[0];
+export type LogEntry = RouterOutputs["accessLog"]["rows"]["data"][number];
+
+const HOST = "host";
+const SERVER_KEY = "requests-server";
+const HOUR = 60 * 60_000;
+
+const WINDOWS = [
+	{ value: "1h", label: "Last hour", ms: HOUR },
+	{ value: "24h", label: "Last 24 hours", ms: 24 * HOUR },
+	{ value: "3d", label: "Last 3 days", ms: 3 * 24 * HOUR },
+	{ value: "7d", label: "Last 7 days", ms: 7 * 24 * HOUR },
+	{ value: "14d", label: "Last 14 days", ms: 14 * 24 * HOUR },
+];
+
+const readServer = () => {
+	try {
+		return localStorage.getItem(SERVER_KEY) ?? HOST;
+	} catch {
+		return HOST;
+	}
+};
+
+/** The end of the current minute, so new requests keep coming in. */
+const useMinute = () => {
+	const next = () => Math.ceil(Date.now() / 60_000) * 60_000;
+	const [minute, setMinute] = useState(next);
+	useEffect(() => {
+		const timer = setInterval(() => setMinute(next()), 15_000);
+		return () => clearInterval(timer);
+	}, []);
+	return minute;
+};
 
 export const ShowRequests = () => {
-	const { data: isActive, refetch } =
-		api.settings.haveActivateRequests.useQuery();
+	const [picked, setPicked] = useState(readServer);
+	const [window, setWindow] = useState("24h");
+	const { data: servers } = api.server.all.useQuery();
+	const known = servers?.some((server) => server.serverId === picked);
+	const server = picked === HOST || (servers && !known) ? HOST : picked;
+	const serverId = server === HOST ? null : server;
+
+	const status = api.accessLog.status.useQuery({ serverId });
+	const isActive = status.data?.on;
 	const { mutateAsync: toggleRequests } =
 		api.settings.toggleRequests.useMutation();
 
-	const { data: logCleanupStatus } =
+	const { data: logCleanupStatus, refetch: refetchCleanup } =
 		api.settings.getLogCleanupStatus.useQuery();
 	const { mutateAsync: updateLogCleanup } =
 		api.settings.updateLogCleanup.useMutation();
 	const [cronExpression, setCronExpression] = useState<string | null>(null);
 
-	// Set default date range to last 3 days
-	const getDefaultDateRange = () => {
-		const to = new Date();
-		const from = new Date();
-		from.setDate(from.getDate() - 3);
-		return { from, to };
-	};
+	const end = useMinute();
+	const range = useMemo(() => {
+		const span = WINDOWS.find((entry) => entry.value === window)?.ms ?? HOUR;
+		return {
+			start: new Date(end - span).toISOString(),
+			end: new Date(end).toISOString(),
+		};
+	}, [end, window]);
 
-	const [dateRange, setDateRange] = useState<{
-		from: Date | undefined;
-		to: Date | undefined;
-	}>(() => getDefaultDateRange());
-
-	// Check if logs exist to determine if traefik has been reloaded
-	// Only fetch when active to minimize network calls
-	const { data: statsLogsCheck } = api.settings.readStatsLogs.useQuery(
-		{
-			page: {
-				pageIndex: 0,
-				pageSize: 1,
-			},
-		},
-		{
-			enabled: !!isActive,
-			refetchInterval: 5000, // Check every 5 seconds when active
-		},
+	const hours = api.accessLog.hours.useQuery(
+		{ serverId, ...range },
+		{ enabled: !!isActive },
 	);
+	// Kept while the range moves on, but never shown for another server.
+	const [shown, setShown] = useState<{
+		key: string;
+		data: { hour: string; count: number }[];
+	}>();
+	const key = `${server}:${window}`;
+	useEffect(() => {
+		if (hours.data) setShown({ key, data: hours.data });
+	}, [hours.data, key]);
+	const stats = hours.data ?? (shown?.key === key ? shown.data : undefined);
 
-	// Determine if warning should be shown
-	// Show warning only if active but no logs exist yet
-	const shouldShowWarning = isActive && (statsLogsCheck?.totalCount ?? 0) === 0;
-
-	// Same query and key as the chart below, so this reads its cache rather
-	// than fetching twice.
-	const refreshMs = useRefreshInterval("logsSeconds");
-	const { data: stats } = api.settings.readStats.useQuery(
-		{
-			dateRange: {
-				start: dateRange.from?.toISOString(),
-				end: dateRange.to?.toISOString(),
-			},
-		},
-		{
-			enabled: !!isActive,
-			refetchInterval: refreshMs,
-		},
-	);
 	const summary = useMemo(() => {
-		const hours: { hour: string; count: number }[] = stats ?? [];
-		const total = hours.reduce((sum, hour) => sum + hour.count, 0);
-		let busiest: (typeof hours)[number] | undefined;
-		for (const hour of hours) {
+		if (!stats) return null;
+		const total = stats.reduce((sum, hour) => sum + hour.count, 0);
+		let busiest: (typeof stats)[number] | undefined;
+		for (const hour of stats) {
 			if (!busiest || hour.count > busiest.count) busiest = hour;
 		}
-		const activeHours = hours.filter((hour) => hour.count > 0).length;
-		return { total, busiest, activeHours };
+		return { total, busiest, activeHours: stats.length };
 	}, [stats]);
 
 	useEffect(() => {
@@ -115,7 +126,7 @@ export const ShowRequests = () => {
 			onClick={async () => {
 				await toggleRequests({ enable: !isActive })
 					.then(() => {
-						refetch();
+						void status.refetch();
 						toast.success(`Requests ${isActive ? "deactivated" : "activated"}`);
 					})
 					.catch((err) => {
@@ -129,167 +140,153 @@ export const ShowRequests = () => {
 		</DialogAction>
 	);
 
+	const cleanupOn = !!logCleanupStatus?.enabled;
+	const saveCleanup = async (value: string | null) => {
+		try {
+			await updateLogCleanup({ cronExpression: value });
+			await refetchCleanup();
+			toast.success(value ? "Log cleanup schedule updated" : "Cleanup is off");
+		} catch (error) {
+			toast.error(
+				`Failed to update log cleanup: ${error instanceof Error ? error.message : "Unknown error"}`,
+			);
+		}
+	};
+
 	return (
 		<PageContainer className="pb-10">
 			<PageHeader
 				title="Requests"
-				description="Incoming requests that pass through Traefik."
-				actions={isActive ? toggleAction : undefined}
+				description="Web requests that reach your sites, server by server."
+				actions={isActive && !serverId ? toggleAction : undefined}
 			/>
 
-			{shouldShowWarning && (
-				<AlertBlock type="warning">
-					After activating, reload Traefik to apply the change. You can reload
-					it in{" "}
-					<Link to="/dashboard/settings/server" className="text-primary">
-						Settings
-					</Link>
-					.
-				</AlertBlock>
-			)}
+			<div className="flex flex-wrap items-center gap-2">
+				<Select
+					value={server}
+					onValueChange={(value) => {
+						setPicked(value);
+						try {
+							localStorage.setItem(SERVER_KEY, value);
+						} catch {}
+					}}
+				>
+					<SelectTrigger className="w-full sm:w-64" aria-label="Server">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={HOST}>Dokploy server</SelectItem>
+						{(servers ?? []).map((entry) => (
+							<SelectItem key={entry.serverId} value={entry.serverId}>
+								{entry.name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<Select value={window} onValueChange={setWindow}>
+					<SelectTrigger className="w-full sm:w-44" aria-label="Time range">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{WINDOWS.map((entry) => (
+							<SelectItem key={entry.value} value={entry.value}>
+								{entry.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</div>
 
-			{isActive && (
-				<div className="flex flex-wrap items-center gap-2">
-					<Popover>
-						<PopoverTrigger asChild>
-							<Button
-								variant="outline"
-								className="w-full justify-start font-normal tabular-nums sm:w-[280px]"
-							>
-								<CalendarIcon className="size-4 text-muted-foreground" />
-								{dateRange.from ? (
-									dateRange.to ? (
-										<>
-											{format(dateRange.from, "LLL dd, y")} –{" "}
-											{format(dateRange.to, "LLL dd, y")}
-										</>
-									) : (
-										format(dateRange.from, "LLL dd, y")
-									)
-								) : (
-									<span>Pick a date range</span>
-								)}
-							</Button>
-						</PopoverTrigger>
-						<PopoverContent className="w-auto p-0" align="start">
-							<Calendar
-								mode="range"
-								defaultMonth={dateRange.from}
-								selected={{
-									from: dateRange.from,
-									to: dateRange.to,
-								}}
-								onSelect={(range) => {
-									setDateRange({
-										from: range?.from,
-										to: range?.to,
-									});
-								}}
-								numberOfMonths={2}
-							/>
-						</PopoverContent>
-					</Popover>
-					<Button
-						variant="ghost"
-						onClick={() => setDateRange(getDefaultDateRange())}
-					>
-						Reset to last 3 days
-					</Button>
-				</div>
-			)}
-
-			<Bento>
-				{isActive && (
-					<StatStrip>
-						<Stat
-							label="Requests"
-							value={summary.total.toLocaleString()}
-							caption="In the selected range"
-						/>
-						<Stat
-							label="Busiest hour"
-							value={
-								summary.busiest && summary.busiest.count > 0
-									? summary.busiest.count.toLocaleString()
-									: "—"
-							}
-							caption={
-								summary.busiest && summary.busiest.count > 0
-									? format(new Date(summary.busiest.hour), "MMM d, HH:mm")
-									: "No requests in range"
-							}
-						/>
-						<Stat
-							label="Hours with traffic"
-							value={summary.activeHours}
-							caption="At least one request"
-						/>
-						<Stat
-							label="Log entries"
-							value={(statsLogsCheck?.totalCount ?? 0).toLocaleString()}
-							caption="Kept in the access log"
-						/>
-					</StatStrip>
-				)}
-				{isActive ? (
-					<ChartFrame span={8} title="Requests over time">
-						<RequestDistributionChart dateRange={dateRange} />
-					</ChartFrame>
+			{status.isPending ? (
+				<ListSkeleton rowHeight={56} columns={4} />
+			) : status.isError ? (
+				<AlertBlock type="error">{status.error.message}</AlertBlock>
+			) : !isActive ? (
+				serverId ? (
+					<EmptyState
+						icon={ServerIcon}
+						title="This server keeps no access log"
+						description="Its Traefik configuration has no accessLog section, so requests are not recorded here."
+					/>
 				) : (
 					<EmptyState
 						icon={AlertCircle}
 						title="Requests are not activated"
-						description="Activate requests to see incoming traffic and how your applications are used. Reload Traefik afterwards for the change to take effect."
+						description="Activate requests to see incoming traffic. Reload Traefik afterwards for the change to take effect."
 						action={toggleAction}
-						className={cn(SPAN[8], "min-w-0")}
 					/>
-				)}
-				<Tile
-					span={4}
-					title="Log cleanup"
-					description="At the scheduled time, only the last 1,000 entries of the access log are kept and Traefik reopens its log files."
-				>
-					<div className="flex flex-col gap-1.5">
-						<Label htmlFor="cron">Cleanup schedule</Label>
-						<div className="flex flex-wrap items-center gap-2">
-							<Input
-								id="cron"
-								placeholder="0 0 * * *"
-								value={cronExpression || ""}
-								onChange={(e) => setCronExpression(e.target.value)}
-								className="max-w-48 font-mono"
-								required
+				)
+			) : (
+				<>
+					<Bento>
+						<StatStrip>
+							<Stat
+								label="Requests"
+								value={summary ? summary.total.toLocaleString() : "…"}
+								caption="In the selected range"
 							/>
-							<Button
-								variant="outline"
-								onClick={async () => {
-									if (!cronExpression?.trim()) {
-										toast.error("Please enter a valid cron expression");
-										return;
-									}
-									try {
-										await updateLogCleanup({
-											cronExpression: cronExpression,
-										});
-										toast.success("Log cleanup schedule updated");
-									} catch (error) {
-										toast.error(
-											`Failed to update log cleanup schedule: ${error instanceof Error ? error.message : "Unknown error"}`,
-										);
-									}
-								}}
+							<Stat
+								label="Busiest hour"
+								value={summary?.busiest?.count.toLocaleString() ?? "—"}
+								caption={
+									summary?.busiest
+										? format(new Date(summary.busiest.hour), "MMM d, HH:mm")
+										: "No requests in range"
+								}
+							/>
+							<Stat
+								label="Hours with traffic"
+								value={summary?.activeHours ?? "…"}
+								caption="At least one request"
+							/>
+						</StatStrip>
+						<ChartFrame span={serverId ? 12 : 8} title="Requests over time">
+							{hours.isError ? (
+								<AlertBlock type="error">{hours.error.message}</AlertBlock>
+							) : (
+								<RequestDistributionChart data={stats ?? []} />
+							)}
+						</ChartFrame>
+						{!serverId && (
+							<Tile
+								span={4}
+								title="Log cleanup"
+								description={
+									cleanupOn
+										? "At the scheduled time, only the last 1,000 entries of the access log are kept."
+										: "Off. Dokploy doesn't shorten the access log."
+								}
 							>
-								Update schedule
-							</Button>
-						</div>
-						<p className="text-[13px] text-muted-foreground">
-							Cron expression. The default is daily at midnight (0 0 * * *).
-						</p>
-					</div>
-				</Tile>
-			</Bento>
-
-			{isActive && <RequestsTable dateRange={dateRange} />}
+								<div className="flex flex-col gap-1.5">
+									<Label htmlFor="cron">Cleanup schedule</Label>
+									<div className="flex flex-wrap items-center gap-2">
+										<Input
+											id="cron"
+											placeholder="0 0 * * *"
+											value={cronExpression || ""}
+											onChange={(e) => setCronExpression(e.target.value)}
+											className="max-w-48 font-mono"
+										/>
+										<Button
+											variant="outline"
+											disabled={!cronExpression?.trim()}
+											onClick={() => saveCleanup(cronExpression)}
+										>
+											{cleanupOn ? "Update schedule" : "Turn on"}
+										</Button>
+										{cleanupOn && (
+											<Button variant="ghost" onClick={() => saveCleanup(null)}>
+												Turn off
+											</Button>
+										)}
+									</div>
+								</div>
+							</Tile>
+						)}
+					</Bento>
+					<RequestsTable key={server} serverId={serverId} range={range} />
+				</>
+			)}
 		</PageContainer>
 	);
 };
