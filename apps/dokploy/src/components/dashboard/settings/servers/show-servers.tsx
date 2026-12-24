@@ -94,7 +94,13 @@ import {
 	ServerCleanup,
 } from "./cleanup/server-cleanup";
 import { DeleteServerModal } from "./delete-server-modal";
-import { DriftWarning, formatMb, LoadCell, Usage } from "./fleet-cells";
+import {
+	DriftWarning,
+	formatMb,
+	HostingFigure,
+	LoadCell,
+	Usage,
+} from "./fleet-cells";
 import { HandleServers } from "./handle-servers";
 import { MoveAllServices } from "./move-all-services";
 import { ShowServerSecurity } from "./security/show-server-security";
@@ -346,8 +352,8 @@ export const ShowServers = () => {
 			</TableCell>
 		);
 	};
-	// Self-hosted, an inactive server is only listed: hosting without Docker
-	// that Dokploy never logs in to.
+	// Self-hosted, an inactive server is hosting without Docker or root:
+	// a terminal and basic figures, but no deployments.
 	const isExternal = (server: { serverStatus: string }) =>
 		isCloud === false && server.serverStatus === "inactive";
 	const applyBaseline = useApplyBaseline();
@@ -520,10 +526,26 @@ export const ShowServers = () => {
 				)}
 			</TableCell>,
 			<TableCell key="disk" className="text-right">
-				<Usage percent={row.diskUsedPercent} />
+				{row.external ? (
+					<HostingFigure
+						mb={row.accountDiskMb}
+						suffix="used"
+						hint="Storage this account uses. The provider's limit isn't visible from here."
+					/>
+				) : (
+					<Usage percent={row.diskUsedPercent} />
+				)}
 			</TableCell>,
 			<TableCell key="memory" className="text-right">
-				<Usage percent={row.memUsedPercent} />
+				{row.external ? (
+					<HostingFigure
+						mb={row.processMemoryMb}
+						suffix="limit"
+						hint="Memory one process may use. On shared hosting the memory in use isn't visible."
+					/>
+				) : (
+					<Usage percent={row.memUsedPercent} />
+				)}
 			</TableCell>,
 			<TableCell key="load" className="text-right">
 				<LoadCell perCore={row.loadPerCore} cores={row.cpuCores} />
@@ -658,46 +680,55 @@ export const ShowServers = () => {
 		</RowAction>
 	);
 
+	const terminalButton = (server: ServerRecord) =>
+		server.sshKeyId && permissions?.server.terminal ? (
+			<RowAction label="Terminal">
+				<span>
+					<TerminalModal
+						serverId={server.serverId}
+						asButton
+						defaultOpen={terminal === server.serverId}
+					>
+						<Button
+							variant="ghost"
+							size="icon"
+							className={iconButton}
+							aria-label={`Terminal on ${server.name}`}
+						>
+							<Terminal className="size-4" />
+						</Button>
+					</TerminalModal>
+				</span>
+			</RowAction>
+		) : null;
+
 	const serverActions = (server: ServerRecord) => {
 		const isBuildServer = server.serverType === "build";
 		const canDelete = permissions?.server.delete && !server.isCloudServer;
-		if (isExternal(server) && canDelete) {
+		if (isExternal(server)) {
 			return (
-				<MoreMenu name={server.name}>
-					<DeleteServerModal
-						serverId={server.serverId}
-						serverName={server.name}
-					>
-						<MenuEntry icon={Trash2} label="Remove from list" danger />
-					</DeleteServerModal>
-				</MoreMenu>
+				<>
+					<Slot>{terminalButton(server)}</Slot>
+					<Slot />
+					{canDelete ? (
+						<MoreMenu name={server.name}>
+							<DeleteServerModal
+								serverId={server.serverId}
+								serverName={server.name}
+							>
+								<MenuEntry icon={Trash2} label="Remove from list" danger />
+							</DeleteServerModal>
+						</MoreMenu>
+					) : (
+						<Slot />
+					)}
+				</>
 			);
 		}
 		if (server.serverStatus !== "active") return null;
 		return (
 			<>
-				<Slot>
-					{server.sshKeyId && permissions?.server.terminal && (
-						<RowAction label="Terminal">
-							<span>
-								<TerminalModal
-									serverId={server.serverId}
-									asButton
-									defaultOpen={terminal === server.serverId}
-								>
-									<Button
-										variant="ghost"
-										size="icon"
-										className={iconButton}
-										aria-label={`Terminal on ${server.name}`}
-									>
-										<Terminal className="size-4" />
-									</Button>
-								</TerminalModal>
-							</span>
-						</RowAction>
-					)}
-				</Slot>
+				<Slot>{terminalButton(server)}</Slot>
 				<RowAction label="Edit">
 					<span>
 						<HandleServers serverId={server.serverId}>
@@ -1087,7 +1118,7 @@ export const ShowServers = () => {
 													</button>
 													{capacity(row) ? ` · ${capacity(row)}` : ""}
 													{isExternal(server)
-														? " · no Docker, listed only"
+														? " · no Docker, no deployments"
 														: !server.sshKeyId
 															? " · no SSH key"
 															: ""}

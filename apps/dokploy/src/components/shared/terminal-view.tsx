@@ -210,7 +210,10 @@ export const TerminalView = ({
 	const server = servers?.find((s) => s.serverId === serverId);
 	const serverName = isLocalServer ? "this server" : (server?.name ?? serverId);
 	const loginUser = isLocalServer ? undefined : server?.username;
-	const canElevate = isLocalServer || (loginUser && loginUser !== "root");
+	// An inactive server is external hosting, where there is no root to become.
+	const canElevate =
+		isLocalServer ||
+		(loginUser && loginUser !== "root" && server?.serverStatus !== "inactive");
 
 	const onStatusChange = useCallback(
 		(next: TerminalConnectionStatus, why?: string) => {
@@ -535,12 +538,16 @@ export const TerminalHostPicker = ({
 	onChange: (value: string) => void;
 }) => {
 	const { data: servers } = api.server.all.useQuery();
+	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const hosts = [
 		{ id: "local", name: "This server", active: true },
 		...(servers ?? []).map((server) => ({
 			id: server.serverId,
 			name: server.name,
-			active: server.serverStatus === "active" && !!server.sshKeyId,
+			// Self-hosted, inactive means external hosting, which keeps its shell.
+			active:
+				(server.serverStatus === "active" || isCloud === false) &&
+				!!server.sshKeyId,
 		})),
 	];
 	return (
