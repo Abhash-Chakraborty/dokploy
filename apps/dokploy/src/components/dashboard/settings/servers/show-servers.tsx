@@ -346,6 +346,10 @@ export const ShowServers = () => {
 			</TableCell>
 		);
 	};
+	// Self-hosted, an inactive server is only listed: hosting without Docker
+	// that Dokploy never logs in to.
+	const isExternal = (server: { serverStatus: string }) =>
+		isCloud === false && server.serverStatus === "inactive";
 	const applyBaseline = useApplyBaseline();
 	const [filter, setFilter] = useState("");
 	const [tag, setTag] = useState(ALL_TAGS);
@@ -387,7 +391,13 @@ export const ShowServers = () => {
 	});
 	const filtering = needle !== "" || activeTag !== ALL_TAGS;
 	const selection = useSelection(
-		useMemo(() => servers.map((server) => server.serverId), [servers]),
+		useMemo(
+			() =>
+				servers
+					.filter((server) => !isExternal(server))
+					.map((server) => server.serverId),
+			[servers],
+		),
 	);
 	const dockerDrift = (probe?.drift.dockerVersions.length ?? 0) > 1;
 	const traefikDrift = (probe?.drift.traefikVersions.length ?? 0) > 1;
@@ -465,7 +475,7 @@ export const ShowServers = () => {
 				</span>
 			</TableCell>,
 			<TableCell key="swarm" className="hidden text-xs lg:table-cell">
-				{row.noDocker ? (
+				{row.noDocker || row.external ? (
 					<span className="text-muted-foreground">—</span>
 				) : row.swarmState === "active" ? (
 					<span className="text-muted-foreground">
@@ -650,8 +660,20 @@ export const ShowServers = () => {
 
 	const serverActions = (server: ServerRecord) => {
 		const isBuildServer = server.serverType === "build";
-		if (server.serverStatus !== "active") return null;
 		const canDelete = permissions?.server.delete && !server.isCloudServer;
+		if (isExternal(server) && canDelete) {
+			return (
+				<MoreMenu name={server.name}>
+					<DeleteServerModal
+						serverId={server.serverId}
+						serverName={server.name}
+					>
+						<MenuEntry icon={Trash2} label="Remove from list" danger />
+					</DeleteServerModal>
+				</MoreMenu>
+			);
+		}
+		if (server.serverStatus !== "active") return null;
 		return (
 			<>
 				<Slot>
@@ -1036,6 +1058,7 @@ export const ShowServers = () => {
 											{isAdmin && (
 												<TableCell className="w-8">
 													<Checkbox
+														disabled={isExternal(server)}
 														checked={selection.isSelected(server.serverId)}
 														onCheckedChange={(checked) =>
 															selection.toggle(
@@ -1063,37 +1086,52 @@ export const ShowServers = () => {
 														{server.username}@{server.ipAddress}:{server.port}
 													</button>
 													{capacity(row) ? ` · ${capacity(row)}` : ""}
-													{!server.sshKeyId ? " · no SSH key" : ""}
+													{isExternal(server)
+														? " · no Docker, listed only"
+														: !server.sshKeyId
+															? " · no SSH key"
+															: ""}
 												</>,
-												<>
-													<Badge variant="secondary" className="text-[10px]">
-														{ROLE_LABEL[server.serverType] ?? server.serverType}
-													</Badge>
-													<SharedCiBadge serverId={server.serverId} />
-													{server.reserved && <ReservedBadge />}
+												isExternal(server) ? (
 													<Badge
-														variant="outline"
+														variant="secondary"
 														className="text-[10px]"
-														title={
-															server.username === "root"
-																? "Dokploy logs in as root"
-																: `Dokploy logs in as ${server.username} and runs commands with sudo`
-														}
+														title={server.description ?? undefined}
 													>
-														{server.username === "root"
-															? "root"
-															: `${server.username} · sudo`}
+														external hosting
 													</Badge>
-													{isCloud && server.serverStatus !== "active" && (
-														<Badge
-															variant="destructive"
-															className="text-[10px]"
-															title="Deactivated for an unpaid invoice. Pay it to reactivate the server."
-														>
-															{server.serverStatus}
+												) : (
+													<>
+														<Badge variant="secondary" className="text-[10px]">
+															{ROLE_LABEL[server.serverType] ??
+																server.serverType}
 														</Badge>
-													)}
-												</>,
+														<SharedCiBadge serverId={server.serverId} />
+														{server.reserved && <ReservedBadge />}
+														<Badge
+															variant="outline"
+															className="text-[10px]"
+															title={
+																server.username === "root"
+																	? "Dokploy logs in as root"
+																	: `Dokploy logs in as ${server.username} and runs commands with sudo`
+															}
+														>
+															{server.username === "root"
+																? "root"
+																: `${server.username} · sudo`}
+														</Badge>
+														{isCloud && server.serverStatus !== "active" && (
+															<Badge
+																variant="destructive"
+																className="text-[10px]"
+																title="Deactivated for an unpaid invoice. Pay it to reactivate the server."
+															>
+																{server.serverStatus}
+															</Badge>
+														)}
+													</>
+												),
 												<ServerMetaLine
 													health={
 														row?.reachable && info?.health === "offline"
