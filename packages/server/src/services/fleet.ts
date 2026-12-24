@@ -34,10 +34,14 @@ export interface FleetServerRow {
 	/** A Mac build host: Docker is absent by design, not broken. */
 	noDocker?: boolean;
 	/**
-	 * Listed only: hosting Dokploy has no login for, such as a web space.
-	 * Nothing is deployed or run there.
+	 * Hosting without Docker or root, such as a web space. Dokploy offers a
+	 * terminal and reads what the account may see; nothing is deployed there.
 	 */
 	external?: boolean;
+	/** Storage the account uses, on external hosting. */
+	accountDiskMb?: number;
+	/** Memory one process may use, on external hosting. */
+	processMemoryMb?: number;
 	/** The GitHub runner on a Mac build host. */
 	macRunner?: { installed: boolean; jobs: number };
 }
@@ -241,6 +245,48 @@ const probeOne = async (
 	}
 };
 
+/**
+ * A web space shares its machine, so /proc and df describe the provider's
+ * hardware and other customers. Only the account's own figures are read.
+ */
+export const HOSTING_PROBE = `
+used=$(timeout 8 du -sk "$HOME" 2>/dev/null | awk '{print int($1/1024)}')
+mem=$(ulimit -m 2>/dev/null)
+case "$mem" in ''|*[!0-9]*) mem="" ;; *) mem=$((mem / 1024)) ;; esac
+printf '{"accountDiskMb":"%s","processMemoryMb":"%s"}\\n' "$used" "$mem"
+`;
+
+const probeHosting = async (
+	base: FleetTarget,
+	timeoutMs: number,
+): Promise<FleetServerRow> => {
+	try {
+		const { stdout } = await withTimeout(
+			execAsyncRemote(base.serverId, HOSTING_PROBE),
+			timeoutMs,
+		);
+		const raw = JSON.parse(stdout.trim().split("\n").pop() ?? "{}") as Record<
+			string,
+			string
+		>;
+		return {
+			...base,
+			external: true,
+			reachable: true,
+			accountDiskMb: num(raw.accountDiskMb),
+			processMemoryMb: num(raw.processMemoryMb),
+		};
+	} catch (error) {
+		return {
+			...base,
+			external: true,
+			reachable: false,
+			error:
+				error instanceof Error ? error.message : "Could not reach this server.",
+		};
+	}
+};
+
 /** Without a login the only honest answer is whether the port accepts a connection. */
 export const probeExternal = (
 	base: FleetTarget,
@@ -281,14 +327,15 @@ export const getFleetOverview = async (
 			serverType: true,
 			serverStatus: true,
 			port: true,
+			sshKeyId: true,
 		},
 	});
 	// On Dokploy Cloud "inactive" means an unpaid server. Self-hosted, nothing
-	// sets it on its own, so it marks a server that is only listed.
-	const externalPorts = new Map(
+	// sets it on its own, so it marks hosting that nothing is deployed to.
+	const external = new Map(
 		servers
 			.filter((entry) => !IS_CLOUD && entry.serverStatus === "inactive")
-			.map((entry) => [entry.serverId, entry.port]),
+			.map((entry) => [entry.serverId, entry]),
 	);
 
 	const targets: FleetTarget[] = servers.map((entry) => ({
@@ -311,10 +358,11 @@ export const getFleetOverview = async (
 	const rows = await Promise.all(
 		targets.map((target) => {
 			const timeoutMs = fleetProbeTimeoutSeconds * 1000;
-			const port = target.serverId && externalPorts.get(target.serverId);
-			return port
-				? probeExternal(target, port, timeoutMs)
-				: probeOne(target, timeoutMs);
+			const hosting = target.serverId && external.get(target.serverId);
+			if (!hosting) return probeOne(target, timeoutMs);
+			return hosting.sshKeyId
+				? probeHosting(target, timeoutMs)
+				: probeExternal(target, hosting.port, timeoutMs);
 		}),
 	);
 	// Macs run the GitHub runner without Docker, so they never count

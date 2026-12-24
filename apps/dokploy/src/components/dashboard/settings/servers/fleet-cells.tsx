@@ -31,6 +31,24 @@ export const Usage = ({ percent }: { percent?: number }) =>
 		</span>
 	);
 
+/** Shared hosting has no meaningful percentages, only the account's own figures. */
+export const HostingFigure = ({
+	mb,
+	suffix,
+	hint,
+}: {
+	mb?: number;
+	suffix: string;
+	hint: string;
+}) =>
+	mb === undefined ? (
+		<span className="text-muted-foreground">—</span>
+	) : (
+		<span className="tabular-nums whitespace-nowrap" title={hint}>
+			{formatMb(mb)} <span className="text-muted-foreground">{suffix}</span>
+		</span>
+	);
+
 /** Patching runs from the same list: select the servers and pick Patch. */
 export const DriftWarning = ({
 	what,

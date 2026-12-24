@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
-import { probeExternal } from "@dokploy/server/services/fleet";
+import { HOSTING_PROBE, probeExternal } from "@dokploy/server/services/fleet";
 import { describe, expect, it } from "vitest";
 
 const base = {
@@ -26,5 +27,18 @@ describe("probeExternal", () => {
 		const down = await probeExternal(base, port, 2_000);
 		expect(down).toMatchObject({ external: true, reachable: false });
 		expect(down.error).toBeTruthy();
+	});
+});
+
+describe("HOSTING_PROBE", () => {
+	it("prints the account's own figures as one JSON line", () => {
+		const output = execFileSync("sh", ["-c", HOSTING_PROBE], {
+			encoding: "utf8",
+			env: { ...process.env, HOME: import.meta.dirname },
+		});
+		const figures = JSON.parse(output.trim());
+		expect(Object.keys(figures)).toEqual(["accountDiskMb", "processMemoryMb"]);
+		expect(figures.accountDiskMb).toMatch(/^\d+$/);
+		expect(figures.processMemoryMb).toMatch(/^\d*$/);
 	});
 });

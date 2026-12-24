@@ -118,6 +118,7 @@ export const findServersByOrganizationForVectorAgent = async (
 		where: and(
 			eq(server.organizationId, organizationId),
 			isNotNull(server.sshKeyId),
+			eq(server.serverStatus, "active"),
 			ne(server.serverType, "build"),
 		),
 		columns: {
