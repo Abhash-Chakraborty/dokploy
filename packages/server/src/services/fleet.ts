@@ -1,3 +1,5 @@
+import { connect } from "node:net";
+import { IS_CLOUD } from "../constants";
 import { db } from "../db";
 import { execAsync, execAsyncRemote } from "../utils/process/execAsync";
 import { getPlatformDefaults } from "./abhash/platform-defaults";
@@ -31,6 +33,11 @@ export interface FleetServerRow {
 	arch?: string;
 	/** A Mac build host: Docker is absent by design, not broken. */
 	noDocker?: boolean;
+	/**
+	 * Listed only: hosting Dokploy has no login for, such as a web space.
+	 * Nothing is deployed or run there.
+	 */
+	external?: boolean;
 	/** The GitHub runner on a Mac build host. */
 	macRunner?: { installed: boolean; jobs: number };
 }
@@ -234,6 +241,25 @@ const probeOne = async (
 	}
 };
 
+/** Without a login the only honest answer is whether the port accepts a connection. */
+export const probeExternal = (
+	base: FleetTarget,
+	port: number,
+	timeoutMs: number,
+): Promise<FleetServerRow> =>
+	new Promise((resolve) => {
+		const socket = connect({ host: base.ipAddress ?? "", port });
+		const finish = (error?: string) => {
+			socket.destroy();
+			resolve({ ...base, external: true, reachable: !error, error });
+		};
+		socket.setTimeout(timeoutMs, () =>
+			finish(`No answer on port ${port} after ${timeoutMs / 1000}s`),
+		);
+		socket.once("connect", () => finish());
+		socket.once("error", (error) => finish(error.message));
+	});
+
 const distinct = (values: (string | undefined)[]) => [
 	...new Set(values.filter((value): value is string => Boolean(value))),
 ];
@@ -253,8 +279,17 @@ export const getFleetOverview = async (
 			name: true,
 			ipAddress: true,
 			serverType: true,
+			serverStatus: true,
+			port: true,
 		},
 	});
+	// On Dokploy Cloud "inactive" means an unpaid server. Self-hosted, nothing
+	// sets it on its own, so it marks a server that is only listed.
+	const externalPorts = new Map(
+		servers
+			.filter((entry) => !IS_CLOUD && entry.serverStatus === "inactive")
+			.map((entry) => [entry.serverId, entry.port]),
+	);
 
 	const targets: FleetTarget[] = servers.map((entry) => ({
 		serverId: entry.serverId,
@@ -274,7 +309,13 @@ export const getFleetOverview = async (
 
 	const { fleetProbeTimeoutSeconds } = await getPlatformDefaults();
 	const rows = await Promise.all(
-		targets.map((target) => probeOne(target, fleetProbeTimeoutSeconds * 1000)),
+		targets.map((target) => {
+			const timeoutMs = fleetProbeTimeoutSeconds * 1000;
+			const port = target.serverId && externalPorts.get(target.serverId);
+			return port
+				? probeExternal(target, port, timeoutMs)
+				: probeOne(target, timeoutMs);
+		}),
 	);
 	// Macs run the GitHub runner without Docker, so they never count
 	// towards Docker version drift.
