@@ -33,6 +33,15 @@ export const abhashRequestsRouter = createTRPCRouter({
 	}),
 
 	rows: adminProcedure
+		// Nested filters do not fit in a GET query string.
+		.meta({
+			openapi: {
+				path: "/access-log-rows",
+				method: "POST",
+				override: true,
+				enabled: false,
+			},
+		})
 		.input(
 			range.extend({
 				host: z.string().trim().max(200).optional(),
