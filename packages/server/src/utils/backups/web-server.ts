@@ -146,8 +146,10 @@ export const runWebServerBackup = async (backup: BackupSchedule) => {
 				: ` --exclude=${quote([`/${relative(BASE_PATH, keyringPath())}`])}`;
 
 			// Only .git: code/ can hold compose ./ bind mounts and drop uploads.
+			// rsync exits with 24 when a file disappears while it copies, such as a
+			// log that was just cleaned up. Everything still there was copied.
 			await execAsync(
-				`rsync -a --ignore-errors --no-specials --no-devices --exclude='volume-backups/' --exclude='${ENCRYPTION_KEY_BACKUP_FILE}'${keyringExclude} --exclude='applications/*/code/.git/' --exclude='compose/*/code/.git/' ${BASE_PATH}/ ${tempDir}/filesystem/`,
+				`rsync -a --ignore-errors --no-specials --no-devices --exclude='volume-backups/' --exclude='${ENCRYPTION_KEY_BACKUP_FILE}'${keyringExclude} --exclude='applications/*/code/.git/' --exclude='compose/*/code/.git/' ${BASE_PATH}/ ${tempDir}/filesystem/ || [ $? -eq 24 ]`,
 			);
 
 			writeStream.write("Copied filesystem to temp directory\n");
