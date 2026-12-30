@@ -40,7 +40,7 @@ export const shannonEntropy = (value: string): number => {
 };
 
 const PLACEHOLDER_WORDS =
-	/(x{3,}|\*{3,}|•{2,}|example|changeme|change_me|placeholder|your[_-]?|dummy|redacted|sample|replace|insert|fake|<[^>]*>|todo)/i;
+	/(x{3,}|\*{3,}|•{2,}|example|change[_-]?me|placeholder|your[_-]?|dummy|redacted|sample|replace|insert|fake|<[^>]*>|todo)/i;
 
 /** Values that stand in for a secret rather than being one. */
 export const isPlaceholder = (value: string): boolean => {
@@ -234,8 +234,10 @@ export const LEAK_RULES: LeakRule[] = [
 		id: "generic-secret",
 		name: "Password or secret in code",
 		severity: "medium",
+		// The value must be on the same line. Across lines, an empty `TOKEN:` in a
+		// CI log took the next line's timestamp for its value.
 		pattern:
-			/\b[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api_?key|apikey|access_?key|auth_?key|private_?key|x-api-key)[A-Za-z0-9_]*["']?\s*(?::=|=>|[:=])\s*["'`]?([^\s"'`,;)}\]]{10,200})/gi,
+			/\b[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api_?key|apikey|access_?key|auth_?key|private_?key|x-api-key)[A-Za-z0-9_]*["']?[^\S\r\n]*(?::=|=>|[:=])[^\S\r\n]*["'`]?([^\s"'`,;)}\]]{10,200})/gi,
 		example: "password=…a1b2",
 		accept: (secret) =>
 			highEntropy(secret) && !/^(?:true|false|null|none)$/i.test(secret),

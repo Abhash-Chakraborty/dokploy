@@ -165,3 +165,25 @@ describe("diff line mapping", () => {
 		).toEqual([]);
 	});
 });
+
+describe("empty values in CI logs", () => {
+	it("does not take the next line's timestamp for the value", () => {
+		const log = [
+			"2026-12-29T10:59:29.1214352Z   S3_ACCESS_KEY: ",
+			"2026-12-29T10:59:29.1214536Z   S3_SECRET_KEY:",
+			"2026-12-29T10:59:29.1214720Z   SITE_NAME: shop",
+		].join("\n");
+		expect(scanText(log)).toEqual([]);
+	});
+
+	it("still finds a value on the same line", () => {
+		const log = `2026-12-29T10:59:29.1214352Z   SMTP_PASSWORD: ${rand(24)}`;
+		expect(scanText(log)).toHaveLength(1);
+	});
+
+	it("skips the change-me value of an example file", () => {
+		expect(scanText("AUTH_SECRET: change-me-openssl-rand-base64-32")).toEqual(
+			[],
+		);
+	});
+});
