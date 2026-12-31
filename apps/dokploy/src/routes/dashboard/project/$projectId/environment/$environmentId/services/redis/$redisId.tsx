@@ -39,10 +39,10 @@ const ContainerFreeMonitoring = lazy(() =>
 		"~/components/dashboard/monitoring/free/container/show-free-container-monitoring"
 	).then((m) => ({ default: m.ContainerFreeMonitoring })),
 );
-const ContainerPaidMonitoring = lazy(() =>
-	import(
-		"~/components/dashboard/monitoring/paid/container/show-paid-container-monitoring"
-	).then((m) => ({ default: m.ContainerPaidMonitoring })),
+const AgentServiceMonitoring = lazy(() =>
+	import("~/components/dashboard/monitoring/history/agent-monitoring").then(
+		(m) => ({ default: m.AgentServiceMonitoring }),
+	),
 );
 const ShowExternalRedisCredentials = lazy(() =>
 	import(
@@ -232,46 +232,16 @@ function Redis() {
 										<TabsContent value="monitoring">
 											<div className="pt-2.5">
 												<div className="flex flex-col gap-4">
-													{data?.serverId && isCloud ? (
-														<ContainerPaidMonitoring
+													{!(data?.serverId && isCloud) && (
+														<ContainerFreeMonitoring
 															appName={data?.appName || ""}
-															baseUrl={`${data?.serverId ? `http://${data?.server?.ipAddress}:${data?.server?.metricsConfig?.server?.port}` : "http://localhost:4500"}`}
-															token={
-																data?.server?.metricsConfig?.server?.token || ""
-															}
+															serviceId={data?.redisId}
 														/>
-													) : (
-														<>
-															{/* {monitoring?.enabledFeatures && (
-															<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
-																<Label className="text-muted-foreground">
-																	Change Monitoring
-																</Label>
-																<Switch
-																	checked={toggleMonitoring}
-																	onCheckedChange={setToggleMonitoring}
-																/>
-															</div>
-														)}
-														
-														{toggleMonitoring ? (
-															<ContainerPaidMonitoring
-																appName={data?.appName || ""}
-																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																token={
-																	monitoring?.metricsConfig?.server?.token || ""
-																}
-															/>
-														) : (
-															<div> */}
-															<ContainerFreeMonitoring
-																appName={data?.appName || ""}
-																serviceId={data?.redisId}
-															/>
-															{/* </div> */}
-															{/* )} */}
-														</>
 													)}
+													<AgentServiceMonitoring
+														serverId={data?.serverId}
+														serviceId={redisId}
+													/>
 												</div>
 											</div>
 										</TabsContent>

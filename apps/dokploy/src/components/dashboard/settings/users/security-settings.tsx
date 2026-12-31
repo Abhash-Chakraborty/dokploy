@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { Bento, Tile } from "~/components/shared/layout";
 import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
+import { SignInRequirementSettings } from "./sign-in-requirement-settings";
 
 const errorMessage = (error: unknown, fallback: string) =>
 	error instanceof Error ? error.message : fallback;
@@ -108,6 +109,7 @@ export const SecuritySettings = () => {
 							)}
 						</div>
 					</div>
+					<SignInRequirementSettings />
 				</div>
 			</Tile>
 		</Bento>

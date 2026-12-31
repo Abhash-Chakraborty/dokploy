@@ -13,9 +13,10 @@ import { sendDatabaseBackupNotifications } from "../notifications/database-backu
 import { execAsync, execAsyncRemote } from "../process/execAsync";
 import {
 	getBackupCommand,
-	getBackupFileName,
 	getBackupFolder,
+	getDatabaseBackupFileName,
 	getRcloneFlags,
+	getS3CredentialsOptions,
 	getUploadRemote,
 } from "./utils";
 
@@ -33,15 +34,11 @@ export const runLibsqlBackup = async (
 
 	const deployment = await createDeploymentBackup({
 		backupId: backup.backupId,
-		title: "Initializing Backup",
-		description: "Initializing Backup",
+		title: "libSQL Backup",
+		description: `Backing up "${backup.database}" to ${destination.name}`,
 	});
 	// The libsql backup is a gzipped tar of the data directory.
-	const backupFileName = getBackupFileName(
-		backup.customName,
-		"tar.gz",
-		backup.appName,
-	);
+	const backupFileName = getDatabaseBackupFileName(backup, "tar.gz");
 	const bucketDestination = `${getBackupFolder(backup)}${backupFileName}`;
 	try {
 		const recipient = await backupRecipient(destination);
@@ -49,7 +46,11 @@ export const runLibsqlBackup = async (
 			destination,
 			sealedObjectPath(bucketDestination, recipient),
 		);
-		const rcloneFlags = getRcloneFlags(destination, rcloneDestination);
+		const rcloneFlags = getRcloneFlags(
+			destination,
+			rcloneDestination,
+			await getS3CredentialsOptions(libsql.serverId),
+		);
 		const backupCommand = getBackupCommand(
 			backup,
 			rcloneFlags,
@@ -82,7 +83,7 @@ export const runLibsqlBackup = async (
 			projectName: project.name,
 			databaseType: "libsql",
 			type: "error",
-			// @ts-ignore
+			// @ts-expect-error
 			errorMessage: error?.message || "Error message not provided",
 			organizationId: project.organizationId,
 			projectId: project.projectId,

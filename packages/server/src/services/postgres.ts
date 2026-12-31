@@ -5,7 +5,10 @@ import {
 	buildAppName,
 	postgres,
 } from "@dokploy/server/db/schema";
+import { resolveServiceResources } from "@dokploy/server/services/resource-limit-profile";
 import { generatePassword } from "@dokploy/server/templates";
+import { startBackupSchedules } from "@dokploy/server/utils/backups/utils";
+import { getPostgresDataPath } from "@dokploy/server/utils/databases/mount-path";
 import { buildPostgres } from "@dokploy/server/utils/databases/postgres";
 import {
 	pullImage,
@@ -19,38 +22,8 @@ import type { z } from "zod";
 import { restoreMaskedValues } from "./abhash/secrets/env-mask";
 import { validUniqueServerAppName } from "./project";
 
-/**
- * The PostgreSQL major version an image runs, from its tag: `postgres:18`,
- * `postgis/postgis:18-3.6`, or a `pg18` part as in
- * `timescale/timescaledb:2.22.0-pg18` and `pgvector/pgvector:pg18`. These
- * images build on the official one and keep its PGDATA. Null when the tag
- * doesn't say, or the image keeps its data elsewhere.
- */
-export const postgresMajorOf = (dockerImage: string): number | null => {
-	const ref = dockerImage.trim().split("@")[0] ?? "";
-	const slash = ref.lastIndexOf("/");
-	const colon = ref.lastIndexOf(":");
-	if (colon <= slash) return null;
-	const name = ref.slice(slash + 1, colon).toLowerCase();
-	const tag = ref.slice(colon + 1).toLowerCase();
-	// Its own PGDATA under /home/postgres, whatever the version.
-	if (name === "timescaledb-ha") return null;
-	const pgPart = tag.match(/(?:^|[-_.])pg(\d+)(?=$|[-_.])/);
-	if (pgPart?.[1]) return Number.parseInt(pgPart[1], 10);
-	if (name === "postgres" || name === "postgis") {
-		const lead = tag.match(/^(\d+)/);
-		if (lead?.[1]) return Number.parseInt(lead[1], 10);
-	}
-	return null;
-};
-
 export function getMountPath(dockerImage: string): string {
-	const version = postgresMajorOf(dockerImage);
-	if (version !== null && version >= 18) {
-		// PostgreSQL 18+ uses /var/lib/postgresql/{version}/docker as the default PGDATA
-		return `/var/lib/postgresql/${version}/docker`;
-	}
-	return "/var/lib/postgresql/data";
+	return getPostgresDataPath(dockerImage);
 }
 
 export type Postgres = typeof postgres.$inferSelect;
@@ -193,6 +166,11 @@ export const deployPostgres = async (
 		}
 
 		await buildPostgres(postgres);
+		await startBackupSchedules(postgresId, "postgres", onData);
+		for (const line of (await resolveServiceResources(postgres, "postgres"))
+			.adjustments) {
+			onData?.(line);
+		}
 
 		await waitForSwarmServiceConvergence(postgres.appName, postgres.serverId);
 

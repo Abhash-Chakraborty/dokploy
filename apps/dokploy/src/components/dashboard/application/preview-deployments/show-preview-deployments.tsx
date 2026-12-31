@@ -35,6 +35,7 @@ import { api } from "~/utils/api";
 import { ShowModalLogs } from "../../settings/web-server/show-modal-logs";
 import { ShowDeploymentsModal } from "../deployments/show-deployments-modal";
 import { AddPreviewDomain } from "./add-preview-domain";
+import { CreatePreview } from "./create-preview";
 import { ShowPreviewSettings } from "./show-preview-settings";
 
 interface Props {
@@ -85,10 +86,17 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 			<CardHeader>
 				<CardTitle>Preview deployments</CardTitle>
 				<CardDescription>
-					A separate deployment for each pull request, to test changes before
-					they reach production.
+					A separate deployment for each pull request or branch, to test changes
+					before they reach production.
 				</CardDescription>
-				<CardAction>
+				<CardAction className="flex flex-wrap items-center gap-2">
+					{canDeploy && data?.isPreviewDeploymentsActive && (
+						<CreatePreview
+							key={data.sourceType}
+							applicationId={applicationId}
+							isDocker={data.sourceType === "docker"}
+						/>
+					)}
 					{canConfigure && data?.isPreviewDeploymentsActive && (
 						<ShowPreviewSettings applicationId={applicationId} />
 					)}
@@ -103,7 +111,7 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 							<EmptyState
 								icon={SquareStackIcon}
 								title="No preview deployments yet"
-								description="One appears here when a pull request is opened."
+								description="One appears here when a pull request is opened. You can also create one yourself from a branch."
 							/>
 						) : (
 							<div className="grid grid-cols-1 gap-3 @4xl:grid-cols-2">
@@ -154,7 +162,10 @@ export const ShowPreviewDeployments = ({ applicationId }: Props) => {
 															size="sm"
 															className="gap-2"
 															onClick={() =>
-																window.open(deployment.pullRequestURL, "_blank")
+																window.open(
+																	deployment.pullRequestURL ?? undefined,
+																	"_blank",
+																)
 															}
 														>
 															<GithubIcon className="size-4" />

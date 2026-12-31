@@ -14,6 +14,7 @@ import { quote } from "shell-quote";
 import {
 	getBackupTimestamp,
 	getRcloneFlags,
+	getS3CredentialsOptions,
 	getUploadRemote,
 	normalizeS3Path,
 } from "../backups/utils";
@@ -94,7 +95,11 @@ export const backupVolume = async (
 		recipient,
 	);
 	const rcloneDestination = getUploadRemote(destination, bucketDestination);
-	const rcloneFlags = getRcloneFlags(destination, rcloneDestination);
+	const rcloneFlags = getRcloneFlags(
+		destination,
+		rcloneDestination,
+		await getS3CredentialsOptions(serverId),
+	);
 	const volumeBackupPath = path.join(VOLUME_BACKUPS_PATH, volumeBackup.appName);
 
 	const archiveName = `${randomUUID()}.tar`;

@@ -42,6 +42,7 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Separator } from "~/components/ui/separator";
 import { authClient } from "~/lib/auth-client";
+import { buildMcpResumeUrl, getPostLoginUrl } from "~/lib/mcp-oauth";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useWhitelabelingPublic } from "~/utils/hooks/use-whitelabeling";
@@ -60,7 +61,13 @@ type LoginForm = z.infer<typeof LoginSchema>;
 export const Route = createFileRoute("/")({
 	validateSearch: (
 		search: Record<string, unknown>,
-	): { error?: string; error_description?: string; invitation?: string } => ({
+	): {
+		error?: string;
+		error_description?: string;
+		invitation?: string;
+		mcp?: string;
+	} => ({
+		mcp: typeof search.mcp === "string" ? search.mcp : undefined,
 		invitation:
 			typeof search.invitation === "string" &&
 			/^[\w-]{1,128}$/.test(search.invitation)
@@ -88,6 +95,9 @@ export const Route = createFileRoute("/")({
 		}
 		const session = await context.trpc.user.session.fetch().catch(() => null);
 		if (session) {
+			// An app that asked to connect goes on with its own request.
+			const resume = buildMcpResumeUrl(search.mcp);
+			if (resume) throw redirect({ href: resume, reloadDocument: true });
 			throw redirect({ to: "/dashboard/home" });
 		}
 		return { isCloud };
@@ -186,7 +196,7 @@ function Home() {
 		window.location.assign(
 			invitationId
 				? `/accept-invitation/${encodeURIComponent(invitationId)}`
-				: "/dashboard/home",
+				: getPostLoginUrl(),
 		);
 	};
 

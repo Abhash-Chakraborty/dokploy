@@ -9,7 +9,11 @@ import type { Destination } from "@dokploy/server/services/destination";
 import type { Mongo } from "@dokploy/server/services/mongo";
 import { quote } from "shell-quote";
 import type { z } from "zod";
-import { getDownloadRemote, getRcloneFlags } from "../backups/utils";
+import {
+	getDownloadRemote,
+	getRcloneFlags,
+	getS3CredentialsOptions,
+} from "../backups/utils";
 import { execAsync, execAsyncRemote } from "../process/execAsync";
 import { getRestoreCommand } from "./utils";
 
@@ -25,7 +29,11 @@ export const restoreMongoBackup = async (
 		const key = sealed ? requireBackupKey(backupInput.decryptionKey) : null;
 
 		const backupPath = getDownloadRemote(destination, backupInput.backupFile);
-		const rcloneFlags = getRcloneFlags(destination, backupPath);
+		const rcloneFlags = getRcloneFlags(
+			destination,
+			backupPath,
+			await getS3CredentialsOptions(serverId),
+		);
 		const rcloneCommand = `rclone copy ${rcloneFlags.join(" ")} ${quote([backupPath])}`;
 
 		const command = getRestoreCommand({

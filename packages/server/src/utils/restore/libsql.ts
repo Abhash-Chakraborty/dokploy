@@ -13,6 +13,7 @@ import type { z } from "zod";
 import {
 	getDownloadRemote,
 	getRcloneFlags,
+	getS3CredentialsOptions,
 	getServiceContainerCommand,
 } from "../backups/utils";
 import { execAsync, execAsyncRemote } from "../process/execAsync";
@@ -29,7 +30,11 @@ export const restoreLibsqlBackup = async (
 		const key = sealed ? requireBackupKey(backupInput.decryptionKey) : null;
 
 		const backupPath = getDownloadRemote(destination, backupInput.backupFile);
-		const rcloneFlags = getRcloneFlags(destination, backupPath);
+		const rcloneFlags = getRcloneFlags(
+			destination,
+			backupPath,
+			await getS3CredentialsOptions(serverId),
+		);
 
 		const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}${sealed ? ` | ${ageDecryptStage}` : ""}`;
 

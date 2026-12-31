@@ -115,10 +115,10 @@ const ComposeFreeMonitoring = lazy(() =>
 		"~/components/dashboard/monitoring/free/container/show-free-compose-monitoring"
 	).then((m) => ({ default: m.ComposeFreeMonitoring })),
 );
-const ComposePaidMonitoring = lazy(() =>
-	import(
-		"~/components/dashboard/monitoring/paid/container/show-paid-compose-monitoring"
-	).then((m) => ({ default: m.ComposePaidMonitoring })),
+const AgentServiceMonitoring = lazy(() =>
+	import("~/components/dashboard/monitoring/history/agent-monitoring").then(
+		(m) => ({ default: m.AgentServiceMonitoring }),
+	),
 );
 
 export const Route = createFileRoute(
@@ -380,53 +380,18 @@ function Service() {
 										<TabsContent value="monitoring">
 											<div className="pt-2.5">
 												<div className="flex flex-col gap-4">
-													{data?.serverId && isCloud ? (
-														<ComposePaidMonitoring
+													{!(data?.serverId && isCloud) && (
+														<ComposeFreeMonitoring
 															serverId={data?.serverId || ""}
-															baseUrl={`${data?.serverId ? `http://${data?.server?.ipAddress}:${data?.server?.metricsConfig?.server?.port}` : "http://localhost:4500"}`}
 															appName={data?.appName || ""}
-															token={
-																data?.server?.metricsConfig?.server?.token || ""
-															}
 															appType={data?.composeType || "docker-compose"}
+															serviceId={data?.composeId}
 														/>
-													) : (
-														<>
-															{/* {monitoring?.enabledFeatures &&
-															isCloud &&
-															data?.serverId && (
-																<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 m-4 bg-muted/40">
-																	<Label className="text-muted-foreground">
-																		Change Monitoring
-																	</Label>
-																	<Switch
-																		checked={toggleMonitoring}
-																		onCheckedChange={setToggleMonitoring}
-																	/>
-																</div>
-															)}
-														
-														{toggleMonitoring ? (
-															<ComposePaidMonitoring
-																appName={data?.appName || ""}
-																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																token={
-																	monitoring?.metricsConfig?.server?.token || ""
-																}
-																appType={data?.composeType || "docker-compose"}
-															/>
-														) : ( */}
-															{/* <div> */}
-															<ComposeFreeMonitoring
-																serverId={data?.serverId || ""}
-																appName={data?.appName || ""}
-																appType={data?.composeType || "docker-compose"}
-																serviceId={data?.composeId}
-															/>
-															{/* </div> */}
-															{/* )} */}
-														</>
 													)}
+													<AgentServiceMonitoring
+														serverId={data?.serverId}
+														serviceId={composeId}
+													/>
 												</div>
 											</div>
 										</TabsContent>

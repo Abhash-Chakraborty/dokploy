@@ -6,6 +6,7 @@ import {
 	IS_CLOUD,
 	validateRequest,
 } from "@dokploy/server";
+import { IS_DEMO } from "@dokploy/server/constants";
 import {
 	getLocalSsh,
 	hostOperatingSystem,
@@ -15,11 +16,16 @@ import {
 import { keyCheckedTarget } from "@dokploy/server/services/abhash/ssh/pool";
 import { Client, type ClientCallback, type ConnectConfig } from "ssh2";
 import { WebSocketServer } from "ws";
+import { DEMO_TERMINAL_MESSAGE } from "@/lib/demo";
 import { getDockerHost } from "../utils/docker";
 import { canAccessTerminalOverWss, devopsShellDenial } from "./authorize";
 import { openHostShellThroughDocker } from "./host-shell";
 
-import { hasPlanOverWss, needsTwoFactorOverWss } from "./plan";
+import {
+	hasPlanOverWss,
+	isSignInBlockedOverWss,
+	needsTwoFactorOverWss,
+} from "./plan";
 import {
 	auditWssConnection,
 	parseTerminalResizeMessage,
@@ -114,6 +120,11 @@ export const setupTerminalWebSocketServer = (
 	});
 
 	wssTerm.on("connection", async (ws, req) => {
+		if (IS_DEMO) {
+			ws.send(`${DEMO_TERMINAL_MESSAGE}\r\n`);
+			ws.close(4003, DEMO_TERMINAL_MESSAGE);
+			return;
+		}
 		try {
 			const url = new URL(req.url || "", `http://${req.headers.host}`);
 			// Status lines are written before any PTY exists, so xterm gets no
@@ -137,6 +148,10 @@ export const setupTerminalWebSocketServer = (
 			}
 			if (await needsTwoFactorOverWss(user, session)) {
 				ws.close(4003, "Set up two-factor authentication first");
+				return;
+			}
+			if (isSignInBlockedOverWss(session)) {
+				ws.close(4003, "This organization requires a stronger sign-in method");
 				return;
 			}
 			if (!user || !session || !serverId) {
@@ -304,6 +319,13 @@ export const setupTerminalWebSocketServer = (
 							conn.end();
 							return;
 						}
+						// The browser may have left while the shell was opening.
+						if (ws.readyState !== ws.OPEN) {
+							stream.close();
+							conn.end();
+							return;
+						}
+						ws.once("close", () => stream.close());
 
 						stream
 							.on("close", (code: number, _signal: string) => {

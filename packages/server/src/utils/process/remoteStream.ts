@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
 import { findServerById } from "@dokploy/server/services/server";
-import { Client } from "ssh2";
-import { directSshTarget } from "../../services/abhash/ssh/pool";
-import { sshKeepalive } from "./execAsync";
+import type { ClientChannel } from "ssh2";
+import { openSshChannel } from "./sshPool";
 
 export interface ProcessStream {
 	stdin: NodeJS.WritableStream;
@@ -34,53 +33,20 @@ export const openProcessStream = async (
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
 
-	// The mesh address or the working failover path, with the host key check.
-	const target = await directSshTarget(server);
-	return new Promise((resolve, reject) => {
-		const conn = new Client();
-		conn
-			.once("ready", () => {
-				conn.exec(command, (err, stream) => {
-					if (err) {
-						conn.end();
-						reject(err);
-						return;
-					}
-					let exitCode = 1;
-					stream.once("exit", (code: number | null) => {
-						exitCode = code ?? 1;
-					});
-					const exit = new Promise<number>((resolveExit) => {
-						stream.once("close", () => {
-							conn.end();
-							resolveExit(exitCode);
-						});
-					});
-					resolve({
-						stdin: stream,
-						stdout: stream,
-						stderr: stream.stderr,
-						exit,
-						close: () => {
-							stream.close();
-							conn.end();
-						},
-					});
-				});
-			})
-			.on("error", (err) => {
-				conn.end();
-				reject(err);
-			})
-			.connect({
-				...target,
-				port: server.port,
-				username: server.username,
-				privateKey: server.sshKey?.privateKey,
-				readyTimeout: 30_000,
-				...sshKeepalive,
-			});
+	const { channel } = await openSshChannel<ClientChannel>(
+		server,
+		(client, done) => client.exec(command, done),
+	);
+	const exit = new Promise<number>((resolve) => {
+		channel.once("close", (code?: number | null) => resolve(code ?? 1));
 	});
+	return {
+		stdin: channel,
+		stdout: channel,
+		stderr: channel.stderr,
+		exit,
+		close: () => channel.close(),
+	};
 };
 
 const collectOutput = (stream: NodeJS.ReadableStream) => {
@@ -110,20 +76,11 @@ export const pipeBetweenServers = async ({
 		bytes += chunk.length;
 		onProgress?.(bytes);
 	});
-	// A target that exits early leaves a broken pipe behind. Unpipe and drain
-	// the source: otherwise its stdout stays paused mid-buffer, never reaches
-	// EOF, and the process close event that `exit` waits on never fires.
-	const releaseSource = () => {
-		from.stdout.unpipe(to.stdin);
-		from.stdout.resume();
-		from.close();
-	};
-	to.stdin.on("error", releaseSource);
 	from.stdout.on("error", () => {});
 	from.stdout.pipe(to.stdin);
 
 	const targetExit = to.exit.then((code) => {
-		if (code !== 0) releaseSource();
+		if (code !== 0) from.close();
 		return code;
 	});
 

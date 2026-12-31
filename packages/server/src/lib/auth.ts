@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { apiKey } from "@better-auth/api-key";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { passkey } from "@better-auth/passkey";
 import * as bcrypt from "bcrypt";
 import { betterAuth } from "better-auth";
@@ -18,10 +19,14 @@ import {
 	IS_CLOUD,
 } from "../constants";
 import { db } from "../db";
+import type { AuditAction, AuditResourceType } from "../db/schema";
 import * as schema from "../db/schema";
 import { invitationJoinError } from "../services/abhash/access-rules/email-policy";
 import { applyInviteExternal } from "../services/abhash/access-rules/invite-external";
-import { createAuditLog } from "../services/abhash/audit-log";
+import {
+	auditAccountEvent,
+	createAuditLog,
+} from "../services/abhash/audit-log";
 import {
 	abhashAuthAfter,
 	abhashAuthBefore,
@@ -42,11 +47,34 @@ import {
 	getTrustedProviders,
 	getUserByToken,
 } from "../services/admin";
+import {
+	type RestrictedApiKey,
+	restrictApiKey,
+} from "../services/api-key-access";
 import { transferGitProvidersToOrganizationOwner } from "../services/git-provider";
+import {
+	assertCanAuthorizeMcpClient,
+	deleteUnusedOAuthClients,
+	getCanonicalOrigin,
+	getMcpOAuthConfig,
+	hashOAuthToken,
+	isMcpResource,
+	MCP_ACCESS_TOKEN_PREFIX,
+	MCP_SCOPES,
+	resolveOAuthAccessToken,
+} from "../services/mcp-oauth";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,
 } from "../services/sensitive-action";
+import {
+	canChangeSignInFactors,
+	computeSignInBlock,
+	getSignInBlockForOrg,
+	getUserOrganizationsRequiring,
+	resolveAuthMethod,
+	type SignInBlock,
+} from "../services/sign-in-requirement";
 import {
 	getWebServerSettings,
 	updateWebServerSettings,
@@ -63,11 +91,12 @@ import {
 import { getHubSpotUTK, submitToHubSpot } from "../utils/tracking/hubspot";
 import { captureEvent, getPostHogSessionId } from "../utils/tracking/posthog";
 import {
-	sendEmail,
+	sendResetPasswordEmail,
 	sendVerificationEmail,
 } from "../verification/send-verification-email";
 import { getPublicIpWithFallback } from "../wss/utils";
 import { ac, adminRole, memberRole, ownerRole } from "./access-control";
+import { getApiKeyOrganizationId } from "./api-key-metadata";
 import {
 	emitAuditEvent,
 	isAuditStreamEnabled,
@@ -150,16 +179,7 @@ const resolveTrustedOrigins = async () => {
 
 const rewriteToCanonicalOrigin = async (url: string): Promise<string> => {
 	try {
-		const configured = process.env.BETTER_AUTH_URL;
-		let origin: string | null = configured ?? null;
-		if (!origin) {
-			const settings = await getWebServerSettings();
-			origin = settings?.host
-				? `${settings.https ? "https" : "http"}://${settings.host}`
-				: settings?.serverIp
-					? `http://${settings.serverIp}:3000`
-					: null;
-		}
+		const origin = await getCanonicalOrigin();
 		if (!origin) return url;
 		const target = new URL(url);
 		const canonical = new URL(origin);
@@ -206,13 +226,12 @@ const SENSITIVE_AUTH_PATHS = [
 	"/two-factor/get-totp-uri",
 	"/two-factor/generate-backup-codes",
 	"/change-password",
+	"/admin/impersonate-user",
 ];
 
-// Read-only, or only lowers privilege (an impersonated session can never pass the check).
-const UNGUARDED_ADMIN_PATHS = [
-	"/admin/list-users",
-	"/admin/stop-impersonating",
-];
+const ALLOWED_ADMIN_PATHS = IS_CLOUD
+	? ["/admin/impersonate-user", "/admin/stop-impersonating"]
+	: [];
 
 const SENSITIVE_AUTH_GET_PATHS = [
 	"/callback/",
@@ -226,6 +245,179 @@ const SENSITIVE_AUTH_GET_PATHS = [
 ];
 
 type AuthHookContext = Parameters<typeof getSessionFromCtx>[0];
+
+const MCP_OAUTH_PATHS = [
+	"/oauth2/register",
+	"/oauth2/authorize",
+	"/oauth2/consent",
+	"/oauth2/token",
+	"/oauth2/revoke",
+];
+
+const prepareMcpOAuthRequest = async (ctx: AuthHookContext) => {
+	if (!MCP_OAUTH_PATHS.includes(ctx.path)) return;
+	const config = await getMcpOAuthConfig();
+	if (!config) throw new APIError("NOT_FOUND");
+
+	// better-auth keeps the host of the first request it ever served, which on
+	// self-hosted may be the bare IP; clients compare this with the issuer.
+	ctx.context.baseURL = config.issuer;
+
+	const requested = ctx.path === "/oauth2/token" ? ctx.body : ctx.query;
+	const resources = [requested?.resource ?? []].flat();
+	if (!resources.every((resource) => isMcpResource(resource, config))) {
+		throw new APIError("BAD_REQUEST", {
+			error: "invalid_target",
+			error_description: "Unknown resource",
+		});
+	}
+
+	if (ctx.path === "/oauth2/token") {
+		// The plugin only knows a static audience list, so it must not see this.
+		delete ctx.body?.resource;
+	}
+
+	if (ctx.path === "/oauth2/register" && ctx.body) {
+		ctx.body.scope = MCP_SCOPES.join(" ");
+		await deleteUnusedOAuthClients();
+	}
+
+	// Consent re-enters authorize internally; only the browser request must be sent to the consent page.
+	const isBrowserAuthorize =
+		ctx.path === "/oauth2/authorize" &&
+		new URL(ctx.request?.url ?? config.issuer).pathname.endsWith(
+			"/oauth2/authorize",
+		);
+	if (isBrowserAuthorize) {
+		ctx.query.scope = MCP_SCOPES.join(" ");
+		// Always ask, so the user can pick the organization each time.
+		if (ctx.query.prompt !== "none") ctx.query.prompt = "consent";
+	}
+};
+
+// better-auth endpoints that read or change an organization without going through tRPC.
+const SIGN_IN_GATED_AUTH_PATHS = [
+	"/organization/remove-member",
+	"/organization/cancel-invitation",
+	"/organization/create-role",
+	"/organization/update-role",
+	"/organization/delete-role",
+	"/organization/list-members",
+	"/organization/list-roles",
+	"/organization/get-role",
+	"/sso/register",
+	"/sso/update-provider",
+	"/sso/delete-provider",
+	"/sso/get-provider",
+	"/sso/request-domain-verification",
+	"/sso/verify-domain",
+];
+
+// Changing second factors from a password-only session would let someone with just the password satisfy a passkey requirement.
+const SIGN_IN_FACTOR_PATHS = [
+	"/passkey/generate-register-options",
+	"/passkey/verify-registration",
+	"/passkey/delete-passkey",
+	"/two-factor/enable",
+];
+
+type HookSession = NonNullable<Awaited<ReturnType<typeof getSessionFromCtx>>>;
+
+const resolveAuthPathOrganizationIds = async (
+	ctx: AuthHookContext,
+	current: HookSession,
+): Promise<string[]> => {
+	const body = (ctx.body ?? {}) as Record<string, unknown>;
+	const query = (ctx.query ?? {}) as Record<string, unknown>;
+	const active = current.session.activeOrganizationId ?? undefined;
+
+	if (ctx.path === "/organization/cancel-invitation") {
+		const invitationId = body.invitationId;
+		if (typeof invitationId !== "string") return [];
+		const row = await db.query.invitation.findFirst({
+			where: eq(schema.invitation.id, invitationId),
+			columns: { organizationId: true },
+		});
+		return row ? [row.organizationId] : [];
+	}
+
+	if (ctx.path === "/sso/providers") {
+		return active ? [active] : [];
+	}
+
+	if (ctx.path.startsWith("/sso/") && ctx.path !== "/sso/register") {
+		const providerId = body.providerId ?? query.providerId;
+		if (typeof providerId !== "string") return [];
+		const provider = await db.query.ssoProvider.findFirst({
+			where: eq(schema.ssoProvider.providerId, providerId),
+			columns: { organizationId: true },
+		});
+		return provider?.organizationId ? [provider.organizationId] : [];
+	}
+
+	const target = body.organizationId ?? query.organizationId ?? active;
+	return typeof target === "string" && target ? [target] : [];
+};
+
+const enforceSignInRequirementOnAuthPath = async (ctx: AuthHookContext) => {
+	const isGated =
+		SIGN_IN_GATED_AUTH_PATHS.includes(ctx.path) ||
+		ctx.path === "/sso/providers";
+	const isUnlinkPassword =
+		ctx.path === "/unlink-account" &&
+		(ctx.body as { providerId?: string } | undefined)?.providerId ===
+			"credential";
+	const isFactorChange = SIGN_IN_FACTOR_PATHS.includes(ctx.path);
+	if (!isGated && !isUnlinkPassword && !isFactorChange) return;
+
+	const current = await getSessionFromCtx(ctx);
+	if (!current) return;
+	const sessionInfo = current.session as typeof current.session & {
+		authMethod?: string | null;
+		authProviderId?: string | null;
+	};
+
+	if (isGated) {
+		const organizationIds = await resolveAuthPathOrganizationIds(ctx, current);
+		for (const organizationId of organizationIds) {
+			const block = await getSignInBlockForOrg({
+				organizationId,
+				user: current.user,
+				session: sessionInfo,
+				isApiKeyRequest: false,
+			});
+			if (block) throw new APIError("FORBIDDEN", { message: block });
+		}
+		return;
+	}
+
+	if (isUnlinkPassword) {
+		if (current.user.twoFactorEnabled) return;
+		const orgs = await getUserOrganizationsRequiring(
+			current.user.id,
+			"two_factor",
+		);
+		if (orgs.length > 0) {
+			throw new APIError("FORBIDDEN", {
+				message: `You can't remove your password while ${orgs[0]?.name} requires two-factor authentication. Enable two-factor authentication first.`,
+			});
+		}
+		return;
+	}
+
+	if (
+		!current.session.impersonatedBy &&
+		!(await canChangeSignInFactors({
+			user: current.user,
+			session: sessionInfo,
+		}))
+	) {
+		throw new APIError("FORBIDDEN", {
+			message:
+				"An organization you belong to requires passkey sign-in. Sign in again with your passkey, or with your password and authenticator code, to change your passkeys or two-factor authentication.",
+		});
+	}
+};
 
 // Only HTTP calls: server-side auth.api calls (getSession, verifyApiKey) have no request.
 const auditAuthRequest = async (ctx: AuthHookContext, outcome: unknown) => {
@@ -272,13 +464,90 @@ const auditAuthRequest = async (ctx: AuthHookContext, outcome: unknown) => {
 };
 
 // A before-hook rejection skips the after hook, so it is audited on the way out.
+const auditSignInFailure = async (ctx: AuthHookContext, outcome: unknown) => {
+	if (
+		ctx.path !== "/sign-in/email" ||
+		!ctx.request ||
+		!isAPIError(outcome) ||
+		typeof ctx.body?.email !== "string"
+	) {
+		return;
+	}
+	await auditAccountEvent(
+		{ email: ctx.body.email },
+		{
+			action: "login",
+			resourceType: "session",
+			status: "failed",
+			metadata: { reason: outcome.message },
+			request: requestNetworkFields(ctx.request.headers),
+		},
+	);
+};
+
+const ACCOUNT_SECURITY_EVENTS: Record<
+	string,
+	{
+		action: AuditAction;
+		resourceType: AuditResourceType;
+		metadata?: Record<string, unknown>;
+	}
+> = {
+	"/two-factor/verify-totp": { action: "enable", resourceType: "twoFactor" },
+	"/two-factor/disable": { action: "disable", resourceType: "twoFactor" },
+	"/two-factor/generate-backup-codes": {
+		action: "update",
+		resourceType: "twoFactor",
+		metadata: { type: "regenerateBackupCodes" },
+	},
+	"/passkey/verify-registration": {
+		action: "create",
+		resourceType: "passkey",
+	},
+	"/passkey/delete-passkey": { action: "delete", resourceType: "passkey" },
+	"/change-password": { action: "update", resourceType: "password" },
+};
+
+const auditAccountSecurityChange = async (
+	ctx: AuthHookContext,
+	outcome: unknown,
+) => {
+	const event = ACCOUNT_SECURITY_EVENTS[ctx.path];
+	const current = ctx.context.session;
+	if (!event || !current || !ctx.request || isAPIError(outcome)) return;
+	// The same endpoint also checks codes of accounts that already have 2FA.
+	if (event.action === "enable" && current.user.twoFactorEnabled) return;
+
+	const passkey =
+		event.resourceType === "passkey"
+			? (outcome as { id?: string; name?: string } | undefined)
+			: undefined;
+	await auditAccountEvent(
+		{ userId: current.user.id },
+		{
+			...event,
+			resourceId: passkey ? (passkey.id ?? ctx.body?.id) : current.user.id,
+			resourceName: passkey ? passkey.name : current.user.email,
+			operation: ctx.path,
+			request: {
+				...requestNetworkFields(ctx.request.headers),
+				authMethod: "session",
+				impersonatedBy: current.session.impersonatedBy,
+			},
+		},
+	);
+};
+
 const auditRejections =
 	<T>(hook: (ctx: AuthHookContext) => Promise<T>) =>
 	async (ctx: AuthHookContext) => {
 		try {
 			return await hook(ctx);
 		} catch (error) {
-			if (isAPIError(error)) await auditAuthRequest(ctx, error);
+			if (isAPIError(error)) {
+				await auditAuthRequest(ctx, error);
+				await auditSignInFailure(ctx, error);
+			}
 			throw error;
 		}
 	};
@@ -313,11 +582,24 @@ const createBetterAuth = () =>
 			"/scim/list-provider-connections",
 			"/scim/get-provider-connection",
 			"/scim/delete-provider-connection",
-			// Let Cloud root admins take over an account without the user's consent.
-			"/admin/set-user-password",
-			"/admin/update-user",
-			"/admin/create-user",
-			"/admin/list-user-sessions",
+			"/admin/oauth2/create-client",
+			"/admin/oauth2/update-client",
+			"/oauth2/create-client",
+			"/oauth2/get-client",
+			"/oauth2/public-client",
+			"/oauth2/public-client-prelogin",
+			"/oauth2/get-clients",
+			"/oauth2/update-client",
+			"/oauth2/client/rotate-secret",
+			"/oauth2/delete-client",
+			"/oauth2/get-consent",
+			"/oauth2/get-consents",
+			"/oauth2/update-consent",
+			"/oauth2/delete-consent",
+			"/oauth2/continue",
+			"/oauth2/introspect",
+			"/oauth2/userinfo",
+			"/oauth2/end-session",
 			...(!IS_CLOUD
 				? [
 						"/verify-email",
@@ -395,6 +677,13 @@ const createBetterAuth = () =>
 		hooks: {
 			before: createAuthMiddleware(
 				auditRejections(async (ctx) => {
+					if (
+						ctx.path.startsWith("/admin/") &&
+						!ALLOWED_ADMIN_PATHS.includes(ctx.path)
+					) {
+						throw new APIError("FORBIDDEN");
+					}
+
 					ctx.context.trustedOrigins = [
 						...(ctx.context.baseURL
 							? [new URL(ctx.context.baseURL).origin]
@@ -407,11 +696,12 @@ const createBetterAuth = () =>
 					const forkResponse = await runForkAuthHook(abhashAuthBefore, ctx);
 					if (forkResponse) return forkResponse;
 
-					if (
-						SENSITIVE_AUTH_PATHS.includes(ctx.path) ||
-						(ctx.path.startsWith("/admin/") &&
-							!UNGUARDED_ADMIN_PATHS.includes(ctx.path))
-					) {
+					await enforceSignInRequirementOnAuthPath(ctx);
+					await prepareMcpOAuthRequest(ctx);
+
+					const isGrantingMcpAccess =
+						ctx.path === "/oauth2/consent" && ctx.body?.accept === true;
+					if (SENSITIVE_AUTH_PATHS.includes(ctx.path) || isGrantingMcpAccess) {
 						const current = await getSessionFromCtx(ctx);
 						// Calls without a cookie come from server-side auth.api.* usage, already guarded by tRPC.
 						if (
@@ -426,12 +716,6 @@ const createBetterAuth = () =>
 								message: SENSITIVE_VERIFICATION_REQUIRED,
 							});
 						}
-					}
-
-					if (ctx.path === "/admin/remove-user") {
-						throw new APIError("FORBIDDEN", {
-							message: "Use the account deletion flow to remove users",
-						});
 					}
 
 					if (ctx.path === "/admin/impersonate-user") {
@@ -474,6 +758,8 @@ const createBetterAuth = () =>
 			),
 			after: createAuthMiddleware(async (ctx) => {
 				await auditAuthRequest(ctx, ctx.context.returned);
+				await auditSignInFailure(ctx, ctx.context.returned);
+				await auditAccountSecurityChange(ctx, ctx.context.returned);
 				await runForkAuthHook(abhashAuthAfter, ctx);
 			}),
 		},
@@ -506,13 +792,27 @@ const createBetterAuth = () =>
 			},
 			sendResetPassword: async ({ user, url }) => {
 				const safeUrl = await rewriteToCanonicalOrigin(url);
-				await sendEmail({
+				await sendResetPasswordEmail({
 					email: user.email,
-					subject: "Reset your password",
-					text: `
-				<p>Click the link to reset your password: <a href="${safeUrl}">Reset Password</a></p>
-				`,
+					resetUrl: safeUrl,
 				});
+			},
+			onPasswordReset: async ({ user }, request) => {
+				await auditAccountEvent(
+					{ userId: user.id },
+					{
+						action: "reset",
+						resourceType: "password",
+						resourceId: user.id,
+						resourceName: user.email,
+						metadata: { method: "Email link" },
+						operation: "/reset-password",
+						request: {
+							...requestNetworkFields(request?.headers),
+							authMethod: "anonymous",
+						},
+					},
+				);
 			},
 		},
 		databaseHooks: {
@@ -639,6 +939,16 @@ const createBetterAuth = () =>
 							return;
 						}
 
+						if (isSSORequest) {
+							const providerId = context?.params?.providerId;
+							if (!providerId) {
+								throw new APIError("BAD_REQUEST", {
+									message: "Provider ID is required",
+								});
+							}
+							await ensureSsoMembership(user, providerId);
+						}
+
 						if (IS_CLOUD || !isAdminPresent) {
 							const createdOrganization = await db.transaction(async (tx) => {
 								const organization = await tx
@@ -656,7 +966,7 @@ const createBetterAuth = () =>
 									organizationId: organization?.id || "",
 									role: "owner",
 									createdAt: new Date(),
-									isDefault: true, // Mark first organization as default
+									isDefault: !isSSORequest,
 								});
 
 								return organization;
@@ -675,21 +985,13 @@ const createBetterAuth = () =>
 									},
 								});
 							}
-						} else if (isSSORequest) {
-							const providerId = context?.params?.providerId;
-							if (!providerId) {
-								throw new APIError("BAD_REQUEST", {
-									message: "Provider ID is required",
-								});
-							}
-							await ensureSsoMembership(user, providerId);
 						}
 					},
 				},
 			},
 			session: {
 				create: {
-					before: async (session) => {
+					before: async (session, context) => {
 						if (IS_CLOUD) {
 							const dbUser = await db.query.user.findFirst({
 								where: eq(schema.user.id, session.userId),
@@ -715,11 +1017,33 @@ const createBetterAuth = () =>
 								organization: true,
 							},
 						});
+						const sessionUser =
+							context?.path === "/sign-in/email"
+								? await db.query.user.findFirst({
+										where: eq(schema.user.id, session.userId),
+										columns: { twoFactorEnabled: true },
+									})
+								: undefined;
+
+						const { authMethod, authProviderId } = resolveAuthMethod({
+							incoming: session as typeof session & {
+								authMethod?: string | null;
+								authProviderId?: string | null;
+							},
+							path: context?.path,
+							params: context?.params as Record<string, string> | undefined,
+							currentSession: context?.context?.session?.session as
+								| { authMethod?: string | null; authProviderId?: string | null }
+								| undefined,
+							twoFactorEnabled: sessionUser?.twoFactorEnabled,
+						});
 
 						return {
 							data: {
 								...session,
 								activeOrganizationId: member?.organization.id,
+								authMethod,
+								authProviderId,
 							},
 						};
 					},
@@ -744,7 +1068,16 @@ const createBetterAuth = () =>
 							userRole: memberRecord.role,
 							action: "login",
 							resourceType: "session",
-							metadata: meta,
+							metadata: {
+								...meta,
+								method: session.authMethod,
+								provider: session.authProviderId,
+							},
+							request: {
+								...requestNetworkFields(context?.headers),
+								authMethod: "session",
+								impersonatedBy: session.impersonatedBy as string | undefined,
+							},
 						});
 						// Fire and forget so notification latency never blocks the login.
 						void sendUserLoginNotifications({
@@ -784,6 +1117,11 @@ const createBetterAuth = () =>
 							action: "logout",
 							resourceType: "session",
 							metadata: requestMetadata(context?.request, context?.path),
+							request: {
+								...requestNetworkFields(context?.headers),
+								authMethod: "session",
+								impersonatedBy: session.impersonatedBy as string | undefined,
+							},
 						});
 					},
 				},
@@ -792,6 +1130,10 @@ const createBetterAuth = () =>
 		session: {
 			expiresIn: 60 * 60 * 24 * 3,
 			updateAge: 60 * 60 * 24,
+			additionalFields: {
+				authMethod: { type: "string", required: false, input: false },
+				authProviderId: { type: "string", required: false, input: false },
+			},
 		},
 		user: {
 			modelName: "user",
@@ -831,6 +1173,27 @@ const createBetterAuth = () =>
 			apiKey({
 				enableMetadata: true,
 				references: "user",
+			}),
+			oauthProvider({
+				loginPage: "/api/mcp-oauth/login",
+				consentPage: "/api/mcp-oauth/consent",
+				scopes: [...MCP_SCOPES],
+				grantTypes: ["authorization_code", "refresh_token"],
+				// Opaque tokens live in the database, so revoking one takes effect at once.
+				disableJwtPlugin: true,
+				accessTokenExpiresIn: 60 * 60,
+				refreshTokenExpiresIn: 60 * 60 * 24 * 30,
+				prefix: { opaqueAccessToken: MCP_ACCESS_TOKEN_PREFIX },
+				storeTokens: { hash: async (token) => hashOAuthToken(token) },
+				allowDynamicClientRegistration: true,
+				// MCP clients register themselves before any user is involved.
+				allowUnauthenticatedClientRegistration: true,
+				postLogin: {
+					page: "/api/mcp-oauth/consent",
+					shouldRedirect: () => false,
+					consentReferenceId: ({ user, session }) =>
+						assertCanAuthorizeMcpClient(user, session),
+				},
 			}),
 			ssoWithDomainVerified({
 				// Account linking is trusted per provider (sso_provider.domain_verified,
@@ -958,16 +1321,70 @@ const validatedRequests = new WeakMap<
 	ReturnType<typeof resolveRequest>
 >();
 
-export const validateRequest = (request: IncomingMessage) => {
+/** Accepts restricted API keys: the caller must run through the tRPC middlewares that enforce them. */
+export const validateApiRequest = (
+	request: IncomingMessage,
+	{ allowOAuth = false }: { allowOAuth?: boolean } = {},
+) => {
 	let result = validatedRequests.get(request);
 	if (!result) {
-		result = resolveRequest(request);
+		result = resolveRequest(request, allowOAuth);
 		validatedRequests.set(request, result);
 	}
 	return result;
 };
 
-const resolveRequest = async (request: IncomingMessage) => {
+export const validateRequest = async (
+	request: IncomingMessage,
+	options?: { allowOAuth?: boolean },
+) => {
+	const result = await validateApiRequest(request, options);
+	return result.session && "restrictedApiKey" in result.session
+		? { session: null, user: null }
+		: result;
+};
+
+const buildOrganizationBoundRequest = (
+	user: typeof schema.user.$inferSelect,
+	member: typeof schema.member.$inferSelect & {
+		organization: typeof schema.organization.$inferSelect;
+	},
+	credential: {
+		apiKeyId?: string;
+		oauthClientId?: string;
+		restrictedApiKey?: RestrictedApiKey;
+	},
+	// What authenticated the call, for the fork's actor, key policy and
+	// response redaction. A connected app counts as a key, never as a person.
+	apiKey: { id: string; name: string | null },
+) => ({
+	apiKey,
+	session: {
+		userId: user.id,
+		activeOrganizationId: member.organizationId,
+		...credential,
+		signInBlock: null as SignInBlock,
+	},
+	user: {
+		id: user.id,
+		name: user.firstName, // Map firstName back to name for better-auth
+		email: user.email,
+		emailVerified: user.emailVerified,
+		image: user.image,
+		createdAt: user.createdAt,
+		updatedAt: user.updatedAt,
+		twoFactorEnabled: user.twoFactorEnabled,
+		role: credential.restrictedApiKey?.member.role ?? (member.role || "member"),
+		ownerId: member.organization.ownerId || user.id,
+		enableEnterpriseFeatures: user.enableEnterpriseFeatures,
+		isValidEnterpriseLicense: user.isValidEnterpriseLicense,
+	},
+});
+
+const resolveRequest = async (
+	request: IncomingMessage,
+	allowOAuth: boolean,
+) => {
 	const apiKey = request.headers["x-api-key"] as string;
 	if (apiKey) {
 		try {
@@ -1019,16 +1436,13 @@ const resolveRequest = async (request: IncomingMessage) => {
 				};
 			}
 
-			const organizationId = (
-				JSON.parse(apiKeyRecord.metadata || "{}") as {
-					organizationId?: string;
-				}
-			).organizationId;
+			const organizationId = getApiKeyOrganizationId(apiKeyRecord.metadata);
 
 			if (!organizationId) {
 				return {
 					session: null,
 					user: null,
+					missingOrganization: true as const,
 				};
 			}
 
@@ -1039,6 +1453,7 @@ const resolveRequest = async (request: IncomingMessage) => {
 				),
 				with: {
 					organization: true,
+					user: true,
 				},
 			});
 
@@ -1049,38 +1464,25 @@ const resolveRequest = async (request: IncomingMessage) => {
 				};
 			}
 
-			// When accessing from DB, use actual column names
-			const userFromDb = apiKeyRecord.user as typeof apiKeyRecord.user & {
-				firstName: string;
-				lastName: string;
-			};
+			const restrictedApiKey =
+				apiKeyRecord.access &&
+				(await restrictApiKey(apiKeyRecord.id, apiKeyRecord.access, member));
+			if (apiKeyRecord.access && !restrictedApiKey) {
+				return {
+					session: null,
+					user: null,
+				};
+			}
 
-			const mockSession = {
-				// Which key authenticated the call, for the fork's actor,
-				// key policy and response redaction.
-				apiKey: { id: key.id, name: apiKeyRecord.name },
-				session: {
-					userId: apiKeyRecord.user.id,
-					activeOrganizationId: organizationId || "",
+			return buildOrganizationBoundRequest(
+				apiKeyRecord.user,
+				member,
+				{
 					apiKeyId: apiKeyRecord.id,
+					...(restrictedApiKey && { restrictedApiKey }),
 				},
-				user: {
-					id: userFromDb.id,
-					name: userFromDb.firstName, // Map firstName back to name for better-auth
-					email: userFromDb.email,
-					emailVerified: userFromDb.emailVerified,
-					image: userFromDb.image,
-					createdAt: userFromDb.createdAt,
-					updatedAt: userFromDb.updatedAt,
-					twoFactorEnabled: userFromDb.twoFactorEnabled,
-					role: member?.role || "member",
-					ownerId: member?.organization.ownerId || apiKeyRecord.user.id,
-					enableEnterpriseFeatures: userFromDb.enableEnterpriseFeatures,
-					isValidEnterpriseLicense: userFromDb.isValidEnterpriseLicense,
-				},
-			};
-
-			return mockSession;
+				{ id: key.id, name: apiKeyRecord.name },
+			);
 		} catch (error) {
 			console.error("Error verifying API key", error);
 			return {
@@ -1088,6 +1490,21 @@ const resolveRequest = async (request: IncomingMessage) => {
 				user: null,
 			};
 		}
+	}
+
+	const bearer = request.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+	if (allowOAuth && bearer?.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {
+		const grant = await resolveOAuthAccessToken(bearer);
+		if (!grant) return { session: null, user: null };
+		if (grant.user.banned || !(await apiKeyAllowedFor(grant.member))) {
+			return { session: null, user: null };
+		}
+		return buildOrganizationBoundRequest(
+			grant.user,
+			grant.member,
+			{ oauthClientId: grant.clientId },
+			{ id: grant.clientId, name: grant.clientName },
+		);
 	}
 
 	// If no API key, proceed with normal session validation
@@ -1106,6 +1523,7 @@ const resolveRequest = async (request: IncomingMessage) => {
 
 	// Not a user column: the owner of the active organization.
 	let ownerId = session.user.id;
+	let signInBlock: SignInBlock = null;
 	if (session?.user) {
 		const member = await db.query.member.findFirst({
 			where: and(
@@ -1142,7 +1560,20 @@ const resolveRequest = async (request: IncomingMessage) => {
 		if (member) {
 			ownerId = member.organization.ownerId;
 		}
+		if (member) {
+			signInBlock = await computeSignInBlock({
+				requirement: member.organization.signInRequirement,
+				organizationId: member.organization.id,
+				user: session.user,
+				session: session.session,
+				isApiKeyRequest: false,
+			});
+		}
 	}
 
-	return { ...session, user: { ...session.user, ownerId } };
+	return {
+		...session,
+		session: { ...session.session, signInBlock },
+		user: { ...session.user, ownerId },
+	};
 };

@@ -34,12 +34,19 @@ import {
 import { Switch } from "~/components/ui/switch";
 import { API_KEY_NAME_MAX_LENGTH, apiKeyNameSchema } from "~/lib/api-keys";
 import { api } from "~/utils/api";
+import {
+	ApiKeyAccessFields,
+	apiKeyAccessFormSchema,
+	defaultApiKeyAccess,
+	toApiKeyAccess,
+} from "./api-key-access-fields";
 
 const formSchema = z.object({
 	name: apiKeyNameSchema,
 	prefix: z.string().optional(),
 	expiresIn: z.number().nullable(),
 	organizationId: z.string().min(1, "Organization is required"),
+	access: apiKeyAccessFormSchema,
 	// Rate limiting fields
 	rateLimitEnabled: z.boolean().optional(),
 	rateLimitTimeWindow: z.number().nullable(),
@@ -95,8 +102,8 @@ export const AddApiKey = () => {
 			form.reset();
 			void refetch();
 		},
-		onError: () => {
-			toast.error("Failed to generate API key");
+		onError: (error) => {
+			toast.error(error.message || "Failed to generate API key");
 		},
 	});
 
@@ -107,6 +114,7 @@ export const AddApiKey = () => {
 			prefix: "",
 			expiresIn: null,
 			organizationId: "",
+			access: defaultApiKeyAccess,
 			rateLimitEnabled: false,
 			rateLimitTimeWindow: null,
 			rateLimitMax: null,
@@ -116,6 +124,8 @@ export const AddApiKey = () => {
 		},
 	});
 
+	const { data: activeOrganization } = api.organization.active.useQuery();
+	const organizationId = form.watch("organizationId");
 	const rateLimitEnabled = form.watch("rateLimitEnabled");
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 
@@ -127,6 +137,7 @@ export const AddApiKey = () => {
 			metadata: {
 				organizationId: values.organizationId,
 			},
+			access: toApiKeyAccess(values.access),
 			// Rate limiting
 			rateLimitEnabled: values.rateLimitEnabled,
 			rateLimitTimeWindow: values.rateLimitTimeWindow || undefined,
@@ -239,6 +250,10 @@ export const AddApiKey = () => {
 										<FormMessage />
 									</FormItem>
 								)}
+							/>
+
+							<ApiKeyAccessFields
+								isActiveOrganization={organizationId === activeOrganization?.id}
 							/>
 
 							{/* Rate Limiting Section */}

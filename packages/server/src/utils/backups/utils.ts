@@ -1,16 +1,27 @@
 import { createCipheriv, randomBytes } from "node:crypto";
+import { IS_CLOUD } from "@dokploy/server/constants";
+import {
+	DISALLOWED_ADDITIONAL_FLAG_ERROR,
+	isDisallowedAdditionalFlag,
+} from "@dokploy/server/db/validations/destination";
 import { isEncrypted } from "@dokploy/server/lib/encryption";
 import { logger } from "@dokploy/server/lib/logger";
 import {
 	ageEncryptStage,
 	ensureAgeCommand,
 } from "@dokploy/server/services/abhash/backup-crypt/age";
-import type { BackupSchedule } from "@dokploy/server/services/backup";
+import {
+	type BackupSchedule,
+	findBackupById,
+	findBackupsByDbId,
+} from "@dokploy/server/services/backup";
 import type { Destination } from "@dokploy/server/services/destination";
+import { getWebServerSettings } from "@dokploy/server/services/web-server-settings";
 import { scheduledJobs, scheduleJob } from "node-schedule";
 import { quote } from "shell-quote";
 import { keepLatestNBackups } from ".";
 import { runComposeBackup } from "./compose";
+import { postJob } from "./jobs-service";
 import { runLibsqlBackup } from "./libsql";
 import { runMariadbBackup } from "./mariadb";
 import { runMongoBackup } from "./mongo";
@@ -19,19 +30,14 @@ import { runPostgresBackup } from "./postgres";
 import { redactRcloneCredentials } from "./redact";
 import { runWebServerBackup } from "./web-server";
 
-export const scheduleBackup = (backup: BackupSchedule) => {
-	const {
-		schedule,
-		backupId,
-		databaseType,
-		postgres,
-		mysql,
-		mongo,
-		mariadb,
-		libsql,
-		compose,
-	} = backup;
+export const scheduleBackup = ({
+	backupId,
+	schedule,
+}: Pick<BackupSchedule, "backupId" | "schedule">) => {
 	scheduleJob(backupId, schedule, async () => {
+		const backup = await findBackupById(backupId);
+		const { databaseType, postgres, mysql, mongo, mariadb, libsql, compose } =
+			backup;
 		if (backup.backupType === "database") {
 			if (databaseType === "postgres" && postgres) {
 				await runPostgresBackup(postgres, backup);
@@ -64,6 +70,36 @@ export const removeScheduleBackup = (backupId: string) => {
 	currentJob?.cancel();
 };
 
+export const startBackupSchedules = async (
+	databaseId: string,
+	type: "postgres" | "mysql" | "mariadb" | "mongo",
+	onData?: (data: string) => void,
+) => {
+	try {
+		const backups = await findBackupsByDbId(databaseId, type);
+		const results = await Promise.allSettled(
+			backups
+				.filter(({ enabled }) => enabled)
+				.map(async ({ backupId, schedule }) => {
+					if (IS_CLOUD) {
+						await postJob("/create-backup", {
+							type: "backup",
+							cronSchedule: schedule,
+							backupId,
+						});
+					} else if (!scheduledJobs[backupId]) {
+						scheduleBackup({ backupId, schedule });
+					}
+				}),
+		);
+		const failed = results.find((result) => result.status === "rejected");
+		if (failed) throw failed.reason;
+	} catch (error) {
+		console.error("Could not start the backup schedules", error);
+		onData?.("Could not start the backup schedules");
+	}
+};
+
 export const getBackupTimestamp = () =>
 	new Date().toISOString().replace(/[:.]/g, "-");
 
@@ -71,18 +107,32 @@ export const getBackupFileName = (
 	customName: string | null | undefined,
 	extension: string,
 	fixedPrefix?: string,
+	suffix?: string,
 ) =>
-	`${[fixedPrefix, customName, getBackupTimestamp()].filter(Boolean).join("-")}.${extension}`;
+	`${[fixedPrefix, customName, getBackupTimestamp(), suffix].filter(Boolean).join("-")}.${extension}`;
 
-// files start with the backup's appName; older ones only with the timestamp or custom name
+export const getBackupShortId = (appName: string) =>
+	appName.slice(appName.lastIndexOf("-") + 1);
+
+export const getDatabaseBackupFileName = (
+	backup: Pick<BackupSchedule, "appName" | "customName">,
+	extension: string,
+) =>
+	getBackupFileName(
+		backup.customName,
+		extension,
+		undefined,
+		getBackupShortId(backup.appName),
+	);
+
 export const getBackupFilesInclude = (backup: BackupSchedule) => {
 	if (backup.databaseType === "web-server")
 		return "{*.zip,*.zip.bin,*.zip.age}";
-	const date = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T_]*";
+	const date = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T_]*Z";
 	const legacy = backup.customName
 		? `${date},${backup.customName}-${date}`
 		: date;
-	return `{${backup.appName}-*,${legacy}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin,sql.gz.age,bson.gz.age,tar.gz.age}`;
+	return `{${backup.appName}-*,*-${getBackupShortId(backup.appName)},${legacy}}.{sql.gz,bson.gz,tar.gz,sql.gz.bin,bson.gz.bin,tar.gz.bin,sql.gz.age,bson.gz.age,tar.gz.age}`;
 };
 
 export const normalizeS3Path = (prefix: string) => {
@@ -92,21 +142,88 @@ export const normalizeS3Path = (prefix: string) => {
 	return normalizedPrefix ? `${normalizedPrefix}/` : "";
 };
 
-export const getS3Credentials = (destination: Destination) => {
+export interface S3CredentialsOptions {
+	serverId?: string | null;
+	hostEnvAuthOrganizationId?: string | null;
+}
+
+export const getS3CredentialsOptions = async (
+	serverId?: string | null,
+): Promise<S3CredentialsOptions> => {
+	if (IS_CLOUD || serverId?.trim()) {
+		return { serverId };
+	}
+	const settings = await getWebServerSettings();
+	return {
+		serverId,
+		hostEnvAuthOrganizationId: settings?.s3EnvAuthOrganizationId ?? null,
+	};
+};
+
+export const getS3Credentials = (
+	destination: Pick<
+		Destination,
+		| "accessKey"
+		| "secretAccessKey"
+		| "region"
+		| "endpoint"
+		| "provider"
+		| "additionalFlags"
+	> & { organizationId?: string | null },
+	options?: S3CredentialsOptions,
+) => {
 	const { accessKey, secretAccessKey, region, endpoint, provider } =
 		destination;
-	const rcloneFlags = [
-		`--s3-access-key-id=${quote([accessKey])}`,
-		`--s3-secret-access-key=${quote([secretAccessKey])}`,
-		`--s3-region=${quote([region])}`,
-		`--s3-endpoint=${quote([endpoint])}`,
-		"--s3-no-check-bucket",
-		"--s3-force-path-style",
-	];
+	const hasAccessKey = Boolean(accessKey?.trim());
+	const hasSecretAccessKey = Boolean(secretAccessKey?.trim());
+
+	if (hasAccessKey !== hasSecretAccessKey) {
+		throw new Error(
+			"Both Access Key ID and Secret Access Key must be provided together, or both left empty to use IAM role / environment credentials",
+		);
+	}
+
+	if (destination.additionalFlags?.some(isDisallowedAdditionalFlag)) {
+		throw new Error(DISALLOWED_ADDITIONAL_FLAG_ERROR);
+	}
+
+	const rcloneFlags: string[] = [];
 
 	if (provider) {
-		rcloneFlags.unshift(`--s3-provider=${quote([provider])}`);
+		rcloneFlags.push(`--s3-provider=${quote([provider])}`);
 	}
+
+	if (hasAccessKey && hasSecretAccessKey) {
+		rcloneFlags.push(
+			`--s3-access-key-id=${quote([accessKey])}`,
+			`--s3-secret-access-key=${quote([secretAccessKey])}`,
+		);
+	} else {
+		if (IS_CLOUD) {
+			throw new Error(
+				"IAM role / environment authentication is not supported on Dokploy Cloud",
+			);
+		}
+		const allowedOnHost =
+			!!destination.organizationId &&
+			destination.organizationId === options?.hostEnvAuthOrganizationId;
+		if (!options?.serverId?.trim() && !allowedOnHost) {
+			throw new Error(
+				"IAM role / environment authentication on the Dokploy server must be enabled by the instance owner in S3 Destinations settings",
+			);
+		}
+		rcloneFlags.push("--s3-env-auth=true");
+	}
+
+	if (region) {
+		rcloneFlags.push(`--s3-region=${quote([region])}`);
+	}
+
+	if (endpoint) {
+		rcloneFlags.push(`--s3-endpoint=${quote([endpoint])}`);
+	}
+
+	rcloneFlags.push("--s3-no-check-bucket", "--s3-force-path-style");
 
 	if (destination.additionalFlags?.length) {
 		rcloneFlags.push(...destination.additionalFlags);
@@ -120,8 +237,13 @@ const RCLONE_OBSCURE_KEY = Buffer.from(
 	"hex",
 );
 
-export const getRcloneFlags = (destination: Destination, remote: string) => {
-	if (!remote.startsWith(":crypt:")) return getS3Credentials(destination);
+export const getRcloneFlags = (
+	destination: Destination,
+	remote: string,
+	options?: S3CredentialsOptions,
+) => {
+	if (!remote.startsWith(":crypt:"))
+		return getS3Credentials(destination, options);
 	if (!destination.encryptionKey) {
 		throw new Error("The destination has no encryption key");
 	}
@@ -136,7 +258,7 @@ export const getRcloneFlags = (destination: Destination, remote: string) => {
 		cipher.final(),
 	]).toString("base64url");
 	return [
-		...getS3Credentials(destination),
+		...getS3Credentials(destination, options),
 		`--crypt-remote=${quote([`:s3:${destination.bucket}`])}`,
 		`--crypt-password=${quote([password])}`,
 		"--crypt-filename-encryption=off",
@@ -206,7 +328,7 @@ export const getMongoBackupCommand = (
 };
 
 export const getLibsqlBackupCommand = (database: string) => {
-	return `docker exec -e DB_NAME=${quote([database])} -i $CONTAINER_ID sh -c 'tar cf - -C /var/lib/sqld "$DB_NAME" | gzip'`;
+	return `docker exec -e DB_NAME=${quote([database])} -i $CONTAINER_ID bash -c 'set -o pipefail; tar cf - -C /var/lib/sqld "$DB_NAME" | gzip'`;
 };
 
 export const getServiceContainerCommand = (appName: string) => {
@@ -360,7 +482,9 @@ export const getBackupCommand = (
 		`Executing backup command: ${backup.databaseType} ${backup.backupType}`,
 	);
 
-	return `
+	// the script uses bash features (set -o pipefail, [[ ]]) and execAsyncRemote hands it to the
+	// SSH user's login shell, which can be dash and rejects them; run it under an explicit bash
+	const script = `
 	set -eo pipefail;
 	echo "[$(date)] Starting backup process..." >> ${logPath};
 	echo "[$(date)] Executing backup command..." >> ${logPath};
@@ -384,6 +508,8 @@ ${recipient ? `	echo "[$(date)] Encrypting with age before upload" >> ${logPath}
 	echo "[$(date)] ✅ Backup uploaded to S3 successfully" >> ${logPath};
 	echo "Backup done ✅" >> ${logPath};
 	`;
+
+	return `bash -c ${quote([script])}`;
 };
 
 const getServiceAppName = (backup: BackupSchedule) => {

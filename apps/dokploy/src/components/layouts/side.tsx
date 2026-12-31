@@ -129,11 +129,6 @@ const ActivityButton = lazy(() =>
 		default: m.ActivityButton,
 	})),
 );
-const TrialBanner = lazy(() =>
-	import("../dashboard/billing/trial-banner").then((m) => ({
-		default: m.TrialBanner,
-	})),
-);
 const NoServerBanner = lazy(() =>
 	import("../dashboard/billing/no-server-banner").then((m) => ({
 		default: m.NoServerBanner,
@@ -1351,7 +1346,6 @@ export default function Page({ children, aside }: Props) {
 			<SidebarInset>
 				{isCloud === true && (
 					<Suspense>
-						<TrialBanner />
 						<NoServerBanner />
 					</Suspense>
 				)}

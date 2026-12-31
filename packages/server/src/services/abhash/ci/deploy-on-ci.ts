@@ -342,10 +342,17 @@ export const enqueueCiDeploy = (job: CiDeployJob) => {
 export const deployedCommitLabel = (
 	titleLog: string,
 	commit: { message: string; hash: string },
+	descriptionLog = "",
 ): { title: string; description: string } =>
 	titleLog.startsWith("CI ")
 		? {
 				title: titleLog,
 				description: `Commit: ${commit.hash} ${commit.message}`.trim(),
 			}
-		: { title: commit.message, description: `Commit: ${commit.hash}` };
+		: {
+				title: commit.message,
+				// A deploy started by a tag keeps saying which one.
+				description: descriptionLog.startsWith("Tag: ")
+					? `${descriptionLog}\nCommit: ${commit.hash}`
+					: `Commit: ${commit.hash}`,
+			};

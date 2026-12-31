@@ -32,6 +32,7 @@ import {
 	mattermost,
 	notifications,
 	ntfy,
+	projects,
 	pushover,
 	resend,
 	slack,
@@ -39,15 +40,59 @@ import {
 	telegram,
 } from "@dokploy/server/db/schema";
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 
 export type Notification = typeof notifications.$inferSelect;
+
+const findNotificationProjectIds = async (
+	projectIds: string[] | null | undefined,
+	organizationId = "",
+	notificationId?: string,
+) => {
+	// Empty means every project, so there is nothing to look up.
+	if (!projectIds?.length) return projectIds;
+
+	const organizationProjects = await db.query.projects.findMany({
+		where: and(
+			eq(projects.organizationId, organizationId),
+			inArray(projects.projectId, projectIds),
+		),
+		columns: { projectId: true },
+	});
+	const notification = notificationId
+		? await db.query.notifications.findFirst({
+				where: eq(notifications.notificationId, notificationId),
+				columns: { projectIds: true },
+			})
+		: undefined;
+
+	// Already saved ids stay valid after their project is deleted, otherwise the
+	// notification could not be edited anymore.
+	const allowedIds = new Set([
+		...organizationProjects.map((project) => project.projectId),
+		...(notification?.projectIds ?? []),
+	]);
+	const validIds = projectIds.filter((id) => allowedIds.has(id));
+
+	if (validIds.length === 0) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message: "None of the selected projects exist in this organization",
+		});
+	}
+
+	return validIds;
+};
 
 export const createSlackNotification = async (
 	input: z.infer<typeof apiCreateSlack>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newSlack = await tx
 			.insert(slack)
@@ -84,7 +129,7 @@ export const createSlackNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -104,6 +149,11 @@ export const createSlackNotification = async (
 export const updateSlackNotification = async (
 	input: z.infer<typeof apiUpdateSlack>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -122,7 +172,7 @@ export const updateSlackNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -154,6 +204,10 @@ export const createTelegramNotification = async (
 	input: z.infer<typeof apiCreateTelegram>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newTelegram = await tx
 			.insert(telegram)
@@ -191,7 +245,7 @@ export const createTelegramNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -211,6 +265,11 @@ export const createTelegramNotification = async (
 export const updateTelegramNotification = async (
 	input: z.infer<typeof apiUpdateTelegram>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -229,7 +288,7 @@ export const updateTelegramNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -262,6 +321,10 @@ export const createDiscordNotification = async (
 	input: z.infer<typeof apiCreateDiscord>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDiscord = await tx
 			.insert(discord)
@@ -298,7 +361,7 @@ export const createDiscordNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -318,6 +381,11 @@ export const createDiscordNotification = async (
 export const updateDiscordNotification = async (
 	input: z.infer<typeof apiUpdateDiscord>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -336,7 +404,7 @@ export const updateDiscordNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -368,6 +436,10 @@ export const createEmailNotification = async (
 	input: z.infer<typeof apiCreateEmail>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newEmail = await tx
 			.insert(email)
@@ -408,7 +480,7 @@ export const createEmailNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -428,6 +500,11 @@ export const createEmailNotification = async (
 export const updateEmailNotification = async (
 	input: z.infer<typeof apiUpdateEmail>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -446,7 +523,7 @@ export const updateEmailNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -482,6 +559,10 @@ export const createResendNotification = async (
 	input: z.infer<typeof apiCreateResend>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newResend = await tx
 			.insert(resend)
@@ -519,7 +600,7 @@ export const createResendNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -539,6 +620,11 @@ export const createResendNotification = async (
 export const updateResendNotification = async (
 	input: z.infer<typeof apiUpdateResend>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -557,7 +643,7 @@ export const updateResendNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -590,6 +676,10 @@ export const createGotifyNotification = async (
 	input: z.infer<typeof apiCreateGotify>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newGotify = await tx
 			.insert(gotify)
@@ -626,7 +716,7 @@ export const createGotifyNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				notificationType: "gotify",
 				organizationId: organizationId,
 			})
@@ -647,6 +737,11 @@ export const createGotifyNotification = async (
 export const updateGotifyNotification = async (
 	input: z.infer<typeof apiUpdateGotify>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -664,7 +759,7 @@ export const updateGotifyNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				organizationId: input.organizationId,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -696,6 +791,10 @@ export const createNtfyNotification = async (
 	input: z.infer<typeof apiCreateNtfy>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newNtfy = await tx
 			.insert(ntfy)
@@ -732,7 +831,7 @@ export const createNtfyNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				notificationType: "ntfy",
 				organizationId: organizationId,
 			})
@@ -753,6 +852,11 @@ export const createNtfyNotification = async (
 export const updateNtfyNotification = async (
 	input: z.infer<typeof apiUpdateNtfy>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -770,7 +874,7 @@ export const updateNtfyNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				organizationId: input.organizationId,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -802,6 +906,10 @@ export const createCustomNotification = async (
 	input: z.infer<typeof apiCreateCustom>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newCustom = await tx
 			.insert(custom)
@@ -838,7 +946,7 @@ export const createCustomNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -858,6 +966,11 @@ export const createCustomNotification = async (
 export const updateCustomNotification = async (
 	input: z.infer<typeof apiUpdateCustom>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -876,7 +989,7 @@ export const updateCustomNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -942,6 +1055,10 @@ export const createLarkNotification = async (
 	input: z.infer<typeof apiCreateLark>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newLark = await tx
 			.insert(lark)
@@ -977,7 +1094,7 @@ export const createLarkNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -997,6 +1114,11 @@ export const createLarkNotification = async (
 export const updateLarkNotification = async (
 	input: z.infer<typeof apiUpdateLark>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -1015,7 +1137,7 @@ export const updateLarkNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -1046,6 +1168,10 @@ export const createTeamsNotification = async (
 	input: z.infer<typeof apiCreateTeams>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newTeams = await tx
 			.insert(teams)
@@ -1081,7 +1207,7 @@ export const createTeamsNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -1101,6 +1227,11 @@ export const createTeamsNotification = async (
 export const updateTeamsNotification = async (
 	input: z.infer<typeof apiUpdateTeams>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -1119,7 +1250,7 @@ export const updateTeamsNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -1165,6 +1296,10 @@ export const createMattermostNotification = async (
 	input: z.infer<typeof apiCreateMattermost>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newMattermost = await tx
 			.insert(mattermost)
@@ -1202,7 +1337,7 @@ export const createMattermostNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.returning()
@@ -1222,6 +1357,11 @@ export const createMattermostNotification = async (
 export const updateMattermostNotification = async (
 	input: z.infer<typeof apiUpdateMattermost>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -1240,7 +1380,7 @@ export const updateMattermostNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))
@@ -1273,6 +1413,10 @@ export const createPushoverNotification = async (
 	input: z.infer<typeof apiCreatePushover>,
 	organizationId: string,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		organizationId,
+	);
 	await db.transaction(async (tx) => {
 		const newPushover = await tx
 			.insert(pushover)
@@ -1310,7 +1454,7 @@ export const createPushoverNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 				notificationType: "pushover",
 				organizationId: organizationId,
@@ -1332,6 +1476,11 @@ export const createPushoverNotification = async (
 export const updatePushoverNotification = async (
 	input: z.infer<typeof apiUpdatePushover>,
 ) => {
+	const projectIds = await findNotificationProjectIds(
+		input.projectIds,
+		input.organizationId,
+		input.notificationId,
+	);
 	await db.transaction(async (tx) => {
 		const newDestination = await tx
 			.update(notifications)
@@ -1350,7 +1499,7 @@ export const updatePushoverNotification = async (
 				scheduleFailure: input.scheduleFailure,
 				ciFailure: input.ciFailure,
 				ciFailingRepeatedly: input.ciFailingRepeatedly,
-				projectIds: input.projectIds,
+				projectIds,
 				userLogin: input.userLogin,
 			})
 			.where(eq(notifications.notificationId, input.notificationId))

@@ -1,4 +1,4 @@
-import * as ssh2 from "ssh2";
+import ssh2 from "ssh2";
 
 /**
  * OpenSSH refuses a key file with CRLF endings, surrounding whitespace or no

@@ -135,7 +135,7 @@ const PostHogTracking = () => {
 		isDashboard &&
 		!!billingStatus &&
 		!billingStatus.isEnterpriseCloud &&
-		(billingStatus.isOnTrial || !billingStatus.hasActiveAccess);
+		!billingStatus.hasActiveAccess;
 	useEffect(() => {
 		if (!posthog) {
 			return;

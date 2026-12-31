@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
+import { TagPatternsInput } from "~/components/shared/tag-patterns-input";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -64,6 +65,7 @@ const GithubProviderSchema = z.object({
 	githubId: z.string().min(1, "Github Provider is required"),
 	watchPaths: z.array(z.string()).optional(),
 	triggerType: z.enum(["push", "tag"]).default("push"),
+	triggerTags: z.array(z.string()).default([]),
 	enableSubmodules: z.boolean().default(false),
 });
 
@@ -91,6 +93,7 @@ export const SaveGithubProviderCompose = ({ composeId }: Props) => {
 			branch: "",
 			watchPaths: [],
 			triggerType: "push",
+			triggerTags: [],
 			enableSubmodules: false,
 		},
 		resolver: zodResolver(GithubProviderSchema),
@@ -141,10 +144,11 @@ export const SaveGithubProviderCompose = ({ composeId }: Props) => {
 				githubId: data.githubId || "",
 				watchPaths: data.watchPaths || [],
 				triggerType: data.triggerType || "push",
+				triggerTags: data.triggerTags || [],
 				enableSubmodules: data.enableSubmodules ?? false,
 			});
 		}
-	}, [form.reset, data]);
+	}, [form.reset, data?.composeId, form]);
 
 	const onSubmit = async (data: GithubProvider) => {
 		await mutateAsync({
@@ -158,6 +162,7 @@ export const SaveGithubProviderCompose = ({ composeId }: Props) => {
 			watchPaths: data.watchPaths,
 			enableSubmodules: data.enableSubmodules,
 			triggerType: data.triggerType,
+			triggerTags: data.triggerTags,
 		})
 			.then(async () => {
 				toast.success("Service Provider Saved");
@@ -454,6 +459,26 @@ export const SaveGithubProviderCompose = ({ composeId }: Props) => {
 								</FormItem>
 							)}
 						/>
+						{triggerType === "tag" && (
+							<FormField
+								control={form.control}
+								name="triggerTags"
+								render={({ field }) => (
+									<FormItem className="md:col-span-2">
+										<FormLabel>Tag patterns (optional)</FormLabel>
+										<TagPatternsInput
+											value={field.value ?? []}
+											onChange={field.onChange}
+										/>
+										<p className="text-[13px] text-muted-foreground">
+											Only tags that match a pattern deploy this service. Leave
+											it empty to deploy on every tag.
+										</p>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+						)}
 						{triggerType === "push" && (
 							<FormField
 								control={form.control}

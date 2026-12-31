@@ -23,7 +23,6 @@ export const gitea = pgTable("gitea", {
 	refreshToken: credentialText("refresh_token"),
 	expiresAt: integer("expires_at"),
 	scopes: text("scopes").default("repo,repo:status,read:user,read:org"),
-	lastAuthenticatedAt: integer("last_authenticated_at"),
 });
 
 export const giteaProviderRelations = relations(gitea, ({ one }) => ({
@@ -49,7 +48,6 @@ export const apiCreateGitea = createSchema.extend({
 	expiresAt: z.number().optional(),
 	organizationName: z.string().optional(),
 	scopes: z.string().optional(),
-	lastAuthenticatedAt: z.number().optional(),
 });
 
 export const apiFindOneGitea = createSchema
@@ -86,5 +84,4 @@ export const apiUpdateGitea = createSchema.extend({
 	expiresAt: z.number().optional(),
 	organizationName: z.string().optional(),
 	scopes: z.string().optional(),
-	lastAuthenticatedAt: z.number().optional(),
 });

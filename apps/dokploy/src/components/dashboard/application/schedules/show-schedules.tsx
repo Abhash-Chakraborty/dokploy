@@ -33,11 +33,11 @@ import {
 import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
 import { ShowDeploymentsModal } from "../deployments/show-deployments-modal";
-import { HandleSchedules } from "./handle-schedules";
+import { HandleSchedules, type ScheduleType } from "./handle-schedules";
 
 interface Props {
 	id: string;
-	scheduleType?: "application" | "compose" | "server" | "dokploy-server";
+	scheduleType?: ScheduleType;
 }
 
 export const ShowSchedules = ({ id, scheduleType = "application" }: Props) => {

@@ -1,4 +1,5 @@
 import {
+	assertResourceLimitsWrite,
 	checkPortInUse,
 	createMariadb,
 	createMount,
@@ -31,6 +32,7 @@ import {
 	addNewService,
 	assertNoTraefikLabels,
 	checkServiceAccess,
+	checkServiceCreationAccess,
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
 } from "@dokploy/server/services/permission";
@@ -61,7 +63,7 @@ import {
 	mariadb as mariadbTable,
 	projects,
 } from "@/server/db/schema";
-import { cancelJobs } from "@/server/utils/backup";
+import { cancelDatabaseSchedules, cancelJobs } from "@/server/utils/backup";
 export const mariadbRouter = createTRPCRouter({
 	create: protectedProcedure
 		.input(apiCreateMariaDB)
@@ -75,7 +77,7 @@ export const mariadbRouter = createTRPCRouter({
 				const environment = await findEnvironmentById(input.environmentId);
 				const project = await findProjectById(environment.projectId);
 
-				await checkServiceAccess(ctx, project.projectId, "create");
+				await checkServiceCreationAccess(ctx, environment);
 
 				const webServerSettings = await getWebServerSettings();
 				if (
@@ -313,6 +315,7 @@ export const mariadbRouter = createTRPCRouter({
 			const cleanupOperations = [
 				async () => await removeService(mongo?.appName, mongo.serverId),
 				async () => await cancelJobs(backups),
+				async () => await cancelDatabaseSchedules([input.mariadbId]),
 				async () => await removeMariadbById(input.mariadbId),
 			];
 
@@ -390,6 +393,12 @@ export const mariadbRouter = createTRPCRouter({
 			await assertNoTraefikLabels(ctx, rest.labelsSwarm, () =>
 				findMariadbById(mariadbId),
 			);
+			await assertResourceLimitsWrite(
+				ctx,
+				"mariadb",
+				await findMariadbById(mariadbId),
+				rest,
+			);
 			const service = await updateMariadbById(mariadbId, {
 				...rest,
 			});
@@ -444,7 +453,7 @@ export const mariadbRouter = createTRPCRouter({
 				"root",
 				`-p${databaseRootPassword}`,
 				"-e",
-				`ALTER USER '${targetUser}'@'%' IDENTIFIED BY '${password}'; FLUSH PRIVILEGES;`,
+				`ALTER USER '${targetUser}'@'%' IDENTIFIED BY '${password}';${type === "root" ? ` ALTER USER IF EXISTS 'root'@'localhost' IDENTIFIED BY '${password}';` : ""} FLUSH PRIVILEGES;`,
 			])}`;
 
 			await db.transaction(async (tx) => {

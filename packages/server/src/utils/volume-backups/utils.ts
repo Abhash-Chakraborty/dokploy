@@ -17,13 +17,13 @@ import {
 } from "@dokploy/server/utils/process/execAsync";
 import { scheduledJobs, scheduleJob } from "node-schedule";
 import { quote } from "shell-quote";
-import { getS3Credentials, normalizeS3Path } from "../backups/utils";
-import { sendVolumeBackupNotifications } from "../notifications/volume-backup";
 import {
-	backupVolume,
-	getVolumeServiceAppName,
-	volumeBackupInclude,
-} from "./backup";
+	getS3Credentials,
+	getS3CredentialsOptions,
+	normalizeS3Path,
+} from "../backups/utils";
+import { sendVolumeBackupNotifications } from "../notifications/volume-backup";
+import { backupVolume, getVolumeServiceAppName } from "./backup";
 
 // Helper functions to extract project info from volume backup
 const getProjectName = (
@@ -103,6 +103,15 @@ export const removeVolumeBackupJob = async (volumeBackupId: string) => {
 	currentJob?.cancel();
 };
 
+const escapeRcloneGlob = (value: string) =>
+	value.replace(/[\\*?[\]{}]/g, "\\$&");
+
+const VOLUME_BACKUP_TIMESTAMP_GLOB =
+	"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T_][0-9][0-9][-:][0-9][0-9][-:][0-9][0-9][-._][0-9][0-9][0-9]Z";
+
+export const getVolumeBackupFilesInclude = (volumeName: string) =>
+	`/${escapeRcloneGlob(volumeName)}-${VOLUME_BACKUP_TIMESTAMP_GLOB}.{tar,tar.bin,tar.age}`;
+
 const cleanupOldVolumeBackups = async (
 	volumeBackup: Awaited<ReturnType<typeof findVolumeBackupById>>,
 	serverId?: string | null,
@@ -116,7 +125,10 @@ const cleanupOldVolumeBackups = async (
 	if (!keepLatestCount && !tiers) return;
 
 	try {
-		const rcloneFlags = getS3Credentials(destination);
+		const rcloneFlags = getS3Credentials(
+			destination,
+			await getS3CredentialsOptions(serverId),
+		);
 		const s3AppName = getVolumeServiceAppName(volumeBackup);
 		const backupFilesPath = `:s3:${destination.bucket}/${normalizeS3Path(prefix || "")}${s3AppName}/`;
 		if (tiers) {
@@ -125,12 +137,12 @@ const cleanupOldVolumeBackups = async (
 					serverId ? execAsyncRemote(serverId, command) : execAsync(command),
 				rcloneFlags,
 				path: backupFilesPath,
-				include: volumeBackupInclude(volumeName),
+				include: getVolumeBackupFilesInclude(volumeName),
 				tiers,
 			});
 			return;
 		}
-		const listCommand = `rclone lsf ${rcloneFlags.join(" ")} --include ${quote([volumeBackupInclude(volumeName)])} ${quote([backupFilesPath])}`;
+		const listCommand = `rclone lsf ${rcloneFlags.join(" ")} --files-only --include ${quote([getVolumeBackupFilesInclude(volumeName)])} ${quote([backupFilesPath])}`;
 		const sortAndPick = `sort -r | tail -n +$((${keepLatestCount}+1)) | xargs -I{}`;
 		const deleteCommand = `rclone delete ${rcloneFlags.join(" ")} ${quote([backupFilesPath])}{}`;
 		const fullCommand = `${listCommand} | ${sortAndPick} ${deleteCommand}`;

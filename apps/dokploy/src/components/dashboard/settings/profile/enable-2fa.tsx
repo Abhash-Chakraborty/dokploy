@@ -109,7 +109,13 @@ Generated on: ${DATE_PLACEHOLDER}
 ${BACKUP_CODES_PLACEHOLDER}
 `;
 
-export const Enable2FA = () => {
+interface Enable2FAProps {
+	/** Replaces the default button that opens the dialog. */
+	children?: React.ReactNode;
+	onEnabled?: () => void | Promise<void>;
+}
+
+export const Enable2FA = ({ children, onEnabled }: Enable2FAProps = {}) => {
 	const utils = api.useUtils();
 	const [data, setData] = useState<TwoFactorSetupData | null>(null);
 	const [backupCodes, setBackupCodes] = useState<string[]>([]);
@@ -153,6 +159,7 @@ export const Enable2FA = () => {
 			});
 			await utils.user.get.invalidate();
 			toast.success("2FA configured successfully");
+			await onEnabled?.();
 		} catch (error) {
 			// A response can be interrupted after Better Auth has already committed
 			// the change. Reconcile with the database before reporting a false failure.
@@ -160,6 +167,7 @@ export const Enable2FA = () => {
 			if (refreshedUser?.user.twoFactorEnabled) {
 				setIsDialogOpen(false);
 				toast.success("2FA configured successfully");
+				await onEnabled?.();
 			} else {
 				toast.error(getAuthErrorMessage(error, "Error verifying 2FA code"));
 			}
@@ -295,10 +303,12 @@ export const Enable2FA = () => {
 	return (
 		<Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
 			<DialogTrigger asChild>
-				<Button variant="ghost">
-					<Fingerprint className="size-4 text-muted-foreground" />
-					Enable 2FA
-				</Button>
+				{children ?? (
+					<Button variant="ghost">
+						<Fingerprint className="size-4 text-muted-foreground" />
+						Enable 2FA
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-xl">
 				<DialogHeader>

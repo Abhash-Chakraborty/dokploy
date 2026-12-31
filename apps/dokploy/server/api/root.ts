@@ -40,6 +40,7 @@ import { abhashPreviewsRouter } from "./routers/abhash/previews";
 import { abhashRecoveryRouter } from "./routers/abhash/recovery";
 import { abhashRenameRouter } from "./routers/abhash/rename";
 import { abhashRequestsRouter } from "./routers/abhash/requests";
+import { abhashResourceLimitsRouter } from "./routers/abhash/resource-limits";
 import { abhashScaleRouter } from "./routers/abhash/scale";
 import { abhashScimRouter } from "./routers/abhash/scim";
 import { abhashSecretMirrorRouter } from "./routers/abhash/secret-mirror";
@@ -54,6 +55,7 @@ import { abhashWhitelabelingRouter } from "./routers/abhash/whitelabeling";
 import { adminRouter } from "./routers/admin";
 import { aiRouter } from "./routers/ai";
 import { applicationRouter } from "./routers/application";
+import { azureDevopsRouter } from "./routers/azure-devops";
 import { backupRouter } from "./routers/backup";
 import { bitbucketRouter } from "./routers/bitbucket";
 import { certificateRouter } from "./routers/certificate";
@@ -76,6 +78,7 @@ import { gitlabRouter } from "./routers/gitlab";
 import { libsqlRouter } from "./routers/libsql";
 import { logDrainRouter } from "./routers/log-drain";
 import { mariadbRouter } from "./routers/mariadb";
+import { mcpRouter } from "./routers/mcp";
 import { mongoRouter } from "./routers/mongo";
 import { mountRouter } from "./routers/mount";
 import { mysqlRouter } from "./routers/mysql";
@@ -134,12 +137,14 @@ export const appRouter = createTRPCRouter({
 	dockerVolume: dockerVolumeRouter,
 	domain: domainRouter,
 	gitea: giteaRouter,
+	azureDevops: azureDevopsRouter,
 	gitProvider: gitProviderRouter,
 	github: githubRouter,
 	gitlab: gitlabRouter,
 	libsql: libsqlRouter,
 	telemetryProvider: telemetryProviderRouter,
 	mariadb: mariadbRouter,
+	mcp: mcpRouter,
 	mongo: mongoRouter,
 	mounts: mountRouter,
 	mysql: mysqlRouter,
@@ -190,6 +195,7 @@ export const appRouter = createTRPCRouter({
 	cloudflareTunnel: cloudflareTunnelRouter,
 	whitelabeling: abhashWhitelabelingRouter,
 	customRole: abhashCustomRoleRouter,
+	resourceLimitProfile: abhashResourceLimitsRouter,
 	devops: abhashDevopsRouter,
 	inbox: abhashInboxRouter,
 	secrets: abhashSecretsRouter,
