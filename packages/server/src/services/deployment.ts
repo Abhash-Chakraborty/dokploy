@@ -26,9 +26,10 @@ import {
 import { trackDeploymentResult } from "@dokploy/server/utils/tracking/posthog";
 import { TRPCError } from "@trpc/server";
 import { format } from "date-fns";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { quote } from "shell-quote";
 import type { z } from "zod";
+import { queuePreviewCapture } from "./abhash/previews";
 import {
 	type Application,
 	findApplicationById,
@@ -42,10 +43,9 @@ import {
 	updatePreviewDeployment,
 } from "./preview-deployment";
 import { removeRollbackById } from "./rollbacks";
-import { findScheduleById } from "./schedule";
+import { findScheduleById, getScheduleServerId } from "./schedule";
 import { findServerById, type Server } from "./server";
 import { findVolumeBackupById } from "./volume-backups";
-import { queuePreviewCapture } from "./abhash/previews";
 
 export type ServicePath = { href: string | null; label: string };
 
@@ -62,7 +62,7 @@ export async function resolveServicePath(
 				return { href: null, label: "Application" };
 			}
 			return {
-				href: `/dashboard/project/${app.environment.project.projectId}/environment/${app.environment.environmentId}/services/application/${app.applicationId}`,
+				href: `/dashboard/project/${app.environment.project.projectId}/environment/${app.environment.environmentId}/services/application/${app.applicationId}?tab=deployments`,
 				label: "Application",
 			};
 		}
@@ -72,7 +72,7 @@ export async function resolveServicePath(
 				return { href: null, label: "Compose" };
 			}
 			return {
-				href: `/dashboard/project/${comp.environment.project.projectId}/environment/${comp.environment.environmentId}/services/compose/${comp.composeId}`,
+				href: `/dashboard/project/${comp.environment.project.projectId}/environment/${comp.environment.environmentId}/services/compose/${comp.composeId}?tab=deployments`,
 				label: "Compose",
 			};
 		}
@@ -242,7 +242,7 @@ export const createDeploymentPreview = async (
 			await fsPromises.mkdir(path.join(LOGS_PATH, appName), {
 				recursive: true,
 			});
-			await fsPromises.writeFile(logFilePath, "Initializing deployment");
+			await fsPromises.writeFile(logFilePath, "Initializing deployment\n");
 		}
 
 		const deploymentCreate = await db
@@ -454,10 +454,7 @@ export const createDeploymentSchedule = async (
 ) => {
 	const schedule = await findScheduleById(deployment.scheduleId);
 
-	const serverId =
-		schedule.application?.serverId ||
-		schedule.compose?.serverId ||
-		schedule.server?.serverId;
+	const serverId = getScheduleServerId(schedule);
 	await removeLastTenDeployments(deployment.scheduleId, "schedule", serverId);
 	await db
 		.update(deployments)
@@ -924,6 +921,7 @@ async function getComposeIdsInOrg(
 export const findAllDeploymentsCentralized = async (
 	orgId: string,
 	accessedServices: string[] | null,
+	limit?: number,
 ) => {
 	if (accessedServices !== null && accessedServices.length === 0) {
 		return [];
@@ -952,8 +950,38 @@ export const findAllDeploymentsCentralized = async (
 	return db.query.deployments.findMany({
 		where: whereClause,
 		orderBy: desc(deployments.createdAt),
+		limit,
 		with: centralizedDeploymentsWith,
 	});
+};
+
+export const findLastDeploymentsByEnvironment = async (
+	orgId: string,
+	environmentId: string,
+	accessedServices: string[] | null,
+) => {
+	const serviceId = sql<string>`coalesce(${deployments.applicationId}, ${deployments.composeId})`;
+	return db
+		.select({ serviceId, createdAt: max(deployments.createdAt) })
+		.from(deployments)
+		.leftJoin(
+			applications,
+			eq(deployments.applicationId, applications.applicationId),
+		)
+		.leftJoin(compose, eq(deployments.composeId, compose.composeId))
+		.innerJoin(
+			environments,
+			sql`${environments.environmentId} = coalesce(${applications.environmentId}, ${compose.environmentId})`,
+		)
+		.innerJoin(projects, eq(environments.projectId, projects.projectId))
+		.where(
+			and(
+				eq(environments.environmentId, environmentId),
+				eq(projects.organizationId, orgId),
+				accessedServices ? inArray(serviceId, accessedServices) : undefined,
+			),
+		)
+		.groupBy(serviceId);
 };
 
 export const updateDeployment = async (
@@ -1020,6 +1048,20 @@ export const writeDeploymentErrorLog = async (
 	} catch (logError) {
 		console.error("Failed to write the deployment error log", logError);
 		await updateDeployment(deployment.deploymentId, { errorMessage: message });
+	}
+};
+
+export const appendDeploymentLog = async (
+	deployment: Pick<Deployment, "logPath">,
+	serverId: string | null | undefined,
+	lines: string[],
+) => {
+	if (lines.length === 0) return;
+	const command = `echo "${encodeBase64(`${lines.join("\n")}\n`)}" | base64 -d >> "${deployment.logPath}";`;
+	if (serverId) {
+		await execAsyncRemote(serverId, command);
+	} else {
+		await execAsync(command);
 	}
 };
 
@@ -1130,6 +1172,12 @@ const deploymentOwnerQuery = {
 				scheduleType: true,
 				applicationId: true,
 				composeId: true,
+				postgresId: true,
+				mysqlId: true,
+				mariadbId: true,
+				mongoId: true,
+				redisId: true,
+				libsqlId: true,
 			},
 			with: { server: { columns: { organizationId: true } } },
 		},

@@ -13,7 +13,6 @@ import {
 	createTeamsNotification,
 	createTelegramNotification,
 	findNotificationById,
-	getWebServerSettings,
 	removeNotificationById,
 	sendCustomNotification,
 	sendDiscordNotification,
@@ -24,7 +23,6 @@ import {
 	sendNtfyNotification,
 	sendPushoverNotification,
 	sendResendNotification,
-	sendServerThresholdNotifications,
 	sendSlackNotification,
 	sendTeamsNotification,
 	sendTelegramNotification,
@@ -43,13 +41,9 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { TRPCError } from "@trpc/server";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import {
-	createTRPCRouter,
-	publicProcedure,
-	withPermission,
-} from "@/server/api/trpc";
+import { createTRPCRouter, withPermission } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
 import {
 	apiCreateCustom,
@@ -90,7 +84,6 @@ import {
 	apiUpdateTeams,
 	apiUpdateTelegram,
 	notifications,
-	server,
 } from "@/server/db/schema";
 
 export const notificationRouter = createTRPCRouter({
@@ -546,67 +539,6 @@ export const notificationRouter = createTRPCRouter({
 			return list.filter((notification) =>
 				coversProject(notification.projectIds, input.projectId),
 			);
-		}),
-	receiveNotification: publicProcedure
-		.input(
-			z.object({
-				ServerType: z.enum(["Dokploy", "Remote"]).default("Dokploy"),
-				Type: z.enum(["Memory", "CPU"]),
-				Value: z.number(),
-				Threshold: z.number(),
-				Message: z.string(),
-				Timestamp: z.string(),
-				Token: z.string(),
-			}),
-		)
-		.mutation(async ({ input }) => {
-			try {
-				let organizationId = "";
-				let ServerName = "";
-				if (input.ServerType === "Dokploy") {
-					const settings = await getWebServerSettings();
-					if (
-						!settings?.metricsConfig?.server?.token ||
-						settings.metricsConfig.server.token !== input.Token
-					) {
-						throw new TRPCError({
-							code: "BAD_REQUEST",
-							message: "Token not found",
-						});
-					}
-
-					organizationId = "";
-					ServerName = "Dokploy";
-				} else {
-					const result = await db
-						.select()
-						.from(server)
-						.where(
-							sql`${server.metricsConfig}::jsonb -> 'server' ->> 'token' = ${input.Token}`,
-						);
-
-					if (!result?.[0]?.organizationId) {
-						throw new TRPCError({
-							code: "BAD_REQUEST",
-							message: "Token not found",
-						});
-					}
-
-					organizationId = result?.[0]?.organizationId;
-					ServerName = result?.[0]?.name ?? "Remote";
-				}
-
-				await sendServerThresholdNotifications(organizationId, {
-					...input,
-					ServerName,
-				});
-			} catch (error) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: "Error sending the notification",
-					cause: error,
-				});
-			}
 		}),
 	createGotify: withPermission("notification", "create")
 		.input(apiCreateGotify)

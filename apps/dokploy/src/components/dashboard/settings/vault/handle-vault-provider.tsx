@@ -88,6 +88,7 @@ const VaultProviderSchema = z
 		opAuthType: z.enum(["service-account", "connect"]),
 		opConnectUrl: z.string(),
 		opToken: z.string(),
+		opEnvironmentId: z.string(),
 		bwsAccessToken: z.string(),
 		bwsIdentityUrl: z.string(),
 		bwsApiUrl: z.string(),

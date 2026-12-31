@@ -111,9 +111,13 @@ jobs:
       # `iptables-restore --test` and `ufw --dry-run`; neither changes anything.
       - name: Firewall tools for the syntax check
         run: command -v ufw >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ufw)
+      # Verify opens encrypted backups with age and restores them for real.
+      - name: Encryption tool for the backup verify test
+        run: command -v age >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq age)
       - run: pnpm --filter=./apps/dokploy run test:integration
         env:
           FIREWALL_SYNTAX_CHECK: "1"
+          BACKUP_VERIFY_TEST: "1"
 
   # Builds the release image natively and boots it, so a bundler or Dockerfile
   # change cannot reach main unless the app really starts and serves its JS.

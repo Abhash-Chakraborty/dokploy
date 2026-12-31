@@ -77,6 +77,41 @@ export const commonCronExpressions = [
 	{ label: "Custom", value: "custom" },
 ];
 
+const DATABASE_TYPES = [
+	"postgres",
+	"mysql",
+	"mariadb",
+	"mongo",
+	"redis",
+	"libsql",
+] as const;
+
+const SCHEDULE_TYPES = [
+	"application",
+	"compose",
+	"server",
+	"dokploy-server",
+	...DATABASE_TYPES,
+] as const;
+
+export type ScheduleType = (typeof SCHEDULE_TYPES)[number];
+
+const isDatabase = (type?: ScheduleType) =>
+	DATABASE_TYPES.some((databaseType) => databaseType === type);
+
+const runsCommand = (type?: ScheduleType) =>
+	type === "application" || type === "compose" || isDatabase(type);
+
+const COMMAND_PLACEHOLDERS: Partial<Record<ScheduleType, string>> = {
+	postgres: 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "VACUUM ANALYZE"',
+	mysql: 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1"',
+	mariadb: 'mariadb -u root -p"$MARIADB_ROOT_PASSWORD" -e "SELECT 1"',
+	mongo:
+		'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --eval "db.stats()"',
+	redis: 'redis-cli -a "$REDIS_PASSWORD" DBSIZE',
+	libsql: "ls -lh /var/lib/sqld",
+};
+
 const formSchema = z
 	.object({
 		name: z.string().min(1, "Name is required"),
@@ -86,12 +121,7 @@ const formSchema = z
 		command: z.string(),
 		enabled: z.boolean().default(true),
 		serviceName: z.string(),
-		scheduleType: z.enum([
-			"application",
-			"compose",
-			"server",
-			"dokploy-server",
-		]),
+		scheduleType: z.enum(SCHEDULE_TYPES),
 		script: z.string(),
 		timezone: z.string().optional(),
 	})
@@ -116,11 +146,7 @@ const formSchema = z
 			});
 		}
 
-		if (
-			(data.scheduleType === "application" ||
-				data.scheduleType === "compose") &&
-			!data.command
-		) {
+		if (runsCommand(data.scheduleType) && !data.command) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
 				message: "Command is required",
@@ -132,7 +158,7 @@ const formSchema = z
 interface Props {
 	id?: string;
 	scheduleId?: string;
-	scheduleType?: "application" | "compose" | "server" | "dokploy-server";
+	scheduleType?: ScheduleType;
 }
 
 export const ScheduleFormField = ({ name }: { name: string }) => {
@@ -219,7 +245,7 @@ export const HandleSchedules = ({ id, scheduleId, scheduleType }: Props) => {
 			name: "",
 			description: "",
 			cronExpression: "",
-			shellType: "bash",
+			shellType: isDatabase(scheduleType) ? "sh" : "bash",
 			command: "",
 			enabled: true,
 			serviceName: "",
@@ -290,6 +316,7 @@ export const HandleSchedules = ({ id, scheduleId, scheduleType }: Props) => {
 			...(scheduleType === "compose" && {
 				composeId: id || "",
 			}),
+			...(isDatabase(scheduleType) && { [`${scheduleType}Id`]: id || "" }),
 			...(scheduleType === "server" && {
 				serverId: id || "",
 			}),
@@ -571,8 +598,7 @@ export const HandleSchedules = ({ id, scheduleId, scheduleType }: Props) => {
 							)}
 						/>
 
-						{(scheduleTypeForm === "application" ||
-							scheduleTypeForm === "compose") && (
+						{runsCommand(scheduleTypeForm) && (
 							<>
 								<FormField
 									control={form.control}
@@ -612,7 +638,13 @@ export const HandleSchedules = ({ id, scheduleId, scheduleType }: Props) => {
 												Command
 											</FormLabel>
 											<FormControl>
-												<Input placeholder="npm run backup" {...field} />
+												<Input
+													placeholder={
+														COMMAND_PLACEHOLDERS[scheduleTypeForm] ??
+														"npm run backup"
+													}
+													{...field}
+												/>
 											</FormControl>
 											<FormDescription>
 												The command to execute in your container

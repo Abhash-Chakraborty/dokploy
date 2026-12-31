@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { LimitProfiles } from "~/components/abhash/limits/limit-profiles";
 import { Bento, FormGrid, SPAN, Tile } from "~/components/shared/layout";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
 import { useShowAfter } from "~/components/shared/skeletons";
@@ -448,6 +449,8 @@ export const PlatformDefaultsForm = () => {
 						</Field>
 					</FormGrid>
 				</Tile>
+
+				<LimitProfiles />
 			</Bento>
 		</PageContainer>
 	);

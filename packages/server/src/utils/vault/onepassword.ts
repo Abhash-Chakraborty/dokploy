@@ -219,8 +219,42 @@ const serviceAccountClient: VaultClient<OnePasswordConfig> = {
 	},
 };
 
-const pick = (config: OnePasswordConfig) =>
-	config.authType === "service-account" ? serviceAccountClient : connectClient;
+const environmentVariables = (config: OnePasswordConfig) =>
+	sdkCall(async () => {
+		const op = await onePasswordSdk(config.token);
+		const { variables } = await op.environments.getVariables(
+			config.environmentId as string,
+		);
+		return Object.fromEntries(
+			variables.map(({ name, value }) => [name, value]),
+		);
+	});
+
+/** A 1Password Environment is a flat list of variables, read by name. */
+const environmentClient: VaultClient<OnePasswordConfig> = {
+	async getSecrets(config, refs) {
+		if (!refs.length) return {};
+		const variables = await environmentVariables(config);
+		return Object.fromEntries(
+			refs.flatMap((ref) =>
+				variables[ref] === undefined ? [] : [[ref, variables[ref]]],
+			),
+		);
+	},
+
+	async testConnection(config) {
+		await environmentVariables(config);
+	},
+
+	async listSecretNames(config) {
+		return Object.keys(await environmentVariables(config));
+	},
+};
+
+const pick = (config: OnePasswordConfig) => {
+	if (config.authType !== "service-account") return connectClient;
+	return config.environmentId ? environmentClient : serviceAccountClient;
+};
 
 export const onePasswordClient: VaultClient<OnePasswordConfig> = {
 	getSecrets: (config, refs) => pick(config).getSecrets(config, refs),

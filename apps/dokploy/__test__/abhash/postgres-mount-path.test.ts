@@ -1,7 +1,5 @@
-import {
-	getMountPath,
-	postgresMajorOf,
-} from "@dokploy/server/services/postgres";
+import { getMountPath } from "@dokploy/server/services/postgres";
+import { postgresMajorOf } from "@dokploy/server/utils/databases/mount-path";
 import { describe, expect, it } from "vitest";
 
 describe("getMountPath", () => {

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+	AzureDevopsIcon,
 	BitbucketIcon,
 	GiteaIcon,
 	GithubIcon,
@@ -28,6 +29,10 @@ import {
 import { api } from "~/utils/api";
 import { DEFAULT_GITHUB_URL } from "~/utils/github-utils";
 import { RecordGridSkeleton, RecordTile } from "../record-tile";
+import {
+	AddAzureDevopsProvider,
+	EditAzureDevopsProvider,
+} from "./azure-devops/handle-azure-devops-provider";
 import { AddBitbucketProvider } from "./bitbucket/add-bitbucket-provider";
 import { EditBitbucketProvider } from "./bitbucket/edit-bitbucket-provider";
 import { AddGiteaProvider } from "./gitea/add-gitea-provider";
@@ -36,6 +41,7 @@ import { AddGithubProvider } from "./github/add-github-provider";
 import { EditGithubProvider } from "./github/edit-github-provider";
 import { AddGitlabProvider } from "./gitlab/add-gitlab-provider";
 import { EditGitlabProvider } from "./gitlab/edit-gitlab-provider";
+import { ManageRepositoryExclusions } from "./manage-repository-exclusions";
 
 export const ShowGitProviders = () => {
 	const { data, isPending, refetch } = api.gitProvider.getAll.useQuery();
@@ -76,6 +82,7 @@ export const ShowGitProviders = () => {
 			<AddGitlabProvider />
 			<AddBitbucketProvider />
 			<AddGiteaProvider />
+			<AddAzureDevopsProvider />
 		</div>
 	) : undefined;
 
@@ -83,7 +90,7 @@ export const ShowGitProviders = () => {
 		<PageContainer>
 			<PageHeader
 				title="Git providers"
-				description="Connect GitHub, GitLab, Bitbucket or Gitea so services can deploy from their repositories."
+				description="Connect GitHub, GitLab, Bitbucket, Gitea or Azure DevOps so services can deploy from their repositories."
 				actions={addButtons}
 			/>
 			{isPending ? (
@@ -101,6 +108,7 @@ export const ShowGitProviders = () => {
 						const isGitlab = gitProvider.providerType === "gitlab";
 						const isBitbucket = gitProvider.providerType === "bitbucket";
 						const isGitea = gitProvider.providerType === "gitea";
+						const isAzureDevops = gitProvider.providerType === "azure-devops";
 						const canManage = gitProvider.isOwner || isOrgAdmin;
 
 						const haveGithubRequirements =
@@ -124,13 +132,16 @@ export const ShowGitProviders = () => {
 										{isGitlab && <GitlabIcon className="size-4" />}
 										{isBitbucket && <BitbucketIcon className="size-4" />}
 										{isGitea && <GiteaIcon className="size-4" />}
+										{isAzureDevops && <AzureDevopsIcon className="size-4" />}
 									</div>
 								}
 								title={gitProvider.name}
 								meta={
 									<>
-										<span className="capitalize">
-											{gitProvider.providerType}
+										<span className={isAzureDevops ? undefined : "capitalize"}>
+											{isAzureDevops
+												? "Azure DevOps"
+												: gitProvider.providerType}
 										</span>
 										{isGithub &&
 											gitProvider.github?.githubUrl &&
@@ -181,6 +192,21 @@ export const ShowGitProviders = () => {
 												{isGitea && gitProvider.gitea?.giteaId && (
 													<EditGiteaProvider
 														giteaId={gitProvider.gitea.giteaId}
+													/>
+												)}
+
+												{isAzureDevops &&
+													gitProvider.azureDevops?.azureDevopsId && (
+														<EditAzureDevopsProvider
+															azureDevopsId={
+																gitProvider.azureDevops.azureDevopsId
+															}
+														/>
+													)}
+
+												{!needsSetup && (
+													<ManageRepositoryExclusions
+														gitProviderId={gitProvider.gitProviderId}
 													/>
 												)}
 

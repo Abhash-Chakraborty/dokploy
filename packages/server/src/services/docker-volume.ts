@@ -7,6 +7,7 @@ import {
 	peekDockerOutput,
 	type ScanResult,
 	SYSTEM_DF_VERBOSE,
+	sharedDockerOutput,
 } from "../utils/docker/disk-usage-cache";
 import { CONTAINER_FILE_SIZE_LIMIT } from "./docker";
 
@@ -44,6 +45,20 @@ export const getVolumes = async (serverId?: string) => {
 };
 
 export type VolumeSize = { name: string; size: string | null };
+
+/** Every volume's size, waiting for Docker to measure them. */
+export const getVolumesSize = async (
+	serverId?: string,
+): Promise<VolumeSize[]> => {
+	try {
+		return volumeSizesFromVerbose(
+			await sharedDockerOutput(serverId, SYSTEM_DF_VERBOSE),
+		);
+	} catch (error) {
+		console.error(error);
+		return [];
+	}
+};
 
 const volumeSizesFromVerbose = (stdout: string): VolumeSize[] => {
 	const diskUsage = JSON.parse(stdout.trim() || "{}");

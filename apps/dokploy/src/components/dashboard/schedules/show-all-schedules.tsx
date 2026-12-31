@@ -40,14 +40,19 @@ import { StatusLabel } from "../deployments/status-label";
 
 type ScheduleRow = RouterOutputs["schedule"]["allForOrganization"][number];
 
-type TypeFilter =
-	"all" | "application" | "compose" | "server" | "dokploy-server";
+type TypeFilter = "all" | ScheduleRow["scheduleType"];
 
 const TYPE_LABELS: Record<string, string> = {
 	application: "Application",
 	compose: "Compose",
 	server: "Server",
 	"dokploy-server": "Host",
+	postgres: "PostgreSQL",
+	mysql: "MySQL",
+	mariadb: "MariaDB",
+	mongo: "MongoDB",
+	redis: "Redis",
+	libsql: "libSQL",
 };
 
 /** Where a schedule row points, as a single human-readable string. */
@@ -72,9 +77,7 @@ const buildServiceHref = (schedule: ScheduleRow) => {
 	if (!target.projectId || !target.environmentId || !target.serviceId) {
 		return null;
 	}
-	const serviceKind =
-		schedule.scheduleType === "compose" ? "compose" : "application";
-	return `/dashboard/project/${target.projectId}/environment/${target.environmentId}/services/${serviceKind}/${target.serviceId}`;
+	return `/dashboard/project/${target.projectId}/environment/${target.environmentId}/services/${schedule.scheduleType}/${target.serviceId}`;
 };
 
 const LastRunBadge = ({ schedule }: { schedule: ScheduleRow }) => {

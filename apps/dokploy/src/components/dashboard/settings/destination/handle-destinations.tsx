@@ -43,11 +43,12 @@ import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { S3_PROVIDERS } from "./constants";
 
-const addDestination = z.object({
+const destinationFields = z.object({
 	name: z.string().min(1, "Name is required"),
 	provider: z.string().min(1, "Provider is required"),
-	accessKeyId: z.string().min(1, "Access Key Id is required"),
-	secretAccessKey: z.string().min(1, "Secret Access Key is required"),
+	accessKeyId: z.string(),
+	secretAccessKey: z.string(),
+	keyless: z.boolean(),
 	bucket: z.string().min(1, "Bucket is required"),
 	region: z.string(),
 	endpoint: z.string().min(1, "Endpoint is required"),
@@ -66,6 +67,18 @@ const addDestination = z.object({
 	encryptionKey: z.string(),
 });
 
+const addDestination = destinationFields.superRefine((data, ctx) => {
+	if (data.keyless) return;
+	for (const [path, message] of [
+		["accessKeyId", "Access Key Id is required"],
+		["secretAccessKey", "Secret Access Key is required"],
+	] as const) {
+		if (!data[path].trim()) {
+			ctx.addIssue({ code: "custom", path: [path], message });
+		}
+	}
+});
+
 type AddDestination = z.infer<typeof addDestination>;
 
 interface Props {
@@ -77,6 +90,8 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 	const utils = api.useUtils();
 	const { data: servers } = api.server.withSSHKey.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const { data: me } = api.user.get.useQuery();
+	const canUseRole = isCloud === false && me?.role === "owner";
 
 	const { mutateAsync, isError, error, isPending } = destinationId
 		? api.destination.update.useMutation()
@@ -106,6 +121,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 			name: "",
 			region: "",
 			secretAccessKey: "",
+			keyless: false,
 			endpoint: "",
 			additionalFlags: [],
 			encryptionEnabled: false,
@@ -116,6 +132,9 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 
 	const hasStoredKey = typeof destination?.encryptionKey === "string";
 	const encryptionEnabled = form.watch("encryptionEnabled");
+	const keyless = form.watch("keyless");
+	// A role belongs to one server, so the test has to run there.
+	const pickServer = isCloud || keyless;
 
 	const { fields, append, remove } = useFieldArray({
 		control: form.control,
@@ -129,6 +148,7 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 				provider: destination.provider || "",
 				accessKeyId: destination.accessKey,
 				secretAccessKey: destination.secretAccessKey,
+				keyless: !destination.accessKey && !destination.secretAccessKey,
 				bucket: destination.bucket,
 				region: destination.region,
 				endpoint: destination.endpoint,
@@ -155,12 +175,12 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 		}
 		await mutateAsync({
 			provider: data.provider || "",
-			accessKey: data.accessKeyId,
+			accessKey: data.keyless ? "" : data.accessKeyId,
 			bucket: data.bucket,
 			endpoint: data.endpoint,
 			name: data.name,
 			region: data.region,
-			secretAccessKey: data.secretAccessKey,
+			secretAccessKey: data.keyless ? "" : data.secretAccessKey,
 			destinationId: destinationId || "",
 			additionalFlags: data.additionalFlags?.map((f) => f.value) ?? [],
 			encryptionEnabled: data.encryptionEnabled,
@@ -216,13 +236,14 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 		}
 
 		const provider = form.getValues("provider");
-		const accessKey = form.getValues("accessKeyId");
-		const secretKey = form.getValues("secretAccessKey");
+		const withRole = form.getValues("keyless");
+		const accessKey = withRole ? "" : form.getValues("accessKeyId");
+		const secretKey = withRole ? "" : form.getValues("secretAccessKey");
 		const bucket = form.getValues("bucket");
 		const endpoint = form.getValues("endpoint");
 		const region = form.getValues("region");
 
-		const connectionString = `:s3,provider=${provider},access_key_id=${accessKey},secret_access_key=${secretKey},endpoint=${endpoint}${region ? `,region=${region}` : ""}:${bucket}`;
+		const connectionString = `:s3,provider=${provider},${withRole ? "env_auth=true" : `access_key_id=${accessKey},secret_access_key=${secretKey}`},endpoint=${endpoint}${region ? `,region=${region}` : ""}:${bucket}`;
 
 		await testConnection({
 			provider,
@@ -339,36 +360,63 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 							}}
 						/>
 
-						<FormField
-							control={form.control}
-							name="accessKeyId"
-							render={({ field }) => {
-								return (
-									<FormItem>
-										<FormLabel>Access key ID</FormLabel>
+						{(canUseRole || keyless) && (
+							<FormField
+								control={form.control}
+								name="keyless"
+								render={({ field }) => (
+									<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
+										<div className="space-y-0.5">
+											<FormLabel>Use the server's AWS role</FormLabel>
+											<FormDescription>
+												No keys to store. For servers on AWS with an IAM role
+												that may write to the bucket.
+											</FormDescription>
+										</div>
 										<FormControl>
-											<Input placeholder={"xcas41dasde"} {...field} />
+											<Switch
+												checked={field.value}
+												onCheckedChange={field.onChange}
+											/>
 										</FormControl>
-										<FormMessage />
 									</FormItem>
-								);
-							}}
-						/>
-						<FormField
-							control={form.control}
-							name="secretAccessKey"
-							render={({ field }) => (
-								<FormItem>
-									<div className="space-y-0.5">
-										<FormLabel>Secret access key</FormLabel>
-									</div>
-									<FormControl>
-										<Input placeholder={"asd123asdasw"} {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
+								)}
+							/>
+						)}
+						{!keyless && (
+							<>
+								<FormField
+									control={form.control}
+									name="accessKeyId"
+									render={({ field }) => {
+										return (
+											<FormItem>
+												<FormLabel>Access key ID</FormLabel>
+												<FormControl>
+													<Input placeholder={"xcas41dasde"} {...field} />
+												</FormControl>
+												<FormMessage />
+											</FormItem>
+										);
+									}}
+								/>
+								<FormField
+									control={form.control}
+									name="secretAccessKey"
+									render={({ field }) => (
+										<FormItem>
+											<div className="space-y-0.5">
+												<FormLabel>Secret access key</FormLabel>
+											</div>
+											<FormControl>
+												<Input placeholder={"asd123asdasw"} {...field} />
+											</FormControl>
+											<FormMessage />
+										</FormItem>
+									)}
+								/>
+							</>
+						)}
 						<FormField
 							control={form.control}
 							name="bucket"
@@ -541,11 +589,11 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 
 					<DialogFooter
 						className={cn(
-							isCloud ? "flex-col!" : "flex-row",
+							pickServer ? "flex-col!" : "flex-row",
 							"flex w-full  justify-between! gap-4",
 						)}
 					>
-						{isCloud ? (
+						{pickServer ? (
 							<div className="flex flex-col gap-4 p-2 rounded-lg bg-muted/40">
 								<span className="text-sm text-muted-foreground">
 									Select a server to test the destination. If you don't have a
@@ -576,7 +624,9 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 																	{server.name}
 																</SelectItem>
 															))}
-															<SelectItem value={"none"}>None</SelectItem>
+															<SelectItem value={"none"}>
+																{isCloud ? "None" : "Dokploy server"}
+															</SelectItem>
 														</SelectGroup>
 													</SelectContent>
 												</Select>
@@ -591,7 +641,10 @@ export const HandleDestinations = ({ destinationId }: Props) => {
 									variant={"secondary"}
 									isLoading={isPendingConnection}
 									onClick={async () => {
-										await handleTestConnection(form.getValues("serverId"));
+										const serverId = form.getValues("serverId");
+										await handleTestConnection(
+											serverId === "none" ? undefined : serverId,
+										);
 									}}
 								>
 									Test connection

@@ -386,38 +386,6 @@ describe("effective access on a server", () => {
 	});
 });
 
-describe("host metrics token", () => {
-	it("is refused to a project Viewer", async () => {
-		state.bindings = [binding("viewer", "project", "p1")];
-		await expect(callerAs(userRouter).getMetricsToken()).rejects.toThrow(
-			/Docker/,
-		);
-	});
-
-	it("goes to members whose organization role reads Docker", async () => {
-		state.member = memberRow("ops");
-		state.customRoles = [
-			{
-				role: "ops",
-				permission: JSON.stringify({
-					docker: ["read"],
-					monitoring: ["read"],
-				}),
-			},
-		];
-		await expect(callerAs(userRouter).getMetricsToken()).resolves.toBeDefined();
-	});
-
-	it("goes to owners and admins", async () => {
-		for (const role of ["owner", "admin"]) {
-			state.member = memberRow(role);
-			await expect(
-				callerAs(userRouter, role).getMetricsToken(),
-			).resolves.toBeDefined();
-		}
-	});
-});
-
 describe("duplicating a project", () => {
 	const duplicate = () =>
 		callerAs(projectRouter).duplicate({

@@ -137,7 +137,7 @@ export const buildRestoreDrillScript = ({
 	commands: DrillCommands;
 }) =>
 	[
-		containerSearchCommand,
+		`CONTAINER_ID=$(${containerSearchCommand})`,
 		'if [ -z "$CONTAINER_ID" ]; then echo "DRILL_ERROR: database container not found"; exit 1; fi',
 		// The drop is a shell function rather than the body of `trap '...'`:
 		// the command itself contains single quotes, and POSIX sh concatenates

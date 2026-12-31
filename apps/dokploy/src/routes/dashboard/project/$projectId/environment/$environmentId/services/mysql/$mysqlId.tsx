@@ -44,10 +44,10 @@ const ContainerFreeMonitoring = lazy(() =>
 		"~/components/dashboard/monitoring/free/container/show-free-container-monitoring"
 	).then((m) => ({ default: m.ContainerFreeMonitoring })),
 );
-const ContainerPaidMonitoring = lazy(() =>
-	import(
-		"~/components/dashboard/monitoring/paid/container/show-paid-container-monitoring"
-	).then((m) => ({ default: m.ContainerPaidMonitoring })),
+const AgentServiceMonitoring = lazy(() =>
+	import("~/components/dashboard/monitoring/history/agent-monitoring").then(
+		(m) => ({ default: m.AgentServiceMonitoring }),
+	),
 );
 const ShowExternalMysqlCredentials = lazy(() =>
 	import(
@@ -58,6 +58,11 @@ const ShowInternalMysqlCredentials = lazy(() =>
 	import(
 		"~/components/dashboard/mysql/general/show-internal-mysql-credentials"
 	).then((m) => ({ default: m.ShowInternalMysqlCredentials })),
+);
+const ShowSchedules = lazy(() =>
+	import("~/components/dashboard/application/schedules/show-schedules").then(
+		(m) => ({ default: m.ShowSchedules }),
+	),
 );
 const ShowDatabaseAdvancedSettings = lazy(() =>
 	import("~/components/dashboard/shared/show-database-advanced-settings").then(
@@ -210,6 +215,9 @@ function MySql() {
 											{permissions?.backup.read && (
 												<TabsTrigger value="backups">Backups</TabsTrigger>
 											)}
+											{permissions?.schedule.read && (
+												<TabsTrigger value="schedules">Schedules</TabsTrigger>
+											)}
 											{permissions?.service.create && (
 												<TabsTrigger value="scale">Scale</TabsTrigger>
 											)}
@@ -245,23 +253,16 @@ function MySql() {
 											<TabsContent value="monitoring">
 												<div className="pt-2.5">
 													<div className="flex flex-col gap-4">
-														{data?.serverId && isCloud ? (
-															<ContainerPaidMonitoring
+														{!(data?.serverId && isCloud) && (
+															<ContainerFreeMonitoring
 																appName={data?.appName || ""}
-																baseUrl={`${data?.serverId ? `http://${data?.server?.ipAddress}:${data?.server?.metricsConfig?.server?.port}` : "http://localhost:4500"}`}
-																token={
-																	data?.server?.metricsConfig?.server?.token ||
-																	""
-																}
+																serviceId={data?.mysqlId}
 															/>
-														) : (
-															<>
-																<ContainerFreeMonitoring
-																	appName={data?.appName || ""}
-																	serviceId={data?.mysqlId}
-																/>
-															</>
 														)}
+														<AgentServiceMonitoring
+															serverId={data?.serverId}
+															serviceId={mysqlId}
+														/>
 													</div>
 												</div>
 											</TabsContent>
@@ -285,6 +286,13 @@ function MySql() {
 														databaseType="mysql"
 														backupType="database"
 													/>
+												</div>
+											</TabsContent>
+										)}
+										{permissions?.schedule.read && (
+											<TabsContent value="schedules">
+												<div className="flex flex-col gap-4 pt-2.5">
+													<ShowSchedules id={mysqlId} scheduleType="mysql" />
 												</div>
 											</TabsContent>
 										)}

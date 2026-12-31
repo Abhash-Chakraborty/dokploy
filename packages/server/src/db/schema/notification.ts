@@ -271,12 +271,15 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 
 export const notificationsSchema = createInsertSchema(notifications);
 
+// Empty means every project, as in the channel form.
+const projectIdsSchema = z.array(z.string().min(1)).nullish();
+
 // Optional so API clients written before these fields existed keep working.
 const notificationScope = {
 	scheduleFailure: z.boolean().optional(),
 	ciFailure: z.boolean().optional(),
 	ciFailingRepeatedly: z.boolean().optional(),
-	projectIds: z.array(z.string().min(1)).nullish(),
+	projectIds: projectIdsSchema,
 };
 
 export const apiCreateSlack = notificationsSchema
@@ -542,6 +545,7 @@ export const apiCreateMattermost = notificationsSchema
 		userLogin: true,
 	})
 	.extend({
+		projectIds: projectIdsSchema,
 		webhookUrl: z.string().url(),
 		channel: z.string().optional(),
 		username: z.string().optional(),

@@ -61,6 +61,7 @@ async function generateOpenAPI() {
 				"github",
 				"gitlab",
 				"gitea",
+				"azureDevops",
 				"server",
 				"swarm",
 				"ai",

@@ -12,11 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as InvitationRouteImport } from './routes/invitation'
+import { Route as McpConsentRouteImport } from './routes/mcp-consent'
 import { Route as OwnershipTransferRouteImport } from './routes/ownership-transfer'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RestoreRouteImport } from './routes/restore'
 import { Route as SendResetPasswordRouteImport } from './routes/send-reset-password'
+import { Route as SignInRequirementRouteImport } from './routes/sign-in-requirement'
 import { Route as SwaggerRouteImport } from './routes/swagger'
 import { Route as TwoFactorSetupRouteImport } from './routes/two-factor-setup'
 import { Route as AcceptInvitationAcceptInvitationRouteImport } from './routes/accept-invitation/$acceptInvitation'
@@ -118,6 +120,11 @@ const InvitationRoute = InvitationRouteImport.update({
   path: '/invitation',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpConsentRoute = McpConsentRouteImport.update({
+  id: '/mcp-consent',
+  path: '/mcp-consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OwnershipTransferRoute = OwnershipTransferRouteImport.update({
   id: '/ownership-transfer',
   path: '/ownership-transfer',
@@ -141,6 +148,11 @@ const RestoreRoute = RestoreRouteImport.update({
 const SendResetPasswordRoute = SendResetPasswordRouteImport.update({
   id: '/send-reset-password',
   path: '/send-reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRequirementRoute = SignInRequirementRouteImport.update({
+  id: '/sign-in-requirement',
+  path: '/sign-in-requirement',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SwaggerRoute = SwaggerRouteImport.update({
@@ -635,11 +647,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/invitation': typeof InvitationRoute
+  '/mcp-consent': typeof McpConsentRoute
   '/ownership-transfer': typeof OwnershipTransferRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/restore': typeof RestoreRoute
   '/send-reset-password': typeof SendResetPasswordRoute
+  '/sign-in-requirement': typeof SignInRequirementRoute
   '/swagger': typeof SwaggerRoute
   '/two-factor-setup': typeof TwoFactorSetupRoute
   '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
@@ -730,11 +744,13 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/invitation': typeof InvitationRoute
+  '/mcp-consent': typeof McpConsentRoute
   '/ownership-transfer': typeof OwnershipTransferRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/restore': typeof RestoreRoute
   '/send-reset-password': typeof SendResetPasswordRoute
+  '/sign-in-requirement': typeof SignInRequirementRoute
   '/swagger': typeof SwaggerRoute
   '/two-factor-setup': typeof TwoFactorSetupRoute
   '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
@@ -826,11 +842,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/invitation': typeof InvitationRoute
+  '/mcp-consent': typeof McpConsentRoute
   '/ownership-transfer': typeof OwnershipTransferRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/restore': typeof RestoreRoute
   '/send-reset-password': typeof SendResetPasswordRoute
+  '/sign-in-requirement': typeof SignInRequirementRoute
   '/swagger': typeof SwaggerRoute
   '/two-factor-setup': typeof TwoFactorSetupRoute
   '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
@@ -923,11 +941,13 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/invitation'
+    | '/mcp-consent'
     | '/ownership-transfer'
     | '/register'
     | '/reset-password'
     | '/restore'
     | '/send-reset-password'
+    | '/sign-in-requirement'
     | '/swagger'
     | '/two-factor-setup'
     | '/accept-invitation/$acceptInvitation'
@@ -1018,11 +1038,13 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/invitation'
+    | '/mcp-consent'
     | '/ownership-transfer'
     | '/register'
     | '/reset-password'
     | '/restore'
     | '/send-reset-password'
+    | '/sign-in-requirement'
     | '/swagger'
     | '/two-factor-setup'
     | '/accept-invitation/$acceptInvitation'
@@ -1113,11 +1135,13 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/invitation'
+    | '/mcp-consent'
     | '/ownership-transfer'
     | '/register'
     | '/reset-password'
     | '/restore'
     | '/send-reset-password'
+    | '/sign-in-requirement'
     | '/swagger'
     | '/two-factor-setup'
     | '/accept-invitation/$acceptInvitation'
@@ -1209,11 +1233,13 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   InvitationRoute: typeof InvitationRoute
+  McpConsentRoute: typeof McpConsentRoute
   OwnershipTransferRoute: typeof OwnershipTransferRoute
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   RestoreRoute: typeof RestoreRoute
   SendResetPasswordRoute: typeof SendResetPasswordRoute
+  SignInRequirementRoute: typeof SignInRequirementRoute
   SwaggerRoute: typeof SwaggerRoute
   TwoFactorSetupRoute: typeof TwoFactorSetupRoute
   AcceptInvitationAcceptInvitationRoute: typeof AcceptInvitationAcceptInvitationRoute
@@ -1240,6 +1266,13 @@ declare module '@tanstack/react-router' {
       path: '/invitation'
       fullPath: '/invitation'
       preLoaderRoute: typeof InvitationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp-consent': {
+      id: '/mcp-consent'
+      path: '/mcp-consent'
+      fullPath: '/mcp-consent'
+      preLoaderRoute: typeof McpConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ownership-transfer': {
@@ -1275,6 +1308,13 @@ declare module '@tanstack/react-router' {
       path: '/send-reset-password'
       fullPath: '/send-reset-password'
       preLoaderRoute: typeof SendResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in-requirement': {
+      id: '/sign-in-requirement'
+      path: '/sign-in-requirement'
+      fullPath: '/sign-in-requirement'
+      preLoaderRoute: typeof SignInRequirementRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/swagger': {
@@ -2064,11 +2104,13 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   InvitationRoute: InvitationRoute,
+  McpConsentRoute: McpConsentRoute,
   OwnershipTransferRoute: OwnershipTransferRoute,
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   RestoreRoute: RestoreRoute,
   SendResetPasswordRoute: SendResetPasswordRoute,
+  SignInRequirementRoute: SignInRequirementRoute,
   SwaggerRoute: SwaggerRoute,
   TwoFactorSetupRoute: TwoFactorSetupRoute,
   AcceptInvitationAcceptInvitationRoute: AcceptInvitationAcceptInvitationRoute,

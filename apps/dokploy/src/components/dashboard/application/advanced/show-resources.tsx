@@ -4,6 +4,13 @@ import { useEffect } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ServiceLimitNote } from "~/components/abhash/limits/service-limit-note";
+import {
+	CPU_STEP,
+	cpuConverter,
+	MEMORY_STEP_MB,
+	memoryConverter,
+} from "~/components/abhash/limits/units";
 import { RightsizeHint } from "~/components/abhash/upkeep/rightsize-hint";
 import { InfoTooltip } from "~/components/shared/info-tooltip";
 import { Button } from "~/components/ui/button";
@@ -23,10 +30,7 @@ import {
 	FormMessage,
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
-import {
-	createConverter,
-	NumberInputWithSteps,
-} from "~/components/ui/number-input";
+import { NumberInputWithSteps } from "~/components/ui/number-input";
 import {
 	Select,
 	SelectContent,
@@ -35,23 +39,6 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { api } from "~/utils/api";
-
-const CPU_STEP = 0.25;
-const MEMORY_STEP_MB = 256;
-
-const formatNumber = (value: number, decimals = 2): string =>
-	Number.isInteger(value) ? String(value) : value.toFixed(decimals);
-
-const cpuConverter = createConverter(1_000_000_000, (cpu) =>
-	cpu <= 0 ? "" : `${formatNumber(cpu)} CPU`,
-);
-
-const memoryConverter = createConverter(1024 * 1024, (mb) => {
-	if (mb <= 0) return "";
-	return mb >= 1024
-		? `${formatNumber(mb / 1024)} GB`
-		: `${formatNumber(mb)} MB`;
-});
 
 const ulimitSchema = z.object({
 	Name: z.string().min(1, "Name is required"),
@@ -210,6 +197,7 @@ export const ShowResources = ({ id, type }: Props) => {
 			</CardHeader>
 			<CardContent className="@container flex flex-col gap-4">
 				<RightsizeHint type={type} id={id} onApplied={() => refetch()} />
+				<ServiceLimitNote id={id} type={type} />
 				<Form {...form}>
 					<form
 						id="hook-form"

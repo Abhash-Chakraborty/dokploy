@@ -101,6 +101,8 @@ export const onePasswordVaultConfigSchema = z
 		authType: z.enum(["service-account", "connect"]).default("connect"),
 		connectUrl: z.string().url().optional(),
 		token: z.string().min(1),
+		// Set for a 1Password Environment: references are then variable names.
+		environmentId: z.string().trim().min(1).optional(),
 	})
 	.refine((config) => config.authType !== "connect" || !!config.connectUrl, {
 		message: "Connect server URL is required",

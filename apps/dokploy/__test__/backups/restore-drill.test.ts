@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { getComposeContainerCommand } from "@dokploy/server/utils/backups/utils";
 import {
 	buildDrillCommands,
 	buildRestoreDrillScript,
@@ -10,7 +12,7 @@ const credentials = { databaseUser: "app", databasePassword: "s3cret" };
 
 const script = (type: "postgres" | "mysql" | "mariadb") =>
 	buildRestoreDrillScript({
-		containerSearchCommand: "CONTAINER_ID=$(docker ps -q | head -1)",
+		containerSearchCommand: "docker ps -q | head -1",
 		rcloneCommand: "rclone cat :s3:bucket/dump.gz | gunzip",
 		commands: buildDrillCommands(type, "dokploy_drill_abc", credentials),
 	});
@@ -49,6 +51,38 @@ describe("drill script", () => {
 						: ["dokploy_drill_abc"],
 				),
 			);
+		},
+	);
+
+	it("keeps the container the search finds, as every caller passes a bare command", () => {
+		const out = script("postgres");
+		expect(out.split("\n")[0]).toBe("CONTAINER_ID=$(docker ps -q | head -1)");
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"gets past the container check when run with the real search command",
+		() => {
+			const run = (container: string) =>
+				spawnSync(
+					"bash",
+					[
+						"-c",
+						`docker() { case "$1" in ps) echo "${container}";; exec) cat >/dev/null; echo 7;; esac; }
+rclone() { echo dump | gzip; }
+${buildRestoreDrillScript({
+	containerSearchCommand: getComposeContainerCommand(
+		"chat",
+		"db",
+		"docker-compose",
+	),
+	rcloneCommand: "rclone cat x | gunzip",
+	commands: buildDrillCommands("postgres", "dokploy_drill_abc", credentials),
+})}`,
+					],
+					{ encoding: "utf8", input: "" },
+				).stdout;
+			expect(run("abc123")).toContain("DRILL_TABLES:7");
+			expect(run("")).toContain("DRILL_ERROR: database container not found");
 		},
 	);
 

@@ -1,18 +1,23 @@
-import type { AuditAction, AuditResourceType } from "@dokploy/server/db/schema";
+import type {
+	AuditAction,
+	AuditResourceType,
+	AuditStatus,
+} from "@dokploy/server/db/schema";
+import { requestAuditFields } from "@dokploy/server/lib/audit-stream";
 import { createAuditLog } from "@dokploy/server/services/abhash/audit-log";
 
-interface AuditCtx {
+export interface AuditCtx {
 	user: { id: string; email: string; role: string };
-	session: { activeOrganizationId: string };
+	session: NonNullable<Parameters<typeof requestAuditFields>[1]> & {
+		activeOrganizationId: string;
+	};
 	actor?: { type: string; id?: string; name?: string; keyId?: string };
-	req?: {
-		headers: {
-			[key: string]: string | string[] | undefined;
-		};
+	req?: Parameters<typeof requestAuditFields>[0] & {
 		method?: string;
 		url?: string;
 	};
 	auditRequestId?: string;
+	auditPath?: string;
 }
 
 interface AuditEvent {
@@ -21,6 +26,7 @@ interface AuditEvent {
 	resourceId?: string;
 	resourceName?: string;
 	metadata?: Record<string, unknown>;
+	status?: AuditStatus;
 }
 
 const headerValue = (
@@ -66,6 +72,8 @@ export const audit = (ctx: AuditCtx, event: AuditEvent) =>
 		userEmail: ctx.user.email,
 		userRole: ctx.user.role,
 		requestId: ctx.auditRequestId,
+		operation: ctx.auditPath,
+		request: ctx.req && requestAuditFields(ctx.req, ctx.session, ctx.user),
 		...event,
 		metadata: {
 			...requestMetadata(ctx),
@@ -138,9 +146,10 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"user.one",
 	"user.listSessions",
 	"user.getUserByToken",
-	"user.getMetricsToken",
+	"user.getMonitoringStatus",
 	"organization.allInvitations",
 	"auditLog.all",
+	"auditLog.list",
 	"cluster.addWorker",
 	"cluster.addManager",
 	"security.one",

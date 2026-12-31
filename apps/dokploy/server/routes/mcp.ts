@@ -1,5 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { validateRequest } from "@dokploy/server";
+import {
+	getMcpOAuthConfig,
+	getMcpResourceMetadataUrl,
+	validateRequest,
+} from "@dokploy/server";
 import { resolveActor } from "@dokploy/server/services/abhash/agents";
 import { appRouter } from "@/server/api/root";
 import { toolErrorMessage } from "@/server/mcp/tool-errors";
@@ -17,7 +21,8 @@ import { readBody, sendJson } from "../http";
  * Authentication reuses validateRequest, so an `x-api-key` header (a Dokploy
  * API key) or a session cookie both work, and tools run through the same tRPC
  * caller as the dashboard — an agent gets exactly the permissions of the key
- * it presented, never more.
+ * it presented, never more. An app the user approved through OAuth (when an
+ * admin has turned that on) counts as a key, not as the person.
  */
 
 const PROTOCOL_VERSION = "2025-06-18";
@@ -126,10 +131,20 @@ export default async function handler(
 		return;
 	}
 
-	const { session, user, ...rest } = (await validateRequest(req)) as Awaited<
-		ReturnType<typeof validateRequest>
-	> & { apiKey?: { id: string; name?: string | null } };
+	const { session, user, ...rest } = (await validateRequest(req, {
+		allowOAuth: true,
+	})) as Awaited<ReturnType<typeof validateRequest>> & {
+		apiKey?: { id: string; name?: string | null };
+	};
 	if (!user || !session) {
+		const oauth = await getMcpOAuthConfig();
+		if (oauth) {
+			const error = req.headers.authorization ? ', error="invalid_token"' : "";
+			res.setHeader(
+				"WWW-Authenticate",
+				`Bearer resource_metadata="${getMcpResourceMetadataUrl(oauth)}"${error}`,
+			);
+		}
 		sendJson(res, 401, {
 			message: "Unauthorized. Send a Dokploy API key as x-api-key.",
 		});

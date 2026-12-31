@@ -1,4 +1,5 @@
 import {
+	assertResourceLimitsWrite,
 	checkPortInUse,
 	createMount,
 	createPostgres,
@@ -32,6 +33,7 @@ import {
 	addNewService,
 	assertNoTraefikLabels,
 	checkServiceAccess,
+	checkServiceCreationAccess,
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
 } from "@dokploy/server/services/permission";
@@ -61,7 +63,7 @@ import {
 	postgres as postgresTable,
 	projects,
 } from "@/server/db/schema";
-import { cancelJobs } from "@/server/utils/backup";
+import { cancelDatabaseSchedules, cancelJobs } from "@/server/utils/backup";
 
 export const postgresRouter = createTRPCRouter({
 	create: protectedProcedure
@@ -76,7 +78,7 @@ export const postgresRouter = createTRPCRouter({
 				const environment = await findEnvironmentById(input.environmentId);
 				const project = await findProjectById(environment.projectId);
 
-				await checkServiceAccess(ctx, project.projectId, "create");
+				await checkServiceCreationAccess(ctx, environment);
 
 				const webServerSettings = await getWebServerSettings();
 				if (
@@ -340,6 +342,7 @@ export const postgresRouter = createTRPCRouter({
 			const cleanupOperations = [
 				async () => await removeService(postgres?.appName, postgres.serverId),
 				async () => await cancelJobs(backups),
+				async () => await cancelDatabaseSchedules([input.postgresId]),
 				async () => await removePostgresById(input.postgresId),
 			];
 
@@ -416,6 +419,12 @@ export const postgresRouter = createTRPCRouter({
 			});
 			await assertNoTraefikLabels(ctx, rest.labelsSwarm, () =>
 				findPostgresById(postgresId),
+			);
+			await assertResourceLimitsWrite(
+				ctx,
+				"postgres",
+				await findPostgresById(postgresId),
+				rest,
 			);
 
 			const service = await updatePostgresById(postgresId, {

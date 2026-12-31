@@ -323,6 +323,15 @@ export const ShowProjects = () => {
 									)}
 								>
 									<div className="flex items-start gap-3">
+										{project.icon && (
+											<img
+												src={project.icon}
+												alt=""
+												loading="lazy"
+												referrerPolicy="no-referrer"
+												className="size-6 shrink-0 rounded object-contain"
+											/>
+										)}
 										<div className="min-w-0 flex-1">
 											<h2 className="truncate text-base leading-6 font-semibold tracking-tight">
 												{environment ? (

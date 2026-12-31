@@ -54,10 +54,15 @@ const ContainerFreeMonitoring = lazy(() =>
 		"~/components/dashboard/monitoring/free/container/show-free-container-monitoring"
 	).then((m) => ({ default: m.ContainerFreeMonitoring })),
 );
-const ContainerPaidMonitoring = lazy(() =>
-	import(
-		"~/components/dashboard/monitoring/paid/container/show-paid-container-monitoring"
-	).then((m) => ({ default: m.ContainerPaidMonitoring })),
+const AgentServiceMonitoring = lazy(() =>
+	import("~/components/dashboard/monitoring/history/agent-monitoring").then(
+		(m) => ({ default: m.AgentServiceMonitoring }),
+	),
+);
+const ShowSchedules = lazy(() =>
+	import("~/components/dashboard/application/schedules/show-schedules").then(
+		(m) => ({ default: m.ShowSchedules }),
+	),
 );
 const ShowDatabaseAdvancedSettings = lazy(() =>
 	import("~/components/dashboard/shared/show-database-advanced-settings").then(
@@ -190,6 +195,9 @@ function Libsql() {
 										{permissions?.backup.read && (
 											<TabsTrigger value="backups">Backups</TabsTrigger>
 										)}
+										{permissions?.schedule.read && (
+											<TabsTrigger value="schedules">Schedules</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="advanced">Advanced</TabsTrigger>
 										)}
@@ -222,46 +230,16 @@ function Libsql() {
 										<TabsContent value="monitoring">
 											<div className="pt-2.5">
 												<div className="flex flex-col gap-4">
-													{data?.serverId && isCloud ? (
-														<ContainerPaidMonitoring
+													{!(data?.serverId && isCloud) && (
+														<ContainerFreeMonitoring
 															appName={data?.appName || ""}
-															baseUrl={`${data?.serverId ? `http://${data?.server?.ipAddress}:${data?.server?.metricsConfig?.server?.port}` : "http://localhost:4500"}`}
-															token={
-																data?.server?.metricsConfig?.server?.token || ""
-															}
+															serviceId={data?.libsqlId}
 														/>
-													) : (
-														<>
-															{/* {monitoring?.enabledFeatures && (
-															<div className="flex flex-row w-fit p-4 rounded-lg items-center gap-2 bg-muted/40">
-																<Label className="text-muted-foreground">
-																	Change Monitoring
-																</Label>
-																<Switch
-																	checked={toggleMonitoring}
-																	onCheckedChange={setToggleMonitoring}
-																/>
-															</div>
-														)}
-													
-														{toggleMonitoring ? (
-															<ContainerPaidMonitoring
-																appName={data?.appName || ""}
-																baseUrl={`http://${monitoring?.serverIp}:${monitoring?.metricsConfig?.server?.port}`}
-																token={
-																	monitoring?.metricsConfig?.server?.token || ""
-																}
-															/>
-														) : (
-															<div> */}
-															<ContainerFreeMonitoring
-																appName={data?.appName || ""}
-																serviceId={data?.libsqlId}
-															/>
-															{/* </div> */}
-															{/* )} */}
-														</>
 													)}
+													<AgentServiceMonitoring
+														serverId={data?.serverId}
+														serviceId={libsqlId}
+													/>
 												</div>
 											</div>
 										</TabsContent>
@@ -285,6 +263,13 @@ function Libsql() {
 													databaseType="libsql"
 													backupType="database"
 												/>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.schedule.read && (
+										<TabsContent value="schedules">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowSchedules id={libsqlId} scheduleType="libsql" />
 											</div>
 										</TabsContent>
 									)}

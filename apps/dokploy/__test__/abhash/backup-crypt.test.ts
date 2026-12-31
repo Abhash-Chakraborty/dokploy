@@ -190,7 +190,11 @@ describe("command builders", () => {
 			"/tmp/log",
 			RECIPIENT,
 		);
-		expect(command).toContain(`| gzip' | age -r ${RECIPIENT} | rclone rcat`);
+		const dump = command.indexOf("pg_dump");
+		const sealed = command.indexOf(`| age -r ${RECIPIENT}`, dump);
+		expect(dump).toBeGreaterThan(0);
+		expect(sealed).toBeGreaterThan(dump);
+		expect(command.indexOf("rclone rcat", dump)).toBeGreaterThan(sealed);
 		expect(command).toContain("apt-get install -y -q age");
 		expect(
 			getBackupCommand(backup, [], ":s3:bucket/pg/a.sql.gz", "/tmp/log"),
@@ -240,7 +244,7 @@ describe("command builders", () => {
 
 	it("fails a drill whose download or decrypt broke part way", () => {
 		const script = buildRestoreDrillScript({
-			containerSearchCommand: "CONTAINER_ID=x",
+			containerSearchCommand: "echo x",
 			rcloneCommand: "false | gunzip",
 			commands: buildDrillCommands("postgres", "dokploy_drill_x", {
 				databaseUser: "postgres",

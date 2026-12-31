@@ -20,3 +20,7 @@ export const needsTwoFactorOverWss = (
 	user: WssCaller,
 	session: WssCallerSession,
 ) => needsTwoFactorSetup({ user, session });
+
+export const isSignInBlockedOverWss = (
+	session: { signInBlock?: string | null } | null | undefined,
+) => !!session?.signInBlock;

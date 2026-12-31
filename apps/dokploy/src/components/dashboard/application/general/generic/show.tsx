@@ -8,6 +8,7 @@ import { SaveGiteaProvider } from "~/components/dashboard/application/general/ge
 import { SaveGithubProvider } from "~/components/dashboard/application/general/generic/save-github-provider";
 import { ProviderSkeleton } from "~/components/dashboard/shared/service-skeletons";
 import {
+	AzureDevopsIcon,
 	BitbucketIcon,
 	DockerIcon,
 	GiteaIcon,
@@ -28,13 +29,21 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { usePermissions } from "~/hooks/use-permissions";
 import { api } from "~/utils/api";
+import { SaveAzureDevopsProvider } from "./save-azure-devops-provider";
 import { SaveBitbucketProvider } from "./save-bitbucket-provider";
 import { SaveDragNDrop } from "./save-drag-n-drop";
 import { SaveGitlabProvider } from "./save-gitlab-provider";
 import { UnauthorizedGitProvider } from "./unauthorized-git-provider";
 
 type TabState =
-	"github" | "docker" | "git" | "drop" | "gitlab" | "bitbucket" | "gitea";
+	| "github"
+	| "docker"
+	| "git"
+	| "drop"
+	| "gitlab"
+	| "bitbucket"
+	| "gitea"
+	| "azure-devops";
 
 interface Props {
 	applicationId: string;
@@ -64,6 +73,8 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 		api.bitbucket.bitbucketProviders.useQuery();
 	const { data: giteaProviders, isPending: isLoadingGitea } =
 		api.gitea.giteaProviders.useQuery();
+	const { data: azureDevopsProviders, isPending: isLoadingAzureDevops } =
+		api.azureDevops.azureDevopsProviders.useQuery();
 
 	const { data: application, refetch } = api.application.one.useQuery({
 		applicationId,
@@ -77,7 +88,11 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 	const span = application?.sourceType === "docker" ? 12 : 7;
 
 	const isLoading =
-		isLoadingGithub || isLoadingGitlab || isLoadingBitbucket || isLoadingGitea;
+		isLoadingGithub ||
+		isLoadingGitlab ||
+		isLoadingBitbucket ||
+		isLoadingGitea ||
+		isLoadingAzureDevops;
 
 	const handleDisconnect = async () => {
 		try {
@@ -171,6 +186,10 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 								<GiteaIcon className="size-4 text-current fill-current" />
 								Gitea
 							</TabsTrigger>
+							<TabsTrigger value="azure-devops" className="gap-2">
+								<AzureDevopsIcon className="size-4" />
+								Azure DevOps
+							</TabsTrigger>
 							<TabsTrigger value="docker" className="gap-2">
 								<DockerIcon className="size-5 text-current" />
 								Docker
@@ -213,6 +232,16 @@ export const ShowProviderForm = ({ applicationId }: Props) => {
 								<SaveGiteaProvider applicationId={applicationId} />
 							) : (
 								<NoProviderAccount provider="Gitea" />
+							)}
+						</TabsContent>
+						<TabsContent value="azure-devops" className="w-full pt-4">
+							{azureDevopsProviders && azureDevopsProviders.length > 0 ? (
+								<SaveAzureDevopsProvider
+									id={applicationId}
+									type="application"
+								/>
+							) : (
+								<NoProviderAccount provider="Azure DevOps" />
 							)}
 						</TabsContent>
 						<TabsContent value="docker" className="w-full pt-4">

@@ -10,7 +10,11 @@ import type { Destination } from "@dokploy/server/services/destination";
 import type { MySql } from "@dokploy/server/services/mysql";
 import { quote } from "shell-quote";
 import type { z } from "zod";
-import { getDownloadRemote, getRcloneFlags } from "../backups/utils";
+import {
+	getDownloadRemote,
+	getRcloneFlags,
+	getS3CredentialsOptions,
+} from "../backups/utils";
 import { execAsync, execAsyncRemote } from "../process/execAsync";
 import { getRestoreCommand } from "./utils";
 
@@ -26,7 +30,11 @@ export const restoreMySqlBackup = async (
 		const key = sealed ? requireBackupKey(backupInput.decryptionKey) : null;
 
 		const backupPath = getDownloadRemote(destination, backupInput.backupFile);
-		const rcloneFlags = getRcloneFlags(destination, backupPath);
+		const rcloneFlags = getRcloneFlags(
+			destination,
+			backupPath,
+			await getS3CredentialsOptions(serverId),
+		);
 
 		const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}${sealed ? ` | ${ageDecryptStage}` : ""} | gunzip`;
 
@@ -56,7 +64,7 @@ export const restoreMySqlBackup = async (
 		} else if (serverId) {
 			await execAsyncRemote(serverId, command);
 		} else {
-			await execAsync(command);
+			await execAsync(command, { shell: "/bin/bash" });
 		}
 
 		emit("Restore completed successfully!");

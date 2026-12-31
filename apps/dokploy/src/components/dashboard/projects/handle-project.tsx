@@ -1,3 +1,4 @@
+import { projectIconSchema } from "@dokploy/server/utils/project-icon-validation";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon, SquarePen } from "lucide-react";
@@ -51,6 +52,7 @@ const AddProjectSchema = z.object({
 		})
 		.transform((name) => name.trim()),
 	description: z.string().optional(),
+	icon: projectIconSchema,
 });
 
 type AddProject = z.infer<typeof AddProjectSchema>;
@@ -84,6 +86,7 @@ export const HandleProject = ({ projectId }: Props) => {
 	const form = useForm<AddProject>({
 		defaultValues: {
 			description: "",
+			icon: "",
 			name: "",
 		},
 		resolver: standardSchemaResolver(AddProjectSchema),
@@ -92,6 +95,7 @@ export const HandleProject = ({ projectId }: Props) => {
 	useEffect(() => {
 		form.reset({
 			description: data?.description ?? "",
+			icon: data?.icon ?? "",
 			name: data?.name ?? "",
 		});
 		// Load existing tags when editing a project
@@ -107,6 +111,7 @@ export const HandleProject = ({ projectId }: Props) => {
 		await mutateAsync({
 			name: data.name,
 			description: data.description,
+			icon: data.icon,
 			projectId: projectId || "",
 		})
 			.then(async (data) => {
@@ -221,6 +226,23 @@ export const HandleProject = ({ projectId }: Props) => {
 										/>
 									</FormControl>
 
+									<FormMessage />
+								</FormItem>
+							)}
+						/>
+
+						<FormField
+							control={form.control}
+							name="icon"
+							render={({ field }) => (
+								<FormItem>
+									<FormLabel>Icon (optional)</FormLabel>
+									<FormControl>
+										<Input
+											placeholder="https://example.com/logo.png"
+											{...field}
+										/>
+									</FormControl>
 									<FormMessage />
 								</FormItem>
 							)}

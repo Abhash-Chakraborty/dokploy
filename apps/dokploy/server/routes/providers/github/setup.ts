@@ -34,6 +34,9 @@ export default async function handler(
 	if (!user || !session?.activeOrganizationId) {
 		return sendJson(res, 401, { error: "Unauthorized" });
 	}
+	if (session.signInBlock) {
+		return sendJson(res, 403, { error: session.signInBlock });
+	}
 	const ctx = {
 		user: { id: user.id },
 		session: { activeOrganizationId: session.activeOrganizationId },
@@ -123,5 +126,5 @@ export default async function handler(
 		forgetHubCache();
 	}
 
-	redirect(res, 307, "/dashboard/settings/git-providers");
+	redirect(res, 307, "/settings/git-providers");
 }

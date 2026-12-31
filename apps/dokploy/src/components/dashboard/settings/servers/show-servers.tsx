@@ -743,11 +743,8 @@ export const ShowServers = () => {
 						</HandleServers>
 					</span>
 				</RowAction>
-				{isCloud && server.sshKeyId && !isBuildServer && (
-					<ShowMonitoringModal
-						url={`http://${server.ipAddress}:${server?.metricsConfig?.server?.port}/metrics`}
-						token={server?.metricsConfig?.server?.token}
-					/>
+				{server.sshKeyId && !isBuildServer && permissions?.monitoring.read && (
+					<ShowMonitoringModal serverId={server.serverId} name={server.name} />
 				)}
 				<MoreMenu name={server.name}>
 					{accessEntry(server.serverId, server.name)}

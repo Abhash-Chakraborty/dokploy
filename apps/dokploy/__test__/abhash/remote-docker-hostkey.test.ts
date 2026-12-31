@@ -9,10 +9,8 @@ import {
 	fingerprint,
 	keyCheckedTarget,
 } from "@dokploy/server/services/abhash/ssh/pool";
-import {
-	getRemoteDocker,
-	remoteDockerOptions,
-} from "@dokploy/server/utils/servers/remote-docker";
+import { retireSshConnections } from "@dokploy/server/utils/process/sshPool";
+import { getRemoteDocker } from "@dokploy/server/utils/servers/remote-docker";
 import { type Connection, Server, utils } from "ssh2";
 import {
 	afterAll,
@@ -87,6 +85,12 @@ const start = (name: string, key: string) =>
 				client.on("session", (accept) => {
 					accept().on("exec", (acceptExec, _reject, info) => {
 						const stream = acceptExec();
+						// With several paths Dokploy first asks the server for a sign of life.
+						if (info.command === "true") {
+							stream.exit(0);
+							stream.end();
+							return;
+						}
 						if (info.command !== "docker system dial-stdio") {
 							stream.exit(127);
 							stream.end();
@@ -133,7 +137,11 @@ const server = () => ({
 	sshKey: { privateKey: clientKey },
 });
 // The real client Dokploy uses: Dockerode over docker-modem over ssh2.
-const ping = async () => (await getRemoteDocker("s1")).ping();
+// Connections are shared, so each ping starts from none to log in again.
+const ping = async () => {
+	retireSshConnections("s1");
+	return (await getRemoteDocker("s1")).ping();
+};
 
 describe("Docker over SSH checks the pinned host key", () => {
 	beforeAll(() => mockMetaTable());
@@ -148,12 +156,6 @@ describe("Docker over SSH checks the pinned host key", () => {
 	});
 	afterEach(stopAll);
 	afterAll(() => resetFailover());
-
-	it("hands docker-modem a host verifier", async () => {
-		const options = await remoteDockerOptions(server());
-		expect(options.host).toBe("127.0.0.1");
-		expect(typeof options.sshOptions?.hostVerifier).toBe("function");
-	});
 
 	it("connects when the key matches, and pins it over the preferred path", async () => {
 		port = await start("docker", hostKey);
@@ -189,10 +191,7 @@ describe("Docker over SSH checks the pinned host key", () => {
 			}
 			return true;
 		});
-		const options = await remoteDockerOptions(server());
-		expect(options.host).toBe("127.0.0.1");
-
-		await expect(ping()).rejects.toThrow(/verification failed/i);
+		await expect(ping()).rejects.toThrow(/hasn't seen this server's/i);
 		expect(pins.inserts).toBe(0);
 		expect(pins.hostKey).toBeNull();
 		expect(logins).toEqual([]);

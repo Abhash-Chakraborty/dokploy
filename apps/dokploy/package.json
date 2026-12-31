@@ -1,6 +1,6 @@
 {
 	"name": "dokploy",
-	"version": "v0.66.5",
+	"version": "v0.67.0",
 	"private": true,
 	"license": "Apache-2.0",
 	"type": "module",
@@ -57,6 +57,7 @@
 		"@aws-sdk/client-route-53": "^3.1108.0",
 		"@aws-sdk/client-secrets-manager": "^3.1108.0",
 		"@aws-sdk/client-ssm": "3.1189.0",
+		"@better-auth/oauth-provider": "1.7.30",
 		"@dokploy/trpc-openapi": "0.0.19",
 		"@faker-js/faker": "^10.5.0",
 		"@fontsource-variable/geist": "^5.3.1",

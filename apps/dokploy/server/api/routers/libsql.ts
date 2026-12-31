@@ -1,4 +1,5 @@
 import {
+	assertResourceLimitsWrite,
 	checkPortInUse,
 	createLibsql,
 	createMount,
@@ -25,6 +26,7 @@ import {
 	addNewService,
 	assertNoTraefikLabels,
 	checkServiceAccess,
+	checkServiceCreationAccess,
 	checkServicePermissionAndAccess,
 } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
@@ -49,6 +51,7 @@ import {
 	apiUpdateLibsql,
 	libsql as libsqlTable,
 } from "@/server/db/schema";
+import { cancelDatabaseSchedules } from "@/server/utils/backup";
 export const libsqlRouter = createTRPCRouter({
 	create: protectedProcedure
 		.input(apiCreateLibsql)
@@ -58,7 +61,7 @@ export const libsqlRouter = createTRPCRouter({
 				const environment = await findEnvironmentById(input.environmentId);
 				const project = await findProjectById(environment.projectId);
 
-				await checkServiceAccess(ctx, project.projectId, "create");
+				await checkServiceCreationAccess(ctx, environment);
 
 				const webServerSettings = await getWebServerSettings();
 				if (
@@ -337,6 +340,7 @@ export const libsqlRouter = createTRPCRouter({
 			});
 			const cleanupOperations = [
 				async () => await removeService(libsql?.appName, libsql.serverId),
+				async () => await cancelDatabaseSchedules([input.libsqlId]),
 				async () => await removeLibsqlById(input.libsqlId),
 			];
 
@@ -413,6 +417,12 @@ export const libsqlRouter = createTRPCRouter({
 			});
 			await assertNoTraefikLabels(ctx, rest.labelsSwarm, () =>
 				findLibsqlById(libsqlId),
+			);
+			await assertResourceLimitsWrite(
+				ctx,
+				"libsql",
+				await findLibsqlById(libsqlId),
+				rest,
 			);
 			const libsql = await updateLibsqlById(libsqlId, {
 				...rest,

@@ -1,11 +1,8 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Eye, EyeOff, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	CardContent,
@@ -13,14 +10,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
-import {
-	Command,
-	CommandEmpty,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
 import {
 	Form,
 	FormControl,
@@ -30,293 +19,90 @@ import {
 	FormLabel,
 	FormMessage,
 } from "~/components/ui/form";
-import { Input, NumberInput } from "~/components/ui/input";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import { extractServices } from "~/lib/services";
+import { NumberInput } from "~/components/ui/input";
 import { api } from "~/utils/api";
-import { useUrl } from "~/utils/hooks/use-url";
 
 interface Props {
 	serverId?: string;
 }
 
 const Schema = z.object({
-	metricsConfig: z.object({
-		server: z.object({
-			refreshRate: z.number().min(2, {
-				message: "Server Refresh Rate is required",
-			}),
-			port: z.number().min(1, {
-				message: "Port is required",
-			}),
-			token: z.string(),
-			urlCallback: z.string(),
-			retentionDays: z.number().min(1, {
-				message: "Retention days must be at least 1",
-			}),
-			thresholds: z.object({
-				cpu: z.number().min(0),
-				memory: z.number().min(0),
-			}),
-			cronJob: z.string().min(1, {
-				message: "Cron Job is required",
-			}),
-		}),
-		containers: z.object({
-			refreshRate: z.number().min(2, {
-				message: "Container Refresh Rate is required",
-			}),
-			services: z.object({
-				include: z.array(z.string()).optional(),
-				exclude: z.array(z.string()).optional(),
-			}),
-		}),
-	}),
+	interval: z.number().int().min(10, "At least 10 seconds"),
+	retentionDays: z.number().int().min(1, "At least 1 day"),
 });
-
 type Schema = z.infer<typeof Schema>;
 
+/** Installs or updates the small agent that keeps a server's usage history. */
 export const SetupMonitoring = ({ serverId }: Props) => {
-	const { data: serverData } = serverId
-		? api.server.one.useQuery(
-				{
-					serverId: serverId || "",
-				},
-				{
-					enabled: !!serverId,
-				},
-			)
-		: { data: null };
+	const utils = api.useUtils();
+	const remote = api.server.getAgentSettings.useQuery(
+		{ serverId: serverId ?? "" },
+		{ enabled: !!serverId },
+	);
+	const local = api.admin.getAgentSettings.useQuery(undefined, {
+		enabled: !serverId,
+	});
+	const settings = serverId ? remote.data : local.data;
 
-	const { data: webServerSettings } =
-		api.settings.getWebServerSettings.useQuery(undefined, {
-			enabled: !serverId,
-		});
-
-	const data = serverId ? serverData : webServerSettings;
-
-	const url = useUrl();
-
-	const { data: projects } = api.project.allForPermissions.useQuery();
-
-	const extractServicesFromProjects = () => {
-		if (!projects) return [];
-
-		const allServices = projects.flatMap((project) => {
-			const services = project.environments.flatMap((env) =>
-				extractServices(env),
-			);
-			return serverId
-				? services
-						.filter((service) => service.serverId === serverId)
-						.map((service) => service.appName)
-				: services.map((service) => service.appName);
-		});
-
-		return [...new Set(allServices)];
-	};
-
-	const services = extractServicesFromProjects();
+	const setupServer = api.server.setupMonitoring.useMutation();
+	const setupLocal = api.admin.setupMonitoring.useMutation();
 
 	const form = useForm<Schema>({
 		resolver: zodResolver(Schema),
-		defaultValues: {
-			metricsConfig: {
-				server: {
-					refreshRate: 20,
-					port: 4500,
-					token: "",
-					urlCallback: `${url}/api/trpc/notification.receiveNotification`,
-					retentionDays: 7,
-					thresholds: {
-						cpu: 0,
-						memory: 0,
-					},
-					cronJob: "",
-				},
-				containers: {
-					refreshRate: 20,
-					services: {
-						include: [],
-						exclude: [],
-					},
-				},
-			},
-		},
+		defaultValues: { interval: 60, retentionDays: 30 },
 	});
 
 	useEffect(() => {
-		if (data) {
-			form.reset({
-				metricsConfig: {
-					server: {
-						refreshRate: data?.metricsConfig?.server?.refreshRate,
-						port: data?.metricsConfig?.server?.port,
-						token: data?.metricsConfig?.server?.token || generateToken(),
-						urlCallback:
-							data?.metricsConfig?.server?.urlCallback ||
-							`${url}/api/trpc/notification.receiveNotification`,
-						retentionDays: data?.metricsConfig?.server?.retentionDays || 5,
-						thresholds: {
-							cpu: data?.metricsConfig?.server?.thresholds?.cpu,
-							memory: data?.metricsConfig?.server?.thresholds?.memory,
-						},
-						cronJob: data?.metricsConfig?.server?.cronJob || "0 0 * * *",
-					},
-					containers: {
-						refreshRate: data?.metricsConfig?.containers?.refreshRate,
-						services: {
-							include: data?.metricsConfig?.containers?.services?.include,
-							exclude: data?.metricsConfig?.containers?.services?.exclude,
-						},
-					},
-				},
-			});
-		}
-	}, [data, url]);
-
-	const [search, setSearch] = useState("");
-	const [searchExclude, setSearchExclude] = useState("");
-	const [showToken, setShowToken] = useState(false);
-
-	const availableServices = services?.filter(
-		(service) =>
-			!form
-				.watch("metricsConfig.containers.services.include")
-				?.some((s) => s === service) &&
-			!form
-				.watch("metricsConfig.containers.services.exclude")
-				?.includes(service) &&
-			service.toLowerCase().includes(search.toLowerCase()),
-	);
-
-	const availableServicesToExclude = [
-		...(services?.filter(
-			(service) =>
-				!form
-					.watch("metricsConfig.containers.services.exclude")
-					?.includes(service) &&
-				!form
-					.watch("metricsConfig.containers.services.include")
-					?.some((s) => s === service) &&
-				service.toLowerCase().includes(searchExclude.toLowerCase()),
-		) ?? []),
-		...(!form.watch("metricsConfig.containers.services.exclude")?.includes("*")
-			? ["*"]
-			: []),
-	];
-
-	const { mutateAsync } = serverId
-		? api.server.setupMonitoring.useMutation()
-		: api.admin.setupMonitoring.useMutation();
-
-	const generateToken = () => {
-		const array = new Uint8Array(64);
-		crypto.getRandomValues(array);
-		return Array.from(array, (byte) => byte.toString(16).padStart(2, "0")).join(
-			"",
-		);
-	};
+		if (!settings) return;
+		form.reset({
+			interval: settings.interval,
+			retentionDays: settings.retentionDays,
+		});
+	}, [settings, form]);
 
 	const onSubmit = async (values: Schema) => {
-		await mutateAsync({
-			serverId: serverId || "",
-			metricsConfig: values.metricsConfig,
-		})
-			.then(() => {
-				toast.success("Server updated successfully");
-			})
-			.catch(() => {
-				toast.error("Error updating the server");
+		if (!settings) return;
+		const agentConfig = { ...settings, ...values };
+		try {
+			if (serverId) await setupServer.mutateAsync({ serverId, agentConfig });
+			else await setupLocal.mutateAsync({ agentConfig });
+			toast.success("Monitoring agent is running");
+			await utils.server.getAgentMetrics.invalidate();
+		} catch (error) {
+			toast.error("Couldn't set up monitoring", {
+				description: error instanceof Error ? error.message : undefined,
 			});
+		}
 	};
 
 	return (
 		<>
-			<CardHeader className="">
-				<CardTitle className="flex flex-row gap-2">Monitoring</CardTitle>
+			<CardHeader>
+				<CardTitle>Usage history</CardTitle>
 				<CardDescription>
-					Monitor your servers and containers in realtime with notifications
-					when they reach their thresholds.
+					A small agent on the server reports CPU, memory, disk and network, for
+					the server and each container. It reports over Dokploy's own
+					connection, so no port has to be opened.
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="px-3 sm:px-6 space-y-6 py-6 border-t">
+			<CardContent className="border-t px-3 py-6 sm:px-6">
 				<Form {...form}>
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
 						className="flex w-full flex-col gap-4"
 					>
-						<AlertBlock>
-							Using a lower refresh rate will make your CPU and memory usage
-							higher, we recommend 30-60 seconds
-						</AlertBlock>
-						<div className="flex flex-col gap-4">
+						<div className="grid gap-4 sm:grid-cols-2">
 							<FormField
 								control={form.control}
-								name="metricsConfig.server.refreshRate"
-								render={({ field }) => (
-									<FormItem className="flex flex-col justify-center max-sm:items-center">
-										<FormLabel>Server refresh rate</FormLabel>
-										<FormControl>
-											<NumberInput placeholder="10" {...field} />
-										</FormControl>
-										<FormDescription>
-											Please set the refresh rate for the server in seconds
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.containers.refreshRate"
-								render={({ field }) => (
-									<FormItem className="flex flex-col justify-center max-sm:items-center">
-										<FormLabel>Container refresh rate</FormLabel>
-										<FormControl>
-											<NumberInput placeholder="10" {...field} />
-										</FormControl>
-										<FormDescription>
-											Please set the refresh rate for the containers in seconds
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.server.cronJob"
+								name="interval"
 								render={({ field }) => (
 									<FormItem>
-										<FormLabel>Cron job</FormLabel>
+										<FormLabel>Report every (seconds)</FormLabel>
 										<FormControl>
-											<Input {...field} placeholder="0 0 * * *" />
+											<NumberInput placeholder="60" {...field} />
 										</FormControl>
 										<FormDescription>
-											Cron job for cleaning up metrics
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.server.retentionDays"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Server retention days</FormLabel>
-										<FormControl>
-											<NumberInput {...field} />
-										</FormControl>
-										<FormDescription>
-											Number of days to retain server metrics data
+											60 seconds is enough for the charts.
 										</FormDescription>
 										<FormMessage />
 									</FormItem>
@@ -324,313 +110,28 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 							/>
 							<FormField
 								control={form.control}
-								name="metricsConfig.server.port"
+								name="retentionDays"
 								render={({ field }) => (
-									<FormItem className="flex flex-col justify-center max-sm:items-center">
-										<FormLabel>Port</FormLabel>
+									<FormItem>
+										<FormLabel>Keep for (days)</FormLabel>
 										<FormControl>
-											<NumberInput placeholder="4500" {...field} />
+											<NumberInput placeholder="30" {...field} />
 										</FormControl>
 										<FormDescription>
-											Please set the port for the metrics server
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-							<FormField
-								control={form.control}
-								name="metricsConfig.containers.services.include"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Include services</FormLabel>
-										<FormControl>
-											<div className="flex flex-col gap-4">
-												<div className="flex gap-2">
-													<Popover>
-														<PopoverTrigger asChild>
-															<Button variant="outline">Add service</Button>
-														</PopoverTrigger>
-														<PopoverContent
-															className="w-[calc(100vw-4rem)] sm:w-[300px] p-0"
-															align="start"
-														>
-															<Command>
-																<CommandInput
-																	placeholder="Search service..."
-																	value={search}
-																	onValueChange={setSearch}
-																/>
-																{availableServices?.length === 0 ? (
-																	<div className="p-4 text-sm text-muted-foreground">
-																		No services available.
-																	</div>
-																) : (
-																	<CommandList>
-																		<CommandEmpty>
-																			No service found.
-																		</CommandEmpty>
-																		<CommandGroup>
-																			{availableServices?.map((service) => (
-																				<CommandItem
-																					key={service}
-																					value={service}
-																					onSelect={() => {
-																						field.onChange([
-																							...(field.value ?? []),
-																							service,
-																						]);
-																						setSearch("");
-																					}}
-																				>
-																					{service}
-																				</CommandItem>
-																			))}
-																		</CommandGroup>
-																	</CommandList>
-																)}
-															</Command>
-														</PopoverContent>
-													</Popover>
-												</div>
-												<div className="flex flex-wrap gap-2">
-													{field.value?.map((service) => (
-														<Badge
-															key={service}
-															variant="secondary"
-															className="flex items-center gap-2"
-														>
-															{service}
-															<Button
-																type="button"
-																variant="ghost"
-																size="icon"
-																className="h-4 w-4 p-0"
-																onClick={() => {
-																	field.onChange(
-																		field.value?.filter((s) => s !== service),
-																	);
-																}}
-															>
-																×
-															</Button>
-														</Badge>
-													))}
-													<FormDescription>
-														Services to monitor.
-													</FormDescription>
-												</div>
-											</div>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.containers.services.exclude"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Exclude services</FormLabel>
-										<FormControl>
-											<div className="flex flex-col gap-4">
-												<div className="flex gap-2">
-													<Popover>
-														<PopoverTrigger asChild>
-															<Button variant="outline">Add service</Button>
-														</PopoverTrigger>
-														<PopoverContent
-															className="w-[calc(100vw-4rem)] sm:w-[300px] p-0"
-															align="start"
-														>
-															<Command>
-																<CommandInput
-																	placeholder="Search service..."
-																	value={searchExclude}
-																	onValueChange={setSearchExclude}
-																/>
-																{availableServicesToExclude?.length === 0 ? (
-																	<div className="p-4 text-sm text-muted-foreground">
-																		No services available.
-																	</div>
-																) : (
-																	<CommandList>
-																		<CommandEmpty>
-																			No service found.
-																		</CommandEmpty>
-																		<CommandGroup>
-																			{availableServicesToExclude.map(
-																				(service) => (
-																					<CommandItem
-																						key={service}
-																						value={service}
-																						onSelect={() => {
-																							field.onChange([
-																								...(field.value ?? []),
-																								service,
-																							]);
-																							setSearchExclude("");
-																						}}
-																					>
-																						{service}
-																					</CommandItem>
-																				),
-																			)}
-																		</CommandGroup>
-																	</CommandList>
-																)}
-															</Command>
-														</PopoverContent>
-													</Popover>
-												</div>
-												<div className="flex flex-wrap gap-2">
-													{field.value?.map((service, index) => (
-														<Badge
-															key={service}
-															variant="secondary"
-															className="flex items-center gap-2"
-														>
-															{service}
-															<Button
-																type="button"
-																variant="ghost"
-																size="icon"
-																className="h-4 w-4 p-0"
-																onClick={() => {
-																	field.onChange(
-																		field.value?.filter((_, i) => i !== index),
-																	);
-																}}
-															>
-																×
-															</Button>
-														</Badge>
-													))}
-													<FormDescription>
-														Services to exclude from monitoring
-													</FormDescription>
-												</div>
-											</div>
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.server.thresholds.cpu"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>CPU Threshold (%)</FormLabel>
-										<FormControl>
-											<NumberInput {...field} />
-										</FormControl>
-										<FormDescription>
-											Alert when CPU usage exceeds this percentage
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.server.thresholds.memory"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Memory Threshold (%)</FormLabel>
-										<FormControl>
-											<NumberInput {...field} />
-										</FormControl>
-										<FormDescription>
-											Alert when memory usage exceeds this percentage
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.server.token"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Metrics token</FormLabel>
-										<FormControl>
-											<div className="flex gap-2">
-												<div className="relative flex-1">
-													<Input
-														type={showToken ? "text" : "password"}
-														placeholder="Enter your metrics token"
-														{...field}
-													/>
-													<Button
-														type="button"
-														variant="secondary"
-														size="icon"
-														className="absolute right-0 top-1/2 -translate-y-1/2"
-														onClick={() => setShowToken(!showToken)}
-														title={showToken ? "Hide token" : "Show token"}
-													>
-														{showToken ? (
-															<EyeOff className="h-4 w-4" />
-														) : (
-															<Eye className="h-4 w-4" />
-														)}
-													</Button>
-												</div>
-												<Button
-													type="button"
-													variant="outline"
-													size="icon"
-													onClick={() => {
-														const newToken = generateToken();
-														form.setValue(
-															"metricsConfig.server.token",
-															newToken,
-														);
-														toast.success("Token generated successfully");
-													}}
-													title="Generate new token"
-												>
-													<RefreshCw className="h-4 w-4" />
-												</Button>
-											</div>
-										</FormControl>
-										<FormDescription>
-											Token for authenticating metrics requests
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="metricsConfig.server.urlCallback"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Metrics callback URL</FormLabel>
-										<FormControl>
-											<Input
-												placeholder="https://your-callback-url.com"
-												{...field}
-											/>
-										</FormControl>
-										<FormDescription>
-											URL where metrics will be sent
+											Older readings are deleted.
 										</FormDescription>
 										<FormMessage />
 									</FormItem>
 								)}
 							/>
 						</div>
-						<div className="flex items-center justify-end gap-2">
-							<Button type="submit" isLoading={form.formState.isSubmitting}>
-								Save changes
+						<div className="flex justify-end">
+							<Button
+								type="submit"
+								disabled={!settings}
+								isLoading={setupServer.isPending || setupLocal.isPending}
+							>
+								Save and start
 							</Button>
 						</div>
 					</form>

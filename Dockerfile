@@ -31,7 +31,7 @@ RUN apt-get update && apt-get install -y python3 make g++ git pkg-config libsecr
 # Download dependencies from the lockfile alone, so this layer survives any
 # change that does not touch dependencies. The CI layer cache does not keep
 # BuildKit cache mounts, so without this every release re-downloads the store.
-COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 # pnpm fetch applies patched dependencies, so the patches go in first.
 COPY patches ./patches
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm fetch --frozen-lockfile
@@ -74,7 +74,7 @@ FROM base AS dokploy
 WORKDIR /app
 ENV NODE_ENV=production
 
-RUN apt-get update && apt-get install -y tini curl unzip zip apache2-utils iproute2 rsync git-lfs age && git lfs install && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y tini curl unzip zip apache2-utils iproute2 rsync git-lfs age procps && git lfs install && rm -rf /var/lib/apt/lists/*
 
 # Dokploy drives the host's Docker through the mounted socket: the CLI and its plugins are enough, no engine.
 RUN install -m 0755 -d /etc/apt/keyrings \
@@ -113,4 +113,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
 # tini reaps HEALTHCHECK child processes that Node (as PID 1) leaves defunct.
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
-CMD ["sh", "-c", "node -r dotenv/config dist-server/wait-for-postgres.mjs && node -r dotenv/config dist-server/migration.mjs && exec node dist-server/server.mjs"]
+CMD ["sh", "-c", "node -r dotenv/config dist-server/wait-for-postgres.mjs && node -r dotenv/config dist-server/migration.mjs && exec node -r dotenv/config dist-server/server.mjs"]
