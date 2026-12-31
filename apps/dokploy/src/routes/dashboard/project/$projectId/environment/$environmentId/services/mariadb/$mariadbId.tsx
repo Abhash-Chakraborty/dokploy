@@ -59,6 +59,11 @@ const AgentServiceMonitoring = lazy(() =>
 		(m) => ({ default: m.AgentServiceMonitoring }),
 	),
 );
+const ShowSchedules = lazy(() =>
+	import("~/components/dashboard/application/schedules/show-schedules").then(
+		(m) => ({ default: m.ShowSchedules }),
+	),
+);
 const ShowDatabaseAdvancedSettings = lazy(() =>
 	import("~/components/dashboard/shared/show-database-advanced-settings").then(
 		(m) => ({ default: m.ShowDatabaseAdvancedSettings }),
@@ -205,6 +210,9 @@ function Mariadb() {
 										{permissions?.backup.read && (
 											<TabsTrigger value="backups">Backups</TabsTrigger>
 										)}
+										{permissions?.schedule.read && (
+											<TabsTrigger value="schedules">Schedules</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="scale">Scale</TabsTrigger>
 										)}
@@ -269,6 +277,13 @@ function Mariadb() {
 										<TabsContent value="backups">
 											<div className="flex flex-col gap-4 pt-2.5">
 												<ShowBackups id={mariadbId} databaseType="mariadb" />
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.schedule.read && (
+										<TabsContent value="schedules">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowSchedules id={mariadbId} scheduleType="mariadb" />
 											</div>
 										</TabsContent>
 									)}

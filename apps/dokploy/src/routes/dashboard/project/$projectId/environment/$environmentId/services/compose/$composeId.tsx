@@ -8,6 +8,7 @@ import { ServerOff } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { CiDeployCard } from "~/components/abhash/ci/ci-deploy";
 import { ServiceCiCard } from "~/components/abhash/ci/ci-service";
+import { ComposeLimitTile } from "~/components/abhash/limits/service-limit-note";
 import { PreviewSettings } from "~/components/abhash/previews/preview-settings";
 import { ServicePreview } from "~/components/abhash/previews/service-preview";
 import { RenameService } from "~/components/abhash/rename/rename-service";
@@ -460,6 +461,7 @@ function Service() {
 													serviceId={composeId}
 													span={freshVolumesShown ? 6 : 12}
 												/>
+												<ComposeLimitTile composeId={composeId} />
 												<ShowVolumes id={composeId} type="compose" />
 												<AssignComposeNetworks composeId={composeId} />
 												<ShowImport composeId={composeId} />

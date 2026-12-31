@@ -1,6 +1,7 @@
 import { FolderUp, KeyRound, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DestinationEncryption } from "~/components/abhash/backups/destination-encryption";
+import { HostRoleSwitch } from "~/components/abhash/backups/host-role-switch";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { Bento, EmptyState } from "~/components/shared/layout";
 import {
@@ -130,6 +131,7 @@ export const ShowDestinations = ({
 							}
 						/>
 					))}
+					<HostRoleSwitch />
 				</Bento>
 			)}
 		</PageContainer>

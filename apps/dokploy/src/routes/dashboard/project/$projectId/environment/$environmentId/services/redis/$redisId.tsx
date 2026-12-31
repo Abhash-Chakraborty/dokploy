@@ -54,6 +54,11 @@ const ShowInternalRedisCredentials = lazy(() =>
 		"~/components/dashboard/redis/general/show-internal-redis-credentials"
 	).then((m) => ({ default: m.ShowInternalRedisCredentials })),
 );
+const ShowSchedules = lazy(() =>
+	import("~/components/dashboard/application/schedules/show-schedules").then(
+		(m) => ({ default: m.ShowSchedules }),
+	),
+);
 const ShowDatabaseAdvancedSettings = lazy(() =>
 	import("~/components/dashboard/shared/show-database-advanced-settings").then(
 		(m) => ({ default: m.ShowDatabaseAdvancedSettings }),
@@ -197,6 +202,9 @@ function Redis() {
 											((data?.serverId && isCloud) || !data?.server) && (
 												<TabsTrigger value="monitoring">Monitoring</TabsTrigger>
 											)}
+										{permissions?.schedule.read && (
+											<TabsTrigger value="schedules">Schedules</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="scale">Scale</TabsTrigger>
 										)}
@@ -254,6 +262,13 @@ function Redis() {
 													appName={data?.appName || ""}
 													serviceId={data?.redisId}
 												/>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.schedule.read && (
+										<TabsContent value="schedules">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowSchedules id={redisId} scheduleType="redis" />
 											</div>
 										</TabsContent>
 									)}

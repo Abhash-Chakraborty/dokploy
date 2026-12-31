@@ -34,6 +34,7 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { api, type RouterOutputs } from "~/utils/api";
+import { AppConnections } from "./app-connections";
 import { AssistantActivity } from "./assistant-activity";
 import { AssistantPolicyTiles } from "./assistant-policy";
 
@@ -409,6 +410,7 @@ export const AgentsSettings = () => {
 			/>
 			<Bento>
 				{permissions?.api.read && <ShowApiKeys span={12} />}
+				<AppConnections />
 				{admin && <AdminSections />}
 			</Bento>
 		</PageContainer>

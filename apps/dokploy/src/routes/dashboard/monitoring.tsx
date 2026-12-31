@@ -1,7 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ContainerFreeMonitoring } from "~/components/dashboard/monitoring/free/container/show-free-container-monitoring";
 import { AgentHostMonitoring } from "~/components/dashboard/monitoring/history/agent-monitoring";
+import { SetupMonitoring } from "~/components/dashboard/settings/servers/setup-monitoring";
 import { PageContainer, PageHeader } from "~/components/shared/page-header";
+import { Card } from "~/components/ui/card";
+import { api } from "~/utils/api";
 
 export const Route = createFileRoute("/dashboard/monitoring")({
 	beforeLoad: async ({ context }) => {
@@ -19,6 +22,8 @@ export const Route = createFileRoute("/dashboard/monitoring")({
 });
 
 function Dashboard() {
+	const { data: me } = api.user.get.useQuery();
+	const isAdmin = me?.role === "owner" || me?.role === "admin";
 	return (
 		<PageContainer className="pb-10">
 			<PageHeader
@@ -27,6 +32,11 @@ function Dashboard() {
 			/>
 			<ContainerFreeMonitoring appName="dokploy" hideHeader />
 			<AgentHostMonitoring />
+			{isAdmin && (
+				<Card>
+					<SetupMonitoring />
+				</Card>
+			)}
 		</PageContainer>
 	);
 }

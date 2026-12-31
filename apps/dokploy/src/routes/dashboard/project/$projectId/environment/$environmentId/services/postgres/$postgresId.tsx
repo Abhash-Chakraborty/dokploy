@@ -59,6 +59,11 @@ const ShowInternalPostgresCredentials = lazy(() =>
 		"~/components/dashboard/postgres/general/show-internal-postgres-credentials"
 	).then((m) => ({ default: m.ShowInternalPostgresCredentials })),
 );
+const ShowSchedules = lazy(() =>
+	import("~/components/dashboard/application/schedules/show-schedules").then(
+		(m) => ({ default: m.ShowSchedules }),
+	),
+);
 const ShowDatabaseAdvancedSettings = lazy(() =>
 	import("~/components/dashboard/shared/show-database-advanced-settings").then(
 		(m) => ({ default: m.ShowDatabaseAdvancedSettings }),
@@ -204,6 +209,9 @@ function Postgresql() {
 										{permissions?.backup.read && (
 											<TabsTrigger value="backups">Backups</TabsTrigger>
 										)}
+										{permissions?.schedule.read && (
+											<TabsTrigger value="schedules">Schedules</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="scale">Scale</TabsTrigger>
 										)}
@@ -271,6 +279,16 @@ function Postgresql() {
 													id={postgresId}
 													databaseType="postgres"
 													backupType="database"
+												/>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.schedule.read && (
+										<TabsContent value="schedules">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowSchedules
+													id={postgresId}
+													scheduleType="postgres"
 												/>
 											</div>
 										</TabsContent>

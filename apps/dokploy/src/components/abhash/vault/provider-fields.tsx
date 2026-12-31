@@ -25,6 +25,7 @@ export const EXTRA_DEFAULTS = {
 	opAuthType: "service-account" as "service-account" | "connect",
 	opConnectUrl: "",
 	opToken: "",
+	opEnvironmentId: "",
 	bwsAccessToken: "",
 	bwsIdentityUrl: "https://identity.bitwarden.com",
 	bwsApiUrl: "https://api.bitwarden.com",
@@ -95,6 +96,7 @@ export const buildExtraConfig = (
 						providerType,
 						authType: "service-account" as const,
 						token: data.opToken,
+						environmentId: data.opEnvironmentId.trim() || undefined,
 					};
 		case "bitwarden":
 			return {
@@ -122,6 +124,7 @@ type StoredConfig =
 			authType?: "service-account" | "connect";
 			connectUrl?: string;
 			token: string;
+			environmentId?: string;
 	  }
 	| {
 			providerType: "bitwarden";
@@ -152,6 +155,8 @@ export const extraResetValues = (
 			opAuthType: authType,
 			opConnectUrl: ("connectUrl" in config && config.connectUrl) || "",
 			opToken: config.token,
+			opEnvironmentId:
+				("environmentId" in config && config.environmentId) || "",
 		};
 	}
 	if (config.providerType === "bitwarden" && "accessToken" in config) {
@@ -220,6 +225,7 @@ export const ExtraProviderFields = ({
 }) => {
 	if (providerType === "onepassword") {
 		const connect = form.watch("opAuthType") === "connect";
+		const environment = !connect && !!form.watch("opEnvironmentId")?.trim();
 		return (
 			<>
 				<FormField
@@ -298,10 +304,27 @@ export const ExtraProviderFields = ({
 						)
 					}
 				/>
+				{!connect && (
+					<Text
+						form={form}
+						name="opEnvironmentId"
+						label="Environment ID (optional)"
+						description="Reads the variables of one 1Password Environment instead of vault items."
+					/>
+				)}
 				<FormDescription>
-					Reference format: <code>{"${{vault.<name>.vault/item/field}}"}</code>,
-					or <code>vault/item/section/field</code>. An <code>op://</code> prefix
-					is fine.
+					{environment ? (
+						<>
+							Reference format: <code>{"${{vault.<name>.VARIABLE}}"}</code>.
+						</>
+					) : (
+						<>
+							Reference format:{" "}
+							<code>{"${{vault.<name>.vault/item/field}}"}</code>, or{" "}
+							<code>vault/item/section/field</code>. An <code>op://</code>{" "}
+							prefix is fine.
+						</>
+					)}
 				</FormDescription>
 			</>
 		);

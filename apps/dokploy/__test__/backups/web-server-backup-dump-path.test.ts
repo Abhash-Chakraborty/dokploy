@@ -44,6 +44,9 @@ vi.mock("@dokploy/server/utils/process/execAsync", () => ({
 		if (mocks.failDump && command.includes("pg_dump")) {
 			throw new Error("pg_dump failed");
 		}
+		if (command.startsWith("sha256sum")) {
+			return { stdout: `${"a".repeat(64)}  backup.zip\n`, stderr: "" };
+		}
 		return {
 			stdout: command.startsWith("docker ps") ? "postgres-container\n" : "",
 			stderr: "",

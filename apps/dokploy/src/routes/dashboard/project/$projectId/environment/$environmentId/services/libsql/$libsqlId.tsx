@@ -59,6 +59,11 @@ const AgentServiceMonitoring = lazy(() =>
 		(m) => ({ default: m.AgentServiceMonitoring }),
 	),
 );
+const ShowSchedules = lazy(() =>
+	import("~/components/dashboard/application/schedules/show-schedules").then(
+		(m) => ({ default: m.ShowSchedules }),
+	),
+);
 const ShowDatabaseAdvancedSettings = lazy(() =>
 	import("~/components/dashboard/shared/show-database-advanced-settings").then(
 		(m) => ({ default: m.ShowDatabaseAdvancedSettings }),
@@ -190,6 +195,9 @@ function Libsql() {
 										{permissions?.backup.read && (
 											<TabsTrigger value="backups">Backups</TabsTrigger>
 										)}
+										{permissions?.schedule.read && (
+											<TabsTrigger value="schedules">Schedules</TabsTrigger>
+										)}
 										{permissions?.service.create && (
 											<TabsTrigger value="advanced">Advanced</TabsTrigger>
 										)}
@@ -255,6 +263,13 @@ function Libsql() {
 													databaseType="libsql"
 													backupType="database"
 												/>
+											</div>
+										</TabsContent>
+									)}
+									{permissions?.schedule.read && (
+										<TabsContent value="schedules">
+											<div className="flex flex-col gap-4 pt-2.5">
+												<ShowSchedules id={libsqlId} scheduleType="libsql" />
 											</div>
 										</TabsContent>
 									)}
