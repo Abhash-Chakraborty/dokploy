@@ -23,7 +23,7 @@ import {
 	type RestoreDrillResult,
 	scratchDatabaseName,
 } from "./drill";
-import { getComposeSearchCommand } from "./utils";
+import { getComposeSearchCommand, stripDatabaseSwitchCommand } from "./utils";
 
 export interface RestoreDrillInput {
 	type: DrillDatabaseType;
@@ -56,7 +56,10 @@ export const runRestoreDrill = async (
 	const key = sealed ? requireBackupKey(input.decryptionKey) : null;
 	const backupPath = getDownloadRemote(input.destination, input.backupFile);
 	const rcloneFlags = getRcloneFlags(input.destination, backupPath);
-	const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}${sealed ? ` | ${ageDecryptStage}` : ""} | gunzip`;
+	// A MariaDB dump names its own database and would switch back to it, so the
+	// restore would land in the live database instead of the scratch one.
+	const switches = input.type === "mysql" || input.type === "mariadb";
+	const rcloneCommand = `rclone cat ${rcloneFlags.join(" ")} ${quote([backupPath])}${sealed ? ` | ${ageDecryptStage}` : ""} | gunzip${switches ? ` | ${stripDatabaseSwitchCommand}` : ""}`;
 
 	const script = buildRestoreDrillScript({
 		containerSearchCommand:

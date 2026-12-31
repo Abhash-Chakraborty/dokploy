@@ -167,6 +167,35 @@ const verify = (
 		decryptionKey: options.key ?? key.identity,
 	});
 
+// Rows written after the backup: a verify that touches live data loses them.
+const liveRows = (type: DrillDatabaseType, write: boolean) => {
+	const sql = write
+		? "insert into widgets values (42)"
+		: "select count(*) from widgets";
+	const command = {
+		postgres: ["psql", "-U", "app", "-d", "shop", "-tAc", sql],
+		mysql: ["mysql", "-uroot", `-p${password}`, "shop", "-Ne", sql],
+		mariadb: ["mariadb", "-uroot", `-p${password}`, "shop", "-Ne", sql],
+		mongo: [
+			"mongosh",
+			"--quiet",
+			"-u",
+			"root",
+			"-p",
+			password,
+			"--authenticationDatabase",
+			"admin",
+			"shop",
+			"--eval",
+			write ? "db.widgets.insertOne({a:42})" : "db.widgets.countDocuments()",
+		],
+	}[type];
+	return execFileSync("docker", ["exec", container(type), ...command], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "ignore"],
+	}).trim();
+};
+
 const listDatabases = (type: DrillDatabaseType) => {
 	const command = {
 		postgres: ["psql", "-U", "app", "-d", "shop", "-tAc", "\\l"],
