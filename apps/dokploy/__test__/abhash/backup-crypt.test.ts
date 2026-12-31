@@ -240,7 +240,7 @@ describe("command builders", () => {
 
 	it("fails a drill whose download or decrypt broke part way", () => {
 		const script = buildRestoreDrillScript({
-			containerSearchCommand: "CONTAINER_ID=x",
+			containerSearchCommand: "echo x",
 			rcloneCommand: "false | gunzip",
 			commands: buildDrillCommands("postgres", "dokploy_drill_x", {
 				databaseUser: "postgres",
